@@ -44,39 +44,50 @@ function disk(s, name) {
   return used ? `${used}` + (free == null ? "" : ` · ${gb(free)} GB free`) : null;
 }
 
-function tile(label, value, lvl, detail) {
-  return PC.el("div", { class: "tile" }, PC.el("div", { class: "label" }, label),
-    PC.el("div", { class: "value" }, PC.el("span", { class: "dot " + (lvl || "") }), value),
-    detail ? PC.el("div", { class: "detail" }, detail) : null);
+// --- tiles: built once, then only their text and level change ---
+
+function tileSpecs(s) {
+  const power = s.under_voltage == null ? "–" : s.under_voltage ? "under-voltage now" : "ok";
+  return [
+    ["Power supply", power, s.under_voltage == null ? "" : s.under_voltage ? "bad" : "ok", s.throttled ? "CPU throttled" : null],
+    ["I2C timeouts", s.i2c_errors == null ? "–" : `${s.i2c_errors} / 30 s`, level(s.i2c_errors, 1, 1),
+     s.i2c_errors ? "Robot HAT not answering" : null],
+    ["Battery", fmt(s.battery_v, 2, " V"), level(s.battery_v, 7.0, 6.6, true), null],
+    ["CPU", fmt(s.cpu, 0, " %"), level(s.cpu, 70, 90), s.load == null ? null : `load ${s.load.toFixed(2)}`],
+    ["CPU temperature", fmt(s.cpu_temp, 1, " °C"), level(s.cpu_temp, 70, 80), s.cpu_mhz == null ? null : `${s.cpu_mhz} MHz`],
+    ["TPU temperature", fmt(s.tpu_temp, 1, " °C"), level(s.tpu_temp, 75, 85), null],
+    ["TPU busy", fmt(s.tpu_busy, 0, " %"), level(s.tpu_busy, 80, 95),
+     s.inferences_hz == null ? null : `${fmt(s.inferences_hz, 0)} inferences/s`],
+    ["Memory", fmt(s.mem, 0, " %"), level(s.mem, 75, 90),
+     [amount(s, ["mem_used", "mem_total"]), s.swap_used ? `swap ${PC.size(s.swap_used)}` : ""].filter(Boolean).join(" · ") || null],
+    ["SD card", fmt(s.disk_sd, 0, " %"), level(s.disk_sd, 80, 95), disk(s, "sd")],
+    ["NVMe", s.disk_nvme == null ? "not mounted" : fmt(s.disk_nvme, 0, " %"),
+     s.disk_nvme == null ? "warn" : level(s.disk_nvme, 80, 95), disk(s, "nvme")],
+    ["Network", `↓ ${rate(s.net_rx)} ↑ ${rate(s.net_tx)}`, "", null],
+    ["Wi-Fi", fmt(s.wifi_dbm, 0, " dBm"), level(s.wifi_dbm, -70, -80, true), null],
+    ["Vision", s.vision_fps == null ? "offline" : `${fmt(s.vision_fps, 0)} fps`, s.vision_fps == null ? "warn" : "ok",
+     s.inference_ms == null ? null : `${s.inference_ms} ms per frame`],
+  ];
 }
 
+const tiles = new Map();      // label -> {dot, text, detail}
+
 function renderNow(s) {
-  const box = document.getElementById("now");
-  box.textContent = "";
   if (!s) return;
-  const power = s.under_voltage == null ? "–" : s.under_voltage ? "under-voltage now" : "ok";
-  box.append(
-    tile("Power supply", power, s.under_voltage == null ? "" : s.under_voltage ? "bad" : "ok",
-         s.throttled ? "CPU throttled" : null),
-    tile("I2C timeouts", s.i2c_errors == null ? "–" : `${s.i2c_errors} / 30 s`, level(s.i2c_errors, 1, 1),
-         s.i2c_errors ? "Robot HAT not answering" : null),
-    tile("Battery", fmt(s.battery_v, 2, " V"), level(s.battery_v, 7.0, 6.6, true)),
-    tile("CPU", fmt(s.cpu, 0, " %"), level(s.cpu, 70, 90), s.load == null ? null : `load ${s.load.toFixed(2)}`),
-    tile("CPU temperature", fmt(s.cpu_temp, 1, " °C"), level(s.cpu_temp, 70, 80),
-         s.cpu_mhz == null ? null : `${s.cpu_mhz} MHz`),
-    tile("TPU temperature", fmt(s.tpu_temp, 1, " °C"), level(s.tpu_temp, 75, 85)),
-    tile("TPU busy", fmt(s.tpu_busy, 0, " %"), level(s.tpu_busy, 80, 95),
-         s.inferences_hz == null ? null : `${fmt(s.inferences_hz, 0)} inferences/s`),
-    tile("Memory", fmt(s.mem, 0, " %"), level(s.mem, 75, 90),
-         [amount(s, ["mem_used", "mem_total"]), s.swap_used ? `swap ${PC.size(s.swap_used)}` : ""].filter(Boolean).join(" · ") || null),
-    tile("SD card", fmt(s.disk_sd, 0, " %"), level(s.disk_sd, 80, 95), disk(s, "sd")),
-    tile("NVMe", s.disk_nvme == null ? "not mounted" : fmt(s.disk_nvme, 0, " %"), s.disk_nvme == null ? "warn" : level(s.disk_nvme, 80, 95),
-         disk(s, "nvme")),
-    tile("Network", `↓ ${rate(s.net_rx)} ↑ ${rate(s.net_tx)}`, ""),
-    tile("Wi-Fi", fmt(s.wifi_dbm, 0, " dBm"), level(s.wifi_dbm, -70, -80, true)),
-    tile("Vision", s.vision_fps == null ? "offline" : `${fmt(s.vision_fps, 0)} fps`, s.vision_fps == null ? "warn" : "ok",
-         s.inference_ms == null ? null : `${s.inference_ms} ms per frame`),
-  );
+  const box = document.getElementById("now");
+  for (const [label, value, lvl, detail] of tileSpecs(s)) {
+    let t = tiles.get(label);
+    if (!t) {
+      t = { dot: PC.el("span", { class: "dot" }), text: document.createTextNode(""), detail: PC.el("div", { class: "detail" }) };
+      box.append(PC.el("div", { class: "tile" }, PC.el("div", { class: "label" }, label),
+        PC.el("div", { class: "value" }, t.dot, t.text), t.detail));
+      tiles.set(label, t);
+    }
+    t.dot.className = "dot " + (lvl || "");
+    t.text.data = value;
+    t.detail.textContent = detail || "";
+    t.detail.classList.toggle("hidden", !detail);
+  }
   const alert = document.getElementById("power-alert");
   alert.classList.toggle("hidden", !s.under_voltage && !s.i2c_errors);
   alert.textContent = s.under_voltage
@@ -101,128 +112,170 @@ function niceRange(lo, hi, chart) {
   return [lo, hi];
 }
 
-function buildChart(chart, data) {
-  const card = PC.el("div", { class: "chart" });
-  const head = PC.el("div", { class: "chart-head" }, PC.el("strong", {}, chart.title));
-  const scale = chart.scale || 1;
-  const last = data.length ? data[data.length - 1] : null;
-  // legend with current values: identity is never color-alone
-  const legend = PC.el("span", { class: "chart-legend" });
-  for (const [label, key, cls, abs] of chart.series) {
-    const v = last ? last[key] : null;
-    const more = amount(last, abs);
-    legend.append(PC.el("span", { class: "legend-item" },
-      chart.series.length > 1 ? PC.el("span", { class: "swatch " + cls }) : null,
-      chart.series.length > 1 ? `${label} ` : "",
-      PC.el("span", { class: "legend-value" }, v == null ? "–" : `${(v * scale).toFixed(chart.digits)}${chart.unit}`),
-      more ? PC.el("span", { class: "muted" }, ` (${more})`) : null));
-  }
-  head.append(legend);
-  card.append(head);
+// --- charts: the elements are made once; an update moves lines, bands,
+// labels and legend values, so scrolling and an open tooltip stay put ---
 
-  const width = Math.max(260, (document.getElementById("charts").clientWidth || 600) / (innerWidth > 900 ? 2 : 1) - 24);
-  const height = 150, left = 44, right = 8, top = 8, bottom = 22;
-  const w = width - left - right, h = height - top - bottom;
+const HEIGHT = 150, LEFT = 44, RIGHT = 8, TOP = 8, BOTTOM = 22;
+const charts = [];
+
+function chartWidth() {
+  return Math.max(260, (document.getElementById("charts").clientWidth || 600) / (innerWidth > 900 ? 2 : 1) - 24);
+}
+
+function makeChart(chart) {
+  const scale = chart.scale || 1;
+  const c = { chart, scale, data: [], hoverX: null };
+  c.legendValues = chart.series.map(([label, , cls]) => {
+    const value = PC.el("span", { class: "legend-value" }, "–");
+    const more = PC.el("span", { class: "muted" });
+    c.legend = c.legend || PC.el("span", { class: "chart-legend" });
+    c.legend.append(PC.el("span", { class: "legend-item" },
+      chart.series.length > 1 ? PC.el("span", { class: "swatch " + cls }) : null,
+      chart.series.length > 1 ? `${label} ` : "", value, more));
+    return { value, more };
+  });
+  c.root = svg("svg", { height: HEIGHT, class: "chart-svg", role: "img", "aria-label": chart.title });
+  c.bands = svg("g");
+  c.grid = svg("g");
+  c.empty = svg("text", { "text-anchor": "middle", class: "chart-empty" });
+  c.empty.textContent = "no data";
+  c.paths = chart.series.map(([, , cls]) => svg("path", { class: "line " + cls }));
+  c.cross = svg("line", { y1: TOP, class: "crosshair hidden" });
+  c.dots = chart.series.map(([, , cls]) => svg("circle", { r: 4, class: "dot-mark hidden " + cls }));
+  c.hit = svg("rect", { x: LEFT, y: TOP, class: "hit" });
+  c.root.append(c.bands, c.grid, c.empty, ...c.paths, c.cross, ...c.dots, c.hit);
+  c.tip = PC.el("div", { class: "chart-tip hidden" });
+  c.hit.addEventListener("mouseleave", () => { c.hoverX = null; hideTip(c); });
+  c.hit.addEventListener("mousemove", (e) => {
+    c.hoverX = e.clientX - c.root.getBoundingClientRect().left;
+    showTip(c);
+  });
+  c.card = PC.el("div", { class: "chart" },
+    PC.el("div", { class: "chart-head" }, PC.el("strong", {}, chart.title), c.legend),
+    PC.el("div", { class: "chart-plot" }, c.root, c.tip));
+  return c;
+}
+
+function hideTip(c) {
+  c.cross.classList.add("hidden");
+  c.tip.classList.add("hidden");
+  c.dots.forEach((d) => d.classList.add("hidden"));
+}
+
+function showTip(c) {
+  if (c.hoverX == null || !c.x || !c.data.length) return hideTip(c);
+  const { chart, scale } = c;
+  const ts = c.t0 + ((c.hoverX - LEFT) / c.w) * (c.now - c.t0);
+  let best = null;
+  for (const s of c.data) if (!best || Math.abs(s.ts - ts) < Math.abs(best.ts - ts)) best = s;
+  const xx = c.x(best.ts);
+  c.cross.setAttribute("x1", xx); c.cross.setAttribute("x2", xx); c.cross.classList.remove("hidden");
+  c.tip.textContent = "";
+  c.tip.append(PC.el("div", { class: "tip-time" }, new Date(best.ts * 1000).toLocaleTimeString()));
+  chart.series.forEach(([label, key, , abs], i) => {
+    const v = best[key];
+    const more = amount(best, abs);
+    c.dots[i].classList.toggle("hidden", v == null);
+    if (v != null) { c.dots[i].setAttribute("cx", xx); c.dots[i].setAttribute("cy", c.y(v * scale)); }
+    c.tip.append(PC.el("div", {}, `${label}: ${v == null ? "–" : (v * scale).toFixed(chart.digits) + chart.unit}` + (more ? ` · ${more}` : "")));
+  });
+  if (best.under_voltage) c.tip.append(PC.el("div", { class: "tip-bad" }, "under-voltage"));
+  c.tip.classList.remove("hidden");
+  c.tip.style.left = `${Math.min(xx + 10, c.width - 150)}px`;
+}
+
+function updateChart(c, data, width) {
+  const { chart, scale } = c;
+  const last = data.length ? data[data.length - 1] : null;
+  chart.series.forEach(([, key, , abs], i) => {
+    const v = last ? last[key] : null;
+    c.legendValues[i].value.textContent = v == null ? "–" : `${(v * scale).toFixed(chart.digits)}${chart.unit}`;
+    const more = amount(last, abs);
+    c.legendValues[i].more.textContent = more ? ` (${more})` : "";
+  });
+
+  const w = width - LEFT - RIGHT, h = HEIGHT - TOP - BOTTOM;
+  c.root.setAttribute("width", width);
+  c.hit.setAttribute("width", w); c.hit.setAttribute("height", h);
+  c.cross.setAttribute("y2", TOP + h);
+  c.empty.setAttribute("x", LEFT + w / 2); c.empty.setAttribute("y", TOP + h / 2);
   const now = Date.now() / 1000, t0 = now - minutes * 60;
   const values = [];
   for (const s of data) for (const [, key] of chart.series) if (s[key] != null) values.push(s[key] * scale);
-  const root = svg("svg", { width, height, class: "chart-svg", role: "img", "aria-label": chart.title });
+  c.data = data;
+  c.bands.replaceChildren();
+  c.grid.replaceChildren();
+  c.empty.classList.toggle("hidden", values.length > 0);
   if (!values.length) {
-    const t = svg("text", { x: left + w / 2, y: top + h / 2, "text-anchor": "middle", class: "chart-empty" });
-    t.textContent = "no data";
-    root.append(t);
-    card.append(root);
-    return card;
+    c.paths.forEach((p) => p.setAttribute("d", ""));
+    c.x = null;
+    return hideTip(c);
   }
   const [lo, hi] = niceRange(Math.min(...values), Math.max(...values), chart);
-  const x = (ts) => left + ((ts - t0) / (now - t0)) * w;
-  const y = (v) => top + h - ((v - lo) / (hi - lo)) * h;
+  const x = (ts) => LEFT + ((ts - t0) / (now - t0)) * w;
+  const y = (v) => TOP + h - ((v - lo) / (hi - lo)) * h;
+  Object.assign(c, { x, y, t0, now, w, width });
 
   // under-voltage bands behind everything
-  for (let i = 0; i < data.length; i++) {
-    if (!data[i].under_voltage) continue;
-    const x0 = Math.max(left, x(data[i].ts - period / 2));
-    const x1 = Math.min(left + w, x(data[i].ts + period / 2));
-    if (x1 > x0) root.append(svg("rect", { x: x0, y: top, width: x1 - x0, height: h, class: "band-bad" }));
+  for (const s of data) {
+    if (!s.under_voltage) continue;
+    const x0 = Math.max(LEFT, x(s.ts - period / 2)), x1 = Math.min(LEFT + w, x(s.ts + period / 2));
+    if (x1 > x0) c.bands.append(svg("rect", { x: x0, y: TOP, width: x1 - x0, height: h, class: "band-bad" }));
   }
   // recessive grid and axis labels
   for (let k = 0; k <= 2; k++) {
     const v = lo + ((hi - lo) * k) / 2, yy = y(v);
-    root.append(svg("line", { x1: left, x2: left + w, y1: yy, y2: yy, class: "grid" }));
-    const t = svg("text", { x: left - 6, y: yy + 4, "text-anchor": "end", class: "axis" });
+    c.grid.append(svg("line", { x1: LEFT, x2: LEFT + w, y1: yy, y2: yy, class: "grid" }));
+    const t = svg("text", { x: LEFT - 6, y: yy + 4, "text-anchor": "end", class: "axis" });
     t.textContent = Math.abs(hi - lo) < 3 ? v.toFixed(chart.digits || 1) : Math.round(v);
-    root.append(t);
+    c.grid.append(t);
   }
   for (const frac of [0, 0.5, 1]) {
     const ts = t0 + (now - t0) * frac;
-    const t = svg("text", { x: left + w * frac, y: height - 6, "text-anchor": frac === 0 ? "start" : frac === 1 ? "end" : "middle", class: "axis" });
+    const t = svg("text", { x: LEFT + w * frac, y: HEIGHT - 6, "text-anchor": frac === 0 ? "start" : frac === 1 ? "end" : "middle", class: "axis" });
     t.textContent = frac === 1 ? "now" : `-${+((now - ts) / 60).toFixed(1)} min`;
-    root.append(t);
+    c.grid.append(t);
   }
   // one path per series, broken where values are missing
-  for (const [, key, cls] of chart.series) {
+  chart.series.forEach(([, key], i) => {
     let d = "", pen = false;
     for (const s of data) {
       if (s[key] == null) { pen = false; continue; }
       d += `${pen ? "L" : "M"}${x(s.ts).toFixed(1)},${y(s[key] * scale).toFixed(1)}`;
       pen = true;
     }
-    if (d) root.append(svg("path", { d, class: "line " + cls }));
-  }
-  // hover: crosshair, dots and a tooltip with every series at that moment
-  const cross = svg("line", { y1: top, y2: top + h, class: "crosshair hidden" });
-  const dots = chart.series.map(([, , cls]) => svg("circle", { r: 4, class: "dot-mark hidden " + cls }));
-  root.append(cross, ...dots);
-  const tip = PC.el("div", { class: "chart-tip hidden" });
-  const hit = svg("rect", { x: left, y: top, width: w, height: h, class: "hit" });
-  root.append(hit);
-  const hide = () => { cross.classList.add("hidden"); tip.classList.add("hidden"); dots.forEach((d) => d.classList.add("hidden")); };
-  hit.addEventListener("mouseleave", hide);
-  hit.addEventListener("mousemove", (e) => {
-    const box = root.getBoundingClientRect();
-    const ts = t0 + ((e.clientX - box.left - left) / w) * (now - t0);
-    let best = null;
-    for (const s of data) if (!best || Math.abs(s.ts - ts) < Math.abs(best.ts - ts)) best = s;
-    if (!best) return hide();
-    const xx = x(best.ts);
-    cross.setAttribute("x1", xx); cross.setAttribute("x2", xx); cross.classList.remove("hidden");
-    tip.textContent = "";
-    tip.append(PC.el("div", { class: "tip-time" }, new Date(best.ts * 1000).toLocaleTimeString()));
-    chart.series.forEach(([label, key, , abs], i) => {
-      const v = best[key];
-      const more = amount(best, abs);
-      dots[i].classList.toggle("hidden", v == null);
-      if (v != null) { dots[i].setAttribute("cx", xx); dots[i].setAttribute("cy", y(v * scale)); }
-      tip.append(PC.el("div", {}, `${label}: ${v == null ? "–" : (v * scale).toFixed(chart.digits) + chart.unit}` + (more ? ` · ${more}` : "")));
-    });
-    if (best.under_voltage) tip.append(PC.el("div", { class: "tip-bad" }, "under-voltage"));
-    tip.classList.remove("hidden");
-    tip.style.left = `${Math.min(xx + 10, width - 150)}px`;
+    c.paths[i].setAttribute("d", d);
   });
-  const plot = PC.el("div", { class: "chart-plot" }, root, tip);
-  card.append(plot);
-  return card;
+  showTip(c);                 // the tooltip follows the new data under the mouse
 }
 
 function renderCharts() {
   const box = document.getElementById("charts");
+  if (!charts.length) for (const chart of CHARTS) { const c = makeChart(chart); charts.push(c); box.append(c.card); }
   const t0 = Date.now() / 1000 - minutes * 60;
   const data = samples.filter((s) => s.ts >= t0);
-  box.textContent = "";
-  for (const chart of CHARTS) box.append(buildChart(chart, data));
+  const width = chartWidth();
+  for (const c of charts) updateChart(c, data, width);
   renderTable();
 }
 
+// --- table: header once, rows replaced ---
+
+const COLS = [["time", (s) => new Date(s.ts * 1000).toLocaleTimeString()], ["CPU %", (s) => fmt(s.cpu)],
+  ["CPU °C", (s) => fmt(s.cpu_temp, 1)], ["TPU °C", (s) => fmt(s.tpu_temp, 1)], ["TPU %", (s) => fmt(s.tpu_busy)],
+  ["RAM %", (s) => fmt(s.mem)], ["SD %", (s) => fmt(s.disk_sd)], ["NVMe %", (s) => fmt(s.disk_nvme)],
+  ["down", (s) => rate(s.net_rx)], ["up", (s) => rate(s.net_tx)], ["battery V", (s) => fmt(s.battery_v, 2)],
+  ["inference ms", (s) => fmt(s.inference_ms, 1)], ["Wi-Fi dBm", (s) => fmt(s.wifi_dbm)],
+  ["I2C", (s) => fmt(s.i2c_errors)], ["power", (s) => (s.under_voltage ? "under-voltage" : s.under_voltage == null ? "–" : "ok")]];
+let tableBody = null;
+
 function renderTable() {
-  const table = document.getElementById("table");
-  table.textContent = "";
-  const cols = [["time", (s) => new Date(s.ts * 1000).toLocaleTimeString()], ["CPU %", (s) => fmt(s.cpu)],
-    ["CPU °C", (s) => fmt(s.cpu_temp, 1)], ["TPU °C", (s) => fmt(s.tpu_temp, 1)], ["TPU %", (s) => fmt(s.tpu_busy)], ["RAM %", (s) => fmt(s.mem)], ["SD %", (s) => fmt(s.disk_sd)], ["NVMe %", (s) => fmt(s.disk_nvme)],
-    ["down", (s) => rate(s.net_rx)], ["up", (s) => rate(s.net_tx)], ["battery V", (s) => fmt(s.battery_v, 2)],
-    ["inference ms", (s) => fmt(s.inference_ms, 1)], ["Wi-Fi dBm", (s) => fmt(s.wifi_dbm)],
-    ["I2C", (s) => fmt(s.i2c_errors)], ["power", (s) => (s.under_voltage ? "under-voltage" : s.under_voltage == null ? "–" : "ok")]];
-  table.append(PC.el("tr", {}, ...cols.map(([name]) => PC.el("th", {}, name))));
-  for (const s of samples.slice(-12).reverse()) table.append(PC.el("tr", {}, ...cols.map(([, f]) => PC.el("td", {}, f(s)))));
+  if (!tableBody) {
+    const table = document.getElementById("table");
+    tableBody = PC.el("tbody");
+    table.append(PC.el("thead", {}, PC.el("tr", {}, ...COLS.map(([name]) => PC.el("th", {}, name)))), tableBody);
+  }
+  tableBody.replaceChildren(...samples.slice(-12).reverse().map((s) => PC.el("tr", {}, ...COLS.map(([, f]) => PC.el("td", {}, f(s))))));
 }
 
 for (const button of document.querySelectorAll("#ranges button")) {
