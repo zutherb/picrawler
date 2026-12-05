@@ -313,6 +313,25 @@
     mode: "0644"
   when: picrawler_bluetooth_audio | bool
 
+# Dual-mode speakers like the Soundcore Mini also advertise over LE; BlueZ
+# then connects over LE, which carries no audio (le-connection-abort,
+# "Host is down"). The robot uses no LE device (the Nimbus is classic).
+- name: Use classic Bluetooth only (BR/EDR)
+  ansible.builtin.lineinfile:
+    path: /etc/bluetooth/main.conf
+    regexp: '^#?\s*ControllerMode\s*='
+    line: ControllerMode = bredr
+    insertafter: '^\[General\]'
+  when: picrawler_bluetooth_audio | bool
+  register: picrawler_bt_mode
+
+- name: Restart BlueZ and BlueALSA for the controller mode
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: restarted
+  loop: [bluetooth, bluealsa]
+  when: picrawler_bt_mode is changed
+
 - name: Let the service user play to BlueALSA (D-Bus policy for group audio)
   ansible.builtin.user:
     name: "{{ picrawler_user }}"
