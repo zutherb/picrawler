@@ -136,6 +136,59 @@ numbers and "stop/stopp":
   the journal just stops, no OOM or kernel error. The repeat after the
   reboot ran through.
 
+### Prefix reuse (`--reuse-prefix`)
+
+Same 20 commands, but every request clones one conversation that already
+holds system prompt and tool schemas (`results/gemma-prefix.json`, Pi at
+85-88 °C):
+
+| | fresh conversation (today) | cloned conversation |
+|---|---|---|
+| wall time per request, median | 21.2 s | **13.9 s** |
+| fastest half of the requests | 16-18 s | **5.4-7.8 s** (time to first token ~2 s) |
+| first request | 18 s | 104 s |
+| tool commands right | 15/17 | 15/17 |
+
+- The time to first token **alternates** between ~2 s and ~10 s from one
+  request to the next: only every second clone seems to reuse the
+  processed prefix. Worth a closer look (or a LiteRT-LM issue), since all
+  requests at ~2 s would mean ~6-7 s per command.
+- Creating the base conversation takes no time (`prefix_s` 0.0): the
+  prefix is only processed at the first message, which is why the first
+  request is slow. A warm-up request at start would hide it.
+- Same tool-call mistakes as before ("schau nach oben/links" call `look`
+  with invented arguments, which raises `TypeError` in the tool; LiteRT-LM
+  catches it and hands the error to the model).
+
+### Smaller model: FunctionGemma 270M (speed probe)
+
+`litert-community/functiongemma-mobile-actions_q8_ekv1024.litertlm` (not
+gated, 235 MB, int8, fine-tuned by Google for *phone* actions, not for our
+tools), same 20 commands, same prompt and tools
+(`results/functiongemma.json`):
+
+| | Gemma 4 E2B | FunctionGemma 270M |
+|---|---|---|
+| prefill | ~38 tok/s | **135-200 tok/s** |
+| decode | ~4-5 tok/s | **19 tok/s** |
+| time to first token (full prompt) | ~14 s | **2.6-3.1 s** |
+| wall per request (median) | 21.2 s | 9.9 s, but with 2-4 tool rounds and long replies |
+| peak RSS | 1.5 GB | **0.7 GB** |
+| tool commands right | 15/17 | **4/17** |
+
+- **4-5x faster** in both phases. A request with one correct tool call and
+  a short reply would take about **3-4 s** (2.6 s first token + ~1 s for
+  the call), less with prefix reuse.
+- **Unusable without fine-tuning:** it ignores the command and reacts to
+  the robot state in the prompt: almost every request calls `look`,
+  `distance` and `search("cat")`, the first two with an invented
+  `required` argument, then answers in English. Only the two search
+  commands and the distance question got the right tool.
+- So the speed is there; whether a fine-tune on our seven tools with
+  German commands reaches Gemma's 15/17 is the open question. The robot
+  state would better move out of the prompt (the tools `look`/`distance`
+  provide it anyway).
+
 ### KeywordBrain (the fallback without a model)
 
 Same 20 commands, `bench_agent.py --brain keywords` (runs anywhere, no
@@ -205,10 +258,10 @@ real agent move the robot.
 
 ### Not finished
 
-- **Prefix reuse:** `bench_agent.py --reuse-prefix` clones one prepared
-  conversation per request instead of re-processing the ~560-token
-  prompt. If LiteRT-LM keeps the processed prompt in the clone, the time
-  to first token should drop from ~14 s to a few seconds. Not run yet.
+- Why only every second cloned conversation reuses the prefix.
+- A fine-tuned FunctionGemma (see above), whisper's `--audio-ctx`, the
+  OpenAI-compatible brain (no server configured) and the tests that need
+  movement.
 
 ## Re-run
 
@@ -223,6 +276,12 @@ VPID=$(systemctl show -p MainPID --value picrawler-vision)
 # Gemma: all 20 commands, then the prefix-reuse variant
 $LIMITS $PY ~/agent-spike/bench_agent.py --vision-pid $VPID --label "unit limits" > results/gemma-unit.json
 $LIMITS $PY ~/agent-spike/bench_agent.py --vision-pid $VPID --reuse-prefix --label "reuse prefix" > results/gemma-prefix.json
+
+# FunctionGemma 270M (speed probe; own XNNPACK cache directory)
+curl -fL -o models/fg-mobile-actions-q8.litertlm \
+  https://huggingface.co/litert-community/functiongemma-mobile-actions_q8_ekv1024.litertlm/resolve/main/mobile-actions_q8_ekv1024.litertlm
+$LIMITS $PY ~/agent-spike/bench_agent.py --model ~/agent-spike/models/fg-mobile-actions-q8.litertlm \
+  --cache-dir /tmp/fg-cache --vision-pid $VPID > results/functiongemma.json
 
 # whisper: a second server with the small model next to the running base server
 curl -fL -o models/ggml-small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin

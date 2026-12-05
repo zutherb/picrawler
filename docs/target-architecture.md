@@ -778,8 +778,11 @@ after start took 77 s** (lazy initialisation; a warm-up request at start
 would hide it); the stop fast path replies and sends `cmd/stop` within
 milliseconds. The KeywordBrain fallback gets 12 of 17 commands right but
 turns "Wie weit ist das nächste Hindernis vor dir?" into `walk forward`
-(`\bvor\b` matches before the distance pattern). Still open: reusing the
-processed prompt (`--reuse-prefix`), whisper's `--audio-ctx`, the
+(`\bvor\b` matches before the distance pattern). Cloning a conversation that
+already holds the prompt (`--reuse-prefix`) brings the median to 13.9 s,
+with every second request at 5-8 s. FunctionGemma 270M is 4-5x faster
+(first token ~3 s, 19 tok/s, 0.7 GB) but without a fine-tune on our tools
+gets only 4 of 17 commands right. Still open: whisper's `--audio-ctx`, the
 OpenAI-compatible brain (no server configured) and the tests that need
 movement ("such die Katze" until found, "stopp" within one frame). Fit a
 fan before tuning anything else.
