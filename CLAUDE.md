@@ -38,6 +38,8 @@ tests/            # unittest; tests/fake_robot_hat.py stands in for the hardware
 examples/         # motion demos, must run on the robot with sudo
 rl_coral/         # sim-to-real RL gait: PyBullet env, PPO -> int8 TFLite, 50 Hz loop on the Coral; bypasses MQTT
 spikes/coral/     # Coral TPU environment check + benchmark (spike M-V0)
+spikes/gpu/       # LiteRT on the Pi 5 GPU (spike M-V1): Dawn falls back to llvmpipe, GPU unusable
+spikes/agent/     # Gemma/tool calls/whisper/Piper measured on the Pi (spike M-A1b), robot does not move
 ```
 
 - **Servo-order pitfall:** `coord2polar()` returns `[alpha, beta, gamma]` (femur, knee, hip) but each leg's servos are wired `[beta, alpha, gamma]`. `polar2coord()`, `limit_angle()` and `set_angle()` take servo order. Use `leg_servo_angles()`.

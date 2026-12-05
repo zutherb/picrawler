@@ -1,0 +1,42 @@
+
+== System
+model:     Raspberry Pi 5 Model B Rev 1.0
+os:        Debian GNU/Linux 13 (trixie)
+kernel:    6.18.65+rpt-rpi-v8
+python:    Python 3.13.5 (.venv/bin/python)
+throttled: throttled=0xe0006   (0x0 = never throttled)
+temp:      temp=86.7'C
+v3d clock: frequency(0)=500007584
+
+== GPU device nodes (user needs group render)
+total 0
+drwxr-xr-x 2 root root        100 Dec  5 12:15 by-path
+crw-rw---- 1 root video  226,   0 Dec  5 12:15 card0
+crw-rw---- 1 root video  226,   1 Dec  5 12:15 card1
+crw-rw---- 1 root render 226, 128 Dec  5 12:15 renderD128
+picrawler is in group render
+
+== Vulkan / Mesa packages
+libvulkan1:arm64 1.4.309.0-1
+mesa-vulkan-drivers:arm64 26.2.7-1~bpo13+0~rpt1
+vulkan-tools 1.4.304.0+dfsg1-1
+
+== Vulkan devices
+	apiVersion         = 1.3.354
+	deviceType         = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
+	deviceName         = V3D 7.1.7.0
+	driverName         = V3DV Mesa
+	driverInfo         = Mesa 26.2.7-1~bpo13+0~rpt1
+	apiVersion         = 1.4.354
+	deviceType         = PHYSICAL_DEVICE_TYPE_CPU
+	deviceName         = llvmpipe (LLVM 19.1.7, 128 bits)
+	driverName         = llvmpipe
+	driverInfo         = Mesa 26.2.7-1~bpo13+0~rpt1 (LLVM 19.1.7)
+
+== LiteRT
+ai-edge-litert 2.4.1
+   libLiteRt.so
+   libLiteRtWebGpuAccelerator.so
+
+== PMIC power reading (Pi 5)
+rails reported: 26

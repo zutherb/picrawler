@@ -120,6 +120,8 @@ apps/
   ios/                # SwiftUI app, XcodeGen project.yml
 rl_coral/             # sim-to-real RL gait on the Coral, 2D occupancy mapper (bypasses MQTT, see rl_coral/README.md)
 spikes/coral/         # spike M-V0: Coral environment check and benchmark
+spikes/gpu/           # spike M-V1: LiteRT on the Pi 5 GPU (result: falls back to llvmpipe)
+spikes/agent/         # spike M-A1b: Gemma, tool calls, whisper, Piper measured on the Pi
 deploy/ansible/       # roles: base, network, mosquitto, storage, picrawler
 examples/             # motion-only demos (need the real robot)
 docs/                 # this document, logo
@@ -759,9 +761,18 @@ Topics: `sensor/speech/text` `{"text", "language", "duration_s", "asr_s"}`,
 `agent/status` (retained, `busy`), `voice/speaking` `{"speaking"}`,
 `voice/status`.
 
-Not measured yet (milestone M-A1): end-to-end latency on the Pi, tool-call
-accuracy of Gemma 4 E2B with these tools, whisper base vs small for German,
-CPU contention with vision running.
+Measured on the Pi (2026-12-05, `spikes/agent/`, no fan, 85-92 °C,
+throttled): Gemma 4 E2B needs a median of **21 s per request** (time to
+first token ~14 s, because every request re-processes the ~560-token prompt
+of system text and tool schemas at ~38 tok/s; decode ~4 tok/s; 1.5 GB RSS).
+Tool calls: 15 of 17 commands right; "schau nach oben/links" picks the
+`look` tool instead of `do_action` (name clash), and after a successful
+`search` the model sometimes walks on unasked. Vision keeps 15 fps while
+the model runs and costs the model at most ~10 %; `CPUQuota=300%` costs
+nothing measurable. Piper needs 0.9-2.4 s per reply. End to end that is
+about 23-25 s plus whisper. Still open: whisper base vs small, and reusing
+the processed prompt (`--reuse-prefix`). Fit a fan before tuning anything
+else.
 
 ## 9. Configuration (`body.toml`)
 
@@ -817,6 +828,7 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
 | M3 ✅ (device test pending) | `services.arbiter` + `services.sensor_ultrasonic`, optional `[wander]` | Robot walks forward and stops in front of an obstacle (< 15 cm) |
 | M4 | Further sensors / external control | New sensor connected without changes to `picrawler/` |
 | M-V0 | Spike Coral software (independent of M1–M3, can start immediately) | SSD MobileNet v2 runs on the TPU on the target Pi, measured inference time and chosen installation path are recorded here |
+| M-V1 ✅ | Spike LiteRT on the Pi 5 GPU (`spikes/gpu/`) | Answered: with Mesa 26.2.7 Dawn rejects V3DV (no `*ArrayDynamicIndexing`) and falls back to llvmpipe on the CPU, 25-35x slower than XNNPACK. Nothing is moved to the GPU |
 | M5 ✅ (device test pending) | vision-service: stream + `detect` + status | Stream in the browser with login, detections under `sensor/vision/detections`, stream keeps running when the TPU is unplugged |
 | M6 | Follow me | Crawler follows a person, stops after 2 s of loss and at an obstacle |
 | M7 | `pose` gestures + imprinting | Raise arm → stand up, wave → wave, learned object is found |
