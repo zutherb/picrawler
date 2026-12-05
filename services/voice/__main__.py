@@ -16,6 +16,8 @@ import subprocess
 import tempfile
 import threading
 import time
+import wave
+from array import array
 
 from services.common import config
 from services.common.mqtt import make_bus
@@ -46,6 +48,43 @@ def enable_robot_hat_speaker():
         return False
 
 
+BT_RATE = 44100
+
+
+def to_stereo(src, dst, rate=BT_RATE):
+    """16-bit WAV -> 16-bit stereo WAV at `rate` (linear interpolation).
+
+    Piper writes mono at 22.05 kHz. BlueALSA would switch the Bluetooth link
+    to mono for that, and the Soundcore Mini plays a mono stream as noise.
+    """
+    with wave.open(src, "rb") as w:
+        channels, width, src_rate = w.getnchannels(), w.getsampwidth(), w.getframerate()
+        frames = w.readframes(w.getnframes())
+    if width != 2:
+        raise ValueError("only 16-bit WAV is supported, got %d bytes per sample" % width)
+    samples = array("h", frames)
+    if channels == 2:                         # mix down, resample, spread again
+        samples = array("h", ((samples[i] + samples[i + 1]) // 2 for i in range(0, len(samples) - 1, 2)))
+    elif channels != 1:
+        raise ValueError("only mono or stereo WAV is supported, got %d channels" % channels)
+    n = len(samples)
+    count = n * rate // src_rate if n else 0
+    out = array("h", bytes(4 * count))
+    step = src_rate / rate
+    for j in range(count):
+        pos = j * step
+        i = int(pos)
+        a = samples[i]
+        b = samples[i + 1] if i + 1 < n else a
+        v = int(a + (b - a) * (pos - i))
+        out[2 * j] = out[2 * j + 1] = v
+    with wave.open(dst, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(out.tobytes())
+
+
 class Piper:
     def __init__(self, binary, model, device="", bluetooth_speaker="", run=subprocess.run):
         self.binary = binary
@@ -65,9 +104,16 @@ class Piper:
         """First device that works: the Bluetooth speaker fails at once when it
         is not connected, then the next one plays."""
         error = None
+        stereo = None
         for device in self.devices:
+            path = wav
+            if device and device.startswith("bluealsa:"):
+                if stereo is None:
+                    stereo = os.path.splitext(wav)[0] + "-bt.wav"
+                    to_stereo(wav, stereo)
+                path = stereo
             try:
-                self.run(["aplay", "-q"] + (["-D", device] if device else []) + [wav],
+                self.run(["aplay", "-q"] + (["-D", device] if device else []) + [path],
                          check=True, capture_output=True, timeout=60)
             except subprocess.CalledProcessError as e:
                 error = e

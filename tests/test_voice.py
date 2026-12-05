@@ -1,8 +1,26 @@
 """Voice playback device choice (services/voice/__main__.py)."""
+import os
+import shutil
 import subprocess
+import tempfile
 import unittest
+import wave
+from array import array
 
-from services.voice.__main__ import Piper, playback_devices
+from services.voice.__main__ import Piper, playback_devices, to_stereo
+
+
+def write_wav(path, samples, rate=22050, channels=1):
+    with wave.open(path, "wb") as w:
+        w.setnchannels(channels)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(array("h", samples).tobytes())
+
+
+def read_wav(path):
+    with wave.open(path, "rb") as w:
+        return w.getnchannels(), w.getframerate(), array("h", w.readframes(w.getnframes()))
 
 MAC = "00:E0:4C:5B:0C:4F"
 
@@ -23,6 +41,12 @@ class FakeRun:
 
 class PlaybackTest(unittest.TestCase):
 
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.wav = os.path.join(self.dir, "say.wav")
+        write_wav(self.wav, [0, 1000, -1000, 500])
+
     def test_devices(self):
         self.assertEqual(playback_devices(), [None])
         self.assertEqual(playback_devices("hw:1", MAC.lower()), ["bluealsa:DEV=%s,PROFILE=a2dp" % MAC, "hw:1"])
@@ -33,13 +57,26 @@ class PlaybackTest(unittest.TestCase):
         bt = "bluealsa:DEV=%s,PROFILE=a2dp" % MAC
         run = FakeRun()
         piper = Piper("piper", "m.onnx", bluetooth_speaker=MAC, run=run)
-        self.assertEqual(piper.play("x.wav"), bt)
+        self.assertEqual(piper.play(self.wav), bt)
+        self.assertTrue(run.calls[-1][-1].endswith("say-bt.wav"))    # stereo copy for the speaker
         run.down.add(bt)                          # speaker switched off
-        self.assertIsNone(piper.play("x.wav"))
-        self.assertEqual(run.calls[-1], ["aplay", "-q", "x.wav"])
+        self.assertIsNone(piper.play(self.wav))
+        self.assertEqual(run.calls[-1], ["aplay", "-q", self.wav])   # the original for the HAT
         run.down.add(None)
         with self.assertRaises(subprocess.CalledProcessError):
-            piper.play("x.wav")
+            piper.play(self.wav)
+
+    def test_to_stereo_doubles_rate_and_channels(self):
+        out = os.path.join(self.dir, "bt.wav")
+        to_stereo(self.wav, out)
+        channels, rate, samples = read_wav(out)
+        self.assertEqual((channels, rate), (2, 44100))
+        left, right = samples[0::2], samples[1::2]
+        self.assertEqual(left, right)
+        self.assertEqual(list(left), [0, 500, 1000, 0, -1000, -250, 500, 500])   # interpolated
+        write_wav(self.wav, [100, 300, -100, -300], rate=44100, channels=2)        # stereo in
+        to_stereo(self.wav, out)
+        self.assertEqual(list(read_wav(out)[2]), [200, 200, -200, -200])
 
     def test_say_synthesizes_then_plays(self):
         run = FakeRun()
