@@ -544,7 +544,7 @@ Browser ──HTTP──► web-service :8080 ─┬─ /stream.mjpg ──► v
 |---|---|---|
 | **Live** | viewer | Video, drawn boxes (toggleable), status bar (vision online/TPU/FPS/inference time, body status, gamepad connected), **emergency stop button** (always visible), live log of the latest events |
 | **Log** | viewer | Object log with filter (label, time range, minimum score), CSV export |
-| **Admin** | admin | Bluetooth controller, vision mode, services, system |
+| **Admin** | admin | Bluetooth (gamepads, speaker), vision mode, services, system |
 | **System** | admin | Metrics of the last hour as tiles and line charts: CPU, load, temperatures (CPU, TPU), TPU busy (time in inference per second), memory, disks, network, Wi-Fi signal, battery, vision fps/inference, under-voltage (`vcgencmd get_throttled`) and kernel I2C timeouts (Robot HAT not answering). A sample every 5 s (`[metrics]` in web.toml), kept in memory only, pushed as SSE event `metrics` |
 | **Videos** | admin | Recordings of the camera stream (MP4, faces blurred as in the stream), player, download, delete. The detections during a recording are kept next to it (`<id>.boxes.jsonl`, one line per change: video time `t` in s and the objects) and drawn over the video when played (toggleable); they can be rendered into the video later |
 | **Remote** | admin | Remote control: video, virtual joystick (mouse/touch), WASD/arrow keys, a gamepad on the viewing computer (browser Gamepad API), action buttons, speed slider, big STOP. Sends stick facts on `remote/state` while a control is held |
@@ -581,7 +581,7 @@ the arbiter needs the raw per-frame data.
 
 ### 8.4 Admin functions
 
-**Bluetooth controller**
+**Bluetooth** (gamepads and the speaker for the voice)
 - Start/stop scan (runs at most 30 s), show found devices
   live, sort gamepads to the top based on the device class.
 - Pair → trust (`Trusted`, so that the controller later reconnects

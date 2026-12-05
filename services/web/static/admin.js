@@ -20,6 +20,7 @@ let showNameless = false;
 function renderDevices(devices) {
   devicesBody.textContent = "";
   if (!devices.length) {
+    const kind = d.gamepad ? "gamepad" : /^audio/.test(d.icon || "") ? "speaker" : null;
     devicesBody.append(PC.el("tr", {}, PC.el("td", { colspan: "5", class: "muted" }, "No devices yet. Search first.")));
     return;
   }
@@ -27,7 +28,7 @@ function renderDevices(devices) {
   const shown = showNameless ? devices : devices.filter((d) => !nameless.includes(d));
   if (!shown.length) {
     devicesBody.append(PC.el("tr", {}, PC.el("td", { colspan: "5", class: "muted" },
-      "No device with a name found. Is the controller in pairing mode?")));
+      "No device with a name found. Is the device in pairing mode?")));
   }
   for (const d of shown) {
     const actions = PC.el("td", { class: "row" });
@@ -38,8 +39,7 @@ function renderDevices(devices) {
     else add("Disconnect", "disconnect");
     if (d.paired) add("Remove", "remove", "danger");
     devicesBody.append(PC.el("tr", {},
-      PC.el("td", {}, PC.el("strong", {}, d.name), d.gamepad ? " " : null,
-            d.gamepad ? PC.el("span", { class: "tag" }, "gamepad") : null),
+      PC.el("td", {}, PC.el("strong", {}, d.name), kind ? " " : null, kind ? PC.el("span", { class: "tag" }, kind) : null),
       PC.el("td", { class: "num muted" }, d.mac),
       PC.el("td", {}, PC.el("span", { class: "dot " + (d.connected ? "ok" : d.paired ? "warn" : "") }), deviceState(d)),
       PC.el("td", { class: "num" }, d.battery != null ? `${d.battery} %` : ""),
@@ -73,7 +73,7 @@ async function btAction(action, d) {
   try {
     const result = await PC.api("POST", `/api/bluetooth/${action}`, { mac: d.mac });
     if (!result.pending) { busy.delete(d.mac); await loadDevices(); }
-    else PC.toast(action === "pair" ? "Pairing… keep the controller in pairing mode" : "Connecting…");
+    else PC.toast(action === "pair" ? "Pairing… keep the device in pairing mode" : "Connecting…");
   } catch (err) {
     busy.delete(d.mac);
     PC.toast(`${action} failed: ${err.message}`, true);
