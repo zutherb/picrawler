@@ -1,0 +1,7 @@
+{"request": "Was siehst du gerade?", "reply_s": 77.04, "brain": "litert-lm", "agent_seconds": 77.0, "reply": "Ich sehe gerade nichts.", "speech_start_s": 77.09, "speech_end_s": 78.24, "goals": [], "stops": 0}
+{"request": "Wie weit ist das nächste Hindernis vor dir?", "reply_s": 15.27, "brain": "litert-lm", "agent_seconds": 15.3, "reply": "Ich sehe kein Hindernis vor mir.", "speech_start_s": 15.32, "speech_end_s": 16.83, "goals": [], "stops": 0}
+{"request": "Wie heißt du?", "reply_s": 11.23, "brain": "litert-lm", "agent_seconds": 11.2, "reply": "Ich bin PiCrawler.", "speech_start_s": 11.28, "speech_end_s": 12.57, "goals": [], "stops": 0}
+{"request": "Erzähl mir einen kurzen Witz.", "reply_s": 18.04, "brain": "litert-lm", "agent_seconds": 18.0, "reply": "Ich kann dir keinen Witz erzählen, da ich nur ein Roboter bin.", "speech_start_s": 18.08, "speech_end_s": 20.24, "goals": [], "stops": 0}
+{"request": "Setz dich hin.", "reply_s": 29.57, "brain": "litert-lm", "agent_seconds": 29.6, "reply": "Die Körperdienste sind derzeit nicht verfügbar.", "speech_start_s": 29.61, "speech_end_s": 31.41, "goals": [], "stops": 0}
+{"request": "Such die Katze.", "reply_s": 18.84, "brain": "litert-lm", "agent_seconds": 18.8, "reply": "Ich sehe nichts.", "speech_start_s": 18.89, "speech_end_s": 19.99, "goals": [], "stops": 0}
+{"request": "Stopp!", "reply_s": 0.0, "brain": "fast path", "agent_seconds": null, "reply": "Ich stoppe.", "speech_start_s": 0.0, "speech_end_s": 1.04, "goals": [], "stops": 1}

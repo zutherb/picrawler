@@ -4,7 +4,8 @@ Goal: replace the borrowed numbers in `docs/target-architecture.md`
 (section 8a, milestone M-A1) with measurements on our robot: Gemma 4 E2B
 speed and memory, tool-call accuracy with our seven tools, whisper "base"
 vs "small" for German, CPU contention with vision, the effect of
-`Nice=10` / `CPUQuota=300%`, and the end-to-end latency.
+`Nice=10` / `CPUQuota=300%`, the KeywordBrain fallback, the real agent
+service over MQTT, and the end-to-end latency.
 
 **The robot does not move during these tests.** `bench_agent.py` uses the
 real tools, system prompt and model, but a `FakeWorld`: every movement
@@ -95,21 +96,115 @@ throughout, so ±10 % is noise):
 | one sentence (6 words) | 1.6 s | 2.5 s |
 | long sentence (14 words) | 2.4 s | 4.7 s |
 
+A second run right after a reboot (Pi at 50 °C at the start) was faster:
+0.6 s / 1.1 s / 1.7 s for the same three replies (`results/asr.jsonl`,
+first line).
+
+### whisper "base" vs "small" (German)
+
+10 commands spoken by Piper's thorsten voice, 16 kHz, with and without
+white noise (stands in for servo noise), sent to whisper-server exactly as
+`services/sensor_speech/asr.py` does; 3 threads, `nice 10`, all services
+running, Pi at 85-90 °C. Word error rate (WER) after normalising case,
+numbers and "stop/stopp":
+
+| model | noise | WER | sentences without error | latency median (max) |
+|---|---|---|---|---|
+| base | none | 24 % | 4/10 | **2.6 s** (2.7) |
+| base | -30 dB | 42 % | 3/10 | 3.0 s (3.2) |
+| base | -20 dB | 73 % | 0/10 | 3.4 s (3.7) |
+| small | none | **16 %** | 6/10 | 13.4 s (14.1) |
+| small | -30 dB | **18 %** | 6/10 | 14.1 s (14.7) |
+| small | -20 dB | 49 % | 2/10 | 15.9 s (17.3) |
+
+- **small is about 5x slower** (13-16 s vs 2.6-3.4 s) for a third fewer
+  errors. With Gemma's 21 s on top that is too slow; keep **base**.
+- Latency barely depends on the clip length (1-2.6 s of audio): whisper.cpp
+  always runs the encoder on a 30 s window. Shrinking it with
+  whisper-server's `--audio-ctx` (e.g. 512-768 for commands under 10 s)
+  is the obvious next thing to try for both models.
+- Both models mangle the robot's name: "Krabbler" becomes "Krabble"
+  (in every clip) and "Roboter" "Robote". A wake word or name matching in
+  `KeywordBrain` must accept these forms; an initial prompt
+  (`--prompt "Krabbler"`) might also help.
+- base already loses whole words without noise ("Was siehst du gerade?" →
+  "Was ist gerade?"); with noise at -30 dB it produces nonsense in 3 of 10
+  clips. The real microphone next to the servos will be worse than this
+  synthetic test, so the error rates are a lower bound.
+- During the first attempt of this run (base and small servers both loaded,
+  Pi at ~86 °C) the robot became unreachable and had to be power-cycled;
+  the journal just stops, no OOM or kernel error. The repeat after the
+  reboot ran through.
+
+### KeywordBrain (the fallback without a model)
+
+Same 20 commands, `bench_agent.py --brain keywords` (runs anywhere, no
+model; raw data `results/keywords.json`): **12 of 17** tool commands right,
+3 of 3 chat questions correctly not acted on, under 1 ms each.
+
+Failures, all from the order and coverage of `PATTERNS` in
+`services/agent/brains.py`:
+
+- **"Wie weit ist das nächste Hindernis vor dir?" calls `walk forward`.**
+  `\bvor\b` matches "vor dir" and comes before the distance pattern, which
+  only knows "abstand/entfernung". A question makes the robot walk; fix
+  before relying on this brain.
+- "Lauf zwei Schritte nach vorne" is not understood: `\bvor\b` does not
+  match "vorne".
+- "Schau nach links" turns the robot (the `links` pattern), "Schau nach
+  oben" is not understood.
+- "Lauf nach vorne und dreh dich dann nach rechts" only turns: one tool per
+  request, and the first matching pattern wins, not the first command.
+
+### The real agent service over MQTT
+
+`bench_service.py` sends requests to `agent/ask` as the web UI does and
+times the reply on `agent/reply` and `voice/speaking`. The body service was
+stopped (robot sitting), so every movement tool failed at once with "body
+offline" and nothing could move. Pi at 85-86 °C. Raw data:
+`results/service.jsonl`.
+
+| request | brain | until `agent/reply` | reply |
+|---|---|---|---|
+| Was siehst du gerade? (first after start) | litert-lm | **77.0 s** | "Ich sehe gerade nichts." |
+| Wie weit ist das nächste Hindernis vor dir? | litert-lm | 15.3 s | "Ich sehe kein Hindernis vor mir." |
+| Wie heißt du? | litert-lm | 11.2 s | "Ich bin PiCrawler." |
+| Erzähl mir einen kurzen Witz. | litert-lm | 18.0 s | declines politely, no tool |
+| Setz dich hin. | litert-lm | 29.6 s | "Die Körperdienste sind derzeit nicht verfügbar." |
+| Such die Katze. | litert-lm | 18.8 s | "Ich sehe nichts." |
+| Stopp! | fast path | **< 0.01 s** | "Ich stoppe." + one `cmd/stop` |
+
+- **The first request after the service starts is very slow** (77 s, of
+  which 75 s pass before the first tool call). The engine was loaded at
+  boot 14 minutes earlier, so the first conversation still pays for a
+  lazy initialisation or for model pages that have to be read from disk.
+  A warm-up request right after loading (in `LiteRtBrain.__init__` or the
+  agent's start) would move this out of the user's way.
+- After that the real service is as fast as `bench_agent.py`: 11-19 s
+  for requests without movement; "Setz dich hin" took 30 s because the
+  failed tool added a second model round.
+- The stop fast path works as documented: no model involved, `cmd/stop`
+  and the reply within milliseconds.
+- `voice/speaking` turns true 0.05 s after the reply, *before* Piper has
+  synthesised anything, so it does not mark the start of the audio. Add
+  Piper's 0.6-2.4 s for when the robot is actually heard.
+- The tool `distance` answered "No distance reading" although the
+  ultrasonic service was running; probably because the body was offline
+  (not checked). The model turned that into "Ich sehe kein Hindernis".
+- Stopping the body service took longer than its 10 s `TimeoutStopSec`
+  (sitting down on shutdown) and systemd killed it with SIGKILL; the
+  unit ended as `failed`.
+
 ### End-to-end latency (estimate from the parts)
 
-end of speech (VAD `end_ms` 0.7 s) + whisper + Gemma (median 21 s) +
-Piper (1-2.5 s) = **about 23-25 s plus whisper** from the end of a command
-to the start of the spoken reply. The Gemma prompt is the bulk of it.
-Not measured as one chain: injecting a real request would make the real
-agent move the robot.
+end of speech (VAD `end_ms` 0.7 s) + whisper base (2.6-3.4 s) + Gemma
+(median 21 s) + Piper (1-2.5 s) = **about 26-28 s** from the end of a
+command to the start of the spoken reply. The Gemma prompt is the bulk of
+it. Not measured as one chain: injecting a real request would make the
+real agent move the robot.
 
 ### Not finished
 
-- **whisper base vs small:** the first run sent WAVs piped from ffmpeg
-  without a length in the header, so whisper got zero samples (fixed in
-  `bench_asr.py`). The second run stopped when the robot became
-  unreachable (16:20, during the whisper "small" run, at ~86 °C). Re-run
-  with the command below.
 - **Prefix reuse:** `bench_agent.py --reuse-prefix` clones one prepared
   conversation per request instead of re-processing the ~560-token
   prompt. If LiteRT-LM keeps the processed prompt in the clone, the time
@@ -135,6 +230,14 @@ sudo -u crawler nice -n 10 /opt/picrawler/whisper.cpp/build/bin/whisper-server \
   -m ~/agent-spike/models/ggml-small.bin -l de -t 3 --host 127.0.0.1 --port 8092 &
 sudo -u crawler $PY ~/agent-spike/bench_asr.py --noise-db 30 --noise-db 20 \
   --server base=http://127.0.0.1:8082/inference --server small=http://127.0.0.1:8092/inference > results/asr.jsonl
+
+# KeywordBrain (anywhere, from the repo root)
+PICRAWLER_SRC=. python3 spikes/agent/bench_agent.py --brain keywords > spikes/agent/results/keywords.json
+
+# the real service; the body must be stopped so nothing moves
+sudo systemctl stop picrawler-body
+sudo -u picrawler-web $PY ~/agent-spike/bench_service.py --config /etc/picrawler/web.toml > results/service.json
+sudo systemctl start picrawler-body
 ```
 
 Fit a fan first (official Active Cooler or a case fan): without it every

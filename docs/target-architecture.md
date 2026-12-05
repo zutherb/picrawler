@@ -769,10 +769,20 @@ Tool calls: 15 of 17 commands right; "schau nach oben/links" picks the
 `look` tool instead of `do_action` (name clash), and after a successful
 `search` the model sometimes walks on unasked. Vision keeps 15 fps while
 the model runs and costs the model at most ~10 %; `CPUQuota=300%` costs
-nothing measurable. Piper needs 0.9-2.4 s per reply. End to end that is
-about 23-25 s plus whisper. Still open: whisper base vs small, and reusing
-the processed prompt (`--reuse-prefix`). Fit a fan before tuning anything
-else.
+nothing measurable. Piper needs 0.6-2.4 s per reply. whisper "base"
+needs 2.6-3.4 s per command at 24 % word errors (42 % with noise at
+-30 dB); "small" has 16-18 % but needs 13-16 s, so base stays. End to end
+that is about 26-28 s. The real agent service over MQTT
+(body stopped, nothing moved) answers in 11-19 s, but the **first request
+after start took 77 s** (lazy initialisation; a warm-up request at start
+would hide it); the stop fast path replies and sends `cmd/stop` within
+milliseconds. The KeywordBrain fallback gets 12 of 17 commands right but
+turns "Wie weit ist das nächste Hindernis vor dir?" into `walk forward`
+(`\bvor\b` matches before the distance pattern). Still open: reusing the
+processed prompt (`--reuse-prefix`), whisper's `--audio-ctx`, the
+OpenAI-compatible brain (no server configured) and the tests that need
+movement ("such die Katze" until found, "stopp" within one frame). Fit a
+fan before tuning anything else.
 
 ## 9. Configuration (`body.toml`)
 

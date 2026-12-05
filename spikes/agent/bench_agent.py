@@ -28,7 +28,7 @@ import urllib.request
 
 sys.path.insert(0, os.environ.get("PICRAWLER_SRC", "/opt/picrawler/src"))
 
-from services.agent.brains import SYSTEM_PROMPT  # noqa: E402
+from services.agent.brains import SYSTEM_PROMPT, KeywordBrain  # noqa: E402
 from services.agent.tools import build_tools  # noqa: E402
 
 # (German request, expected calls in order; each call is (tool, {arg: allowed values}))
@@ -232,6 +232,27 @@ def benchmark_info(conversation):
     }
 
 
+def keywords_only(args):
+    """Tool-call accuracy and speed of the KeywordBrain on the same cases."""
+    calls = []
+    brain = KeywordBrain(record_calls(build_tools(FakeWorld()), calls), "de")
+    results = []
+    for text, expected in (CASES[:args.cases] if args.cases else CASES):
+        del calls[:]
+        t0 = time.monotonic()
+        reply = brain.ask(text)
+        row = {"request": text, "wall_s": round(time.monotonic() - t0, 4), "calls": list(calls), "reply": reply}
+        row.update(score(expected, calls))
+        results.append(row)
+    tool_rows = [r for r, (_, exp) in zip(results, CASES) if exp]
+    print(json.dumps({"label": args.label or "keywords", "summary": {
+        "cases": len(results),
+        "tool_cases_hit": "%d/%d" % (sum(r["hit"] for r in tool_rows), len(tool_rows)),
+        "no_tool_cases_hit": "%d/%d" % (sum(r["hit"] for r in results if r not in tool_rows),
+                                        len(results) - len(tool_rows)),
+        "max_wall_s": max(r["wall_s"] for r in results)}, "results": results}, ensure_ascii=False))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", default="/var/lib/picrawler/agent/gemma-4-E2B-it.litertlm")
@@ -244,7 +265,11 @@ def main():
     parser.add_argument("--reuse-prefix", action="store_true",
                         help="clone one pre-built conversation per request instead of creating a fresh one")
     parser.add_argument("--label", default="", help="free text stored with the result (scenario name)")
+    parser.add_argument("--brain", choices=("litert", "keywords"), default="litert",
+                        help="keywords: the regex KeywordBrain instead of Gemma (no model, runs anywhere)")
     args = parser.parse_args()
+    if args.brain == "keywords":
+        return keywords_only(args)
 
     import litert_lm
 
