@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PiCrawler videos</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+  <link rel="icon" href="/static/logo-mark.svg" type="image/svg+xml">
+</head>
+<body>
+  <main>
+    <section class="panel">
+      <div class="row">
+        <h2>Videos</h2>
+        <span class="rec-indicator hidden" id="rec-indicator"></span>
+        <span class="muted" id="usage"></span>
+        <button class="record" id="record" title="Record the camera stream">● Record</button>
+      </div>
+      <div class="player hidden" id="player-box">
+        <div class="player-frame">
+          <video id="player" controls playsinline preload="metadata"></video>
+          <canvas id="player-overlay"></canvas>
+        </div>
+        <div class="row">
+          <strong id="player-title"></strong>
+          <span class="muted" id="player-meta"></span>
+          <label class="muted hidden" id="player-boxes-label" title="Object detections recorded with the video"><input type="checkbox" id="player-boxes" checked> boxes</label>
+          <a class="button" id="player-download">Download</a>
+          <button id="player-close">Close</button>
+        </div>
+      </div>
+      <p class="muted hidden" id="empty">No videos yet. Start one with Record, here or on the Live page.</p>
+      <div class="video-grid" id="videos"></div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+  <script src="/static/videos.js"></script>
+</body>
+</html>

@@ -19,6 +19,17 @@ min_score = 0.5
 start_frames = 3
 end_after_s = 2.0
 
+{% if picrawler_web_recording_enabled | bool %}
+[recording]
+dir = "{{ picrawler_web_state_dir }}/recordings"
+max_minutes = {{ picrawler_web_recording_max_minutes }}
+max_total_mb = {{ picrawler_web_recording_max_total_mb }}
+min_free_mb = {{ picrawler_web_recording_min_free_mb }}
+fps = {{ picrawler_web_recording_fps }}
+crf = {{ picrawler_web_recording_crf }}
+preset = "veryfast"
+
+{% endif %}
 [system]
 units = {{ (picrawler_services | map(attribute='name') | map('regex_replace', '^(.*)$', 'picrawler-\\1.service') | list
             + picrawler_sensors | map('regex_replace', '^(.*)$', 'picrawler-sensor@\\1.service') | list) | to_json }}

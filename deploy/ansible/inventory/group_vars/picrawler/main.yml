@@ -2,19 +2,40 @@
 picrawler_robot_id: "1"
 picrawler_user: picrawler
 
-# Set to true after a first manual test on the robot (services/README.md).
-picrawler_services_start: false
+# Start all services at boot. The body does not move at start, it waits
+# for commands (tested on the robot 2026-12-03).
+picrawler_services_start: true
 
 # Sensors that run on the Pi itself, one systemd instance each.
-picrawler_sensors: "{{ ['ultrasonic', 'gamepad'] + (['speech'] if picrawler_speech_enabled | default(true) | bool else []) }}"
+picrawler_sensors: >-
+  {{ ['ultrasonic', 'gamepad']
+     + (['speech'] if picrawler_speech_enabled | default(true) | bool else [])
+     + (['imu'] if picrawler_imu_enabled | default(false) | bool else []) }}
+
+# BNO085 IMU (sensor-imu), off until the module is wired; see services/README.md.
+# picrawler_imu_enabled: true
 
 # Voice stack (USB microphone, whisper.cpp, agent, Piper). See docs section 9.
 # picrawler_speech_enabled: true
-# Gemma 4 E2B as .litertlm (litert-community on Hugging Face); empty = keyword parser only
-picrawler_agent_model_url: ""
+# Gemma 4 E2B as .litertlm (litert-community on Hugging Face, Apache-2.0, not
+# gated); generic CPU build, 2.6 GB. Pinned to a repo commit. Empty = keyword
+# parser only.
+picrawler_agent_model_url: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/2e12bfd869b2962984f97a1f2a26807316d534cc/gemma-4-E2B-it.litertlm
+picrawler_agent_model_sha256: 181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c
+
+# Bluetooth speaker for the voice (Anker Soundcore Mini), via BlueALSA.
+picrawler_bluetooth_speaker: "00:E0:4C:5B:0C:4F"
 
 # MQTT accounts. Passwords come from vault.yml (see vault.example.yml).
-mosquitto_users:
+mosquitto_users: >-
+  {{ picrawler_mqtt_users
+     + (picrawler_mqtt_users_imu if picrawler_imu_enabled | default(false) | bool else []) }}
+picrawler_mqtt_users_imu:
+  - name: sensor-imu
+    role: sensor
+    sensor: imu
+    password: "{{ vault_mqtt_password_sensor_imu }}"
+picrawler_mqtt_users:
   - name: body
     role: body
     password: "{{ vault_mqtt_password_body }}"

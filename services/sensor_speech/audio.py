@@ -23,6 +23,21 @@ def rms(frame):
     return math.sqrt(sum(s * s for s in samples) / len(samples))
 
 
+def downsample(pcm, factor):
+    """Reduce 16-bit mono PCM by an integer factor, averaging each group.
+
+    The average doubles as a simple low-pass filter, enough for speech that
+    whisper transcribes. For microphones without 16 kHz (e.g. 48 kHz only).
+    """
+    if factor == 1:
+        return pcm
+    samples = array.array("h")
+    samples.frombytes(pcm[:len(pcm) - len(pcm) % (2 * factor)])
+    out = array.array("h", (sum(samples[i:i + factor]) // factor
+                            for i in range(0, len(samples), factor)))
+    return out.tobytes()
+
+
 def to_wav(pcm, rate=SAMPLE_RATE):
     out = io.BytesIO()
     with wave.open(out, "wb") as w:

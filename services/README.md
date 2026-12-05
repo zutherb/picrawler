@@ -9,12 +9,13 @@ this (units from `deploy/ansible`). Background: `docs/target-architecture.md`.
 | `services.body` | the only process with access to the servos: validates commands, `MotionExecutor`, watchdog, obstacle interlock | `body` |
 | `services.arbiter` | sensor readings and requests → commands: rules, heartbeat, gamepad/remote, look-around scan (local map), agent goals, optional "wander" | `arbiter` |
 | `services.sensor_ultrasonic` | measures and publishes the distance | `sensor-ultrasonic` |
-| `services.sensor_gamepad` | reads any Bluetooth/USB gamepad via evdev, publishes stick and buttons | `sensor-gamepad` |
-| `services.vision` | camera, MJPEG stream on 127.0.0.1:8081, object detection on the Coral (with bearing and floor distance), free floor ahead for the local map | `sensor-vision` |
-| `services.web` | login, live video with boxes, object log, emergency stop, agent input, admin (Bluetooth, vision mode, services, metrics), MQTT debug page | `ui` |
+| `services.sensor_imu` | BNO085 9-DOF IMU: roll, pitch, yaw, tilt, gyro, acceleration (off by default) | `sensor-imu` |
+| `services.sensor_gamepad` | reads any Bluetooth/USB gamepad via evdev, publishes both sticks, D-pad and buttons (raw HID for pads whose D-pad evdev misses, e.g. the Nimbus) | `sensor-gamepad` |
+| `services.vision` | camera, MJPEG stream on 127.0.0.1:8081 with faces blurred before encoding (also the head end of "person" detections, for faces the face model misses; blanked if face detection fails), object detection on the Coral (with bearing and floor distance), free floor ahead for the local map | `sensor-vision` |
+| `services.web` | login, live video with boxes and a face-blur switch (off: admins only), video recording to MP4 with a Videos tab (admins only; the detections are kept as a box track and drawn over the video), System tab (last hour of CPU, temperatures, TPU busy, memory, network, battery, vision, under-voltage and Robot HAT I2C timeouts; in memory only), object log, emergency stop, agent input, admin (Bluetooth, vision mode, services, metrics), MQTT debug page | `ui` |
 | `services.sensor_speech` | USB microphone, voice activity detection, whisper.cpp → text | `sensor-speech` |
 | `services.agent` | offline language model (Gemma 4 E2B via LiteRT-LM) with robot tools; asks the arbiter for movement; keyword parser as fallback | `agent` |
-| `services.voice` | speaks the agent's replies with Piper | `voice` |
+| `services.voice` | speaks the agent's replies with Piper, on a Bluetooth speaker (BlueALSA) while connected, else the Robot HAT speaker | `voice` |
 | `services.display` | 128x64 I2C OLED: Wi-Fi, IP/temperature, Bluetooth, bars for battery, CPU, RAM, SD, NVMe | `display` (battery only) |
 | `services.common` | config, MQTT connection, message validation, broker ACL (`topics.py`) | – |
 
@@ -81,6 +82,53 @@ Pairing a controller: Admin → "Search", put the pad into pairing mode,
 "Pair". The "Gamepad input" panel shows the button names for
 `picrawler_manual_buttons`.
 
+## IMU (BNO085)
+
+Off by default; set `picrawler_imu_enabled: true` and add
+`vault_mqtt_password_sensor_imu` to `vault.yml`. Publishes
+`sensor/imu/attitude` at 20 Hz:
+`{"roll", "pitch", "yaw", "tilt", "gyro": [x, y, z], "accel": [x, y, z], "ts"}`
+in degrees, deg/s and m/s² in body axes (x forward, y left, z up;
+roll > 0 = right side down, pitch > 0 = nose down, yaw > 0 = turned left).
+It uses the game rotation vector (no magnetometer, the servos would
+disturb it), so yaw is relative to the service start and drifts slowly.
+
+**Wiring.** The IMU shares the Robot HAT's I2C bus (Pi bus 1) with the HAT's
+microcontroller (0x14) and the OLED (0x3C); the BNO085 answers on 0x4A
+(0x4B with DI/ADR bridged). Use the HAT's second I2C connector, or put both
+modules on one connector in parallel:
+
+| BNO085 | Robot HAT I2C connector |
+|---|---|
+| VIN | 3V3 |
+| GND | GND |
+| SDA | SDA |
+| SCL | SCL |
+| PS0, PS1 | open / GND (I2C mode) |
+
+Check with `i2cdetect -y 1`: 14, 3c and 4a must show up. Mount the board
+flat and away from the servos if possible. If its x arrow does not point
+forward, set `mount_yaw_deg` (or `upside_down`), then read roll/pitch while
+the crawler stands on a level floor and enter them as `roll_offset_deg` and
+`pitch_offset_deg`.
+
+The arbiter then gets a `tipover_stop` rule (see "Safety behavior" below).
+
+**If reads fail.** The BNO085 stretches the I2C clock, which the Pi's I2C
+controller handles badly. The service resets the chip after 5 failed reads
+in a row and reports `"status": "error"` meanwhile. If that happens often,
+give the IMU its own software I2C bus on the HAT's free pins D0 (GPIO17)
+and D1 (GPIO4), so the servo controller's bus is never affected. In
+`/boot/firmware/config.txt`:
+
+```
+dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=17,i2c_gpio_scl=4
+```
+
+wire SDA to D0 and SCL to D1, reboot, check with `i2cdetect -y 3` and set
+`bus: 3` in `picrawler_sensor_settings.imu`. (D2/D3 are taken by the
+ultrasonic sensor.)
+
 ## Voice and agent
 
 Speak with the wake word first: "Crawler, geh zwei Schritte vorwärts",
@@ -96,7 +144,11 @@ with `picrawler_agent_remote_url` (OpenAI-compatible server, e.g.
 `llama-server` or Ollama); it is skipped while unreachable.
 
 Needs a USB microphone (`arecord -l` must list it). The speaker is the
-Robot HAT's.
+Robot HAT's, or a Bluetooth speaker: set `picrawler_bluetooth_speaker` (MAC)
+in the inventory and pair it once (web admin page, Bluetooth). Ansible then
+installs BlueALSA (A2DP source only, no login session needed, PipeWire kept
+away from Bluetooth); the voice plays to `bluealsa:DEV=<mac>` while the
+speaker is connected and falls back to the Robot HAT speaker otherwise.
 
 ## On a Mac without a Pi
 
@@ -158,6 +210,11 @@ they run alone. Requires `paho-mqtt>=2`, plus `aiohttp` for the web UI.
   crawler can turn or back away from a wall. The body has its own interlock
   for the same case (`[interlock]` in body.toml), so this also holds when
   the arbiter is down.
+- With the IMU: tipped over (`tilt` above `picrawler_tipover_tilt_deg`,
+  default 60°, median of 5 readings) → `cmd/stop` with reason
+  `tipped_over`, repeated every 0.5 s while it lies there, so the 1 s
+  lockout holds until it is upright again. Unlike the obstacle stop this
+  lives only in the arbiter.
 - Precedence of goal sources in the arbiter: gamepad/remote > scan > agent >
   wander. None of them beats the safety stop.
 - Broker rights per service are defined in `services/common/topics.py`.

@@ -1,0 +1,42 @@
+---
+# Lines are matched one by one (not as a block), so settings that are
+# already there, e.g. added by hand, do not trigger a reboot.
+- name: Enable external PCIe in config.txt
+  ansible.builtin.lineinfile:
+    path: "{{ pcie_config_file }}"
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+  loop:
+    - { regexp: '^dtparam=pciex1$', line: 'dtparam=pciex1' }
+    - { regexp: '^dtparam=pciex1_gen=', line: 'dtparam=pciex1_gen={{ pcie_gen }}' }
+  register: pcie_config
+
+# The Coral driver does not work with the Pi 5's default 16K page kernel.
+- name: Configure the Coral (4K page kernel, MSI overlay)
+  ansible.builtin.lineinfile:
+    path: "{{ pcie_config_file }}"
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+  loop:
+    - { regexp: '^kernel=', line: 'kernel=kernel8.img' }
+    - { regexp: '^dtoverlay=pciex1-compat-pi5', line: 'dtoverlay=pciex1-compat-pi5,no-mip' }
+  register: pcie_coral_config
+  when: pcie_coral_enabled | bool
+
+- name: Reboot for the PCIe settings
+  ansible.builtin.reboot:
+    msg: "Reboot for PCIe / Coral settings in config.txt"
+  when: >-
+    (pcie_reboot_allowed | bool)
+    and (pcie_config is changed or pcie_coral_config is changed)
+
+- name: Stop when a manual reboot is needed
+  ansible.builtin.fail:
+    msg: "config.txt changed; reboot the Pi and run the playbook again."
+  when: >-
+    not (pcie_reboot_allowed | bool)
+    and (pcie_config is changed or pcie_coral_config is changed)
+
+- name: Install the Coral driver
+  ansible.builtin.include_tasks: coral.yml
+  when: pcie_coral_enabled | bool

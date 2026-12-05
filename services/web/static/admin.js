@@ -13,13 +13,23 @@ function deviceState(d) {
   return "found";
 }
 
+// Phones, watches and trackers nearby advertise without a name; BlueZ then
+// shows only the address. Fold those away so the controller stands out.
+let showNameless = false;
+
 function renderDevices(devices) {
   devicesBody.textContent = "";
   if (!devices.length) {
     devicesBody.append(PC.el("tr", {}, PC.el("td", { colspan: "5", class: "muted" }, "No devices yet. Search first.")));
     return;
   }
-  for (const d of devices) {
+  const nameless = devices.filter((d) => d.named === false && !d.paired);
+  const shown = showNameless ? devices : devices.filter((d) => !nameless.includes(d));
+  if (!shown.length) {
+    devicesBody.append(PC.el("tr", {}, PC.el("td", { colspan: "5", class: "muted" },
+      "No device with a name found. Is the controller in pairing mode?")));
+  }
+  for (const d of shown) {
     const actions = PC.el("td", { class: "row" });
     const add = (label, action, cls) => actions.append(
       PC.el("button", { class: cls || "", onclick: () => btAction(action, d), ...(busy.has(d.mac) ? { disabled: "" } : {}) }, label));
@@ -34,6 +44,13 @@ function renderDevices(devices) {
       PC.el("td", {}, PC.el("span", { class: "dot " + (d.connected ? "ok" : d.paired ? "warn" : "") }), deviceState(d)),
       PC.el("td", { class: "num" }, d.battery != null ? `${d.battery} %` : ""),
       actions));
+  }
+  if (nameless.length) {
+    const label = showNameless
+      ? "Hide devices without a name"
+      : `${nameless.length} device${nameless.length === 1 ? "" : "s"} without a name (phones, trackers …): show`;
+    devicesBody.append(PC.el("tr", {}, PC.el("td", { colspan: "5", class: "muted" },
+      PC.el("button", { onclick: () => { showNameless = !showNameless; renderDevices(lastDevices); } }, label))));
   }
 }
 
@@ -90,7 +107,12 @@ PC.on("bluetooth", (msg) => {
 // --- gamepad input ---
 
 PC.on("gamepad", (s) => {
-  document.getElementById("pad-xy").textContent = `${Number(s.x).toFixed(2)} / ${Number(s.y).toFixed(2)}`;
+  const pair = (x, y) => `${Number(x || 0).toFixed(2)} / ${Number(y || 0).toFixed(2)}`;
+  document.getElementById("pad-xy").textContent = pair(s.x, s.y);
+  document.getElementById("pad-right").textContent = pair(s.rx, s.ry);
+  const [dx, dy] = Array.isArray(s.dpad) ? s.dpad : [0, 0];
+  const dirs = [dy < 0 ? "up" : dy > 0 ? "down" : "", dx < 0 ? "left" : dx > 0 ? "right" : ""].filter(Boolean);
+  document.getElementById("pad-dpad").textContent = dirs.length ? dirs.join(" + ") : "–";
   const pressed = s.buttons || [];
   document.getElementById("pad-buttons").textContent = pressed.length ? pressed.join(", ") : "–";
   if (pressed.length) document.getElementById("pad-last").textContent = pressed[pressed.length - 1];

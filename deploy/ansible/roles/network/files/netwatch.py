@@ -6,10 +6,14 @@
 Standard library plus nmcli/iw. Rules:
 - Connected to a known network: nothing to do.
 - Not connected for `boot_grace_s` after start (or later for `lost_s`):
-  bring the hotspot up.
+  first switch the radio off and on once and give NetworkManager
+  `reset_wait_s` more; only then bring the hotspot up. The Pi's brcmfmac
+  chip sometimes stops answering (auth timeouts at boot, or after AP mode)
+  until the radio is reset.
 - Hotspot active and nobody connected to it for `idle_s`: every `retry_s`
   take it down and let NetworkManager try the known networks for
-  `probe_s`; if that fails, the hotspot comes back. With a phone connected
+  `probe_s` (radio reset first, for the same reason); if that fails, the
+  hotspot comes back. With a phone connected
   the hotspot stays, so the connection never drops under you.
 The state goes to a JSON file for the OLED and the web UI.
 """
@@ -63,8 +67,10 @@ def mode_of(state, connection, hotspot):
 class Watch:
     """The decisions, without side effects (testable)."""
 
-    def __init__(self, boot_grace_s=45, lost_s=20, idle_s=120, retry_s=600, probe_s=40, start=0.0):
+    def __init__(self, boot_grace_s=45, lost_s=20, idle_s=120, retry_s=600, probe_s=40, reset_wait_s=40,
+                 start=0.0):
         self.boot_grace_s = boot_grace_s
+        self.reset_wait_s = reset_wait_s
         self.lost_s = lost_s
         self.idle_s = idle_s
         self.retry_s = retry_s
@@ -74,11 +80,12 @@ class Watch:
         self.hotspot_since = None
         self.last_station = None
         self.probing_since = None
+        self.reset_at = None          # radio reset in this offline spell
 
     def decide(self, mode, stations, now):
-        """Returns 'hotspot_up', 'probe' or None."""
+        """Returns 'reset_radio', 'hotspot_up', 'probe' or None."""
         if mode == "client":
-            self.offline_since = self.hotspot_since = self.probing_since = None
+            self.offline_since = self.hotspot_since = self.probing_since = self.reset_at = None
             return None
         if mode == "hotspot":
             self.offline_since = self.probing_since = None
@@ -92,9 +99,17 @@ class Watch:
                 self.probing_since = now
                 return "probe"
             return None
+        if mode == "connecting" and self.reset_at is None:
+            return None
+        # mode == "none", or still connecting after the radio reset
+        if self.reset_at is not None:
+            if now - self.reset_at < self.reset_wait_s:
+                return None
+            self.reset_at = None
+            self.offline_since = now
+            return "hotspot_up"
         if mode == "connecting":
             return None
-        # mode == "none"
         if self.probing_since is not None:
             if now - self.probing_since < self.probe_s:
                 return None          # give NetworkManager time to find a known network
@@ -104,8 +119,18 @@ class Watch:
             self.offline_since = now
         grace = self.boot_grace_s if now - self.start < self.boot_grace_s else self.lost_s
         if now - self.offline_since >= grace:
-            return "hotspot_up"
+            self.reset_at = now
+            return "reset_radio"
         return None
+
+
+def reset_radio(interface):
+    """Switch Wi-Fi off and on and let NetworkManager pick a known network."""
+    run("nmcli", "radio", "wifi", "off")
+    time.sleep(3)
+    run("nmcli", "radio", "wifi", "on")
+    time.sleep(5)
+    run("nmcli", "device", "connect", interface, timeout=40)
 
 
 def write_status(path, status):
@@ -133,15 +158,18 @@ def main():
         mode = mode_of(state, connection, args.hotspot)
         stations = station_count(args.interface) if mode == "hotspot" else 0
         action = watch.decide(mode, stations, time.monotonic())
-        if action == "hotspot_up":
+        if action == "reset_radio":
+            print("netwatch: no Wi-Fi yet, resetting the radio before falling back", flush=True)
+            reset_radio(args.interface)
+        elif action == "hotspot_up":
             print("netwatch: no known Wi-Fi, starting the hotspot", flush=True)
             run("nmcli", "connection", "up", args.hotspot, timeout=40)
         elif action == "probe":
             print("netwatch: hotspot idle, looking for known Wi-Fi", flush=True)
             run("nmcli", "connection", "down", args.hotspot)
-            # let NetworkManager pick the best known network (the hotspot
+            # NetworkManager picks the best known network (the hotspot
             # profile has autoconnect off, so it is never chosen here)
-            run("nmcli", "device", "connect", args.interface, timeout=40)
+            reset_radio(args.interface)
         write_status(args.status, {
             "mode": mode, "connection": connection, "clients": stations,
             "ip": HOTSPOT_IP if mode == "hotspot" else None, "ts": time.time(),

@@ -15,14 +15,19 @@ from services.common import config
 from services.common.mqtt import make_bus
 
 from .asr import AsrError, FakeAsr, WhisperServer
-from .audio import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, to_wav
+from .audio import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, downsample, to_wav
 
 TEXT_TOPIC = "sensor/speech/text"
 STATUS_TOPIC = "sensor/speech/status"
 
 
 class Microphone:
-    """16 kHz mono capture via PyAudio (python3-pyaudio from apt)."""
+    """16 kHz mono capture via PyAudio (python3-pyaudio from apt).
+
+    Opens the device at 16 kHz, or at a multiple of it (48/32 kHz) and
+    downsamples: raw ALSA hw devices of cheap USB microphones often offer
+    only 44.1/48 kHz, and no resampling plug device may be listed.
+    """
 
     def __init__(self, device_name=""):
         import pyaudio
@@ -36,11 +41,24 @@ class Microphone:
                 break
         if index is None:
             raise RuntimeError("no input device%s" % (" matching %r" % device_name if device_name else ""))
-        self._stream = self._pa.open(format=pyaudio.paInt16, channels=1, rate=SAMPLE_RATE, input=True,
-                                     input_device_index=index, frames_per_buffer=FRAME_SAMPLES)
+        self._factor = None
+        for factor in (1, 3, 2):
+            try:
+                if self._pa.is_format_supported(SAMPLE_RATE * factor, input_device=index, input_channels=1,
+                                                input_format=pyaudio.paInt16):
+                    self._factor = factor
+                    break
+            except ValueError:
+                continue
+        if self._factor is None:
+            raise RuntimeError("%s supports neither 16, 32 nor 48 kHz" % self.name)
+        self._stream = self._pa.open(format=pyaudio.paInt16, channels=1, rate=SAMPLE_RATE * self._factor,
+                                     input=True, input_device_index=index,
+                                     frames_per_buffer=FRAME_SAMPLES * self._factor)
 
     def read(self):
-        return self._stream.read(FRAME_SAMPLES, exception_on_overflow=False)
+        pcm = self._stream.read(FRAME_SAMPLES * self._factor, exception_on_overflow=False)
+        return downsample(pcm, self._factor)
 
     def close(self):
         self._stream.stop_stream()

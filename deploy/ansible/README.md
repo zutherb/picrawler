@@ -6,11 +6,15 @@ Sets up a Raspberry Pi (Raspberry Pi OS Bookworm) for the PiCrawler:
 |---|---|
 | `base` | apt packages, enables I2C (reboots if needed), system user `picrawler` in `i2c`/`gpio` |
 | `network` | Wi-Fi hotspot fallback: own Wi-Fi `PiCrawler-1` (10.42.0.1) when no known network is in range, back to the known one when the hotspot is idle |
+| `pcie` | `config.txt` for the HatDrive! AI: external PCIe (Gen 2), 4K page kernel and MSI overlay for the Coral (reboots if needed); gasket/apex driver from a pinned fork via DKMS, udev rule for group `apex` |
 | `storage` | NVMe as data disk: code, venv, models, logs, journal, Mosquitto data, apt cache and swap move there; `/tmp` in RAM. The system stays on the SD card (no NVMe boot behind the HatDrive! AI switch) |
 | `mosquitto` | broker with login only, hashed passwords, ACLs as in `docs/target-architecture.md` |
 | `picrawler` | code to `/opt/picrawler/src`, venv, `robot_hat`, configs in `/etc/picrawler`, systemd units + `picrawler.target`, Coral test model, web TLS certificate, polkit rule for the web user |
 
 ## One-time setup
+
+The controller needs GNU rsync 3.1 or newer. macOS ships openrsync, which
+lacks `--chown`; install the real one with `brew install rsync`.
 
 ```bash
 cd deploy/ansible
@@ -76,7 +80,9 @@ sudo systemctl stop picrawler.target
 | `mosquitto_users` | body, arbiter, sensors, ui | MQTT accounts with role → ACL |
 | `mosquitto_listen_address` | `127.0.0.1` | non-local only with `mosquitto_allow_plaintext_remote: true` (no TLS yet) |
 | `picrawler_robot_hat_version` | `2.5.x` | pin to a commit SHA for reproducible installs |
-| `base_reboot_allowed` | `true` | automatic reboot after enabling I2C |
+| `base_reboot_allowed` | `true` | automatic reboot after enabling I2C (and, via `pcie_reboot_allowed`, after PCIe changes) |
+| `pcie_coral_enabled` | `true` | 4K page kernel + gasket driver for the Coral; `false` keeps only PCIe for the NVMe |
+| `pcie_gasket_version` | fork commit | gasket driver commit, tested with kernel 6.18 |
 | `network_hotspot_enabled` | `true` | hotspot fallback; password in `vault_hotspot_psk` (8-63 characters) |
 | `network_hotspot_band` / `_channel` | `bg` / `6` | `a` / `36` for 5 GHz (leaves 2.4 GHz to Bluetooth, not every phone supports it) |
 | `network_wifi_networks` | `[]` | optional client networks to add (Imager settings are kept) |

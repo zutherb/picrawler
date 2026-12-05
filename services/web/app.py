@@ -11,6 +11,7 @@ from services.common.mqtt import encode
 
 from .bluetooth import BluetoothError
 from .hardware import assess
+from .recorder import MjpegParser, Recorder, RecorderError
 from .system import SystemActionError
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -78,6 +79,7 @@ class WebApp:
         self.bluetooth = bluetooth
         self.system = system
         self.demo = None                  # services/web/demo.py DemoPlayer in the mock
+        self.metrics = None               # services/web/metrics.py MetricsHistory, set by serve()
         self.store = store
         self.fake = fake
         self.monitor = monitor
@@ -85,6 +87,10 @@ class WebApp:
         self.secure_cookie = bool(self.http_cfg.get("cert"))
         self.vision_stream = self.http_cfg.get("vision_stream", "http://127.0.0.1:8081/stream.mjpg")
         self._tasks = set()
+        rec_cfg = cfg.get("recording", {})
+        self.recorder = Recorder(rec_cfg.get("dir", "/var/lib/picrawler-web/recordings"), self.camera_frames,
+                                 rec_cfg, on_change=lambda status: self.hub.push("recording", status))
+        state.on_detections = lambda payload: self.recorder.add_detections(payload)
 
     def build(self):
         app = web.Application(middlewares=[self.security_headers, self.authenticate], client_max_size=64 * 1024)
@@ -97,6 +103,15 @@ class WebApp:
         r.add_get("/admin", self.page("admin.html", admin=True))
         r.add_get("/mqtt", self.page("mqtt.html", admin=True))
         r.add_get("/remote", self.page("remote.html", admin=True))
+        r.add_get("/videos", self.page("videos.html", admin=True))
+        r.add_get("/system", self.page("system.html", admin=True))
+        r.add_get("/api/metrics", self.metrics_json)
+        r.add_get("/recordings/{name}", self.recording_file)
+        r.add_get("/api/recordings", self.recordings)
+        r.add_post("/api/recording/start", self.recording_start)
+        r.add_post("/api/recording/stop", self.recording_stop)
+        r.add_post("/api/recordings/{rec_id}/delete", self.recording_delete)
+        r.add_get("/api/recordings/{rec_id}/boxes", self.recording_boxes)
         r.add_get("/stream.mjpg", self.stream)
         r.add_get("/events", self.events)
         r.add_get("/api/me", self.me)
@@ -105,6 +120,7 @@ class WebApp:
         r.add_get("/api/log/labels", self.log_labels)
         r.add_post("/api/stop", self.stop)
         r.add_post("/api/vision/mode", self.vision_mode)
+        r.add_post("/api/vision/privacy", self.vision_privacy)
         r.add_post("/api/agent/ask", self.agent_ask)
         r.add_post("/api/remote", self.remote)
         r.add_post("/api/map/scan", self.map_scan)
@@ -201,7 +217,7 @@ class WebApp:
 
     async def events(self, request):
         recent = list(reversed(self.store.query(limit=30)))
-        initial = [("status", self.state.snapshot), ("history", recent)]
+        initial = [("status", self.state.snapshot), ("history", recent), ("recording", self.recorder.status)]
         if self.state.local_map is not None:
             initial.append(("map", self.state.local_map))
         return await self.sse(request, self.hub, initial)
@@ -249,21 +265,92 @@ class WebApp:
                 return json_error(503, "vision stream unavailable")
         return response
 
-    async def _fake_stream(self, request):
+    async def _fake_frames(self):
         from services.vision.camera import TESTCARD
         with open(TESTCARD, "rb") as f:
             testcard = f.read()
+        while True:
+            yield self.demo.frame() if self.demo else testcard
+            await asyncio.sleep(1.0 / self.demo.fps if self.demo else 0.2)
+
+    async def _fake_stream(self, request):
         response = web.StreamResponse(headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"})
         await response.prepare(request)
         try:
-            while True:
-                frame = self.demo.frame() if self.demo else testcard
+            async for frame in self._fake_frames():
                 await response.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n%s\r\n"
                                      % (len(frame), frame))
-                await asyncio.sleep(1.0 / self.demo.fps if self.demo else 0.2)
         except (ConnectionResetError, asyncio.CancelledError):
             pass
         return response
+
+    async def camera_frames(self):
+        """JPEG frames of the camera stream as the browser gets them (for recordings)."""
+        try:
+            async with ClientSession(timeout=ClientTimeout(total=None, sock_connect=3, sock_read=10)) as client:
+                async with client.get(self.vision_stream) as upstream:
+                    if upstream.status != 200:
+                        raise ClientError("vision stream answered %d" % upstream.status)
+                    parser = MjpegParser()
+                    async for chunk in upstream.content.iter_any():
+                        for frame in parser.feed(chunk):
+                            yield frame
+                    return
+        except (ClientError, OSError, asyncio.TimeoutError):
+            if not self.fake:
+                raise
+        async for frame in self._fake_frames():
+            yield frame
+
+    # --- recordings ---
+
+    @requires_admin
+    async def recording_start(self, request):
+        blur = (self.state.snapshot.get("vision") or {}).get("blur_faces")
+        try:
+            return web.json_response(await self.recorder.start(request[SESSION]["user"], blur_faces=blur))
+        except RecorderError as e:
+            return json_error(e.status, str(e))
+
+    @requires_admin
+    async def recording_stop(self, request):
+        try:
+            return web.json_response(await self.recorder.stop("stopped by %s" % request[SESSION]["user"]))
+        except RecorderError as e:
+            return json_error(e.status, str(e))
+
+    @requires_admin
+    async def recordings(self, request):
+        return web.json_response({"recordings": self.recorder.list(), "usage": self.recorder.usage(),
+                                  "recording": self.recorder.status})
+
+    @requires_admin
+    async def recording_delete(self, request):
+        try:
+            self.recorder.delete(request.match_info["rec_id"])
+        except RecorderError as e:
+            return json_error(e.status, str(e))
+        return web.json_response({"ok": True})
+
+    @requires_admin
+    async def recording_boxes(self, request):
+        try:
+            track = self.recorder.boxes(request.match_info["rec_id"])
+        except RecorderError as e:
+            return json_error(e.status, str(e))
+        return web.json_response({"track": track}, headers={"Cache-Control": "private, max-age=3600"})
+
+    async def recording_file(self, request):
+        if request[SESSION]["role"] != "admin":
+            return json_error(403, "admin only")
+        rec_id, _, ext = request.match_info["name"].rpartition(".")
+        path = self.recorder.path(rec_id, ext) if ext in ("mp4", "jpg") else None
+        if path is None or not os.path.isfile(path):
+            return json_error(404, "no such recording")
+        headers = {"Cache-Control": "private, max-age=3600"}
+        if ext == "mp4" and request.query.get("download"):
+            headers["Content-Disposition"] = 'attachment; filename="picrawler-%s.mp4"' % rec_id
+        return web.FileResponse(path, headers=headers)
 
     # --- log ---
 
@@ -312,6 +399,17 @@ class WebApp:
         if mode not in VISION_MODES:
             return json_error(400, "unknown mode")
         self.bus.publish("vision/mode", {"id": os.urandom(8).hex(), "mode": mode, "ts": time.time()}, 1, False)
+        return web.json_response({"ok": True})
+
+    async def vision_privacy(self, request):
+        """Face blurring in the stream: everyone may switch it on, only admins off."""
+        blur = (await read_json(request)).get("blur_faces")
+        if not isinstance(blur, bool):
+            return json_error(400, "blur_faces must be true or false")
+        if not blur and request[SESSION]["role"] != "admin":
+            return json_error(403, "admin only")
+        self.bus.publish("vision/privacy", {"id": os.urandom(8).hex(), "blur_faces": blur,
+                                            "user": request[SESSION]["user"], "ts": time.time()}, 1, False)
         return web.json_response({"ok": True})
 
     @requires_admin
@@ -450,6 +548,15 @@ class WebApp:
     @requires_admin
     async def system_info(self, request):
         return web.json_response({"services": await self.system.services(), "info": await self.system.info()})
+
+    @requires_admin
+    async def metrics_json(self, request):
+        try:
+            since = float(request.query["since"]) if "since" in request.query else None
+        except ValueError:
+            return json_error(400, "since must be a number")
+        samples = self.metrics.history(since) if self.metrics else []
+        return web.json_response({"period_s": self.metrics.period_s if self.metrics else None, "samples": samples})
 
     @requires_admin
     async def system_hardware(self, request):

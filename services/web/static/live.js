@@ -34,6 +34,72 @@ PC.on("detections", (d) => {
   document.getElementById("objects").textContent = labels.length ? labels.join(", ") : "";
 });
 
+// --- face blurring (done in the vision service, before the stream leaves the robot) ---
+
+const blur = document.getElementById("blur");
+const blurLabel = document.getElementById("blur-label");
+let blurPending = false;
+
+blur.addEventListener("change", async () => {
+  blurPending = true;
+  blur.disabled = true;
+  try {
+    await PC.api("POST", "/api/vision/privacy", { blur_faces: blur.checked });
+  } catch (err) {
+    blur.checked = !blur.checked;
+    PC.toast("Face blurring: " + err.message, true);
+  }
+  blurPending = false;
+});
+
+function showBlur(v) {
+  if (blurPending) return;
+  const on = online(v) && v.blur_faces !== false;
+  const admin = PC.me && PC.me.role === "admin";
+  blur.checked = on;
+  // switching off is for admins; everyone may switch it on
+  blur.disabled = !online(v) || (on && !admin);
+  blurLabel.title = !online(v) ? "vision service offline"
+    : on && !admin ? "only admins can switch face blurring off"
+    : on ? `faces in view: ${v.faces ?? 0}` : "faces are NOT blurred";
+}
+
+// --- recording (everyone sees that it runs, admins start and stop it) ---
+
+const recButton = document.getElementById("record");
+const recIndicator = document.getElementById("rec-indicator");
+let recording = { active: false };
+
+function showRecording(r) {
+  recording = r || { active: false };
+  recIndicator.classList.toggle("hidden", !recording.active);
+  recButton.classList.toggle("recording", !!recording.active);
+  if (recording.active) {
+    recIndicator.textContent = `● REC ${PC.duration(recording.elapsed_s)}`;
+    recIndicator.title = `recording by ${recording.user}, ${PC.size(recording.size)}`;
+    recButton.textContent = "■ Stop recording";
+  } else {
+    recButton.textContent = "● Record";
+  }
+}
+PC.on("recording", (r) => {
+  const ended = recording.active && !r.active;
+  showRecording(r);
+  if (ended && r.last && PC.me.role === "admin") {
+    PC.toast(`Recording saved (${PC.duration(r.last.duration_s)}, ${r.last.reason}). See Videos.`, r.last.reason === "error");
+  }
+});
+
+recButton.addEventListener("click", async () => {
+  recButton.disabled = true;
+  try {
+    await PC.api("POST", recording.active ? "/api/recording/stop" : "/api/recording/start", {});
+  } catch (err) {
+    PC.toast("Recording: " + err.message, true);
+  }
+  recButton.disabled = false;
+});
+
 // --- OLED mirror ---
 
 const oled = document.getElementById("oled");
@@ -163,6 +229,7 @@ PC.on("status", (s) => {
   tiles.append(tile("Motion", motion, m.status === "error" ? "bad" : m.status === "running" ? "warn" : "ok"));
   tiles.append(tile("Arbiter", online(s.arbiter) ? "online" : "offline", online(s.arbiter) ? "ok" : "bad"));
   const v = s.vision || {};
+  showBlur(v);
   const vtext = online(v) ? `${v.mode}${v.tpu ? "" : ", no TPU"} · ${v.fps ?? "?"} fps` : "offline";
   tiles.append(tile("Vision", vtext, !online(v) ? "bad" : (v.error || !v.tpu) ? "warn" : "ok"));
   if (online(v) && v.inference_ms != null) tiles.append(tile("Inference", `${v.inference_ms} ms`, "ok"));
@@ -208,7 +275,10 @@ document.getElementById("agent-form").addEventListener("submit", async (e) => {
 });
 
 PC.init("live").then(() => {
-  if (PC.me.role === "admin") document.getElementById("agent-panel").classList.remove("hidden");
+  if (PC.me.role === "admin") {
+    document.getElementById("agent-panel").classList.remove("hidden");
+    recButton.classList.remove("hidden");
+  }
   startVideo();
   loadOled();
   requestAnimationFrame(draw);

@@ -34,3 +34,15 @@ port = 8081
 model = "{{ picrawler_vision_model_dir }}/{{ picrawler_vision_model_url | basename }}"
 labels = "{{ picrawler_vision_model_dir }}/{{ picrawler_vision_labels_url | basename }}"
 threshold = {{ picrawler_vision_threshold }}
+
+# Face blurring in the stream (services/vision/privacy.py). vision/privacy
+# switches it at run time; a restart goes back to this value.
+[privacy]
+blur_faces = {{ picrawler_vision_blur_faces | to_json }}
+model = "{{ picrawler_vision_model_dir }}/{{ picrawler_vision_face_model_url | basename }}"
+threshold = {{ picrawler_vision_face_threshold }}
+margin = 0.3     # grow face boxes by this share of their size on each side
+hold_s = 0.5     # keep blurring a face this long after it was last seen
+stale_s = 1.0    # blank the stream when face detection stalls this long
+block = 16       # pixel block size
+blur_people = true  # also blur the head end of "person" detections (faces the face model misses)

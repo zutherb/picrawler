@@ -1,7 +1,9 @@
 """Camera sources: picamera2 on the Pi, a test card for --fake.
 
 Both deliver JPEG frames for the stream into a FrameBuffer and small RGB
-arrays (the "lores" stream) for inference.
+arrays (the "lores" stream) for inference. `set_filter(fn)` installs a
+function that changes every stream frame in place before it is encoded
+(face blurring, services/vision/privacy.py).
 """
 import io
 import os
@@ -72,6 +74,20 @@ class PiCamera:
         self._encoder = JpegEncoder(q=quality)
         self._output = FileOutput(_JpegSink(buffer))
 
+    def set_filter(self, fn):
+        """fn(HxWx3 uint8 array) edits the main frame in place before JPEG encoding.
+
+        picamera2 runs pre_callback before the request reaches the encoder;
+        MappedArray maps only "main", so the lores frames stay raw.
+        """
+        from picamera2 import MappedArray
+
+        def callback(request):
+            with MappedArray(request, "main") as m:
+                fn(m.array)
+
+        self._cam.pre_callback = callback
+
     def start(self):
         self._cam.start_recording(self._encoder, self._output)
 
@@ -87,20 +103,44 @@ class PiCamera:
 
 
 class FakeCamera:
-    def __init__(self, buffer, fps=10, **_):
+    def __init__(self, buffer, fps=10, quality=70, **_):
         self._buffer = buffer
         self._period = 1.0 / fps
+        self._quality = quality
         with open(TESTCARD, "rb") as f:
             self._jpeg = f.read()
+        self._filter = None
+        self._rgb = None
         self._stopping = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def set_filter(self, fn):
+        """Like PiCamera.set_filter; needs Pillow to decode the test card."""
+        try:
+            import numpy as np
+            from PIL import Image
+            self._rgb = np.asarray(Image.open(io.BytesIO(self._jpeg)).convert("RGB")).copy()
+            self._filter = fn
+        except ImportError:
+            print("camera: Pillow/numpy missing, fake stream is not filtered")
 
     def start(self):
         self._thread.start()
 
+    def frame(self):
+        """One JPEG for the stream, filtered if a filter is set."""
+        if self._filter is None:
+            return self._jpeg
+        from PIL import Image
+        img = self._rgb.copy()
+        self._filter(img)
+        out = io.BytesIO()
+        Image.fromarray(img).save(out, "JPEG", quality=self._quality)
+        return out.getvalue()
+
     def _run(self):
         while not self._stopping.wait(self._period):
-            self._buffer.put(self._jpeg)
+            self._buffer.put(self.frame())
 
     def capture_lores(self):
         time.sleep(self._period)

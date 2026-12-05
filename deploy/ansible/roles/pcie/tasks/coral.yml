@@ -1,0 +1,115 @@
+---
+- name: Read the page size
+  ansible.builtin.command: getconf PAGESIZE
+  register: pcie_pagesize
+  changed_when: false
+  check_mode: false
+
+- name: Check that the 4K page kernel runs
+  ansible.builtin.assert:
+    that: pcie_pagesize.stdout | trim == "4096"
+    fail_msg: "Page size is {{ pcie_pagesize.stdout }}; kernel=kernel8.img is not active yet (reboot)."
+    quiet: true
+
+- name: Install DKMS and kernel headers
+  ansible.builtin.apt:
+    name: [dkms, git, "{{ pcie_kernel_headers }}"]
+    state: present
+
+- name: Fetch the gasket driver source
+  ansible.builtin.git:
+    repo: "{{ pcie_gasket_repo }}"
+    version: "{{ pcie_gasket_version }}"
+    dest: /usr/local/src/gasket-driver
+    force: true
+  register: pcie_gasket_git
+
+- name: Create the DKMS source directory
+  ansible.builtin.file:
+    path: "{{ pcie_gasket_src }}"
+    state: directory
+    mode: "0755"
+
+- name: Copy the driver source for DKMS
+  ansible.builtin.copy:
+    src: /usr/local/src/gasket-driver/src/
+    dest: "{{ pcie_gasket_src }}/"
+    remote_src: true
+    mode: preserve
+  register: pcie_gasket_copy
+
+- name: Write dkms.conf
+  ansible.builtin.copy:
+    dest: "{{ pcie_gasket_src }}/dkms.conf"
+    content: |
+      # Managed by Ansible (pcie role), from debian/gasket-dkms.dkms of the fork.
+      PACKAGE_NAME="gasket"
+      PACKAGE_VERSION="{{ pcie_gasket_dkms_version }}"
+      BUILT_MODULE_NAME[0]="gasket"
+      BUILT_MODULE_NAME[1]="apex"
+      DEST_MODULE_LOCATION[0]="/updates/dkms"
+      DEST_MODULE_LOCATION[1]="/updates/dkms"
+      AUTOINSTALL="YES"
+    mode: "0644"
+  register: pcie_gasket_conf
+
+- name: Read the DKMS state
+  ansible.builtin.command: dkms status -m gasket -v {{ pcie_gasket_dkms_version }} -k {{ ansible_facts.kernel }}
+  register: pcie_dkms_status
+  changed_when: false
+  check_mode: false
+
+# A changed source has to be rebuilt; `dkms remove` drops the old build.
+- name: Remove an outdated DKMS build
+  ansible.builtin.command: dkms remove gasket/{{ pcie_gasket_dkms_version }} --all
+  when: >-
+    (pcie_gasket_copy is changed or pcie_gasket_conf is changed)
+    and pcie_dkms_status.stdout | length > 0
+  changed_when: true
+
+- name: Build and install the driver with DKMS
+  ansible.builtin.command: dkms install gasket/{{ pcie_gasket_dkms_version }} -k {{ ansible_facts.kernel }}
+  when: >-
+    'installed' not in pcie_dkms_status.stdout
+    or pcie_gasket_copy is changed or pcie_gasket_conf is changed
+  changed_when: true
+
+- name: Let the apex group use the TPU
+  ansible.builtin.copy:
+    dest: /etc/udev/rules.d/65-apex.rules
+    content: |
+      # Managed by Ansible (pcie role)
+      SUBSYSTEM=="apex", MODE="0660", GROUP="apex"
+    mode: "0644"
+  register: pcie_udev
+
+- name: Reload the udev rules
+  ansible.builtin.command: udevadm control --reload-rules
+  when: pcie_udev is changed
+  changed_when: true
+
+- name: Load the apex driver
+  ansible.builtin.command: modprobe apex
+  changed_when: false
+
+- name: Apply the udev rule to an existing device
+  ansible.builtin.command: udevadm trigger --subsystem-match=apex --action=change
+  when: pcie_udev is changed
+  changed_when: true
+
+- name: Wait for /dev/apex_0
+  ansible.builtin.wait_for:
+    path: /dev/apex_0
+    timeout: 20
+
+- name: Download the Edge TPU runtime (libedgetpu)
+  ansible.builtin.get_url:
+    url: "{{ pcie_libedgetpu_url }}"
+    dest: /var/cache/libedgetpu1-std.deb
+    checksum: "sha256:{{ pcie_libedgetpu_sha256 }}"
+    mode: "0644"
+
+- name: Install the Edge TPU runtime
+  ansible.builtin.apt:
+    deb: /var/cache/libedgetpu1-std.deb
+    state: present

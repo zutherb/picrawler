@@ -7,6 +7,18 @@ except ImportError:  # pragma: no cover
     AioHTTPTestCase = None
 
 if AioHTTPTestCase is not None:
+    import asyncio
+    import shutil
+    import tempfile
+
+    from services.web.recorder import Recorder
+    from tests.test_recorder import FakeEncoder, copy_remux
+
+    async def camera():
+        while True:
+            yield b"\xff\xd8frame\xff\xd9"
+            await asyncio.sleep(0.02)
+
     from services.web.app import Hub, WebApp
     from services.web.auth import RateLimiter, Sessions, Users, hash_password
     from services.web.bluetooth import FakeBluetooth
@@ -45,6 +57,11 @@ if AioHTTPTestCase is not None:
             self.webapp = WebApp({"http": {"vision_stream": "http://127.0.0.1:9/none"}}, USERS, Sessions(),
                                  RateLimiter(limit=3), state, hub, self.bus, FakeBluetooth(delay=0),
                                  self.system, store, monitor=self.monitor)
+            self.rec_dir = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, self.rec_dir)
+            self.webapp.recorder = Recorder(self.rec_dir, camera, {"fps": 20, "min_free_mb": 0},
+                                            on_change=lambda status: hub.push("recording", status),
+                                            encoder_factory=FakeEncoder, remux=copy_remux)
             return self.webapp.build()
 
         async def login(self, user):
@@ -58,6 +75,20 @@ if AioHTTPTestCase is not None:
 
         async def post(self, path, body, csrf):
             return await self.client.post(path, json=body, headers={"X-CSRF-Token": csrf} if csrf else {})
+
+        async def test_metrics_history(self):
+            from services.web.metrics import FakeSampler, MetricsHistory
+            self.webapp.metrics = MetricsHistory(FakeSampler(), period_s=5)
+            for _ in range(3):
+                await self.webapp.metrics.step()
+            await self.login("anna")
+            data = await (await self.client.get("/api/metrics")).json()
+            self.assertEqual((data["period_s"], len(data["samples"])), (5, 3))
+            since = data["samples"][0]["ts"]
+            later = await (await self.client.get("/api/metrics?since=%r" % since)).json()
+            self.assertEqual(len(later["samples"]), 2)
+            self.assertEqual((await self.client.get("/api/metrics?since=x")).status, 400)
+            self.assertEqual((await self.client.get("/system")).status, 200)
 
         async def test_requires_login(self):
             resp = await self.client.get("/", allow_redirects=False)
@@ -88,11 +119,66 @@ if AioHTTPTestCase is not None:
                 self.assertEqual((await self.post(path, body, csrf)).status, 403, path)
             self.assertEqual((await self.client.get("/api/system")).status, 403)
             self.assertEqual((await self.client.get("/api/system/hardware")).status, 403)
+            self.assertEqual((await self.client.get("/api/metrics")).status, 403)
+            self.assertEqual((await self.client.get("/system", allow_redirects=False)).status, 302)
             self.assertEqual((await self.client.get("/api/mqtt/topics")).status, 403)
             self.assertEqual((await self.client.get("/api/mqtt/messages")).status, 403)
             self.assertEqual((await self.client.get("/mqtt", allow_redirects=False)).status, 302)
             resp = await self.client.get("/admin", allow_redirects=False)
             self.assertEqual(resp.status, 302)
+
+        async def test_face_blur_on_for_everyone_off_for_admins(self):
+            csrf = await self.login("gus")
+            self.assertEqual((await self.post("/api/vision/privacy", {"blur_faces": True}, csrf)).status, 200)
+            self.assertEqual(self.bus.sent[-1][0], "vision/privacy")
+            self.assertEqual((self.bus.sent[-1][1]["blur_faces"], self.bus.sent[-1][1]["user"]), (True, "gus"))
+            self.assertEqual((await self.post("/api/vision/privacy", {"blur_faces": False}, csrf)).status, 403)
+            self.assertEqual(len(self.bus.sent), 1)
+            csrf = await self.login("anna")
+            self.assertEqual((await self.post("/api/vision/privacy", {"blur_faces": "off"}, csrf)).status, 400)
+            self.assertEqual((await self.post("/api/vision/privacy", {"blur_faces": False}, csrf)).status, 200)
+            self.assertIs(self.bus.sent[-1][1]["blur_faces"], False)
+
+        async def test_recordings_admin_only(self):
+            csrf = await self.login("gus")
+            for path in ("/api/recording/start", "/api/recording/stop", "/api/recordings/20260101-000000/delete"):
+                self.assertEqual((await self.post(path, {}, csrf)).status, 403, path)
+            self.assertEqual((await self.client.get("/api/recordings")).status, 403)
+            self.assertEqual((await self.client.get("/recordings/20260101-000000.mp4")).status, 403)
+            self.assertEqual((await self.client.get("/api/recordings/20260101-000000/boxes")).status, 403)
+            self.assertEqual((await self.client.get("/videos", allow_redirects=False)).status, 302)
+
+        async def test_record_watch_delete(self):
+            csrf = await self.login("anna")
+            self.assertEqual((await self.client.get("/videos")).status, 200)
+            resp = await self.post("/api/recording/start", {}, csrf)
+            self.assertEqual(resp.status, 200)
+            rec_id = (await resp.json())["id"]
+            self.assertEqual((await self.post("/api/recording/start", {}, csrf)).status, 409)
+            await asyncio.sleep(0.1)
+            box = {"label": "cup", "score": 0.7, "box": [0.1, 0.1, 0.2, 0.2]}
+            self.webapp.state.on_message("sensor/vision/detections", {"frame_ts": 1, "objects": [box]})
+            await asyncio.sleep(0.1)
+            last = (await (await self.post("/api/recording/stop", {}, csrf)).json())["last"]
+            self.assertEqual(last["boxes"], 1)
+            track = (await (await self.client.get("/api/recordings/%s/boxes" % rec_id)).json())["track"]
+            self.assertEqual([e["objects"] for e in track], [[box]])
+            self.assertEqual((await self.client.get("/api/recordings/nope/boxes")).status, 400)
+            self.assertEqual((await self.client.get("/api/recordings/20260101-000000/boxes")).status, 404)
+            self.assertEqual((last["id"], last["reason"]), (rec_id, "stopped by anna"))
+            self.assertEqual((await self.post("/api/recording/stop", {}, csrf)).status, 409)
+            data = await (await self.client.get("/api/recordings")).json()
+            self.assertEqual([v["id"] for v in data["recordings"]], [rec_id])
+            resp = await self.client.get("/recordings/%s.mp4?download=1" % rec_id)
+            self.assertEqual((resp.status, await resp.read()), (200, b"fragmented"))
+            self.assertIn("attachment", resp.headers["Content-Disposition"])
+            resp = await self.client.get("/recordings/%s.mp4" % rec_id, headers={"Range": "bytes=0-3"})
+            self.assertEqual((resp.status, await resp.read()), (206, b"frag"))
+            self.assertEqual((await self.client.get("/recordings/%s.jpg" % rec_id)).status, 200)
+            for bad in ("%s.json" % rec_id, "..%2f..%2fetc%2fpasswd.mp4", "nope.mp4"):
+                self.assertEqual((await self.client.get("/recordings/" + bad)).status, 404, bad)
+            self.assertEqual((await self.post("/api/recordings/%s/delete" % rec_id, {}, csrf)).status, 200)
+            self.assertEqual((await self.post("/api/recordings/%s/delete" % rec_id, {}, csrf)).status, 404)
 
         async def test_csrf_required(self):
             await self.login("anna")

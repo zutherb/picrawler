@@ -46,6 +46,7 @@ ACL = {
         (READ, "#"),
         (WRITE, "cmd/stop"),
         (WRITE, "vision/mode"),
+        (WRITE, "vision/privacy"),
         (WRITE, "web/status"),
         (WRITE, "agent/ask"),
         (WRITE, "remote/state"),
@@ -76,7 +77,7 @@ ACL = {
 
 # Extra rights for single sensors, on top of their own subtree.
 SENSOR_EXTRA = {
-    "vision": [(READ, "vision/mode")],
+    "vision": [(READ, "vision/mode"), (READ, "vision/privacy")],
     "speech": [(READ, "voice/speaking")],
 }
 

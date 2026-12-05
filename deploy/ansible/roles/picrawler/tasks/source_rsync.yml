@@ -13,6 +13,8 @@
       - "--exclude=deploy"
       - "--exclude=build"
       - "--exclude=*.egg-info"
+      # needs GNU rsync >= 3.1 on the controller (macOS: brew install rsync,
+      # the bundled openrsync lacks --chown and D/F --chmod)
       - "--chown=root:root"
       - "--chmod=D755,F644"
   register: picrawler_source

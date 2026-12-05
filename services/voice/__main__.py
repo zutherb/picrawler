@@ -3,12 +3,14 @@
     python -m services.voice --config /etc/picrawler/voice.toml [--fake]
 
 Subscribes agent/reply, synthesizes with the `piper` binary and plays the
-WAV with `aplay`. Publishes voice/speaking {"speaking": bool} so the speech
+WAV with `aplay`: on the Bluetooth speaker ([voice] bluetooth_speaker, via
+BlueALSA) while it is connected, else on `device` (Robot HAT speaker). Publishes voice/speaking {"speaking": bool} so the speech
 sensor ignores the robot's own voice. Replies are spoken one after another;
 when several queue up, older ones are dropped.
 """
 import os
 import queue
+import re
 import signal
 import subprocess
 import tempfile
@@ -19,6 +21,18 @@ from services.common import config
 from services.common.mqtt import make_bus
 
 MAX_CHARS = 300
+MAC_RE = re.compile(r"^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$")
+
+
+def playback_devices(device="", bluetooth_speaker=""):
+    """ALSA devices to try in order; None = the default device."""
+    devices = []
+    if bluetooth_speaker:
+        if not MAC_RE.match(bluetooth_speaker):
+            raise ValueError("voice: bluetooth_speaker %r is not a MAC address" % bluetooth_speaker)
+        devices.append("bluealsa:DEV=%s,PROFILE=a2dp" % bluetooth_speaker.upper())
+    devices.append(device or None)
+    return devices
 
 
 def enable_robot_hat_speaker():
@@ -33,18 +47,36 @@ def enable_robot_hat_speaker():
 
 
 class Piper:
-    def __init__(self, binary, model, device=""):
+    def __init__(self, binary, model, device="", bluetooth_speaker="", run=subprocess.run):
         self.binary = binary
         self.model = model
-        self.device = device
+        self.devices = playback_devices(device, bluetooth_speaker)
+        self.run = run
+        self.playing_on = None       # device of the last successful playback
 
     def say(self, text):
         with tempfile.TemporaryDirectory() as tmp:
             wav = os.path.join(tmp, "say.wav")
-            subprocess.run([self.binary, "--model", self.model, "--output_file", wav],
-                           input=text.encode("utf-8"), check=True, capture_output=True, timeout=60)
-            play = ["aplay", "-q"] + (["-D", self.device] if self.device else []) + [wav]
-            subprocess.run(play, check=True, capture_output=True, timeout=60)
+            self.run([self.binary, "--model", self.model, "--output_file", wav],
+                     input=text.encode("utf-8"), check=True, capture_output=True, timeout=60)
+            self.play(wav)
+
+    def play(self, wav):
+        """First device that works: the Bluetooth speaker fails at once when it
+        is not connected, then the next one plays."""
+        error = None
+        for device in self.devices:
+            try:
+                self.run(["aplay", "-q"] + (["-D", device] if device else []) + [wav],
+                         check=True, capture_output=True, timeout=60)
+            except subprocess.CalledProcessError as e:
+                error = e
+                continue
+            if device != self.playing_on:
+                print("voice: playing on %s" % (device or "the default device"), flush=True)
+                self.playing_on = device
+            return device
+        raise error
 
 
 class FakeVoice:
@@ -64,7 +96,7 @@ def main():
     else:
         if v.get("robot_hat_speaker", True):
             enable_robot_hat_speaker()
-        voice = Piper(v.get("piper", "piper"), v["model"], v.get("device", ""))
+        voice = Piper(v.get("piper", "piper"), v["model"], v.get("device", ""), v.get("bluetooth_speaker", ""))
     replies = queue.Queue(maxsize=2)
 
     def on_message(suffix, payload, retain):

@@ -69,22 +69,28 @@
     remote_src: true
     creates: "{{ picrawler_install_dir }}/piper/piper"
 
+# Checksums, so a voice of the same name but another version is replaced.
 - name: Download the Piper voice and its config
   ansible.builtin.get_url:
-    url: "{{ item }}"
-    dest: "{{ picrawler_speech_dir }}/{{ item | basename }}"
+    url: "{{ item.url }}"
+    dest: "{{ picrawler_speech_dir }}/{{ item.url | basename }}"
+    checksum: "sha256:{{ item.sha256 }}"
     owner: "{{ picrawler_user }}"
     group: "{{ picrawler_user }}"
     mode: "0644"
   loop:
-    - "{{ picrawler_piper_voice_url }}"
-    - "{{ picrawler_piper_voice_url }}.json"
+    - {url: "{{ picrawler_piper_voice_url }}", sha256: "{{ picrawler_piper_voice_sha256 }}"}
+    - {url: "{{ picrawler_piper_voice_url }}.json", sha256: "{{ picrawler_piper_voice_json_sha256 }}"}
+  loop_control:
+    label: "{{ item.url | basename }}"
 
 - name: Download the agent model
   ansible.builtin.get_url:
     url: "{{ picrawler_agent_model_url }}"
     dest: "{{ picrawler_agent_dir }}/{{ picrawler_agent_model_url | basename }}"
+    checksum: "{{ ('sha256:' + picrawler_agent_model_sha256) if picrawler_agent_model_sha256 | length > 0 else omit }}"
     owner: "{{ picrawler_user }}"
     group: "{{ picrawler_user }}"
     mode: "0644"
+    timeout: 60
   when: picrawler_agent_model_url | length > 0

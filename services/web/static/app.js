@@ -32,7 +32,8 @@ const PC = {
 
   connect() {
     const source = new EventSource("/events");
-    for (const event of ["status", "history", "detections", "log", "gamepad", "bluetooth", "agent", "display", "map"]) {
+    for (const event of ["status", "history", "detections", "log", "gamepad", "bluetooth", "agent", "display", "map",
+                         "recording", "metrics"]) {
       source.addEventListener(event, (e) => {
         const data = JSON.parse(e.data);
         for (const fn of PC.handlers[event] || []) fn(data);
@@ -81,6 +82,8 @@ const PC = {
         <a href="/" data-page="live">Live</a>
         <a href="/log" data-page="log">Log</a>
         <a href="/remote" data-page="remote" class="admin-only">Remote</a>
+        <a href="/videos" data-page="videos" class="admin-only">Videos</a>
+        <a href="/system" data-page="system" class="admin-only">System</a>
         <a href="/admin" data-page="admin" class="admin-only">Admin</a>
         <a href="/mqtt" data-page="mqtt" class="admin-only">MQTT</a>
       </nav>
@@ -111,6 +114,17 @@ const PC = {
         PC.stop(false);
       }
     });
+  },
+
+  // 75 -> "1:15"
+  duration(seconds) {
+    const s = Math.max(0, Math.round(seconds || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  },
+
+  size(bytes) {
+    if (bytes == null) return "–";
+    return bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(1)} GB` : `${Math.max(0, Math.round(bytes / 2 ** 20))} MB`;
   },
 
   // Battery pill in the header, on every page.

@@ -226,7 +226,7 @@ JSON in UTF-8 and contain `ts` (Unix time in seconds, float).
 | `event/stop` | Body → | 1 | no (`{"reason", "sit"}`, for the object log) |
 | `state/battery` | Body → | 1 | yes (`{"present", "voltage", "percent", "level"}`, every 5 s) |
 | `event/battery` | Body → | 1 | no (level changes) |
-| `sensor/gamepad/state` | gamepad → | 0 | no (`{"x", "y", "buttons"}`, x/y in −1..1, up is negative) |
+| `sensor/gamepad/state` | gamepad → | 0 | no (`{"x", "y", "rx", "ry", "dpad", "buttons"}`, sticks in −1..1, D-pad −1/0/1, up is negative; x/y = left stick, or the D-pad while the stick is centered) |
 | `sensor/gamepad/status` | gamepad → | 1 | yes (LWT `offline`, plus `connected`, `name`) |
 | `web/status` | web → | 1 | yes (LWT `offline`) |
 | `display/frame` | display → web | 0 | yes (`{"w", "h", "data"}`, 1-bit pixels base64, only when the picture changes) |
@@ -429,7 +429,7 @@ picamera2 ─┬─ main  ─► MJPEG encoder ─► HTTP /stream.mjpg
 | `detect` | SSD MobileNet v2 or EfficientDet-Lite0 (COCO) | Boxes + classes (person, cat, sports ball, …) |
 | `pose` | MoveNet Lightning | 17 body keypoints of one person |
 | `imprint` | MobileNet embedding + weight imprinting | custom, self-taught object classes |
-| `off` | – | stream only, TPU unused |
+| `off` | – | stream only (face blurring still uses the TPU) |
 
 One mode is always active. Switching reloads the model (measure duration on the
 device). The start mode is set in `vision.toml`; switching is done via
@@ -442,8 +442,16 @@ device). The start mode is set in `vision.toml`; switching is done via
 | `sensor/vision/detections` | vision → | 0 | no | `{"frame_ts": …, "objects": [{"label": "person", "score": 0.87, "box": [x0, y0, x1, y1], "bearing_deg": 12.3, "floor_cm": 85.0}]}` (box normalized to 0–1; bearing positive to the left; floor_cm from the box's bottom edge, null if cut off) |
 | `sensor/vision/floor` | vision → | 0 | no | `{"frame_ts": …, "max_cm": 150, "near_cm": 20.7, "bands": [{"bearing_deg": 25.6, "cm": 61.0 or null}, …]}` (2 Hz, in every mode; null = floor free to max_cm; section 6a) |
 | `sensor/vision/pose` | vision → | 0 | no | `{"frame_ts": …, "score": 0.7, "keypoints": [[x, y, score], …]}` (17 points, COCO order) |
-| `sensor/vision/status` | vision → | 1 | yes (LWT `offline`) | `{"status": "online", "tpu": true, "mode": "detect", "fps": 18.2, "inference_ms": 9.5}` |
+| `sensor/vision/status` | vision → | 1 | yes (LWT `offline`) | `{"status": "online", "tpu": true, "mode": "detect", "fps": 18.2, "inference_ms": 9.5, "face_ms": 5.3, "tpu_busy": 61.5, "inferences_hz": 29.0, "blur_faces": true, "faces": 1}` (`tpu_busy`: share of the last status period spent in inference, objects + faces, in %; the Edge TPU has no utilization counter) |
 | `vision/mode` | Arbiter/UI → vision | 1 | never | `{"id": "…", "mode": "pose", "ts": …}` |
+| `vision/privacy` | UI → vision | 1 | never | `{"id": "…", "blur_faces": false, "user": "anna", "ts": …}` (web: switching off is admin only; a restart goes back to `[privacy] blur_faces` in `vision.toml`) |
+
+Face blurring covers the faces the face model finds plus the head end of
+every "person" the object detector finds (top of the box, as tall as the
+box is wide; `[privacy] blur_people`). The face model misses faces that are
+very close, tilted or cut off by the frame edge; the person detector still
+finds those. Cells grow with the box (at most 8 across), so a face filling
+the frame is not recognizable either.
 
 Imprinting (show an object, assign a name, learn) is operated via the
 admin page of the web-service (section 8.4). The learned classes are stored under
@@ -537,12 +545,15 @@ Browser ──HTTP──► web-service :8080 ─┬─ /stream.mjpg ──► v
 | **Live** | viewer | Video, drawn boxes (toggleable), status bar (vision online/TPU/FPS/inference time, body status, gamepad connected), **emergency stop button** (always visible), live log of the latest events |
 | **Log** | viewer | Object log with filter (label, time range, minimum score), CSV export |
 | **Admin** | admin | Bluetooth controller, vision mode, services, system |
+| **System** | admin | Metrics of the last hour as tiles and line charts: CPU, load, temperatures (CPU, TPU), TPU busy (time in inference per second), memory, disks, network, Wi-Fi signal, battery, vision fps/inference, under-voltage (`vcgencmd get_throttled`) and kernel I2C timeouts (Robot HAT not answering). A sample every 5 s (`[metrics]` in web.toml), kept in memory only, pushed as SSE event `metrics` |
+| **Videos** | admin | Recordings of the camera stream (MP4, faces blurred as in the stream), player, download, delete. The detections during a recording are kept next to it (`<id>.boxes.jsonl`, one line per change: video time `t` in s and the objects) and drawn over the video when played (toggleable); they can be rendered into the video later |
 | **Remote** | admin | Remote control: video, virtual joystick (mouse/touch), WASD/arrow keys, a gamepad on the viewing computer (browser Gamepad API), action buttons, speed slider, big STOP. Sends stick facts on `remote/state` while a control is held |
 | **MQTT** | admin | Debug view: topic tree of everything under `crawler/<id>/` (counts, retained marker, live flash) on the left, messages of the selected topic or subtree on the right (time with ms, QoS, size, JSON formatted), filter, pause, clear. Read-only, no publishing |
 
 The browser draws the boxes onto a canvas over the video, using the data
 from `sensor/vision/detections`. This keeps the stream unchanged, and no
-second, edited video stream has to be encoded on the Pi.
+second, edited video stream has to be encoded on the Pi. Recordings follow the
+same idea: the MP4 is the stream as it was, the boxes are a separate track.
 
 ### 8.3 Object log
 
@@ -714,7 +725,7 @@ web UI ──────────(agent/ask)──────────�
 | `whisper` | whisper.cpp `whisper-server` on 127.0.0.1:8082, German, model loaded once |
 | `sensor_speech` | USB microphone (PyAudio), energy VAD with adaptive noise floor, sends each utterance to whisper, publishes the text. Mutes itself while `voice/speaking` |
 | `agent` | wake word filter, stop fast path, one request at a time, brains in order: `[remote]` (OpenAI-compatible, e.g. llama-server/Ollama on a Mac), `[litert]` (Gemma 4 E2B), keyword parser |
-| `voice` | Piper TTS, plays replies with `aplay`, switches on the Robot HAT amplifier |
+| `voice` | Piper TTS, plays replies with `aplay`: on the Bluetooth speaker (`[voice] bluetooth_speaker`, BlueALSA as A2DP source) while it is connected, else on the Robot HAT speaker (switches on its amplifier) |
 
 Decisions:
 

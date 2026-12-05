@@ -24,11 +24,13 @@ from services.vision.inference import FakeDetector
 from .app import Hub, WebApp
 from .auth import RateLimiter, Sessions, Users
 from .bluetooth import Bluetoothctl, FakeBluetooth
+from .metrics import FakeSampler, MetricsHistory, Sampler
 from .monitor import MqttMonitor
 from .sightings import SightingTracker
 from .state import LiveState
 from .store import LogStore
 from .system import FakeSystem, System
+from .system import _run as run_command
 
 # Everything under the robot's prefix: the state needs a few topics, the
 # MQTT debug page shows all of them (read-only).
@@ -55,6 +57,7 @@ class FakeFeed:
         self.monitor = monitor
         self.detector = FakeDetector()
         self.mode = "detect"
+        self.blur_faces = True
         bus.publish = self.publish
 
     def publish(self, suffix, payload, qos=0, retain=False):
@@ -69,6 +72,9 @@ class FakeFeed:
             self.inject("agent/reply", {"text": "(fake) Okay: %s" % payload.get("text"), "request": payload.get("text"),
                                         "source": payload.get("user"), "brain": "fake", "seconds": 0.1,
                                         "ts": time.time()})
+        elif suffix == "vision/privacy":
+            self.blur_faces = payload.get("blur_faces") is True
+            self.vision_status()
         elif suffix == "vision/mode":
             if payload.get("mode") in ("detect", "off"):
                 self.mode = payload["mode"]
@@ -144,7 +150,8 @@ class FakeFeed:
 
     def vision_status(self, error=None):
         self.inject("sensor/vision/status", {"status": "online", "mode": self.mode, "tpu": True, "fps": 10.0,
-                                             "inference_ms": 9.1, "error": error})
+                                             "inference_ms": 9.1, "error": error,
+                                             "blur_faces": self.blur_faces, "faces": 1 if self.blur_faces else None})
 
     def display_frame(self, t):
         try:
@@ -231,7 +238,17 @@ async def serve(cfg, fake, demo_path=None):
                     monitor=monitor, debug_hub=debug_hub)
     if demo is not None:
         webapp.demo = demo
-    runner = web.AppRunner(webapp.build(), access_log=None)
+    metrics_cfg = cfg.get("metrics", {})
+    facts = lambda: state.snapshot      # noqa: E731
+    sampler = FakeSampler(facts) if fake else Sampler(run_command, facts)
+    webapp.metrics = MetricsHistory(sampler, period_s=metrics_cfg.get("period_s", 5.0),
+                                    keep_s=metrics_cfg.get("keep_minutes", 60) * 60,
+                                    on_sample=lambda s: hub.push("metrics", s))
+    for rec_id in webapp.recorder.recover():
+        print("web: recovered recording %s after a crash" % rec_id)
+    # live streams (MJPEG, SSE) never end by themselves: do not wait the
+    # default 60 s for them on shutdown, systemd kills after stop_timeout
+    runner = web.AppRunner(webapp.build(), access_log=None, shutdown_timeout=1.0)
     await runner.setup()
     ssl_ctx = None
     if http_cfg.get("cert"):
@@ -241,6 +258,7 @@ async def serve(cfg, fake, demo_path=None):
 
     bus.start()
     tasks = [asyncio.ensure_future(feed.run(demo))] if feed else []
+    tasks.append(asyncio.ensure_future(webapp.metrics.run()))
     stopping = asyncio.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stopping.set)
@@ -251,6 +269,8 @@ async def serve(cfg, fake, demo_path=None):
             await asyncio.wait_for(stopping.wait(), TICK_S)
         except asyncio.TimeoutError:
             pass
+    if webapp.recorder.active:
+        await webapp.recorder.stop("web service stopped")
     for task in tasks:
         task.cancel()
     # stop deliveries first, let already scheduled ones run, then close the store

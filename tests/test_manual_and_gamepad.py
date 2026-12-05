@@ -1,7 +1,7 @@
 import unittest
 
 from services.arbiter.arbiter import Arbiter
-from services.sensor_gamepad.gamepad import PadState, normalize
+from services.sensor_gamepad.gamepad import BUTTON_NAMES, RAW_DPAD, PadState, dpad_from_report, normalize
 
 NOW = 1_762_900_000.0
 
@@ -34,6 +34,43 @@ class NormalizeTest(unittest.TestCase):
         self.assertTrue(pad.on_button("BTN_SOUTH", True))
         payload = pad.payload()
         self.assertEqual((payload["x"], payload["y"], payload["buttons"]), (0.0, -1.0, ["BTN_SOUTH"]))
+
+    def test_right_stick_and_dpad(self):
+        pad = PadState(axis_x=0, axis_y=1, axis_rx=2, axis_ry=5, hat_x=16, hat_y=17)
+        for code in (0, 1, 2, 5):
+            pad.set_range(code, -127, 127)
+        self.assertTrue(pad.on_axis(2, 127))
+        self.assertTrue(pad.on_axis(17, -1))            # D-pad up
+        p = pad.payload()
+        self.assertEqual((p["rx"], p["ry"], p["dpad"]), (1.0, 0.0, [0, -1]))
+        self.assertEqual((p["x"], p["y"]), (0.0, -1.0))  # stick centered: the D-pad drives
+        pad.on_axis(0, 127)                              # stick wins over the D-pad
+        self.assertEqual((pad.payload()["x"], pad.payload()["y"]), (1.0, 0.0))
+        self.assertFalse(pad.on_axis(None, 3))
+
+    def test_nimbus_buttons_by_position(self):
+        names = BUTTON_NAMES[(0x0111, 0x1420)]
+        self.assertEqual(names[306], "BTN_WEST")        # X, kernel says BTN_C
+        self.assertEqual(names[308], "BTN_TL")          # L1, kernel says BTN_WEST
+        self.assertNotIn(304, names)                    # A is already BTN_SOUTH
+        self.assertEqual(len(set(names.values())), len(names))
+
+    def test_raw_dpad_of_the_nimbus(self):
+        layout = RAW_DPAD[(0x0111, 0x1420)]
+
+        def report(up=0, right=0, down=0, left=0):
+            return bytes([up, right, down, left] + [0] * 13)
+
+        self.assertEqual(dpad_from_report(report(), layout), (0, 0))
+        self.assertEqual(dpad_from_report(report(up=0xe8), layout), (0, -1))
+        self.assertEqual(dpad_from_report(report(down=0x8b, right=0xa5), layout), (1, 1))
+        self.assertEqual(dpad_from_report(report(left=0x74), layout), (-1, 0))
+        self.assertEqual(dpad_from_report(report(up=0x11), layout), (0, 0))     # light touch
+        self.assertIsNone(dpad_from_report(b"\x01\x02", layout))
+        # without HAT axes the stale start value of the kernel never shows up
+        pad = PadState(axis_x=0, axis_y=1)
+        pad.set_dpad(*dpad_from_report(report(left=0xff), layout))
+        self.assertEqual(pad.payload()["x"], -1.0)
 
 
 class ManualTest(unittest.TestCase):

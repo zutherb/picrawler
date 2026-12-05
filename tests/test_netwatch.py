@@ -28,13 +28,24 @@ class WatchTest(unittest.TestCase):
     def test_hotspot_after_boot_grace(self):
         self.assertIsNone(self.w.decide("none", 0, 10))
         self.assertIsNone(self.w.decide("none", 0, 44))
-        self.assertEqual(self.w.decide("none", 0, 46), "hotspot_up")
+        self.assertEqual(self.w.decide("none", 0, 46), "reset_radio")
+        self.assertIsNone(self.w.decide("connecting", 0, 60))       # retrying after the reset
+        self.assertIsNone(self.w.decide("none", 0, 85))
+        self.assertEqual(self.w.decide("none", 0, 86), "hotspot_up")
+
+    def test_radio_reset_fixes_it(self):
+        self.assertEqual(self.w.decide("none", 0, 46), "reset_radio")
+        self.assertIsNone(self.w.decide("client", 0, 60))
+        # a later loss gets its own reset
+        self.assertIsNone(self.w.decide("none", 0, 500))
+        self.assertEqual(self.w.decide("none", 0, 520), "reset_radio")
 
     def test_lost_network_later_uses_shorter_wait(self):
         self.w.decide("client", 0, 100)
         self.assertIsNone(self.w.decide("none", 0, 300))
         self.assertIsNone(self.w.decide("connecting", 0, 310))
-        self.assertEqual(self.w.decide("none", 0, 321), "hotspot_up")
+        self.assertEqual(self.w.decide("none", 0, 321), "reset_radio")
+        self.assertEqual(self.w.decide("none", 0, 361), "hotspot_up")
 
     def test_idle_hotspot_probes_then_comes_back(self):
         self.w.decide("hotspot", 0, 100)

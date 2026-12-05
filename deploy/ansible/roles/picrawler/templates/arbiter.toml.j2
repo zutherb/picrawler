@@ -11,6 +11,20 @@ priority = "safety"
 cooldown_s = 1.0
 # Only while walking forward, so the crawler can still turn or back away.
 when_motion = ["forward"]
+{% if picrawler_imu_enabled | bool %}
+
+# Tipped over (services.sensor_imu): stop whatever runs. Fires again every
+# cooldown_s while it lies there, which keeps the body's 1 s safety lockout
+# up, so no goal or gamepad command moves the legs until it is upright.
+[[rule]]
+name = "tipover_stop"
+when = "sensor/imu/attitude"
+condition = "tilt > {{ picrawler_tipover_tilt_deg }}"
+then = { kind = "stop", reason = "tipped_over" }
+priority = "safety"
+cooldown_s = 0.5
+median_of = 5
+{% endif %}
 
 # Gamepad control (services.sensor_gamepad). Pauses wander while in use.
 [manual]

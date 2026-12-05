@@ -149,6 +149,8 @@ class BodyAdapter:
             return
         if not self.executor.submit(cmd):
             self._reject(suffix, payload, "busy or locked out by a higher priority")
+            return
+        print("body: running %s %s (%s)" % (cmd.kind, cmd.name or "", v["priority"]), flush=True)
 
     def _check_interlock(self):
         state = self.executor.state
@@ -210,6 +212,9 @@ class BodyAdapter:
 
     def _reject(self, suffix, payload, reason):
         cmd_id = payload.get("id") if isinstance(payload, dict) else None
+        name = payload.get("name") if isinstance(payload, dict) else None
+        print("body: rejected %s%s: %s" % (suffix, " %s" % name if isinstance(name, str) else "", reason),
+              flush=True)
         self.publish("event/rejected", {
             "topic": suffix,
             "id": cmd_id if isinstance(cmd_id, str) else None,

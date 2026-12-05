@@ -191,10 +191,12 @@ class Arbiter:
     # --- outgoing ---
 
     def send_stop(self, reason, sit=False):
+        print("arbiter: stop (%s)" % reason, flush=True)
         self.publish("cmd/stop", {"id": new_id(), "sit": sit, "reason": reason, "ts": self._wall()}, 1, False)
 
     def send_action(self, name, steps=1, speed=50, priority="goal", cmd_id=None):
         cmd_id = cmd_id or new_id()
+        print("arbiter: %s x%s speed %s (%s)" % (name, steps, speed, priority), flush=True)
         self.publish("cmd/action", {"id": cmd_id, "name": name, "steps": steps, "speed": speed,
                                     "priority": priority, "ts": self._wall()}, 1, False)
         return cmd_id

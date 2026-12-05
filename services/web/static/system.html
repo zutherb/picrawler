@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PiCrawler system</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+  <link rel="icon" href="/static/logo-mark.svg" type="image/svg+xml">
+</head>
+<body>
+  <main class="metrics">
+    <section class="panel">
+      <div class="row">
+        <h2>System</h2>
+        <span class="muted" id="sampled"></span>
+      </div>
+      <div class="power-alert hidden" id="power-alert" role="alert"></div>
+      <div class="tiles" id="now"></div>
+    </section>
+
+    <section class="panel">
+      <div class="row">
+        <h2>History</h2>
+        <div class="row" id="ranges">
+          <button data-minutes="5">5 min</button>
+          <button data-minutes="15" class="selected">15 min</button>
+          <button data-minutes="60">60 min</button>
+        </div>
+        <span class="muted legend-note"><span class="band-swatch"></span>under-voltage</span>
+      </div>
+      <p class="muted">A sample every few seconds, kept in memory for an hour; a restart of the web service starts the history empty.</p>
+      <div class="chart-grid" id="charts"></div>
+      <details class="metrics-table">
+        <summary>Table of the last samples</summary>
+        <div class="table-wrap"><table id="table"></table></div>
+      </details>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+  <script src="/static/system.js"></script>
+</body>
+</html>

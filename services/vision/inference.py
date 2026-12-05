@@ -78,13 +78,13 @@ def split_ssd_outputs(outputs):
 
 
 class TpuDetector:
-    def __init__(self, model_path, labels_path, threshold=0.4, max_objects=10):
+    def __init__(self, model_path, labels_path=None, threshold=0.4, max_objects=10):
         self.interpreter, self.backend = _make_interpreter(model_path)
         self.interpreter.allocate_tensors()
         inp = self.interpreter.get_input_details()[0]
         self._input_index = inp["index"]
         self.input_size = (int(inp["shape"][2]), int(inp["shape"][1]))   # (w, h)
-        self.labels = load_labels(labels_path)
+        self.labels = load_labels(labels_path) if labels_path else {}
         self.threshold = threshold
         self.max_objects = max_objects
         self.tpu = True
@@ -137,3 +137,21 @@ class FakeDetector:
             objects.append({"label": "cat", "score": round(0.6 + random.random() * 0.2, 3),
                             "box": [0.65, 0.6, 0.85, 0.85]})
         return objects, 8.0 + random.random() * 3
+
+
+class FakeFaceDetector:
+    """A face moving with the fake person, for --fake. Takes any frame."""
+
+    backend = "fake"
+    input_size = (320, 320)
+    tpu = True
+
+    def __init__(self):
+        self._t0 = time.monotonic()
+
+    def detect(self, rgb):
+        t = time.monotonic() - self._t0
+        if t % 20 >= 14:
+            return [], 5.0
+        x = 0.1 + 0.5 * ((t % 14) / 14)
+        return [{"label": "face", "score": 0.9, "box": [round(x + 0.08, 4), 0.22, round(x + 0.17, 4), 0.38]}], 5.0

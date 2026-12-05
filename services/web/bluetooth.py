@@ -61,6 +61,23 @@ def is_gamepad(device):
     return device.get("icon") == "input-gaming" or bool(GAMEPAD_HINT.search(device.get("name", "")))
 
 
+def scan_transport(info_text):
+    """'bredr' for classic devices (they report a Class of Device), 'le' for
+    BLE-only ones, 'on' when the device is unknown."""
+    info = ANSI.sub("", info_text)
+    if "Class:" in info:
+        return "bredr"
+    if re.search(r"^Device \S+ \((public|random)\)", info, re.M):
+        return "le"
+    return "on"
+
+
+def device_order(d):
+    """Connected, paired, gamepads, then named devices before nameless ones."""
+    return (not d.get("connected"), not d.get("paired"), not d.get("gamepad"),
+            not d.get("named", True), d["name"])
+
+
 class Bluetoothctl:
 
     def __init__(self, command="bluetoothctl"):
@@ -87,8 +104,11 @@ class Bluetoothctl:
             info = parse_info(await self._run("info", dev["mac"]))
             dev = dict(dev, **{k: v for k, v in info.items() if k != "alias"})
             dev["gamepad"] = is_gamepad(dev)
+            # most BLE devices around (phones, trackers) never send a name;
+            # BlueZ then shows the MAC as the alias
+            dev["named"] = bool(info.get("name"))
             result.append(dev)
-        result.sort(key=lambda d: (not d.get("connected"), not d.get("paired"), not d["gamepad"], d["name"]))
+        result.sort(key=device_order)
         return result
 
     async def scan(self, seconds=20):
@@ -97,7 +117,13 @@ class Bluetoothctl:
             raise BluetoothError("a scan is already running")
         self.scanning = True
         try:
-            await self._run("--timeout", str(seconds), "scan", "on", timeout=seconds + 5)
+            # With many BLE devices around, a combined `scan on` starves the
+            # classic inquiry, and BR/EDR pads (Nimbus, DualSense, Switch Pro)
+            # are never found. Scan LE briefly, then BR/EDR, so the classic
+            # devices are fresh when the user clicks "Pair".
+            le = max(2, seconds // 3)
+            await self._run("--timeout", str(le), "scan", "le", timeout=le + 5)
+            await self._run("--timeout", str(seconds - le), "scan", "bredr", timeout=seconds - le + 5)
         finally:
             self.scanning = False
 
@@ -116,11 +142,12 @@ class Bluetoothctl:
     async def pair(self, mac):
         """Pair, trust and connect. The pad must be in pairing mode."""
         mac = check_mac(mac)
+        transport = scan_transport(await self._run("info", mac))
         return await self._session([
             ("power on", ("succeeded",), (), 3, False),
             ("agent NoInputNoOutput", ("Agent registered", "already registered"), (), 3, False),
             ("default-agent", ("Default agent request successful",), (), 3, False),
-            ("scan on", ("Device %s" % mac,), (), 15, False),
+            ("scan %s" % transport, ("Device %s" % mac,), (), 15, False),
             ("pair %s" % mac, ("Pairing successful", "AlreadyExists"), ("Failed to pair", "not available"), 30, True),
             ("trust %s" % mac, ("trust succeeded",), ("Failed",), 5, True),
             ("scan off", ("Discovery stopped", "succeeded"), (), 3, False),
@@ -203,7 +230,9 @@ class FakeBluetooth:
         for mac, dev in self._devices.items():
             dev = dict(dev, mac=mac)
             dev["gamepad"] = is_gamepad(dev)
+            dev.setdefault("named", True)
             result.append(dev)
+        result.sort(key=device_order)
         return result
 
     async def scan(self, seconds=20):
@@ -213,6 +242,9 @@ class FakeBluetooth:
                                                       "paired": False, "trusted": False, "connected": False})
         self._devices.setdefault("AA:BB:CC:00:00:03", {"name": "Some Speaker", "icon": "audio-card",
                                                       "paired": False, "trusted": False, "connected": False})
+        for mac in ("5A:0E:19:48:C5:AB", "6E:A0:73:8F:A8:9A"):   # nameless BLE devices nearby
+            self._devices.setdefault(mac, {"name": mac.replace(":", "-"), "named": False,
+                                           "paired": False, "trusted": False, "connected": False})
         self.scanning = False
 
     async def pair(self, mac):

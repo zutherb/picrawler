@@ -3,7 +3,7 @@
   ansible.builtin.assert:
     that:
       - (picrawler_services | selectattr('mqtt_user', 'defined') | map(attribute='mqtt_user') | list
-         + picrawler_sensors | map('regex_replace', '^(.*)$', 'sensor-\1') | list)
+         + picrawler_sensors | map('regex_replace', '^', 'sensor-') | list)
         | difference(mosquitto_users | default([]) | map(attribute='name') | list) | length == 0
     fail_msg: "Each service/sensor needs a matching entry in mosquitto_users (sensors: sensor-<name>)."
     quiet: true
@@ -67,6 +67,18 @@
     name: "{{ picrawler_display_pip_packages }}"
     virtualenv: "{{ picrawler_venv }}"
   when: picrawler_display_enabled | bool
+
+- name: Install IMU python dependencies
+  ansible.builtin.pip:
+    name: "{{ picrawler_imu_pip_packages }}"
+    virtualenv: "{{ picrawler_venv }}"
+  when: picrawler_imu_enabled | bool
+
+- name: Install vision python dependencies (Coral)
+  ansible.builtin.pip:
+    name: "{{ picrawler_vision_pip_packages }}"
+    virtualenv: "{{ picrawler_venv }}"
+  when: pcie_coral_enabled | default(true) | bool
 
 - name: Install agent python dependencies
   ansible.builtin.pip:
@@ -140,7 +152,7 @@
     group: "{{ picrawler_user }}"
     mode: "0755"
 
-- name: Download Coral test model and labels
+- name: Download Coral test models (objects, faces) and labels
   ansible.builtin.get_url:
     url: "{{ item }}"
     dest: "{{ picrawler_vision_model_dir }}/{{ item | basename }}"
@@ -150,6 +162,7 @@
   loop:
     - "{{ picrawler_vision_model_url }}"
     - "{{ picrawler_vision_labels_url }}"
+    - "{{ picrawler_vision_face_model_url }}"
   when: picrawler_vision_download_models | bool
 
 # The web object log lives in {{ picrawler_state_dir }}/web (code default of
@@ -170,6 +183,28 @@
     owner: "{{ picrawler_web_user }}"
     group: "{{ picrawler_web_user }}"
     mode: "0750"
+
+# Catches a libedgetpu / LiteRT version mismatch here instead of a vision
+# service that silently runs without detections.
+- name: Install the Edge TPU check
+  ansible.builtin.copy:
+    src: tpu_check.py
+    dest: "{{ picrawler_install_dir }}/tpu_check.py"
+    owner: root
+    group: root
+    mode: "0755"
+  when: pcie_coral_enabled | default(true) | bool
+
+- name: Run the test model once on the Edge TPU
+  ansible.builtin.command:
+    argv:
+      - "{{ picrawler_venv }}/bin/python"
+      - "{{ picrawler_install_dir }}/tpu_check.py"
+      - "{{ picrawler_vision_model_dir }}/{{ picrawler_vision_model_url | basename }}"
+  become_user: "{{ picrawler_user }}"
+  register: picrawler_tpu_test
+  changed_when: false
+  when: pcie_coral_enabled | default(true) | bool and picrawler_vision_download_models | bool
 
 - name: Create web TLS directory
   ansible.builtin.file:
@@ -205,6 +240,85 @@
     name: [avahi-daemon]
     state: present
   when: "'web' in picrawler_services | map(attribute='name')"
+
+# Video recordings from the web UI (H.264 in software, the Pi 5 has no encoder)
+- name: Install ffmpeg for video recordings
+  ansible.builtin.apt:
+    name: [ffmpeg]
+    state: present
+  when: "'web' in picrawler_services | map(attribute='name') and picrawler_web_recording_enabled | bool"
+
+# Bluetooth speaker for the voice: BlueALSA plays to it as an ALSA device
+# without a login session (PipeWire only runs in one). Source only, so the
+# robot is not a speaker for phones.
+- name: Install BlueALSA for a Bluetooth speaker
+  ansible.builtin.apt:
+    name: [bluez-alsa-utils]
+    state: present
+  when: picrawler_bluetooth_audio | bool
+
+- name: Create the drop-in directories for BlueALSA and WirePlumber
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [/etc/systemd/system/bluealsa.service.d, /etc/wireplumber/wireplumber.conf.d]
+  when: picrawler_bluetooth_audio | bool
+
+- name: Run BlueALSA as an A2DP source only
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/bluealsa.service.d/picrawler.conf
+    content: |
+      # Managed by Ansible (picrawler role): play to a Bluetooth speaker only;
+      # the robot is not a speaker for phones.
+      [Service]
+      ExecStart=
+      ExecStart=/usr/bin/bluealsa -S -p a2dp-source
+    owner: root
+    group: root
+    mode: "0644"
+  when: picrawler_bluetooth_audio | bool
+  register: picrawler_bluealsa_unit
+
+- name: Start BlueALSA
+  ansible.builtin.systemd_service:
+    name: bluealsa
+    enabled: true
+    state: "{{ 'restarted' if picrawler_bluealsa_unit is changed else 'started' }}"
+    daemon_reload: "{{ picrawler_bluealsa_unit is changed }}"
+  when: picrawler_bluetooth_audio | bool
+
+- name: Do not play what phones send (bluealsa-aplay)
+  ansible.builtin.systemd_service:
+    name: bluealsa-aplay
+    enabled: false
+    state: stopped
+  when: picrawler_bluetooth_audio | bool
+
+- name: Keep PipeWire in login sessions away from Bluetooth audio
+  ansible.builtin.copy:
+    dest: /etc/wireplumber/wireplumber.conf.d/80-picrawler-no-bluez.conf
+    content: |
+      # Managed by Ansible (picrawler role): BlueALSA owns Bluetooth audio, not
+      # PipeWire in a login session.
+      wireplumber.profiles = {
+        main = {
+          monitor.bluez = disabled
+        }
+      }
+    owner: root
+    group: root
+    mode: "0644"
+  when: picrawler_bluetooth_audio | bool
+
+- name: Let the service user play to BlueALSA (D-Bus policy for group audio)
+  ansible.builtin.user:
+    name: "{{ picrawler_user }}"
+    groups: [audio]
+    append: true
+  when: picrawler_bluetooth_audio | bool
 
 - name: Announce the web UI via Bonjour (_picrawler._tcp) for the iOS app
   ansible.builtin.template:

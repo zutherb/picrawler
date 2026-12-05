@@ -33,6 +33,21 @@
     groups: [i2c, gpio, video, input, apex]
     append: true
 
+- name: Let the input group read the raw HID report of gamepads whose D-pad evdev misses
+  # SteelSeries Nimbus (0111:1420), see RAW_DPAD in services/sensor_gamepad/gamepad.py
+  ansible.builtin.copy:
+    dest: /etc/udev/rules.d/66-picrawler-gamepad.rules
+    content: |
+      # Managed by Ansible (base role)
+      SUBSYSTEM=="hidraw", KERNELS=="*:0111:1420.*", GROUP="input", MODE="0640"
+    mode: "0644"
+  register: base_gamepad_udev
+
+- name: Apply the gamepad udev rule to pads already connected
+  ansible.builtin.shell: udevadm control --reload-rules && udevadm trigger --subsystem-match=hidraw
+  when: base_gamepad_udev is changed
+  changed_when: true
+
 - name: Create web UI user
   ansible.builtin.user:
     name: "{{ base_web_user }}"

@@ -7,6 +7,10 @@ publishes facts under sensor/vision/*: detections (with bearing and floor
 distance per object) and, independent of the mode, the free floor ahead
 (sensor/vision/floor). Modes: detect, off. pose and imprint are planned
 (docs/target-architecture.md, section 7).
+
+Faces are blurred in the stream before encoding, in every mode, while
+[privacy] blur_faces is on (default); vision/privacy switches it at run
+time. Without a working face detector the stream is blanked instead.
 """
 import signal
 import threading
@@ -18,7 +22,8 @@ from services.common.mqtt import make_bus
 from . import floor
 from .camera import FakeCamera, FrameBuffer, PiCamera
 from .geometry import CameraGeometry, locate
-from .inference import DetectorUnavailable, FakeDetector, TpuDetector
+from .inference import DetectorUnavailable, FakeDetector, FakeFaceDetector, TpuDetector
+from .privacy import FaceBlur, Letterbox
 from .stream import StreamServer
 
 MODES = ("detect", "off")
@@ -28,7 +33,8 @@ STATUS_EVERY_S = 2.0
 
 
 class Vision:
-    def __init__(self, bus, camera, buffer, detector_factory, cfg, floor_cfg=None, geometry_cfg=None):
+    def __init__(self, bus, camera, buffer, detector_factory, cfg, floor_cfg=None, geometry_cfg=None,
+                 face_factory=None, privacy_cfg=None, aspect=16 / 9):
         self.bus = bus
         self.camera = camera
         self.buffer = buffer
@@ -43,6 +49,14 @@ class Vision:
         self._fps_frames = 0
         self._fps_t = time.monotonic()
         self.fps = 0.0
+        # TPU load: the Edge TPU has no utilization counter, so the time spent
+        # in inference (objects + faces) per wall-clock second stands in for it
+        self._tpu_busy_s = 0.0
+        self._tpu_runs = 0
+        self._tpu_t = time.monotonic()
+        self.tpu_busy = None              # percent over the last status period
+        self.inferences_hz = None
+        self.face_ms = None
         floor_cfg = floor_cfg or {}
         self.floor_enabled = floor_cfg.get("enabled", True)
         self.floor_every_s = 1.0 / floor_cfg.get("rate_hz", 2.0)
@@ -51,6 +65,16 @@ class Vision:
         self._floor_at = 0.0
         self._geometry_cfg = geometry_cfg or {}
         self._geometry = None             # built for the first frame's size
+        privacy_cfg = privacy_cfg or {}
+        self.face_factory = face_factory
+        self.face_detector = None
+        self.face_error = None
+        self.aspect = aspect
+        self._letterbox = None
+        self.blur = FaceBlur(enabled=privacy_cfg.get("blur_faces", True),
+                             margin=privacy_cfg.get("margin", 0.3), hold_s=privacy_cfg.get("hold_s", 0.5),
+                             stale_s=privacy_cfg.get("stale_s", 1.0), block=privacy_cfg.get("block", 16),
+                             people=privacy_cfg.get("blur_people", True), aspect=aspect)
 
     # --- mode ---
 
@@ -78,10 +102,82 @@ class Vision:
             self.error = "no TPU detector: %s" % e
             print("vision: %s" % self.error)
 
-    def on_message(self, suffix, payload, retain=False):
-        if suffix != "vision/mode" or retain or not isinstance(payload, dict):
+    # --- face blurring ---
+
+    def set_privacy(self, blur_faces):
+        with self._lock:
+            self.blur.set_enabled(blur_faces)
+            if self.blur.enabled and self.face_detector is None:
+                self._load_face_detector()
+        print("vision: face blurring %s" % ("on" if self.blur.enabled else "off"))
+        self.publish_status()
+
+    def _load_face_detector(self):
+        if self.face_factory is None:
+            self.face_error = "no face model configured, stream blanked"
+            print("vision: %s" % self.face_error)
             return
-        self.set_mode(payload.get("mode"))
+        try:
+            self.face_detector = self.face_factory()
+            self.face_error = None
+            print("vision: face detector ready (%s)" % self.face_detector.backend)
+        except (DetectorUnavailable, OSError, ValueError) as e:
+            self.face_detector = None
+            self.face_error = "no face detector, stream blanked: %s" % e
+            print("vision: %s" % self.face_error)
+
+    def filter_frame(self, img):
+        """Camera thread, every stream frame before encoding."""
+        try:
+            self.blur.apply(img, time.monotonic())
+        except Exception as e:         # never let a bug stream faces
+            img[...] = 0
+            self.face_error = "face blurring failed, stream blanked: %s" % e
+
+    def count_inference(self, ms):
+        with self._lock:
+            self._tpu_busy_s += ms / 1000.0
+            self._tpu_runs += 1
+
+    def tpu_load(self, now):
+        """Update tpu_busy / inferences_hz from the time since the last call (at least 1 s)."""
+        with self._lock:
+            elapsed = now - self._tpu_t
+            if elapsed < 1.0:
+                return
+            self.tpu_busy = round(min(100.0, 100.0 * self._tpu_busy_s / elapsed), 1)
+            self.inferences_hz = round(self._tpu_runs / elapsed, 1)
+            self._tpu_busy_s, self._tpu_runs, self._tpu_t = 0.0, 0, now
+
+    def detect_faces(self, rgb):
+        """Inference thread: find faces on the lores frame, hand them to the blur."""
+        with self._lock:
+            detector = self.face_detector if self.blur.enabled else None
+        if detector is None:
+            return
+        try:
+            if rgb is None:            # fake camera without frames
+                boxes = [o["box"] for o in detector.detect(None)[0]]
+            else:
+                if self._letterbox is None or self._letterbox.size != tuple(detector.input_size):
+                    self._letterbox = Letterbox(self.aspect, detector.input_size)
+                faces, ms = detector.detect(self._letterbox(rgb))
+                boxes = [self._letterbox.unmap(o["box"]) for o in faces]
+                self.face_ms = round(ms, 1)
+                self.count_inference(ms)
+        except Exception as e:
+            self.face_error = "face detection failed, stream blanked: %s" % e
+            return
+        self.face_error = None
+        self.blur.update(boxes, time.monotonic())
+
+    def on_message(self, suffix, payload, retain=False):
+        if retain or not isinstance(payload, dict):
+            return
+        if suffix == "vision/mode":
+            self.set_mode(payload.get("mode"))
+        elif suffix == "vision/privacy" and isinstance(payload.get("blur_faces"), bool):
+            self.set_privacy(payload["blur_faces"])
 
     # --- status ---
 
@@ -91,9 +187,13 @@ class Vision:
         if now - self._fps_t >= 1.0:
             self.fps = round((frames - self._fps_frames) / (now - self._fps_t), 1)
             self._fps_frames, self._fps_t = frames, now
+        self.tpu_load(now)
+        errors = [e for e in (self.error, self.face_error if self.blur.enabled else None) if e]
         self.bus.publish_status(
             "online", mode=self.mode, tpu=bool(self.detector and self.detector.tpu),
-            fps=self.fps, inference_ms=self.inference_ms, error=self.error,
+            fps=self.fps, inference_ms=self.inference_ms, face_ms=self.face_ms if self.blur.enabled else None,
+            tpu_busy=self.tpu_busy, inferences_hz=self.inferences_hz, error="; ".join(errors) or None,
+            blur_faces=self.blur.enabled, faces=self.blur.faces if self.blur.enabled else None,
         )
 
     # --- inference loop ---
@@ -123,6 +223,7 @@ class Vision:
                 self.publish_floor(rgb)
             except Exception as e:      # a bad frame must not stop detection
                 self.error = "floor estimate failed: %s" % e
+            self.detect_faces(rgb)
             with self._lock:
                 detector = self.detector if self.mode == "detect" else None
             if detector is None:
@@ -137,6 +238,8 @@ class Vision:
                 stopping.wait(1.0)
                 continue
             self.inference_ms = round(ms, 1)
+            self.count_inference(ms)
+            self.blur.update_people([o["box"] for o in objects if o.get("label") == "person"], time.monotonic())
             if rgb is not None:
                 locate(objects, self.geometry(rgb), rgb.shape[1], rgb.shape[0])
             now = time.monotonic()
@@ -151,21 +254,32 @@ def main():
     cam_cfg = cfg.get("camera", {})
     det_cfg = cfg.get("detect", {})
     stream_cfg = cfg.get("stream", {})
+    privacy_cfg = cfg.get("privacy", {})
+    size = cam_cfg.get("size", [960, 540])
 
     buffer = FrameBuffer()
     if args.fake:
         camera = FakeCamera(buffer)
         factory = FakeDetector
+        face_factory = FakeFaceDetector
     else:
-        camera = PiCamera(buffer, size=cam_cfg.get("size", [960, 540]), lores=cam_cfg.get("lores", [300, 300]),
+        camera = PiCamera(buffer, size=size, lores=cam_cfg.get("lores", [300, 300]),
                           fps=cam_cfg.get("fps", 15), quality=cam_cfg.get("quality", 70))
 
         def factory():
             return TpuDetector(det_cfg["model"], det_cfg["labels"], det_cfg.get("threshold", 0.4))
 
+        face_factory = None
+        if privacy_cfg.get("model"):
+            def face_factory():
+                return TpuDetector(privacy_cfg["model"], None, privacy_cfg.get("threshold", 0.5), max_objects=20)
+
     bus = make_bus(cfg, "picrawler-vision", STATUS_TOPIC, fake=args.fake)
-    vision = Vision(bus, camera, buffer, factory, cfg.get("vision", {}), cfg.get("floor", {}), cfg.get("geometry", {}))
+    vision = Vision(bus, camera, buffer, factory, cfg.get("vision", {}), cfg.get("floor", {}), cfg.get("geometry", {}),
+                    face_factory=face_factory, privacy_cfg=privacy_cfg, aspect=size[0] / size[1])
+    camera.set_filter(vision.filter_frame)
     bus.subscribe("vision/mode")
+    bus.subscribe("vision/privacy")
     bus.on_message = vision.on_message
     bus.on_connect = vision.publish_status
 
@@ -174,6 +288,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
 
+    vision.set_privacy(vision.blur.enabled)    # loads the face detector before the first frame
     camera.start()
     server.start()
     vision.set_mode(vision.mode)

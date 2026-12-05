@@ -19,6 +19,9 @@ ExecStart={{ picrawler_venv }}/bin/python -m services.sensor_%i --config {{ picr
 Restart=always
 RestartSec=2
 Environment=PYTHONUNBUFFERED=1
+# lgpio creates its notify FIFO in the working directory (root-owned source
+# tree); point it to the private /tmp instead
+Environment=LG_WD=/tmp
 NoNewPrivileges=true
 ProtectSystem=full
 PrivateTmp=true

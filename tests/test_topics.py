@@ -20,6 +20,7 @@ SERVICES = {
     "sensor_speech": ("sensor", "speech"),
     "sensor_gamepad": ("sensor", "gamepad"),
     "sensor_ultrasonic": ("sensor", "ultrasonic"),
+    "sensor_imu": ("sensor", "imu"),
 }
 
 

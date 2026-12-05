@@ -167,6 +167,27 @@ class BluetoothParsingTest(unittest.TestCase):
         self.assertTrue(bluetooth.is_gamepad({"name": "SteelSeries Nimbus+"}))
         self.assertFalse(bluetooth.is_gamepad({"icon": "audio-card", "name": "Speaker"}))
 
+    def test_named_devices_before_nameless_ones(self):
+        devices = [
+            {"mac": "1", "name": "6E-A0-73-8F-A8-9A", "named": False},
+            {"mac": "2", "name": "Speaker", "named": True},
+            {"mac": "3", "name": "SteelSeries Nimbus+", "named": True, "gamepad": True},
+            {"mac": "4", "name": "Old pad", "named": True, "paired": True},
+        ]
+        self.assertEqual([d["mac"] for d in sorted(devices, key=bluetooth.device_order)], ["4", "3", "2", "1"])
+
+    def test_bluetoothctl_marks_nameless_devices(self):
+        class Ctl(bluetooth.Bluetoothctl):
+            async def _run(self, *args, timeout=10):
+                if args[0] == "devices":
+                    return "Device 6E:A0:73:8F:A8:9A 6E-A0-73-8F-A8-9A\nDevice E4:17:D8:00:11:22 Nimbus+\n"
+                if args[1] == "E4:17:D8:00:11:22":
+                    return "\tName: Nimbus+\n\tAlias: Nimbus+\n\tIcon: input-gaming\n\tPaired: no\n"
+                return "\tAlias: 6E-A0-73-8F-A8-9A\n\tPaired: no\n"
+        devices = asyncio.run(Ctl().devices())
+        self.assertEqual([(d["name"], d["named"]) for d in devices],
+                         [("Nimbus+", True), ("6E-A0-73-8F-A8-9A", False)])
+
     def test_fake_backend_flow(self):
         async def flow():
             bt = bluetooth.FakeBluetooth(delay=0)

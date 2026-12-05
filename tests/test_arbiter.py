@@ -14,6 +14,16 @@ OBSTACLE_RULE = {
     "cooldown_s": 1.0,
 }
 
+TIPOVER_RULE = {   # as in deploy/ansible/roles/picrawler/templates/arbiter.toml.j2
+    "name": "tipover_stop",
+    "when": "sensor/imu/attitude",
+    "condition": "tilt > 60",
+    "then": {"kind": "stop", "reason": "tipped_over"},
+    "priority": "safety",
+    "cooldown_s": 0.5,
+    "median_of": 5,
+}
+
 
 class Clock:
     def __init__(self, t):
@@ -400,6 +410,46 @@ class OccupancyWithFloorTest(unittest.TestCase):
             {"label": "cat", "heading_deg": 0, "cm": None, "score": 0.6}])
         self.assertEqual([(o["label"], o["heading_deg"]) for o in merged],
                          [("cat", 0), ("chair", 5), ("chair", 180)])
+
+
+class TipoverTest(ArbiterTestBase):
+
+    def setUp(self):
+        self.make({"rule": [OBSTACLE_RULE, TIPOVER_RULE]})
+
+    def attitude(self, tilt):
+        self.arbiter.on_message("sensor/imu/attitude", {"roll": tilt, "pitch": 0, "yaw": 0, "tilt": tilt, "ts": NOW})
+
+    def test_stops_when_tipped_over_even_while_idle(self):
+        for _ in range(4):
+            self.attitude(95)
+        self.assertEqual(self.topics("cmd/stop"), [])
+        self.attitude(95)
+        stop = self.topics("cmd/stop")
+        self.assertEqual(len(stop), 1)
+        self.assertEqual(stop[0][1]["reason"], "tipped_over")
+        self.assertEqual(stop[0][1]["sit"], False)
+
+    def test_walking_sway_and_a_jolt_do_not_stop(self):
+        for tilt in (5, 8, 70, 6, 4, 80, 7, 5, 3):
+            self.attitude(tilt)
+        self.assertEqual(self.topics("cmd/stop"), [])
+
+    def test_keeps_stopping_while_lying_there(self):
+        for _ in range(5):
+            self.attitude(170)
+        for _ in range(3):
+            self.mono.t += 0.6
+            self.attitude(170)
+        self.assertEqual(len(self.topics("cmd/stop")), 4)
+
+    def test_upright_again_ends_it(self):
+        for _ in range(5):
+            self.attitude(120)
+        for _ in range(5):
+            self.mono.t += 0.6
+            self.attitude(2)
+        self.assertEqual(len(self.topics("cmd/stop")), 3)   # median drops below 60 after 3 upright readings
 
 
 if __name__ == "__main__":

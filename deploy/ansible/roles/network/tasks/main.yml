@@ -81,6 +81,14 @@
   changed_when: true
   no_log: true
 
+- name: Create the script directory
+  ansible.builtin.file:
+    path: "{{ network_script_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Install the watcher
   ansible.builtin.copy:
     src: netwatch.py

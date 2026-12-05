@@ -29,6 +29,7 @@ class LiveState:
         self.display_frame = None         # latest OLED picture (display/frame)
         self.local_map = None             # latest scan (map/local)
         self.facts = {}                   # suffix -> (payload, received), HARDWARE_TOPICS only
+        self.on_detections = None         # also handed every detection (recorder box track)
         self._dirty = True
         self._last_prune = None
 
@@ -68,6 +69,8 @@ class LiveState:
             if retain:
                 return
             self.push("detections", payload)
+            if self.on_detections:
+                self.on_detections(payload)
             self._handle(self.tracker.feed(payload.get("objects"), self._wall(), self.vision_mode))
         elif suffix == "sensor/gamepad/state":
             self.snapshot["gamepad"] = payload

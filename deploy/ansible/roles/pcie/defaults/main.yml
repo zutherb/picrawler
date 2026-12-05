@@ -1,0 +1,26 @@
+---
+# External PCIe on the Pi 5 for the Pineboards HatDrive! AI (NVMe + Coral
+# behind an ASMedia Gen 2 switch). The storage role needs the PCIe part too.
+pcie_config_file: /boot/firmware/config.txt
+# The HatDrive's switch is Gen 2 anyway; Gen 2 also links more reliably.
+pcie_gen: 2
+
+# Coral Edge TPU: 4K page kernel, MSI overlay, gasket/apex driver via DKMS.
+pcie_coral_enabled: true
+# Community fork of google/gasket-driver that builds on kernel 6.13+
+# (tested here with 6.18.65+rpt-rpi-v8). Pin a commit for reproducibility.
+pcie_gasket_repo: https://github.com/feranick/gasket-driver.git
+pcie_gasket_version: be1020c507d56eb2d1c03a92d7c48a751b52af1d
+pcie_gasket_dkms_version: "1.0.18.4"
+pcie_gasket_src: /usr/src/gasket-{{ pcie_gasket_dkms_version }}
+# Edge TPU runtime library. Google's apt package is built against TF 2.5;
+# this community build matches newer LiteRT and has a Trixie package.
+pcie_libedgetpu_url: https://github.com/feranick/libedgetpu/releases/download/16.0TF2.19.1-1/libedgetpu1-std_16.0tf2.19.1-1.trixie_arm64.deb
+pcie_libedgetpu_sha256: df9e9b16c802f4e4ad6fd8d9d0866d25eff8ddef989813f398794546d267bd11
+# Headers for the 4K page kernel (kernel8.img); the meta package follows
+# kernel updates, so DKMS rebuilds the driver after an apt upgrade.
+pcie_kernel_headers: linux-headers-rpi-v8
+
+# Reboot automatically when config.txt changed (needed before the driver
+# can be built and before the storage role can see the NVMe).
+pcie_reboot_allowed: "{{ base_reboot_allowed | default(true) }}"

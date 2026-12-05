@@ -1,0 +1,110 @@
+"""Pure math for the IMU node: quaternion -> roll/pitch/yaw in the body frame.
+
+Body frame as everywhere in the project: x forward, y left, z up. Angles in
+degrees: roll > 0 = right side down, pitch > 0 = nose down,
+yaw > 0 = turned left (right-handed rotations about x, y, z).
+"""
+import math
+
+
+def axis_angle(axis, deg):
+    """Unit quaternion (x, y, z, w) for a rotation about 'x', 'y' or 'z'."""
+    half = math.radians(deg) / 2
+    s = math.sin(half)
+    v = {"x": (s, 0.0, 0.0), "y": (0.0, s, 0.0), "z": (0.0, 0.0, s)}[axis]
+    return (*v, math.cos(half))
+
+
+def multiply(a, b):
+    """Hamilton product a * b of (x, y, z, w) quaternions."""
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (aw * bx + ax * bw + ay * bz - az * by,
+            aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw,
+            aw * bw - ax * bx - ay * by - az * bz)
+
+
+def conjugate(q):
+    x, y, z, w = q
+    return (-x, -y, -z, w)
+
+
+def normalize(q):
+    n = math.sqrt(sum(c * c for c in q))
+    if not math.isfinite(n) or n < 1e-6:
+        raise ValueError("not a rotation quaternion")
+    return tuple(c / n for c in q)
+
+
+def mount_quaternion(mount_yaw_deg=0.0, upside_down=False):
+    """How the sensor board sits on the body.
+
+    mount_yaw_deg: the board's x arrow is turned this far to the left of the
+    robot's forward direction. upside_down: chip faces the floor (board
+    flipped about the robot's x axis).
+    """
+    q = axis_angle("z", mount_yaw_deg)
+    if upside_down:
+        q = multiply(q, axis_angle("x", 180))
+    return q
+
+
+def to_body(q_sensor, q_mount):
+    """Orientation of the body from the sensor's (both map local -> world)."""
+    return multiply(normalize(q_sensor), conjugate(q_mount))
+
+
+def rotate(q, v):
+    """Rotate vector v by unit quaternion q."""
+    p = multiply(multiply(q, (*v, 0.0)), conjugate(q))
+    return p[:3]
+
+
+def euler_deg(q):
+    """(roll, pitch, yaw) in degrees, ZYX convention."""
+    x, y, z, w = q
+    roll = math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
+    pitch = math.asin(max(-1.0, min(1.0, 2 * (w * y - z * x))))
+    yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+    return tuple(math.degrees(a) for a in (roll, pitch, yaw))
+
+
+def tilt_deg(roll, pitch):
+    """Angle between the body's z axis and straight up: 0 level, 180 on its back."""
+    up_z = math.cos(math.radians(roll)) * math.cos(math.radians(pitch))
+    return math.degrees(math.acos(max(-1.0, min(1.0, up_z))))
+
+
+def wrap180(deg):
+    return (deg + 180.0) % 360.0 - 180.0
+
+
+class Attitude:
+    """Turns raw sensor readings into the published message."""
+
+    def __init__(self, mount_yaw_deg=0.0, upside_down=False, roll_offset_deg=0.0, pitch_offset_deg=0.0):
+        self.mount = mount_quaternion(mount_yaw_deg, upside_down)
+        self.roll_offset = roll_offset_deg
+        self.pitch_offset = pitch_offset_deg
+
+    def vector_to_body(self, v):
+        """Sensor-frame vector (gyro, accel) in body axes."""
+        return rotate(self.mount, v)
+
+    def message(self, quat, gyro_rad_s=None, accel_m_s2=None):
+        q = to_body(quat, self.mount)
+        roll, pitch, yaw = euler_deg(q)
+        roll = wrap180(roll - self.roll_offset)
+        pitch = wrap180(pitch - self.pitch_offset)
+        msg = {
+            "roll": round(roll, 1),
+            "pitch": round(pitch, 1),
+            "yaw": round(wrap180(yaw), 1),
+            "tilt": round(tilt_deg(roll, pitch), 1),
+        }
+        if gyro_rad_s is not None:
+            msg["gyro"] = [round(math.degrees(c), 1) for c in self.vector_to_body(gyro_rad_s)]
+        if accel_m_s2 is not None:
+            msg["accel"] = [round(c, 2) for c in self.vector_to_body(accel_m_s2)]
+        return msg

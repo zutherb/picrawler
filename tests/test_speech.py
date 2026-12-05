@@ -10,7 +10,7 @@ import unittest
 import wave
 
 from services.sensor_speech.asr import AsrError, WhisperServer, clean
-from services.sensor_speech.audio import FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, rms, to_wav
+from services.sensor_speech.audio import FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, downsample, rms, to_wav
 
 
 def frame(level):
@@ -57,6 +57,25 @@ class DetectorTest(unittest.TestCase):
         data = to_wav(VOICE * 3)
         with wave.open(io.BytesIO(data)) as w:
             self.assertEqual((w.getframerate(), w.getnchannels(), w.getnframes()), (16000, 1, FRAME_SAMPLES * 3))
+
+
+class DownsampleTest(unittest.TestCase):
+    def test_factor_one_is_unchanged(self):
+        self.assertEqual(downsample(VOICE, 1), VOICE)
+
+    def test_averages_groups(self):
+        pcm = array.array("h", [3, 6, 9, -3, -6, -9, 30000, 30000, 30000]).tobytes()
+        self.assertEqual(array.array("h", downsample(pcm, 3)).tolist(), [6, -6, 30000])
+
+    def test_48k_frame_becomes_16k_frame(self):
+        tone = array.array("h", (int(5000 * math.sin(2 * math.pi * 300 * i / 48000)) for i in range(FRAME_SAMPLES * 3)))
+        out = downsample(tone.tobytes(), 3)
+        self.assertEqual(len(out), FRAME_SAMPLES * 2)
+        self.assertAlmostEqual(rms(out), rms(tone.tobytes()), delta=50)
+
+    def test_ignores_incomplete_group(self):
+        pcm = array.array("h", [1, 2, 3, 4]).tobytes()
+        self.assertEqual(array.array("h", downsample(pcm, 3)).tolist(), [2])
 
 
 class WhisperStub(http.server.BaseHTTPRequestHandler):
