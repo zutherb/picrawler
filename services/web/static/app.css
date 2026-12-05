@@ -445,6 +445,9 @@ input[type="range"] { accent-color: var(--accent-1); padding: 0; border: none; b
 p.small { font-size: 0.8rem; margin: 0; justify-self: stretch; }
 
 /* --- recording --- */
+/* Record button and REC indicator: always at the right end of the header
+   row, above the picture (also when the row wraps). */
+.rec-controls { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 button.record { color: var(--bad); }
 button.record:hover { border-color: var(--bad); color: var(--bad); }
 button.record.recording { background: var(--bad); border-color: var(--bad); color: #fff; }
