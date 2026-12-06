@@ -13,7 +13,7 @@ the scores. Round 2 learned the phrasings it saw but barely generalized
 
 - `data/llm_phrases.jsonl`: ~1900 commands written by a fresh Claude
   session (`gen_llm.py`), ten speaking styles;
-- `data/asr_heard.jsonl`: 495 training commands spoken by the robot's
+- `data/asr_heard.jsonl`: 600 training commands spoken by the robot's
   Piper voice and transcribed by whisper on the Pi (`asr_noise.py`), so the
   model sees whisper's errors ("kred ich nach rechts").
 
