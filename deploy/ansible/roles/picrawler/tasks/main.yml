@@ -247,6 +247,15 @@
     mode: "0755"
   when: pcie_coral_enabled | default(true) | bool
 
+# The Edge TPU opens for one process only: while picrawler-vision holds it
+# the check cannot run (the vision service then reports itself).
+- name: Check whether a process holds the Edge TPU
+  ansible.builtin.command: fuser /dev/apex_0
+  register: picrawler_tpu_busy
+  changed_when: false
+  failed_when: false
+  when: pcie_coral_enabled | default(true) | bool and picrawler_vision_download_models | bool
+
 - name: Run the test model once on the Edge TPU
   ansible.builtin.command:
     argv:
@@ -256,7 +265,9 @@
   become_user: "{{ picrawler_user }}"
   register: picrawler_tpu_test
   changed_when: false
-  when: pcie_coral_enabled | default(true) | bool and picrawler_vision_download_models | bool
+  when:
+    - pcie_coral_enabled | default(true) | bool and picrawler_vision_download_models | bool
+    - picrawler_tpu_busy.rc | default(1) != 0
 
 - name: Create web TLS directory
   ansible.builtin.file:
