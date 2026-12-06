@@ -32,6 +32,10 @@ LISTEN_S = 6.0
 # whisper writes "Krabbler" as "Krabble", "Krabler", "Rabler" or glues it to
 # the next word ("Krabblewarte"); a wake word counts if it is this similar.
 WAKE_SIMILARITY = 0.8
+# Words that may come before the wake word ("Hey Krabbler, ..."). Anything
+# else means the robot is talked about, not to: "Der Krabbler ist süß",
+# "Mein Roboter kann tanzen" (room talk made these dance and turn).
+LEAD_WORDS = {"hey", "hei", "he", "ey", "hallo", "hi", "ok", "okay", "also", "na", "ja", "so", "du"}
 # Fixed replies the robot speaks, by [agent] language (data, not code).
 MESSAGES = {
     "de": {"stopping": "Ich stoppe.", "busy": "Ich bin noch beschäftigt.", "done": "Erledigt.",
@@ -110,8 +114,10 @@ class Agent:
                 rest = glued + text[match.end():]
             elif self._is_wake_word(word):
                 rest = text[match.end():]
-            else:
+            elif word in LEAD_WORDS:
                 continue
+            else:
+                return None
             return rest.lstrip(",.!? ") or None
         return None
 

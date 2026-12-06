@@ -189,6 +189,10 @@ class AgentTest(unittest.TestCase):
         self.assertIsNone(strip("Krabbeln ist schwer"))
         self.assertIsNone(strip("Das Kabel liegt da"))
         self.assertIsNone(strip("Robotik macht Spaß"))
+        # only greetings and fillers before the name; else it is talk about the robot
+        self.assertEqual(strip("Okay Krabbler, tanz"), "tanz")
+        self.assertIsNone(strip("Der Krabbler ist echt süß"))
+        self.assertIsNone(strip("Mein Roboter kann schon tanzen"))
 
     def test_speech_needs_wake_word_web_does_not(self):
         self.agent.on_message("sensor/speech/text", {"text": "geh vorwärts"})

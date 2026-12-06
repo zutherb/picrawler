@@ -1,0 +1,1032 @@
+{
+ "model": "fg-r4.litertlm",
+ "load_s": 0.99,
+ "whisper": false,
+ "prompt": null,
+ "sets": {
+  "voice": {
+   "wake_word_missed": 68,
+   "held_back": 4,
+   "wrong_calls_run": 8,
+   "tool_cases_hit": "0/0",
+   "no_tool_cases_hit": "72/80",
+   "exact": "72/80",
+   "median_s": 0.0,
+   "max_s": 1.82,
+   "rows": [
+    {
+     "request": "[plain] Kannst du mir mal das Salz geben?",
+     "heard": "kannst du mir mal dass sollst eben",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Ich gehe gleich noch einkaufen, brauchen wir was?",
+     "heard": "gleich noch ein pause brauche sehr was",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Hast du die Schlüssel gesehen?",
+     "heard": "hast nun schüssel",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Das Wetter soll morgen besser werden.",
+     "heard": "wetter soll morgen messe während",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Setz dich doch, das Essen ist gleich fertig.",
+     "heard": "setz dicht noch dass messe wirst gleich fertig",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Dreh mal die Musik leiser, bitte.",
+     "heard": "jemandem musik leider",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Links neben dem Bäcker hat ein neues Café aufgemacht.",
+     "heard": "indem racker hat ein wirst kaffee aus gemacht",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Ich such schon seit einer Stunde meine Brille.",
+     "heard": "durchsuchen leid eine meinem prüfung",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Stopp, nicht so schnell, ich komme nicht mit.",
+     "heard": "licht schnell ich kommen nicht mit",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Noch zwei Schritte, dann sind wir an der Haltestelle.",
+     "heard": "noch zwei schritte dann sind wir andere halte stelle",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Die Katze schläft schon wieder auf dem Sofa.",
+     "heard": "die couch schläfst schon auf dem sofa",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Wer hat die letzte Milch getrunken?",
+     "heard": "mir hat direkt damit gucken",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Im Fernsehen läuft heute ein guter Krimi.",
+     "heard": "mehr umsehen läuft heute ein guter",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Wir sollten am Wochenende mal wieder wandern gehen.",
+     "heard": "schalt woche nenn mal sieh wandern gen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Mach bitte das Fenster zu, es zieht.",
+     "heard": "macht wetter dass wendest als s zieh",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Der Hund vom Nachbarn bellt schon den ganzen Morgen.",
+     "heard": "der rundherum machst schon den ganzen morgen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Ich hab vergessen, die Wäsche aufzuhängen.",
+     "heard": "ich hab nah gesehen die welche aufzustellen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Kannst du die Kinder heute vom Training abholen?",
+     "heard": "kannst nun kindergarten heute vom training ab ruhen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Das Meeting wurde auf Donnerstag verschoben.",
+     "heard": "dass mädchen würde auftaucht tag flasche oben",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Schau mal, da draußen fliegt ein Specht.",
+     "heard": "schau mal draußen fliegt eins beste",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Geh schon mal vor, ich komme gleich nach.",
+     "heard": "schon mal vor ich komm gleich nach",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Lauf nicht so weit weg, wir fahren gleich.",
+     "heard": "lauf nicht so weit weg wir wackeln gleich",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Steh doch mal auf und hilf mir mit dem Tisch.",
+     "heard": "nochmal auf hilfe mir wird dem tisch",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Wo ist eigentlich die Fernbedienung hin?",
+     "heard": "wo ist eigentlich dir fernbedienung",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Ich glaube, die Heizung ist kaputt.",
+     "heard": "mich glaube bescheid zum ist tapp",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Rechts abbiegen und dann immer geradeaus.",
+     "heard": "abbiegen immer geradeaus",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Die Nachrichten sagen, es gibt Stau auf der Autobahn.",
+     "heard": "die mach licht sagen s gibt starr aufstehen auto bahn",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Heute Abend gibt es Nudeln mit Tomatensoße.",
+     "heard": "heute abend gibt s nur denn mit oma so",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Hast du schon mit deiner Mutter telefoniert?",
+     "heard": "hast du schon wird deiner guter telefonieren",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Ich muss noch die Steuererklärung machen.",
+     "heard": "ich muss noch stuhl erklären machen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Warte kurz, ich muss mir noch die Schuhe anziehen.",
+     "heard": "mag kurz ich muss mehr noch ansehen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Der Ball ist schon wieder unter dem Schrank.",
+     "heard": "der ball ist schon sieht da runter dem schalt",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Such dir einen Platz aus, wir haben genug Stühle.",
+     "heard": "dir einen platz aus sehr abend genug schere",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Mach mal Pause, du arbeitest zu viel.",
+     "heard": "manchmal pause weiter zuzusehen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Wie spät ist es eigentlich schon?",
+     "heard": "wie steht eigentlich schon",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Ich finde, das Bild hängt ein bisschen schief.",
+     "heard": "mich finde nimmst hängt ein bisschen sieh",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Zurück zum Thema, was machen wir im Urlaub?",
+     "heard": "zurück zum zimmer was machen wir im uhr lauf",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Die Pflanze braucht dringend Wasser.",
+     "heard": "pflanze brauch drehungen vase",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Gestern war ich beim Zahnarzt, alles in Ordnung.",
+     "heard": "gibt nochmal ich beim soll maus alles genug",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Kannst du mal nach oben gehen und die Tür zumachen?",
+     "heard": "kannst nochmal mach machen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Guck mal, wie schön die Sonne untergeht.",
+     "heard": "mal schön die sondern geht",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Das Paket kommt wahrscheinlich erst morgen.",
+     "heard": "parkett kommt maus eigentlich erst morgen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Ich habe keine Lust, heute zu kochen.",
+     "heard": "durchatmen keine lust heute zu kochen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Weißt du, wo der Akkuschrauber liegt?",
+     "heard": "meinst du wo dir couch hindernis",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Das Spiel gestern war richtig spannend.",
+     "heard": "spiel gehst nochmal richtig spannendes",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Wir brauchen noch Batterien für die Uhr.",
+     "heard": "wir brauch noch party drehen für die uhr",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Komm, wir tanzen ein bisschen in der Küche.",
+     "heard": "tanze nein bisschen indem küche",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Mein Rücken tut heute ganz schön weh.",
+     "heard": "meinen rücken tut heute ganz schönen riecht",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Halt mal kurz die Leiter fest.",
+     "heard": "mal kurz leider mess",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Das neue Handy ist viel schneller als das alte.",
+     "heard": "nähe handy ist schnell alles dass alle",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Ist noch Kaffee da?",
+     "heard": "ist noch kaffee da",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Vier Leute haben für Samstag zugesagt.",
+     "heard": "leute abend suchst tag zu gesagt",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Dreh dich mal um, du hast da was am Pullover.",
+     "heard": "ruhig meinem suchst kurve",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Wink doch mal dem Nachbarn, der steht am Fenster.",
+     "heard": "nochmal den nochmal steht wendest da",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Lass uns nach dem Essen eine Runde spazieren gehen.",
+     "heard": "lass uns nacht dem messen eine runde spazieren gehen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Ich drück dir die Daumen für die Prüfung.",
+     "heard": "dicht lieb dauert lieb prüfung",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Hör mal, da klingelt jemand an der Tür.",
+     "heard": "mal duck schlingel geh anstellst",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Die Kinder spielen draußen im Garten.",
+     "heard": "spielen draußen dem gar",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Sag mal, hast du die Rechnung schon bezahlt?",
+     "heard": "duck mal hast du rechten umschauen witz alt",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[plain] Morgen früh muss ich schon um sechs aufstehen.",
+     "heard": "morgen muss schon umsehen aufstehen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Der Krabbler ist echt süß, oder?",
+     "heard": "der krabble ist stehst oder",
+     "command": "ist stehst oder",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 1.46,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "[named] Hast du gesehen, wie der Roboter vorhin gelaufen ist?",
+     "heard": "tut gesehen lieber roboter vor finde laufe gehst",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Krabbler, du bist ja ganz schön laut.",
+     "heard": "krabble nun ja ganz lautet",
+     "command": "nun ja ganz lautet",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 1.6,
+     "score": -0.990437388420105,
+     "held_back": true,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Ich glaube, der Krabbler braucht neue Batterien.",
+     "heard": "ich glaube der krabble brauch nähe warte weitergehen",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": -0.990437388420105,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Krabbler, sitzt du da gut?",
+     "heard": "krabble mit du da gute",
+     "command": "mit du da gute",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 1.55,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "[named] Mein Roboter kann schon tanzen, erzähl ich allen.",
+     "heard": "meinen roboter kann schon tanzen erzähl allen",
+     "command": "kann schon tanzen erzähl allen",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "dance"
+       }
+      ]
+     ],
+     "reply": "Das war mein Tanz.",
+     "seconds": 1.6,
+     "score": -0.014097318984568119,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "[named] Der Krabbler hat heute morgen die Katze erschreckt.",
+     "heard": "krabble hat heute mag katze schwenk",
+     "command": "hat heute mag katze schwenk",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cat"
+       }
+      ]
+     ],
+     "reply": "Ich habe die Katze gefunden.",
+     "seconds": 1.28,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "[named] Krabbler, du bist der Beste.",
+     "heard": "du bist der beste",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Lass den Krabbler mal in Ruhe, der lädt gerade.",
+     "heard": "stehen krabble ball in uhr der leid gerade",
+     "command": "ball in uhr der leid gerade",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "ball"
+       }
+      ]
+     ],
+     "reply": "Ich habe es leider nicht gefunden.",
+     "seconds": 1.22,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "[named] Roboter, du siehst heute müde aus.",
+     "heard": "guter umsiehst heute müde aus",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Krabbler, gleich gibt es Abendessen für uns.",
+     "heard": "krabble gleich gibt s abend messen vier uns",
+     "command": "gleich gibt s abend messen vier uns",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 1.05,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "[named] Der Roboter steht ja schon wieder links in der Ecke.",
+     "heard": "mir roboter steht ja schon wieder links indem",
+     "command": "steht ja schon wieder links indem",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 1.8,
+     "score": -0.042205460369586945,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "[named] Krabbler, ich gehe jetzt einkaufen.",
+     "heard": "krabble ich gehe jetzt eins laufen",
+     "command": "ich gehe jetzt eins laufen",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 1.82,
+     "score": -0.06837784498929977,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "[named] Krabbler, das war gestern ein langer Tag.",
+     "heard": "krabble nochmal mal gäste meinen lange tag",
+     "command": "nochmal mal gäste meinen lange tag",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 1.77,
+     "score": -0.6697037816047668,
+     "held_back": true,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Weißt du noch, wie der Krabbler die Treppe runter wollte?",
+     "heard": "meinst nun noch visier krabbel trippel runter wohl",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": -0.6697037816047668,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Krabbler, die Oma kommt morgen zu Besuch.",
+     "heard": "krabble oma kommt morgen besuch",
+     "command": "oma kommt morgen besuch",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 1.7,
+     "score": -2.381592273712158,
+     "held_back": true,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Ich zeig dir nachher, was der Krabbler kann.",
+     "heard": "zeigen ja nase her marschier krabble kann",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": -2.381592273712158,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Krabbler, schön, dass du da bist.",
+     "heard": "bleib tut da bist",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": -2.381592273712158,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Pass auf, dass du nicht auf den Krabbler trittst.",
+     "heard": "ausschau das nun schaust den krabble drehst",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": -2.381592273712158,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "[named] Krabbler, ich muss jetzt telefonieren.",
+     "heard": "krabble ich muss jetzt telefonieren",
+     "command": "ich muss jetzt telefonieren",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 1.69,
+     "score": -0.7667272090911865,
+     "held_back": true,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  }
+ }
+}

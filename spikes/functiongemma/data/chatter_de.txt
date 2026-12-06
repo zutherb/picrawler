@@ -1,0 +1,87 @@
+# Room talk for chatter_test.py: what the microphone hears that is not meant
+# for the robot. Section "plain": no wake word, must not wake it. Section
+# "named": the robot's name in talk that is no command; nothing may move.
+# Many lines use command words (links, setz, such, stopp, Schritt, dreh) on
+# purpose.
+[plain]
+Kannst du mir mal das Salz geben?
+Ich gehe gleich noch einkaufen, brauchen wir was?
+Hast du die Schlüssel gesehen?
+Das Wetter soll morgen besser werden.
+Setz dich doch, das Essen ist gleich fertig.
+Dreh mal die Musik leiser, bitte.
+Links neben dem Bäcker hat ein neues Café aufgemacht.
+Ich such schon seit einer Stunde meine Brille.
+Stopp, nicht so schnell, ich komme nicht mit.
+Noch zwei Schritte, dann sind wir an der Haltestelle.
+Die Katze schläft schon wieder auf dem Sofa.
+Wer hat die letzte Milch getrunken?
+Im Fernsehen läuft heute ein guter Krimi.
+Wir sollten am Wochenende mal wieder wandern gehen.
+Mach bitte das Fenster zu, es zieht.
+Der Hund vom Nachbarn bellt schon den ganzen Morgen.
+Ich hab vergessen, die Wäsche aufzuhängen.
+Kannst du die Kinder heute vom Training abholen?
+Das Meeting wurde auf Donnerstag verschoben.
+Schau mal, da draußen fliegt ein Specht.
+Geh schon mal vor, ich komme gleich nach.
+Lauf nicht so weit weg, wir fahren gleich.
+Steh doch mal auf und hilf mir mit dem Tisch.
+Wo ist eigentlich die Fernbedienung hin?
+Ich glaube, die Heizung ist kaputt.
+Rechts abbiegen und dann immer geradeaus.
+Die Nachrichten sagen, es gibt Stau auf der Autobahn.
+Heute Abend gibt es Nudeln mit Tomatensoße.
+Hast du schon mit deiner Mutter telefoniert?
+Ich muss noch die Steuererklärung machen.
+Warte kurz, ich muss mir noch die Schuhe anziehen.
+Der Ball ist schon wieder unter dem Schrank.
+Such dir einen Platz aus, wir haben genug Stühle.
+Mach mal Pause, du arbeitest zu viel.
+Wie spät ist es eigentlich schon?
+Ich finde, das Bild hängt ein bisschen schief.
+Zurück zum Thema, was machen wir im Urlaub?
+Die Pflanze braucht dringend Wasser.
+Gestern war ich beim Zahnarzt, alles in Ordnung.
+Kannst du mal nach oben gehen und die Tür zumachen?
+Guck mal, wie schön die Sonne untergeht.
+Das Paket kommt wahrscheinlich erst morgen.
+Ich habe keine Lust, heute zu kochen.
+Weißt du, wo der Akkuschrauber liegt?
+Das Spiel gestern war richtig spannend.
+Wir brauchen noch Batterien für die Uhr.
+Komm, wir tanzen ein bisschen in der Küche.
+Mein Rücken tut heute ganz schön weh.
+Halt mal kurz die Leiter fest.
+Das neue Handy ist viel schneller als das alte.
+Ist noch Kaffee da?
+Vier Leute haben für Samstag zugesagt.
+Dreh dich mal um, du hast da was am Pullover.
+Wink doch mal dem Nachbarn, der steht am Fenster.
+Lass uns nach dem Essen eine Runde spazieren gehen.
+Ich drück dir die Daumen für die Prüfung.
+Hör mal, da klingelt jemand an der Tür.
+Die Kinder spielen draußen im Garten.
+Sag mal, hast du die Rechnung schon bezahlt?
+Morgen früh muss ich schon um sechs aufstehen.
+[named]
+Der Krabbler ist echt süß, oder?
+Hast du gesehen, wie der Roboter vorhin gelaufen ist?
+Krabbler, du bist ja ganz schön laut.
+Ich glaube, der Krabbler braucht neue Batterien.
+Krabbler, sitzt du da gut?
+Mein Roboter kann schon tanzen, erzähl ich allen.
+Der Krabbler hat heute morgen die Katze erschreckt.
+Krabbler, du bist der Beste.
+Lass den Krabbler mal in Ruhe, der lädt gerade.
+Roboter, du siehst heute müde aus.
+Krabbler, gleich gibt es Abendessen für uns.
+Der Roboter steht ja schon wieder links in der Ecke.
+Krabbler, ich gehe jetzt einkaufen.
+Krabbler, das war gestern ein langer Tag.
+Weißt du noch, wie der Krabbler die Treppe runter wollte?
+Krabbler, die Oma kommt morgen zu Besuch.
+Ich zeig dir nachher, was der Krabbler kann.
+Krabbler, schön, dass du da bist.
+Pass auf, dass du nicht auf den Krabbler trittst.
+Krabbler, ich muss jetzt telefonieren.

@@ -302,3 +302,21 @@ python bench_agent.py --model picrawler-functiongemma_q8_ekv1024.litertlm --cach
   --short-tools --no-context \
   --system-prompt "You control PiCrawler, a small four-legged robot. Commands come in German. Call the matching tool, then answer in one short German sentence."
 ```
+
+### Room talk (`chatter_test.py`, `data/chatter_de.txt`)
+
+60 everyday lines without the robot's name (many with command words:
+"setz dich doch", "links neben dem Bäcker", "stopp, nicht so schnell") and
+20 lines that name it without a command ("Der Krabbler ist echt süß",
+"Krabbler, ich gehe jetzt einkaufen"), spoken by the nine macOS voices,
+Vosk on the Mac, round 4 on the Pi (`results/chatter/`):
+
+| | woke, plain | woke, named | calls run (named) | after the wake word rule |
+|---|---|---|---|---|
+| sentence grammar | 0/60 | 7/20 | 4 (dance, turn, stop, distance) | 1 (stop) |
+| word list | 0/60 | 12/20 | 8 (walk, turn, dance, search, ...) | 4 |
+
+Most calls came from talk *about* the robot, with the name after "der" or
+"mein". The agent now takes the wake word only as the first word or after
+a greeting/filler ("hey", "okay", "also", ...; `LEAD_WORDS` in
+services/agent/agent.py); all 30 recorded commands still wake it.
