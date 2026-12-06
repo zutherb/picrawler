@@ -782,7 +782,11 @@ turns "Wie weit ist das nächste Hindernis vor dir?" into `walk forward`
 already holds the prompt (`--reuse-prefix`) brings the median to 13.9 s,
 with every second request at 5-8 s. FunctionGemma 270M is 4-5x faster
 (first token ~3 s, 19 tok/s, 0.7 GB) but without a fine-tune on our tools
-gets only 4 of 17 commands right. Still open: whisper's `--audio-ctx`, the
+gets only 4 of 17 commands right. Fine-tuned on ~4000 synthetic German
+commands (`spikes/functiongemma/`, 25 min on an M3) it gets 17 of 17 on the
+Pi at 4.0 s per command including the German reply, but chats poorly and
+has only been tested with the bench sentences; a candidate for a fast
+command brain in front of Gemma 4. Still open: whisper's `--audio-ctx`, the
 OpenAI-compatible brain (no server configured) and the tests that need
 movement ("such die Katze" until found, "stopp" within one frame). Fit a
 fan before tuning anything else.

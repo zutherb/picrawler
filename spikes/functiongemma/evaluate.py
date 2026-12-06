@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Tool-call accuracy of a FunctionGemma checkpoint on the Mac (transformers).
+
+Two test sets:
+- the 20 commands of spikes/agent/bench_agent.py (never in the training
+  data), scored with bench_agent.score like the Pi runs;
+- the held-out conversations train.py wrote to <model>/eval_conversations.jsonl.
+
+Only the first model turn is generated (up to <start_function_response>),
+which is what decides the tool call.
+
+    .venv-train/bin/python evaluate.py --model work/model
+    .venv-train/bin/python evaluate.py --model work/base      # untrained, for comparison
+"""
+import argparse
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.join(HERE, "..", "agent"))
+
+from bench_agent import CASES, score  # noqa: E402
+from gen_data import PROMPT  # noqa: E402
+
+CALL = re.compile(r"<start_function_call>call:(\w+)\{(.*?)\}<end_function_call>", re.S)
+ARG = re.compile(r"(\w+):(?:<escape>(.*?)<escape>|([^,}]*))", re.S)
+
+
+def parse_calls(text):
+    calls = []
+    for name, body in CALL.findall(text):
+        args = {}
+        for key, quoted, plain in ARG.findall(body):
+            value = quoted if quoted or plain == "" else plain.strip()
+            if isinstance(value, str) and re.fullmatch(r"-?\d+", value):
+                value = int(value)
+            args[key] = value
+        calls.append((name, args))
+    return calls
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--model", default=os.path.join(HERE, "work", "model"))
+    parser.add_argument("--tools", default=os.path.join(HERE, "work", "tools.json"))
+    parser.add_argument("--held-out", type=int, default=200, help="how many held-out conversations to score")
+    parser.add_argument("--show", action="store_true", help="print every bench case")
+    args = parser.parse_args()
+
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(args.model)
+    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.float32).to(device).eval()
+    tools = json.load(open(args.tools))
+    stop_ids = [tokenizer.convert_tokens_to_ids(t) for t in ("<start_function_response>", "<end_of_turn>")]
+
+    def first_turn(text):
+        messages = [{"role": "developer", "content": PROMPT}, {"role": "user", "content": text}]
+        prompt = tokenizer.apply_chat_template(messages, tools=tools, tokenize=False, add_generation_prompt=True)
+        ids = tokenizer(prompt, return_tensors="pt", add_special_tokens=False).to(device)
+        with torch.no_grad():
+            out = model.generate(**ids, max_new_tokens=96, do_sample=False, eos_token_id=stop_ids)
+        return tokenizer.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=False)
+
+    bench = []
+    for text, expected in CASES:
+        output = first_turn(text)
+        calls = parse_calls(output)
+        row = {"request": text, "calls": calls, **score(expected, calls)}
+        if not calls:
+            row["text"] = re.sub(r"<[^>]+>", "", output).strip()[:80]
+        bench.append(row)
+        if args.show:
+            print(("OK  " if row["hit"] else "BAD ") + text, calls, row.get("text", ""))
+    tool_rows = [r for r, (_, exp) in zip(bench, CASES) if exp]
+    chat_rows = [r for r, (_, exp) in zip(bench, CASES) if not exp]
+
+    held = []
+    path = os.path.join(args.model, "eval_conversations.jsonl")
+    if os.path.exists(path):
+        rows = [json.loads(line) for line in open(path, encoding="utf-8")][:args.held_out]
+        for row in rows:
+            messages = row["messages"]
+            want = [(c["function"]["name"], c["function"]["arguments"]) for c in messages[2].get("tool_calls") or []]
+            got = parse_calls(first_turn(messages[1]["content"]))
+            held.append(got == want)
+
+    print(json.dumps({
+        "model": args.model,
+        "bench_tool_cases_hit": "%d/%d" % (sum(r["hit"] for r in tool_rows), len(tool_rows)),
+        "bench_no_tool_cases_hit": "%d/%d" % (sum(r["hit"] for r in chat_rows), len(chat_rows)),
+        "bench_exact": "%d/%d" % (sum(r["exact"] for r in bench), len(bench)),
+        "held_out_exact": "%d/%d" % (sum(held), len(held)) if held else None,
+        "bench": bench,
+    }, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

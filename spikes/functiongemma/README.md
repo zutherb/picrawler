@@ -1,0 +1,140 @@
+# Spike M-A1c: FunctionGemma 270M fine-tuned for the robot's tools
+
+Question: can a 270M model, fine-tuned on our seven tools and German
+commands, replace Gemma 4 E2B (21 s per command on the Pi, see
+`spikes/agent/`) for movement commands?
+
+Untrained, FunctionGemma is 4-5x faster on the Pi but gets 4 of 17 bench
+commands right (`spikes/agent/README.md`). This spike fine-tunes it on
+synthetic German data on a Mac, converts it to `.litertlm` and measures it
+on the Pi with the same `bench_agent.py`.
+
+## Pipeline
+
+| step | script | where |
+|---|---|---|
+| 1. data: German commands -> tool calls -> tool results -> German reply | `gen_data.py` | anywhere |
+| 2. full fine-tune, loss on the completion only | `train.py` | Mac (MPS), ~1.5 h |
+| 3. tool-call accuracy before/after | `evaluate.py` | Mac |
+| 4. convert to int8 `.litertlm` (KV cache 1024) | `convert.py` | Mac |
+| 5. speed and accuracy on the robot | `../agent/bench_agent.py --short-tools --no-context --system-prompt …` | Pi |
+
+Base model: `unsloth/functiongemma-270m-it` (same weights as
+`google/functiongemma-270m-it`, not gated; the Gemma terms apply).
+Follows Google's notebook "Finetune FunctionGemma 270M for Mobile Actions"
+(google-gemma/cookbook, `.archive/FunctionGemma`), with these changes:
+
+- **Data** (`gen_data.py`): ~4000 synthetic conversations from templates:
+  walk/turn with and without step counts (number words and digits),
+  the nine body actions (the "look up/left" actions weighted up, the
+  untrained models confused them with the `look` tool), stop, look,
+  distance, search for 20 object classes, two movements in one sentence,
+  and chat questions that must not call a tool. Wake words ("Krabbler",
+  also whisper's "Krabble"/"Robote"), politeness forms and random casing
+  are mixed in. Tool results are the exact strings of
+  `services/agent/tools.py`; replies are short German sentences. The 20
+  bench commands are never generated.
+- **Two training pairs per conversation**, cut where LiteRT-LM takes over:
+  (A) command -> `<start_function_call>…<start_function_response>` (the
+  stop token at which the runtime runs the tool), (B) tool result ->
+  German reply. The model never learns to predict tool results.
+- **Short tool docstrings** (`fg_tools.py`): LiteRT-LM builds the function
+  declarations from the docstrings; short ones cut the prompt from ~470 to
+  391 tokens. The fine-tuned model has to be run with the same wrappers.
+- **No robot state in the prompt**: the untrained model reacted to "Robot
+  state: I see a cat…" instead of the command. `look` and `distance`
+  provide that information when needed.
+- **Plain PyTorch loop instead of TRL**: logits only for the completion
+  tokens (`logits_to_keep`). With TRL the 262k-word output layer over
+  every prompt token needed >10 GB and swapped (80 s per step); now
+  ~15 s per step of 16 examples on an M3 (24 GB).
+- **Batch shapes rounded up to multiples of 32** and `torch.mps.empty_cache()`
+  after every step: with free shapes MPS kept memory per shape, the first
+  run filled 16 GB of swap and slowed from 18 s to >4 min per step by step 70.
+
+## Results
+
+100 optimizer steps (1600 examples, 0.4 epochs of the ~7600 training
+pairs), 25 min on an M3. Loss on the 5 % held-out conversations: 2.89
+before, 0.13 after 50 steps, 0.056 after 100 (`results/train-history.json`).
+
+Bench (`../agent/bench_agent.py`, the 20 commands never generated for
+training):
+
+| model | where | tool cases | no-tool | exact | median per command |
+|---|---|---|---|---|---|
+| FunctionGemma 270M, untrained | Mac | 3/17 | 1/3 | | |
+| FunctionGemma 270M, untrained, long tools + state | Pi | 4/17 | | | 4-5 s |
+| **FunctionGemma 270M, fine-tuned, int8** | Mac (fp32) | **17/17** | 3/3 | 20/20 | |
+| **FunctionGemma 270M, fine-tuned, int8** | **Pi** | **17/17** | 3/3 | 20/20 | **4.0 s** (max 5.2) |
+| Gemma 4 E2B (`../agent/`) | Pi | 15/17 | | | 21 s |
+
+Pi details (`results/pi-finetuned.json`): load 1.3 s, RSS 704 MB peak,
+time to first token 1.9 s, prefill 31 tok/s, decode 19 tok/s, CPUQuota
+300 %, camera stream stayed at 15 fps. Held-out exact match on the Mac:
+194/200.
+
+The German replies after a tool result are short and fitting ("Vor mir
+sind 85 Zentimeter Platz.", "Ich habe keinen Ball gefunden."). Free chat
+is weak: the joke makes no sense, "Wie spät ist es?" gets the
+capabilities sentence.
+
+Caveats:
+
+- The bench commands are close to the templates (the templates were
+  written by someone who knew the bench), so 17/17 is optimistic. A test
+  with freely worded commands from other people, and with real whisper
+  transcripts, is still missing.
+- No robot state in the prompt and no conversation context: follow-ups
+  ("und jetzt nochmal") are not covered.
+- The robot did not move; tools ran against `FakeWorld`.
+
+## Setup (Mac, Apple Silicon)
+
+```bash
+uv venv --python 3.12 --python-preference only-managed .venv-train
+VIRTUAL_ENV=.venv-train uv pip install torch "transformers==4.57.1" "trl==0.25.1" "datasets==4.4.1" accelerate sentencepiece protobuf
+
+uv venv --python 3.12 --python-preference only-managed .venv-convert
+VIRTUAL_ENV=.venv-convert uv pip install litert-torch "jax==0.11.2" "jaxlib==0.11.2" "litert-lm-builder==0.18.1" "transformers==4.57.1" sentencepiece protobuf
+```
+
+Conversion pitfalls (litert-torch 0.10.0, December 2026):
+
+- **jax**: 0.12.x emits a StableHLO `fma` op that the converter (which
+  targets the version from 12 weeks back) rejects: "failed to legalize
+  operation 'vhlo.fma_v1'". Pin `jax==0.11.2`.
+- **litert-lm-builder**: 0.20.x removed `TfLiteModelType`, which
+  litert-torch 0.10.0 still uses. Pin `0.18.1`. The resulting file loads
+  in LiteRT-LM 0.20.1 on the Pi.
+- **tensorflow**: litert-torch imports `tensorflow.lite.python.schema_py_generated`
+  but does not depend on tensorflow; with tensorflow installed it crashes
+  ("Option 'info-output-file' registered more than once", two LLVMs).
+  Instead of tensorflow, add a stub that maps the schema to `ai_edge_litert`:
+
+  ```bash
+  SP=.venv-convert/lib/python3.12/site-packages
+  mkdir -p $SP/tensorflow/lite/python
+  touch $SP/tensorflow/__init__.py $SP/tensorflow/lite/__init__.py $SP/tensorflow/lite/python/__init__.py
+  echo 'from ai_edge_litert.schema_py_generated import *' > $SP/tensorflow/lite/python/schema_py_generated.py
+  ```
+
+## Re-run
+
+```bash
+.venv-train/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('unsloth/functiongemma-270m-it', local_dir='work/base')"
+.venv-train/bin/python gen_data.py --n 4000          # work/data.jsonl
+.venv-train/bin/python make_tools.py                 # work/tools.json (short declarations)
+.venv-train/bin/python evaluate.py --model work/base # before
+.venv-train/bin/python train.py                      # work/model
+.venv-train/bin/python evaluate.py --model work/model --show
+.venv-convert/bin/python convert.py --model work/model --out work/litertlm
+```
+
+On the Pi (copy `bench_agent.py` and `fg_tools.py` into one directory):
+
+```bash
+python bench_agent.py --model picrawler-functiongemma_q8_ekv1024.litertlm --cache-dir /tmp/fg-cache \
+  --short-tools --no-context \
+  --system-prompt "You control PiCrawler, a small four-legged robot. Commands come in German. Call the matching tool, then answer in one short German sentence."
+```

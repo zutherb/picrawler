@@ -265,6 +265,10 @@ def main():
     parser.add_argument("--reuse-prefix", action="store_true",
                         help="clone one pre-built conversation per request instead of creating a fresh one")
     parser.add_argument("--label", default="", help="free text stored with the result (scenario name)")
+    parser.add_argument("--system-prompt", default=None, help="instead of the agent's SYSTEM_PROMPT")
+    parser.add_argument("--no-context", action="store_true", help="do not prepend the robot state to the request")
+    parser.add_argument("--short-tools", action="store_true",
+                        help="tools with the short docstrings of spikes/functiongemma/fg_tools.py")
     parser.add_argument("--brain", choices=("litert", "keywords"), default="litert",
                         help="keywords: the regex KeywordBrain instead of Gemma (no model, runs anywhere)")
     args = parser.parse_args()
@@ -281,7 +285,13 @@ def main():
     out["idle"] = end()
 
     calls = []
-    tools = record_calls(build_tools(FakeWorld()), calls)
+    tools = build_tools(FakeWorld())
+    if args.short_tools:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "functiongemma"))
+        from fg_tools import short
+        tools = short(tools)
+    tools = record_calls(tools, calls)
+    system_prompt = args.system_prompt or SYSTEM_PROMPT
     backend = litert_lm.Backend.CPU(thread_count=args.threads) if args.threads else litert_lm.Backend.CPU()
     started = time.monotonic()
     engine = litert_lm.Engine(args.model, backend=backend, cache_dir=args.cache_dir, enable_benchmark=True)
@@ -294,7 +304,7 @@ def main():
     base = None
     if args.reuse_prefix:
         started = time.monotonic()
-        base = engine.create_conversation(messages=[litert_lm.Message.system(SYSTEM_PROMPT)], tools=tools)
+        base = engine.create_conversation(messages=[litert_lm.Message.system(system_prompt)], tools=tools)
         out["prefix_s"] = round(time.monotonic() - started, 1)
     context = "Robot state: %s Obstacle ahead: 85 cm." % FakeWorld().describe()
     results = []
@@ -306,10 +316,10 @@ def main():
         if base is not None:
             conversation = base.clone()
         else:
-            conversation = engine.create_conversation(messages=[litert_lm.Message.system(SYSTEM_PROMPT)],
+            conversation = engine.create_conversation(messages=[litert_lm.Message.system(system_prompt)],
                                                       tools=tools)
         with conversation:
-            response = conversation.send_message("%s\n\n%s" % (context, text))
+            response = conversation.send_message(text if args.no_context else "%s\n\n%s" % (context, text))
             info = benchmark_info(conversation)
         reply = "".join(p.get("text", "") for p in response.get("content", []) if isinstance(p, dict)).strip()
         row = {"request": text, "wall_s": round(time.monotonic() - t0, 2), "calls": list(calls),
