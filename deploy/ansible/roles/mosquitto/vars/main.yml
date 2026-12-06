@@ -48,8 +48,16 @@ mosquitto_acl:
   display:
     - {access: read, topic: "state/battery"}
     - {access: read, topic: "agent/status"}
+    - {access: read, topic: "agent/reply"}
+    - {access: read, topic: "sensor/speech/text"}
+    - {access: read, topic: "sensor/hat/event"}
+    - {access: read, topic: "power/state"}
     - {access: write, topic: "display/status"}
     - {access: write, topic: "display/frame"}
+  power:
+    - {access: read, topic: "sensor/hat/buttons"}
+    - {access: write, topic: "cmd/stop"}
+    - {access: write, topic: "power/#"}
 mosquitto_acl_sensor:
   vision:
     - {access: read, topic: "vision/mode"}

@@ -3,6 +3,7 @@
 No Prometheus on the Pi: it would cost RAM and SD card writes for one robot.
 For history, run node_exporter here and Prometheus/Grafana elsewhere.
 """
+import os
 import shutil
 
 
@@ -68,3 +69,37 @@ def read_metrics(cpu, root="/"):
     except OSError:
         metrics["disk"] = None
     return metrics
+
+
+# --- temperatures (display and web) ---
+
+HWMON = "/sys/class/hwmon"
+TPU_TEMP = "/sys/class/apex/apex_0/temp"     # Coral PCIe driver, millidegrees
+
+
+def read_text(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def read_number(path, scale=1.0, digits=1):
+    text = read_text(path)
+    try:
+        return round(int(text.strip()) * scale, digits)
+    except (AttributeError, ValueError):
+        return None
+
+
+def nvme_temp(root=HWMON):
+    """The NVMe's composite temperature in C (temp1 of the hwmon named "nvme"), None without one."""
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return None
+    for name in names:
+        if (read_text(os.path.join(root, name, "name")) or "").strip() == "nvme":
+            return read_number(os.path.join(root, name, "temp1_input"), 0.001)
+    return None

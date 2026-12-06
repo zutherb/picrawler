@@ -16,7 +16,9 @@ picrawler_sensors: >-
 # BNO085 IMU (sensor-imu), off until the module is wired; see services/README.md.
 # picrawler_imu_enabled: true
 
-# Robot HAT buttons and LED (sensor-hat): USR stops, the LED shows the state.
+# Robot HAT buttons and LED (sensor-hat): USR stops, the LED shows the state;
+# with it picrawler-power: hold RST 3 s to sit down and power off, a short
+# press switches the display mode.
 picrawler_hat_enabled: true
 
 # Voice stack (USB microphone, whisper.cpp, agent, Piper). See docs section 9.
@@ -41,7 +43,8 @@ picrawler_bluetooth_speaker: "00:E0:4C:5B:0C:4F"
 mosquitto_users: >-
   {{ picrawler_mqtt_users
      + (picrawler_mqtt_users_imu if picrawler_imu_enabled | default(false) | bool else [])
-     + (picrawler_mqtt_users_hat if picrawler_hat_enabled | default(false) | bool else []) }}
+     + (picrawler_mqtt_users_hat if picrawler_hat_enabled | default(false) | bool else [])
+     + (picrawler_mqtt_users_power if picrawler_hat_enabled | default(false) | bool else []) }}
 picrawler_mqtt_users_imu:
   - name: sensor-imu
     role: sensor
@@ -55,6 +58,12 @@ picrawler_mqtt_users_hat:
     # (credentials/, not in git) and reused on every run
     password: "{{ vault_mqtt_password_sensor_hat | default(lookup('ansible.builtin.password',
       playbook_dir ~ '/credentials/mqtt-sensor-hat', length=32, chars=['ascii_letters', 'digits'])) }}"
+picrawler_mqtt_users_power:
+  - name: power
+    role: power
+    owner: picrawler-power
+    password: "{{ vault_mqtt_password_power | default(lookup('ansible.builtin.password',
+      playbook_dir ~ '/credentials/mqtt-power', length=32, chars=['ascii_letters', 'digits'])) }}"
 picrawler_mqtt_users:
   - name: body
     role: body

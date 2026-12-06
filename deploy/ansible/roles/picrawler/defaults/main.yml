@@ -1,6 +1,7 @@
 ---
 picrawler_user: picrawler
 picrawler_web_user: picrawler-web
+picrawler_power_user: picrawler-power
 picrawler_state_dir: /var/lib/picrawler
 picrawler_web_state_dir: /var/lib/picrawler-web    # home of the web user (base role)
 # With the storage role, units wait for these (bind mounts from the NVMe)
@@ -45,7 +46,8 @@ picrawler_services_start: false
 picrawler_services: >-
   {{ picrawler_core_services
      + (picrawler_speech_services if picrawler_speech_enabled | bool else [])
-     + (picrawler_display_services if picrawler_display_enabled | bool else []) }}
+     + (picrawler_display_services if picrawler_display_enabled | bool else [])
+     + (picrawler_power_services if picrawler_hat_enabled | bool else []) }}
 
 picrawler_core_services:
   - name: body
@@ -94,8 +96,12 @@ picrawler_display_thresholds:   # [warning, critical]
   nvme: [80, 95]
   battery: [20, 5]              # percent left
   temp: [70, 80]                # degrees C
+# Modes a short press of the mode button cycles through (services/display/screens.py)
+picrawler_display_modes: [status, network, voice, temps, off]
+picrawler_display_mode_button: "{{ picrawler_power_button }}"
 picrawler_display_pip_packages:
   - luma.oled
+  - segno           # QR code to the web UI in the network mode
 
 # BNO085 9-DOF IMU on I2C (sensor-imu). Off until the module is wired.
 picrawler_imu_enabled: false
@@ -104,6 +110,20 @@ picrawler_imu_enabled: false
 picrawler_hat_enabled: false
 # Arbiter safety rule: pressing USR stops whatever runs
 picrawler_hat_usr_stop: true
+# Power button (picrawler-power): hold it hold_s seconds, the robot sits
+# down and powers off sit_s later; a short press switches the display mode.
+picrawler_power_button: rst
+picrawler_power_hold_s: 3.0
+picrawler_power_sit_s: 3.0
+picrawler_power_services:
+  - name: power
+    module: services.power
+    description: PiCrawler power button (hold to sit down and power off)
+    mqtt_user: power
+    user: "{{ picrawler_power_user }}"
+    groups: []
+    restart: on-failure
+    stop_timeout: 5
 picrawler_imu_pip_packages:
   - adafruit-blinka
   - adafruit-circuitpython-bno08x

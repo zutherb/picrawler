@@ -17,7 +17,8 @@ this (units from `deploy/ansible`). Background: `docs/target-architecture.md`.
 | `services.sensor_speech` | USB microphone, voice activity detection, Vosk (word list of the command model) or whisper.cpp → text | `sensor-speech` |
 | `services.agent` | offline language model (Gemma 4 E2B via LiteRT-LM) with robot tools; asks the arbiter for movement; keyword parser as fallback | `agent` |
 | `services.voice` | speaks the agent's replies with Piper, on a Bluetooth speaker (BlueALSA) while connected, else the Robot HAT speaker | `voice` |
-| `services.display` | 128x64 I2C OLED: Wi-Fi, IP/temperature, Bluetooth, bars for battery, CPU, RAM, SD, NVMe; the robot with a microphone while the agent listens or thinks | `display` (battery, agent status) |
+| `services.display` | 128x64 I2C OLED with modes switched by a short press of the HAT's RST button: status (Wi-Fi, IP/temperature, Bluetooth, bars for battery, CPU, RAM, SD, NVMe), network (QR code to the web UI), voice (last heard and answered), temperatures, off; the robot with a microphone while the agent listens or thinks; the power-off countdown | `display` (battery, agent, speech, buttons, power state) |
+| `services.power` | hold the HAT's RST button 3 s: stop and sit down, then power the Pi off (its own user, the only one besides the web UI that polkit lets power off) | `power` |
 | `services.common` | config, MQTT connection, message validation, broker ACL (`topics.py`) | – |
 
 The logic of each service lives in a class without networking
@@ -137,7 +138,18 @@ ultrasonic sensor.)
 5 Hz and on every change) and `sensor/hat/event` (`press`, `release` with
 `held_s`, `long_press` after 2 s). Like every sensor it never sends
 commands: with `picrawler_hat_usr_stop` (default) the arbiter has a safety
-rule `button_stop` (`usr == 1` -> stop). RST has no meaning yet.
+rule `button_stop` (`usr == 1` -> stop). RST is the power and mode button:
+
+- `services.power` watches `sensor/hat/buttons`; held for
+  `picrawler_power_hold_s` (3 s) it sends `cmd/stop` with `sit`, publishes
+  `power/state` (`holding` with `remaining_s`, `stopping`, `poweroff`) and
+  runs `systemctl poweroff` `picrawler_power_sit_s` later. Releasing early,
+  or the HAT sensor going quiet, cancels. It runs as `picrawler-power`, and
+  `50-picrawler-power.rules` lets only that user power off (no reboot, no
+  units).
+- `services.display` switches to the next of `picrawler_display_modes` on a
+  `release` held less than 1 s, shows the mode's name for a second, and a
+  countdown while the power button is held.
 
 The LED shows the robot's state from `status`, `state/motion`,
 `state/battery` and `agent/status`: solid while a button is held, fast

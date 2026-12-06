@@ -90,6 +90,8 @@ sudo systemctl stop picrawler.target
 | `network_wifi_networks` | `[]` | optional client networks to add (Imager settings are kept) |
 | `picrawler_splash_dir` | `/usr/local/lib/picrawler` | boot splash script and picture (on the SD card) |
 | `picrawler_display_enabled` | `true` | OLED status display; `picrawler_display_driver` `ssd1306` (0.96") or `sh1106` (most 1.3"), address `0x3C` |
+| `picrawler_display_modes` | `[status, network, voice, temps, off]` | display modes, switched by a short press of `picrawler_display_mode_button` (default: the power button) |
+| `picrawler_power_button` | `rst` | with `picrawler_hat_enabled`: hold it `picrawler_power_hold_s` (3 s) to sit down and power off (`picrawler-power`, MQTT password generated in `credentials/` unless `vault_mqtt_password_power` is set) |
 | `picrawler_battery_low_v` / `_critical_v` | `7.0` / `6.6` | 2S Li-ion: warn / sit down and refuse motion |
 | `storage_enabled` | `true` | use the NVMe (`storage_device`, default `/dev/nvme0n1`) |
 | `storage_allow_format` | `false` | allow formatting an empty NVMe (erases it) |

@@ -16,6 +16,7 @@ SERVICES = {
     "web": ("ui", None),
     "voice": ("voice", None),
     "display": ("display", None),
+    "power": ("power", None),
     "vision": ("sensor", "vision"),
     "sensor_speech": ("sensor", "speech"),
     "sensor_gamepad": ("sensor", "gamepad"),

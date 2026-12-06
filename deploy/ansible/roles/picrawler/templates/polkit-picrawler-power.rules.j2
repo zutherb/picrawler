@@ -1,0 +1,13 @@
+// {{ ansible_managed }}
+// Lets the power button service power the Pi off. Nothing else, no reboot,
+// no units: other actions fall through to the default policy.
+polkit.addRule(function (action, subject) {
+    if (subject.user !== "{{ picrawler_power_user }}") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (["org.freedesktop.login1.power-off",
+         "org.freedesktop.login1.power-off-multiple-sessions"].indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

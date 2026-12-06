@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+# Hold the button: cmd/stop with sit, then systemctl poweroff (polkit rule
+# 50-picrawler-power.rules allows only that, only for this service's user).
+{% set mqtt_user = 'power' %}
+{% include '_mqtt.toml.j2' %}
+
+[power]
+button = "{{ picrawler_power_button }}"
+hold_s = {{ picrawler_power_hold_s }}
+sit_s = {{ picrawler_power_sit_s }}

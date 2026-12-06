@@ -71,8 +71,18 @@ ACL = {
     "display": [
         (READ, "state/battery"),
         (READ, "agent/status"),          # voice screen while the agent listens or thinks
+        (READ, "agent/reply"),           # voice mode: what was heard and done
+        (READ, "sensor/speech/text"),
+        (READ, "sensor/hat/event"),      # a short press switches the mode
+        (READ, "power/state"),           # countdown while the power button is held
         (WRITE, "display/status"),
         (WRITE, "display/frame"),
+    ],
+    # hold a HAT button: stop and sit, then power off (the only thing it does)
+    "power": [
+        (READ, "sensor/hat/buttons"),
+        (WRITE, "cmd/stop"),
+        (WRITE, "power/#"),
     ],
 }
 

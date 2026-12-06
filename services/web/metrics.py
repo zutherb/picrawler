@@ -16,43 +16,14 @@ import re
 import shutil
 import time
 
-from services.common.metrics import CpuSampler, parse_meminfo
+from services.common.metrics import (HWMON, TPU_TEMP, CpuSampler, nvme_temp, parse_meminfo,  # noqa: F401
+                                     read_number, read_text)
 from services.display.sysinfo import parse_wireless
 
 THERMAL = "/sys/class/thermal/thermal_zone0/temp"
 CPUFREQ = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"
-TPU_TEMP = "/sys/class/apex/apex_0/temp"
-HWMON = "/sys/class/hwmon"
 NVME = "/mnt/picrawler-data"
 I2C_TIMEOUT = "controller timed out"
-
-
-def read_text(path):
-    try:
-        with open(path) as f:
-            return f.read()
-    except OSError:
-        return None
-
-
-def read_number(path, scale=1.0, digits=1):
-    text = read_text(path)
-    try:
-        return round(int(text.strip()) * scale, digits)
-    except (AttributeError, ValueError):
-        return None
-
-
-def nvme_temp(root=HWMON):
-    """The NVMe's composite temperature in C (temp1 of the hwmon named "nvme"), None without one."""
-    try:
-        names = sorted(os.listdir(root))
-    except OSError:
-        return None
-    for name in names:
-        if (read_text(os.path.join(root, name, "name")) or "").strip() == "nvme":
-            return read_number(os.path.join(root, name, "temp1_input"), 0.001)
-    return None
 
 
 def parse_net_dev(text):

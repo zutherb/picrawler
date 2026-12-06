@@ -3,6 +3,9 @@ base_user: "{{ picrawler_user | default('picrawler') }}"
 base_home: /var/lib/picrawler
 # Separate, less privileged user for the web UI (Bluetooth, journal, polkit).
 base_web_user: "{{ picrawler_web_user | default('picrawler-web') }}"
+# Runs only the power button service; the one user polkit lets power off
+# besides the web UI.
+base_power_user: "{{ picrawler_power_user | default('picrawler-power') }}"
 
 # Reboot automatically when enabling I2C requires it.
 base_reboot_allowed: true

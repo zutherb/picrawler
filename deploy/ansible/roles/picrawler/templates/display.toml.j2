@@ -1,5 +1,6 @@
 # {{ ansible_managed }}
-# /proc and /sys directly; MQTT only for the battery (state/battery).
+# /proc and /sys directly; MQTT for the battery, the voice screen, the
+# mode button and the power countdown.
 {% set mqtt_user = 'display' %}
 {% include '_mqtt.toml.j2' %}
 
@@ -12,6 +13,11 @@ contrast = {{ picrawler_display_contrast }}
 interval_s = 1.0
 wifi_interface = ""          # empty: first wireless interface
 nvme_path = "{{ storage_mount | default('/mnt/picrawler-data') }}"
+# a short press of this HAT button switches the mode
+mode_button = "{{ picrawler_display_mode_button }}"
+modes = {{ picrawler_display_modes | to_json }}
+# QR code in the network mode; {ip} is the robot's current address
+web_url = "{{ 'https' if picrawler_web_tls | bool else 'http' }}://{ip}:{{ picrawler_web_listen.split(':')[-1] }}/"
 
 # [warning, critical] per value; battery is remaining charge (low is bad).
 # Shown as icons: none = ok, outlined triangle = warning, flashing = critical.

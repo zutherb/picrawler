@@ -9,7 +9,7 @@ import re
 import shutil
 import socket
 
-from services.common.metrics import CpuSampler, parse_meminfo
+from services.common.metrics import TPU_TEMP, CpuSampler, nvme_temp, parse_meminfo, read_number
 
 WIRELESS = "/proc/net/wireless"
 NETWORK_STATUS = "/run/picrawler/network.json"    # written by picrawler-netwatch
@@ -145,4 +145,6 @@ class SysInfo:
                 info["temp"] = round(int(f.read().strip()) / 1000)
         except (OSError, ValueError):
             pass
+        info["nvme_temp"] = nvme_temp()
+        info["tpu_temp"] = read_number(TPU_TEMP, 0.001)
         return info

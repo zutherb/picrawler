@@ -131,6 +131,25 @@
   when: picrawler_display_enabled | bool
   notify: Restart picrawler
 
+- name: Write power button config
+  ansible.builtin.template:
+    src: power.toml.j2
+    dest: "{{ picrawler_config_dir }}/power.toml"
+    owner: root
+    group: "{{ picrawler_power_user }}"
+    mode: "0640"
+  when: picrawler_hat_enabled | bool
+  notify: Restart picrawler
+
+- name: Allow the power button service to power off (polkit)
+  ansible.builtin.template:
+    src: polkit-picrawler-power.rules.j2
+    dest: /etc/polkit-1/rules.d/50-picrawler-power.rules
+    owner: root
+    group: root
+    mode: "0644"
+  when: picrawler_hat_enabled | bool
+
 - name: Set up the OLED boot splash
   ansible.builtin.include_tasks: splash.yml
   when: picrawler_display_enabled | bool
