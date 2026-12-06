@@ -5,6 +5,7 @@
 Brains in order of preference, from agent.toml:
   [functiongemma]  fine-tuned FunctionGemma 270M, commands in ~1 s
                    (chat = "next" hands requests without a tool call on)
+  [claude]         Claude via the Anthropic API (needs internet and a key)
   [remote]         OpenAI-compatible server in the LAN (optional, e.g. a Mac)
   [litert]         Gemma 4 E2B on the Pi via LiteRT-LM
   keyword parser, always last
@@ -17,7 +18,7 @@ from services.common import config
 from services.common.mqtt import make_bus
 
 from .agent import Agent
-from .brains import BrainUnavailable, KeywordBrain, LiteRtBrain, OpenAiBrain
+from .brains import BrainUnavailable, ClaudeBrain, KeywordBrain, LiteRtBrain, OpenAiBrain
 from .functiongemma import FunctionGemmaBrain
 from .tools import build_tools
 from .world import World
@@ -39,6 +40,17 @@ def make_brains(cfg, tools, fake, language="de"):
                 print("agent: loaded %s" % commands["model"])
             except BrainUnavailable as e:
                 print("agent: FunctionGemma not available: %s" % e)
+        claude = cfg.get("claude", {})
+        if claude.get("api_key_file"):
+            try:
+                with open(claude["api_key_file"], encoding="utf-8") as f:
+                    key = f.read().strip()
+                brains.append(ClaudeBrain(tools, api_key=key, model=claude.get("model", "claude-opus-5-5"),
+                                          effort=claude.get("effort", "low"),
+                                          timeout=claude.get("timeout_s", 20)))
+                print("agent: Claude %s" % claude.get("model", "claude-opus-5-5"))
+            except (OSError, BrainUnavailable) as e:
+                print("agent: Claude not available: %s" % e)
         remote = cfg.get("remote", {})
         if remote.get("url"):
             brains.append(OpenAiBrain(remote["url"], remote.get("model", "default"), tools,

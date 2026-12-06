@@ -35,6 +35,7 @@ picrawler_vision_pip_packages:
 # LiteRT-LM Python API for the agent (Gemma 4 E2B on the CPU)
 picrawler_agent_pip_packages:
   - litert-lm-api
+  - anthropic>=2.17
 # Vosk speech recognizer for sensor-speech (picrawler_speech_asr: vosk)
 picrawler_speech_pip_packages:
   - vosk==0.3.45
@@ -290,11 +291,20 @@ picrawler_agent_dir: "{{ picrawler_state_dir }}/agent"
 picrawler_agent_command_model_src: ""
 # What FunctionGemma does with requests that call no tool: "next" hands them
 # to the next brain (remote server, Gemma 4, keywords), "self" answers itself.
-picrawler_agent_command_chat: "{{ 'next' if (picrawler_agent_model_url | length > 0 or picrawler_agent_remote_url | length > 0) else 'self' }}"
+picrawler_agent_command_chat: "{{ 'next' if (picrawler_agent_model_url | length > 0 or picrawler_agent_remote_url | length > 0 or picrawler_agent_claude_api_key | length > 0) else 'self' }}"
 # Optional stronger brain in the LAN (OpenAI-compatible, e.g. llama-server
 # or Ollama on a Mac); tried first, skipped while unreachable.
 picrawler_agent_remote_url: ""
 picrawler_agent_remote_model: ""
+# Claude via the Anthropic API (Claude Console key, billed per token), tried
+# after FunctionGemma and before the LAN server and Gemma 4; skipped while the
+# robot has no internet. Empty key: off. Requests (heard text, robot state)
+# go to Anthropic.
+picrawler_agent_claude_api_key: "{{ vault_anthropic_api_key | default('') }}"
+picrawler_agent_claude_model: claude-opus-5-5
+picrawler_agent_claude_effort: low
+# Claude Code (`claude`) for the login user, to work on the robot itself
+picrawler_claude_code: true
 picrawler_agent_wake_words: [crawler, krabbler, roboter]
 
 # vision.toml

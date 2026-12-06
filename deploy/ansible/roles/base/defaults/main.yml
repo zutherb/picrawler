@@ -33,3 +33,5 @@ base_packages:
   - polkitd
   # OLED display rendering
   - python3-pil
+  # for people logged in on the robot
+  - tree

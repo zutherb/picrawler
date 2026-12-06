@@ -2,11 +2,17 @@ import http.server
 import json
 import threading
 import unittest
+from types import SimpleNamespace as NS
 
 from services.agent.agent import STOP_WORDS, Agent
-from services.agent.brains import BrainUnavailable, KeywordBrain, OpenAiBrain
+from services.agent.brains import BrainUnavailable, ClaudeBrain, KeywordBrain, OpenAiBrain, claude_tools
 from services.agent.tools import TOOL_SCHEMAS, build_tools
 from services.agent.world import World
+
+try:
+    import anthropic
+except ImportError:  # pragma: no cover
+    anthropic = None
 
 
 class Clock:
@@ -315,6 +321,67 @@ class OpenAiBrainTest(unittest.TestCase):
         self.assertIn("unknown tool", brain.run_tool({"name": "rm"}))
         self.assertIn("bad arguments", brain.run_tool({"name": "walk", "arguments": "{not json"}))
         self.assertIn("bad arguments", brain.run_tool({"name": "walk", "arguments": '{"speed": 1}'}))
+
+
+
+class FakeClaude:
+    """Stands in for anthropic.Anthropic: replays canned responses."""
+
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+        self.beta = NS(messages=NS(create=self.create))
+
+    def create(self, **kwargs):
+        self.calls.append(dict(kwargs, messages=list(kwargs["messages"])))
+        return self.responses.pop(0)
+
+
+def text_block(text):
+    return NS(type="text", text=text)
+
+
+@unittest.skipIf(anthropic is None, "anthropic not installed")
+class ClaudeBrainTest(unittest.TestCase):
+
+    def test_tool_round_trip(self):
+        body, world, _ = make_world()
+        client = FakeClaude([
+            NS(stop_reason="tool_use", content=[NS(type="thinking", thinking=""),
+                                                NS(type="tool_use", id="t1", name="walk",
+                                                   input={"direction": "forward", "steps": 2})]),
+            NS(stop_reason="end_turn", content=[text_block("Bin zwei Schritte gelaufen.")]),
+        ])
+        brain = ClaudeBrain(build_tools(world), client=client)
+        self.assertEqual(brain.ask("geh zwei Schritte", "Robot state: standing."), "Bin zwei Schritte gelaufen.")
+        self.assertEqual(body.actions(), [("forward", 2)])
+        first, second = client.calls
+        self.assertEqual(first["model"], "claude-opus-5-5")
+        self.assertEqual(first["fallbacks"], "default")
+        self.assertEqual({t["name"] for t in first["tools"]}, {t["name"] for t in claude_tools()})
+        self.assertIn("Robot state", first["messages"][0]["content"])
+        result = second["messages"][2]["content"][0]
+        self.assertEqual((result["type"], result["tool_use_id"]), ("tool_result", "t1"))
+        self.assertIn("Walked forward 2", result["content"])
+        self.assertEqual(len(second["messages"][1]["content"]), 2)     # thinking block kept
+
+    def test_refusal_hands_on_and_bad_arguments(self):
+        _, world, _ = make_world()
+        brain = ClaudeBrain(build_tools(world), client=FakeClaude([NS(stop_reason="refusal", content=[])]))
+        with self.assertRaises(BrainUnavailable):
+            brain.ask("hi")
+        self.assertEqual(brain.run_tool("rm", {})[1], True)
+        self.assertIn("bad arguments", brain.run_tool("walk", {"speed": 1})[0])
+
+    def test_offline_is_skipped_for_a_while(self):
+        _, world, _ = make_world()
+        client = anthropic.Anthropic(api_key="test", base_url="http://127.0.0.1:9", max_retries=0, timeout=2)
+        brain = ClaudeBrain(build_tools(world), client=client)
+        with self.assertRaises(BrainUnavailable):
+            brain.ask("hi")
+        with self.assertRaises(BrainUnavailable) as cm:
+            brain.ask("hi")
+        self.assertIn("skipped", str(cm.exception))
 
 
 if __name__ == "__main__":

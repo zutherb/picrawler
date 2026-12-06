@@ -4,6 +4,8 @@
   LiteRT-LM executes the Python tool functions itself.
 - OpenAiBrain: any OpenAI-compatible chat server with tool calls, e.g.
   llama-server or Ollama on a Mac in the home network. No internet needed.
+- ClaudeBrain: Claude via the Anthropic API (pip install anthropic). Needs
+  internet and an API key; skipped for a while after a network failure.
 - KeywordBrain: deterministic German/English command parser. Always
   available; the fallback when no model is loaded or reachable.
 """
@@ -126,6 +128,96 @@ class OpenAiBrain:
             return str(fn(**args))
         except (ValueError, TypeError) as e:
             return "bad arguments: %s" % e
+
+
+CLAUDE_MODEL = "claude-opus-5-5"
+CLAUDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+
+def claude_tools(schemas=TOOL_SCHEMAS):
+    """TOOL_SCHEMAS (OpenAI format) as Anthropic tool definitions."""
+    return [{"name": t["function"]["name"], "description": t["function"]["description"],
+             "input_schema": t["function"]["parameters"]} for t in schemas]
+
+
+class ClaudeBrain:
+    """Claude with the robot's tools, via the Anthropic Messages API.
+
+    A manual tool loop: the tools are this process's functions. Effort is
+    low because a spoken reply must come quickly; server-side fallbacks
+    re-run a refused request on another model inside the same call."""
+
+    name = "claude"
+
+    def __init__(self, tools, api_key=None, model=CLAUDE_MODEL, effort="low", timeout=20.0,
+                 system_prompt=SYSTEM_PROMPT, client=None):
+        try:
+            import anthropic
+        except ImportError as e:
+            raise BrainUnavailable("anthropic not installed: %s" % e)
+        self._anthropic = anthropic
+        self._client = client or anthropic.Anthropic(api_key=api_key, timeout=timeout, max_retries=1)
+        self.model = model
+        self.effort = effort
+        self._tools = {fn.__name__: fn for fn in tools}
+        self._schemas = [t for t in claude_tools() if t["name"] in self._tools]
+        self._system_prompt = system_prompt
+        self._down_until = 0.0
+
+    def _create(self, messages):
+        if time.monotonic() < self._down_until:
+            raise BrainUnavailable("Claude skipped after a recent failure")
+        anthropic = self._anthropic
+        try:
+            return self._client.beta.messages.create(
+                model=self.model, max_tokens=4096, system=self._system_prompt, tools=self._schemas,
+                messages=messages, output_config={"effort": self.effort},
+                betas=[CLAUDE_FALLBACK_BETA], fallbacks="default")
+        except anthropic.APIConnectionError as e:          # offline, hotspot mode, timeout
+            self._down_until = time.monotonic() + RETRY_REMOTE_AFTER_S
+            raise BrainUnavailable("no connection to Claude: %s" % e)
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
+            self._down_until = time.monotonic() + 10 * RETRY_REMOTE_AFTER_S
+            raise BrainUnavailable("Claude rejected the API key: %s" % e)
+        except anthropic.RateLimitError as e:
+            self._down_until = time.monotonic() + RETRY_REMOTE_AFTER_S
+            raise BrainUnavailable("Claude rate limit: %s" % e)
+        except anthropic.APIStatusError as e:
+            raise BrainUnavailable("Claude error %s: %s" % (e.status_code, e))
+
+    def ask(self, text, context=""):
+        messages = [{"role": "user", "content": "%s\n\n%s" % (context, text) if context else text}]
+        for _ in range(MAX_TOOL_ROUNDS):
+            response = self._create(messages)
+            if response.stop_reason == "refusal":
+                raise BrainUnavailable("Claude declined the request")
+            # the whole content goes back unchanged, thinking blocks included
+            messages.append({"role": "assistant", "content": response.content})
+            if response.stop_reason == "pause_turn":
+                continue
+            calls = [b for b in response.content if b.type == "tool_use"]
+            if not calls:
+                return "".join(b.text for b in response.content if b.type == "text").strip()
+            results = []
+            for call in calls:
+                output, error = self.run_tool(call.name, call.input)
+                result = {"type": "tool_result", "tool_use_id": call.id, "content": output}
+                if error:
+                    result["is_error"] = True
+                results.append(result)
+            messages.append({"role": "user", "content": results})
+        return "I stopped after too many steps."
+
+    def run_tool(self, name, args):
+        fn = self._tools.get(name)
+        if fn is None:
+            return "unknown tool %s" % name, True
+        if not isinstance(args, dict):
+            return "bad arguments: must be an object", True
+        try:
+            return str(fn(**args)), False
+        except (ValueError, TypeError) as e:
+            return "bad arguments: %s" % e, True
 
 
 # --- keyword fallback -------------------------------------------------------

@@ -20,6 +20,14 @@ chat = "{{ picrawler_agent_command_chat }}"
 model = "{{ picrawler_agent_dir }}/{{ picrawler_agent_model_url | basename }}"
 cache_dir = "{{ picrawler_agent_dir }}/cache"
 {% endif %}
+{% if picrawler_agent_claude_api_key | length > 0 %}
+
+[claude]
+api_key_file = "{{ picrawler_config_dir }}/anthropic.key"
+model = "{{ picrawler_agent_claude_model }}"
+effort = "{{ picrawler_agent_claude_effort }}"
+timeout_s = 20
+{% endif %}
 {% if picrawler_agent_remote_url | length > 0 %}
 
 [remote]

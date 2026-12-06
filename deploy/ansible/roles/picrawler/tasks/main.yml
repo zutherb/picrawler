@@ -165,6 +165,33 @@
   when: picrawler_speech_enabled | bool
   notify: Restart picrawler
 
+- name: Write the Anthropic API key for the agent's Claude brain
+  ansible.builtin.copy:
+    content: "{{ picrawler_agent_claude_api_key }}\n"
+    dest: "{{ picrawler_config_dir }}/anthropic.key"
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0400"
+  no_log: true
+  when: picrawler_speech_enabled | bool and picrawler_agent_claude_api_key | length > 0
+  notify: Restart picrawler
+
+- name: Remove the Anthropic API key when Claude is off
+  ansible.builtin.file:
+    path: "{{ picrawler_config_dir }}/anthropic.key"
+    state: absent
+  when: picrawler_agent_claude_api_key | length == 0
+
+# Native installer: one binary in ~/.local/bin of the login user, updates itself
+- name: Install Claude Code for the login user
+  ansible.builtin.shell: set -o pipefail && curl -fsSL https://claude.ai/install.sh | bash
+  args:
+    executable: /bin/bash
+    creates: "/home/{{ ansible_user }}/.local/bin/claude"
+  become: true
+  become_user: "{{ ansible_user }}"
+  when: picrawler_claude_code | bool
+
 - name: Set up the voice stack
   ansible.builtin.include_tasks: speech.yml
   when: picrawler_speech_enabled | bool

@@ -21,3 +21,7 @@ vault_mqtt_password_sensor_imu: "CHANGE_ME_min_16_chars"
 vault_hotspot_psk: "CHANGE_ME_8_to_63"
 # python3 -m services.web.hashpw  (prints scrypt$...)
 vault_web_admin_password_hash: "scrypt$CHANGE_ME"
+
+# Anthropic API key (Claude Console) for the agent's Claude brain; leave out
+# to run without Claude.
+# vault_anthropic_api_key: "sk-ant-CHANGE_ME"

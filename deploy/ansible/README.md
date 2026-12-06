@@ -77,6 +77,9 @@ sudo systemctl stop picrawler.target
 | `picrawler_agent_model_url` | `""` | `.litertlm` download URL (Gemma 4 E2B); empty = keyword parser only |
 | `picrawler_agent_command_model_src` | `""` | local path of the fine-tuned FunctionGemma `.litertlm` (`spikes/functiongemma/`), copied to the Pi; fast command brain tried before Gemma 4 |
 | `picrawler_agent_remote_url` | `""` | optional OpenAI-compatible server in the LAN, tried first |
+| `vault_anthropic_api_key` | unset | Claude Console API key; turns on the Claude brain (after FunctionGemma, needs internet, billed per token) |
+| `picrawler_agent_claude_model` | `claude-opus-5-5` | model of the Claude brain, `picrawler_agent_claude_effort` (`low`) sets its effort |
+| `picrawler_claude_code` | `true` | installs Claude Code (`claude`) for the login user; run `claude` once on the Pi to sign in |
 | `picrawler_speech_asr` | `vosk` | recognizer of the speech sensor: `vosk` (Vosk small German model with the sentence grammar `services/sensor_speech/vosk_grammar_de.json`, 0.17 s per command) or `whisper` (whisper-server) |
 | `picrawler_whisper_model_url` | ggml-base | `ggml-small.bin` for better German, about 3x slower |
 | `mosquitto_users` | body, arbiter, sensors, ui | MQTT accounts with role → ACL |
