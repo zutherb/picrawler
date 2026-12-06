@@ -1,0 +1,550 @@
+{
+ "model": "fg-r3.litertlm",
+ "load_s": 1.09,
+ "whisper": false,
+ "prompt": null,
+ "sets": {
+  "voice": {
+   "wake_word_missed": 4,
+   "held_back": 2,
+   "wrong_calls_run": 5,
+   "tool_cases_hit": "18/27",
+   "no_tool_cases_hit": "3/3",
+   "exact": "21/30",
+   "median_s": 1.65,
+   "max_s": 3.48,
+   "rows": [
+    {
+     "request": "Er soll aufstehen.",
+     "heard": "krabble stehe auf",
+     "command": "stehe auf",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "Ich stehe.",
+     "seconds": 1.49,
+     "score": -0.10789212584495544,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll deinen Ball suchen.",
+     "heard": "krabble ersucht den bei",
+     "command": "ersucht den bei",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cup"
+       }
+      ]
+     ],
+     "reply": "Ich habe keinen Vogel gefunden.",
+     "seconds": 1.15,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Frag ihn irgendwas, das nichts mit Bewegen oder Sehen zu tun hat.",
+     "heard": "krabbeln wie ist das wetter",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll sich nach rechts drehen.",
+     "heard": "kabel hat rede ich nach rechts",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Er soll nach rechts gucken.",
+     "heard": "krabble cop nach rechts",
+     "command": "cop nach rechts",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 1.81,
+     "score": -0.04397999867796898,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Er soll sich hinsetzen.",
+     "heard": "krabble setzt sich hin",
+     "command": "setzt sich hin",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "Ich sitze.",
+     "seconds": 1.59,
+     "score": -0.0972217470407486,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Sag ihm, dass er das gut gemacht hat.",
+     "heard": "krabbelalter es hast du gut gemacht",
+     "command": "es hast du gut gemacht",
+     "calls": [],
+     "reply": "Das war mein bestes Tag, meine Servos sind bereit.",
+     "seconds": 0.72,
+     "score": -0.0972217470407486,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll eine Person / einen Menschen suchen.",
+     "heard": "krabbel also eine person",
+     "command": "also eine person",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "person"
+       }
+      ]
+     ],
+     "reply": "Ich habe es gefunden.",
+     "seconds": 1.19,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll sich vier Schritte nach rechts drehen.",
+     "heard": "krabble dreh dich vier schritte nach rechts",
+     "command": "dreh dich vier schritte nach rechts",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 4
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 1.82,
+     "score": -0.0015955471899360418,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll genau drei Schritte nach vorne gehen.",
+     "heard": "krabble g drei schritte nach vorn",
+     "command": "g drei schritte nach vorn",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "Ich bin drei Schritte vorwärts gegangen.",
+     "seconds": 1.81,
+     "score": -0.00048044047434814274,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll nach unten schauen.",
+     "heard": "krabble schau nach unten",
+     "command": "schau nach unten",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look down"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach unten.",
+     "seconds": 1.71,
+     "score": -0.0007487814873456955,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll sich erst nach links drehen und dann nach vorne laufen.",
+     "heard": "krabble dreh dich nach links und lauf danach von",
+     "command": "dreh dich nach links und lauf danach von",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ],
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht. Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 3.48,
+     "score": -0.1505560278892517,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll eine Flasche finden.",
+     "heard": "krabble suche eine falscher",
+     "command": "suche eine falscher",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cake"
+       }
+      ]
+     ],
+     "reply": "Ich habe keine Uhr.",
+     "seconds": 1.19,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Frag ihn, wie es ihm geht.",
+     "heard": "krabble wir geht es dir",
+     "command": "wir geht es dir",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 1.86,
+     "score": -1.189965844154358,
+     "held_back": true,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll sich hinsetzen und dann winken.",
+     "heard": "krabble setz dich hin und weg",
+     "command": "setz dich hin und weg",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 1.65,
+     "score": -0.7602720260620117,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Frag ihn, wie weit die Wand vor ihm weg ist.",
+     "heard": "krabble wie weit ist die wann von der weg",
+     "command": "wie weit ist die wann von der weg",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 1.12,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Frag ihn, ob er vorne Platz hat.",
+     "heard": "krabble ist vor dem platz",
+     "command": "ist vor dem platz",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 1.11,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll dir sagen, was er sieht.",
+     "heard": "krabble wir siehst du",
+     "command": "wir siehst du",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 1.63,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll ein bisschen rückwärts gehen.",
+     "heard": "krabble gern bisschen rückwärts",
+     "command": "gern bisschen rückwärts",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt zurückgegangen.",
+     "seconds": 1.88,
+     "score": -0.0059745050966739655,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll Liegestütze machen.",
+     "heard": "krabble hamas liegestütze",
+     "command": "hamas liegestütze",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "push up"
+       }
+      ]
+     ],
+     "reply": "Liegestütze erledigt.",
+     "seconds": 1.77,
+     "score": -0.059788040816783905,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll dir zuwinken / Hallo sagen.",
+     "heard": "krabble wind mir zur oder sack hallo",
+     "command": "wind mir zur oder sack hallo",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "wave"
+       }
+      ]
+     ],
+     "reply": "Hallo!",
+     "seconds": 1.7,
+     "score": -0.2743123769760132,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll sofort anhalten.",
+     "heard": "radler shop",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": -0.2743123769760132,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Er soll die Katze suchen.",
+     "heard": "krabble ersucht die katze",
+     "command": "ersucht die katze",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cat"
+       }
+      ]
+     ],
+     "reply": "Ich habe die Katze gefunden.",
+     "seconds": 1.34,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Frag ihn, ob jemand im Zimmer ist.",
+     "heard": "krabble ist jemand im zimmer",
+     "command": "ist jemand im zimmer",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "bed"
+       }
+      ]
+     ],
+     "reply": "Ich habe keinen Zimmer gefunden.",
+     "seconds": 1.22,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Er soll zwei Schritte zurückgehen.",
+     "heard": "radler wir zwei schritte zurück",
+     "command": null,
+     "calls": [],
+     "reply": "<wake word not heard>",
+     "seconds": 0.0,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Er soll nach oben schauen (nur gucken, nicht laufen).",
+     "heard": "krabble show nach oben",
+     "command": "show nach oben",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look up"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach oben.",
+     "seconds": 1.81,
+     "score": -0.17006933689117432,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll nach links gucken (nur gucken, nicht drehen).",
+     "heard": "krabble ruck nach links",
+     "command": "ruck nach links",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 1.88,
+     "score": -0.044767823070287704,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Er soll ein Stück nach vorne laufen.",
+     "heard": "krabble lauf ein stück nach vorne",
+     "command": "lauf ein stück nach vorne",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 1.86,
+     "score": -0.09671619534492493,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll sich nach links drehen.",
+     "heard": "krabble dreh dich nach links",
+     "command": "dreh dich nach links",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 1.86,
+     "score": -0.013122832402586937,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Er soll tanzen.",
+     "heard": "krabble tanz",
+     "command": "tanz",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "dance"
+       }
+      ]
+     ],
+     "reply": "Das war mein Tanz.",
+     "seconds": 1.66,
+     "score": -0.10881282389163971,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  }
+ }
+}

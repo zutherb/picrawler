@@ -181,6 +181,15 @@ whisper base on the Pi transcribed them (all 30 wake words found), and
   against 6 s for base, measured while the Pi was at 94 C and throttled
   (`vcgencmd get_throttled` 0xe0006); base normally takes ~1 s. Results
   `results/brain-r3/vs-r3*.json`.
+- Vosk (`vosk_asr.py`, `vosk-model-small-de-0.15`, 45 MB) on the same 30
+  clips, on the Pi: with a word list from the training data (1153 words,
+  without the whisper transcripts, whose mishearings would become words)
+  round 3 hits 21/27, recognizing freely 18/27; whisper base 17/27. Vosk
+  took 0.17 s per clip with the word list and 0.58 s freely, whisper base
+  2.6 s (same clips, Pi not throttled at the start, 84 C after whisper).
+  The word list found the wake word in 30/30 clips (free: 26/30). Left:
+  "such den bei" (Ball), "fahren schau" (Flasche), "nah von" (nach vorn).
+  Results `results/brain-r3/vkpi-*.json`.
 - The confidence check only covers walk/turn/do_action; a wrong `search`
   still runs.
 - Recording pitfall: ffmpeg needs ~0.2 s to open the microphone; with the
