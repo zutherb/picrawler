@@ -113,18 +113,25 @@ FRESH2 = [
 
 
 def check_overlap(path):
-    """Commands of FRESH/FRESH2 that occur in the training data (should be none)."""
+    """Commands of FRESH/FRESH2 that occur in the training data, also behind
+    a wake word or filler (should be none)."""
     import json
+    from gen_data import norm, strip_wrapping
     seen = set()
     with open(path, encoding="utf-8") as f:
         for line in f:
             for m in json.loads(line)["messages"]:
                 if m["role"] == "user":
-                    seen.add(m["content"].strip().lower().rstrip(".!?"))
-    return [text for text, _ in FRESH + FRESH2 if text.strip().lower().rstrip(".!?") in seen]
+                    seen.add(norm(m["content"]))
+                    seen.add(norm(strip_wrapping(m["content"])))
+    return [text for text, _ in FRESH + FRESH2 if norm(text) in seen]
 
 
 if __name__ == "__main__":
     import os
     here = os.path.dirname(os.path.abspath(__file__))
-    print(len(FRESH), "+", len(FRESH2), "cases, overlap with work/data.jsonl:", check_overlap(os.path.join(here, "work", "data.jsonl")))
+    import sys
+    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "work", "data.jsonl")
+    hits = check_overlap(path)
+    print(len(FRESH), "+", len(FRESH2), "cases, overlap with %s:" % path, hits,
+          "of them FRESH2:", [t for t in hits if t in {x for x, _ in FRESH2}])

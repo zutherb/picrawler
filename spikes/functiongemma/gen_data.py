@@ -68,6 +68,18 @@ from fresh_cases import FRESH, FRESH2  # noqa: E402
 HELD_OUT |= {text.strip().lower().rstrip(".!?") for text, _ in FRESH + FRESH2}
 
 
+def norm(text):
+    return " ".join(text.lower().replace(",", " ").split()).rstrip(".!? ")
+
+
+HELD_OUT_NORM = {norm(t) for t in HELD_OUT}
+
+
+def held_out(text):
+    """A test command, also behind a wake word, filler or politeness word."""
+    return norm(text) in HELD_OUT_NORM or norm(strip_wrapping(text)) in HELD_OUT_NORM
+
+
 def call(tool, **args):
     return {"type": "function", "function": {"name": tool, "arguments": args}}
 
@@ -413,11 +425,87 @@ FAMILIES = [(gen_walk, 16), (gen_turn, 14), (gen_action, 22), (gen_stop, 5), (ge
             (gen_search, 12), (gen_two, 6), (gen_chat, 10)]
 
 
+# --- phrasings from a second author (gen_llm.py) and whisper's transcripts (asr_noise.py)
+
+LLM_ROWS = []
+# Regenschirm and Apfel were added to gen_llm.py's object list after FRESH2
+# (which searches for both) was written; they stay out to keep FRESH2 clean.
+LLM_SKIP_LABELS = {"umbrella", "apple"}
+
+
+def load_llm(path):
+    for line in open(path, encoding="utf-8"):
+        row = json.loads(line)
+        labels = {c["arguments"].get("label") for c in row["calls"]}
+        if not labels & LLM_SKIP_LABELS and not held_out(row["text"]):
+            LLM_ROWS.append(row)
+
+
+def llm_text(r, text):
+    """A written sentence as it might arrive from whisper: sometimes a wake
+    word in front, sometimes lower case or without the final punctuation."""
+    if r.random() < 0.3:
+        text = r.choice([w for w in WAKE if w]) + text[0].lower() + text[1:]
+    if r.random() < 0.1:
+        text = text.lower()
+    if r.random() < 0.15:
+        text = text.rstrip(".!")
+    return text
+
+
+def gen_llm(r):
+    row = r.choice(LLM_ROWS)
+    text = llm_text(r, row["text"])
+    if not row["calls"]:
+        return text, [], [], row["reply"]
+    c = row["calls"][0]
+    name, a = c["name"], c["arguments"]
+    tool_call = call(name, **a)
+    if name == "walk":
+        res, reply = result_walk(r, a["direction"], a["steps"])
+    elif name == "turn":
+        res, reply = result_turn(r, a["direction"], a["steps"])
+    elif name == "do_action":
+        res, reply = result_action(r, a["name"])
+    elif name == "stop":
+        res, reply = "Stopped.", r.choice(["Ich stoppe.", "Okay, ich halte an."])
+    elif name == "look":
+        scene = random_scene(r)
+        res, reply = scene_text(scene), scene_german(scene)
+    elif name == "distance":
+        cm = r.randint(8, 250)
+        res, reply = "Obstacle %d cm ahead." % cm, "Vor mir sind %d Zentimeter Platz." % cm
+    else:  # search
+        label = "sports ball" if a["label"] == "ball" else a["label"]
+        if r.random() < 0.6:
+            scene = random_scene(r, must=label)
+            res = "Found %s after %d turn(s). %s" % (label, r.randint(0, 8), scene_text(scene))
+            reply = r.choice(["Gefunden!", "Ich habe es gefunden."])
+        else:
+            res, reply = "Did not find %s after a full turn." % label, "Ich habe es leider nicht gefunden."
+    return text, [tool_call], [(name, res)], reply
+
+
+def asr_examples(path):
+    """Conversations from asr_noise.py with the user turn replaced by what
+    whisper heard (wake word already stripped by the agent's code)."""
+    out = []
+    for line in open(path, encoding="utf-8"):
+        row = json.loads(line)
+        command = row.get("command")
+        if not command or held_out(command) or held_out(row["messages"][1]["content"]):
+            continue
+        messages = [dict(m) for m in row["messages"]]
+        messages[1]["content"] = command
+        out.append({"messages": messages})
+    return out
+
+
 def example(r):
     fams, weights = zip(*FAMILIES)
     while True:
         text, calls, results, reply = r.choices(fams, weights)[0](r)
-        if text.strip().lower().rstrip(".!?") not in HELD_OUT:
+        if not held_out(text):
             break
     messages = [{"role": "developer", "content": PROMPT}, {"role": "user", "content": text}]
     if calls:
@@ -433,8 +521,14 @@ def main():
     parser.add_argument("--out", default=os.path.join(HERE, "work", "data.jsonl"))
     parser.add_argument("--n", type=int, default=4000)
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--llm", help="phrasings from gen_llm.py, mixed in as one more family")
+    parser.add_argument("--llm-weight", type=float, default=70)
+    parser.add_argument("--asr", help="transcripts from asr_noise.py, each added once")
     args = parser.parse_args()
     r = random.Random(args.seed)
+    if args.llm:
+        load_llm(args.llm)
+        FAMILIES.append((gen_llm, args.llm_weight))
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     seen = set()
     with open(args.out, "w", encoding="utf-8") as f:
@@ -445,7 +539,10 @@ def main():
                 continue
             seen.add(key)
             f.write(key + "\n")
-    print("wrote %d examples to %s" % (len(seen), args.out))
+        extra = asr_examples(args.asr) if args.asr else []
+        for ex in extra:
+            f.write(json.dumps(ex, ensure_ascii=False, sort_keys=True) + "\n")
+    print("wrote %d examples (%d from whisper transcripts) to %s" % (len(seen) + len(extra), len(extra), args.out))
 
 
 if __name__ == "__main__":
