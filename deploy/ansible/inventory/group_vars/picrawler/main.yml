@@ -17,8 +17,7 @@ picrawler_sensors: >-
 # picrawler_imu_enabled: true
 
 # Robot HAT buttons and LED (sensor-hat): USR stops, the LED shows the state.
-# Add vault_mqtt_password_sensor_hat to vault.yml first.
-# picrawler_hat_enabled: true
+picrawler_hat_enabled: true
 
 # Voice stack (USB microphone, whisper.cpp, agent, Piper). See docs section 9.
 # picrawler_speech_enabled: true
@@ -45,7 +44,10 @@ picrawler_mqtt_users_hat:
   - name: sensor-hat
     role: sensor
     sensor: hat
-    password: "{{ vault_mqtt_password_sensor_hat }}"
+    # vault value if set, else generated once on the control machine
+    # (credentials/, not in git) and reused on every run
+    password: "{{ vault_mqtt_password_sensor_hat | default(lookup('ansible.builtin.password',
+      playbook_dir ~ '/credentials/mqtt-sensor-hat', length=32, chars=['ascii_letters', 'digits'])) }}"
 picrawler_mqtt_users:
   - name: body
     role: body

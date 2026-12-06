@@ -13,8 +13,8 @@ vault_mqtt_password_voice: "CHANGE_ME_min_16_chars"
 vault_mqtt_password_display: "CHANGE_ME_min_16_chars"
 # only with picrawler_imu_enabled: true
 vault_mqtt_password_sensor_imu: "CHANGE_ME_min_16_chars"
-# only with picrawler_hat_enabled: true
-vault_mqtt_password_sensor_hat: "CHANGE_ME_min_16_chars"
+# optional: without it Ansible generates one in credentials/mqtt-sensor-hat
+# vault_mqtt_password_sensor_hat: "CHANGE_ME_min_16_chars"
 # Wi-Fi password of the PiCrawler hotspot (8-63 characters)
 vault_hotspot_psk: "CHANGE_ME_8_to_63"
 # python3 -m services.web.hashpw  (prints scrypt$...)
