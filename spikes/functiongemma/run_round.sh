@@ -19,7 +19,7 @@ N=${N:-7000}
 TORCH_INDEX=${TORCH_INDEX:-https://download.pytorch.org/whl/rocm6.4}
 mkdir -p "$OUT"
 exec > >(tee -a "$OUT/run.log") 2>&1
-echo "== $(date -Is) round $ROUND, steps $STEPS, batch $BATCH x $ACCUM"
+echo "== $(date +%Y-%m-%dT%H:%M:%S%z) round $ROUND, steps $STEPS, batch $BATCH x $ACCUM"
 
 command -v uv >/dev/null || { echo "install uv first: curl -LsSf https://astral.sh/uv/install.sh | sh"; exit 1; }
 
@@ -66,4 +66,4 @@ mkdir -p "results/$ROUND"
 cp "$OUT/eval.json" "results/$ROUND/eval.json"
 cp "$OUT/model/log_history.json" "results/$ROUND/train-history.json"
 cp "$OUT/run.log" "results/$ROUND/run.log"
-echo "== $(date -Is) done. Model: $OUT/litertlm/, results: results/$ROUND/"
+echo "== $(date +%Y-%m-%dT%H:%M:%S%z) done. Model: $OUT/litertlm/, results: results/$ROUND/"

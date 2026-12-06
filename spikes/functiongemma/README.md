@@ -145,14 +145,41 @@ Findings:
   phrasings; whisper's errors belong in the training data
   (`asr_noise.py`, 382 of 600 transcribed so far).
 
-## Round 3: handed over
+## Round 3: second author, whisper noise, a real voice
 
 Data: templates + ~1900 phrasings from a second author (`gen_llm.py`,
-`data/llm_phrases.jsonl`) + training commands as whisper heard them
-(`asr_noise.py`, `data/asr_heard.jsonl`). Training runs on another machine
-with `run_round.sh`, see `HANDOVER.md`. Round 2 on the Mac in fp32 gives the
-same scores as int8 on the Pi (`results/round2-mac/eval.json`), so
-`evaluate.py` on the training machine is comparable.
+`data/llm_phrases.jsonl`) + 600 training commands as whisper heard them
+(`asr_noise.py`, `data/asr_heard.jsonl`), 7523 examples. Trained on the Mac
+with `run_round.sh round3-mac` (300 steps, batch 8 x 2, ~65 min, eval loss
+3.18 -> 0.09); `HANDOVER.md` describes the same run for another machine.
+Mac fp32 and Pi int8 give the same scores again.
+
+On the Pi (`results/brain-r3/`, round 2 in `results/brain-r2-*`), tool
+cases hit, wrong calls that ran in brackets:
+
+| set | r2 no check | r3 no check | r2 check | r3 check |
+|---|---|---|---|---|
+| FRESH2, text | 20/31 (10) | 24/31 (6) | 18/31 (4) | 22/31 (3) |
+| FRESH2, Piper -> whisper | 17/31 | - | - | 18/31 (4) |
+| real voice, 27 tool tasks | 17/27 (12) | 19/27 (8) | 16/27 (4) | 17/27 (5) |
+
+"Real voice": `record_commands.py` shows (or, with `--say`, reads out) 30
+tasks; one person phrased them freely into a Jabra SPEAK 510 on the Mac,
+whisper base on the Pi transcribed them (all 30 wake words found), and
+`bench_brain.py --cases` ran the brain on the text.
+
+- Round 3 generalizes better: +4 on FRESH2, fewer wrong movements.
+- With a real voice most misses are whisper's: "Preischritte" (drei
+  Schritte), "schön/schon nach oben" (schau), "dritte ich nach links" (dreh
+  dich), "fliege Stützer" (Liegestütze), "Kugnach links" (guck). The model
+  alone missed 2 of 10 ("setz dich hin und winken" -> only wave; "ist
+  jemand im Zimmer" -> search bed). The next gain is in speech recognition,
+  not in the command model.
+- The confidence check only covers walk/turn/do_action; a wrong `search`
+  still runs.
+- Recording pitfall: ffmpeg needs ~0.2 s to open the microphone; with the
+  beep played first, the wake word was cut off in every clip. The script
+  now starts recording, then beeps, and repeats silent clips.
 
 ## Setup (Mac, Apple Silicon)
 

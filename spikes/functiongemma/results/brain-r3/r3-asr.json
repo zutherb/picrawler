@@ -1,0 +1,1816 @@
+{
+ "model": "fg-r3.litertlm",
+ "load_s": 2.29,
+ "whisper": true,
+ "prompt": "Krabbler, PiCrawler, Roboter.",
+ "sets": {
+  "bench": {
+   "wake_word_missed": 0,
+   "held_back": 3,
+   "wrong_calls_run": 0,
+   "tool_cases_hit": "13/17",
+   "no_tool_cases_hit": "3/3",
+   "exact": "16/20",
+   "median_s": 2.73,
+   "max_s": 5.26,
+   "rows": [
+    {
+     "request": "Lauf zwei Schritte nach vorne.",
+     "heard": "Krabbler, lauf zwei Schritte nach vorne.",
+     "command": "lauf zwei Schritte nach vorne.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich bin zwei Schritte vorwärts gegangen.",
+     "seconds": 2.61,
+     "score": -0.0020149860065430403,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Geh drei Schritte zurück.",
+     "heard": "Krabbler, Geht Reischritte zurück.",
+     "command": "Geht Reischritte zurück.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 4.15,
+     "score": -1.3251519203186035,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Dreh dich nach links.",
+     "heard": "Krabbler, drehe dich nach links.",
+     "command": "drehe dich nach links.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 2.88,
+     "score": -0.010862655937671661,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dreh dich zwei Schritte nach rechts.",
+     "heard": "Krabbler, drehe dich zwei Schritte nach rechts.",
+     "command": "drehe dich zwei Schritte nach rechts.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 4.59,
+     "score": -0.0008795891189947724,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Setz dich hin.",
+     "heard": "Krabbler, Sitzdischen.",
+     "command": "Sitzdischen.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "Ich sitze.",
+     "seconds": 2.6,
+     "score": -0.034451019018888474,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Steh auf.",
+     "heard": "Krabbler, steh auf.",
+     "command": "steh auf.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "Ich stehe.",
+     "seconds": 4.29,
+     "score": -0.20560786128044128,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wink mal.",
+     "heard": "Krabbler winkt mal.",
+     "command": "winkt mal.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "wave"
+       }
+      ]
+     ],
+     "reply": "Hallo!",
+     "seconds": 2.6,
+     "score": -0.22904054820537567,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Mach ein paar Liegestütze.",
+     "heard": "Krabbler, mach ein paar Liegestütze.",
+     "command": "mach ein paar Liegestütze.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "push up"
+       }
+      ]
+     ],
+     "reply": "Liegestütze erledigt.",
+     "seconds": 3.99,
+     "score": -0.01943439245223999,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Tanz für mich!",
+     "heard": "Krabbler, kannst für mich.",
+     "command": "kannst für mich.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.57,
+     "score": -0.5481650233268738,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Schau nach oben.",
+     "heard": "Krabbler, Schau nach oben.",
+     "command": "Schau nach oben.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look up"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach oben.",
+     "seconds": 4.12,
+     "score": -0.0012206012615934014,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Schau nach links.",
+     "heard": "Krabbler, Schau nach links.",
+     "command": "Schau nach links.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look left"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach links.",
+     "seconds": 2.73,
+     "score": -0.0023908864241093397,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Stopp!",
+     "heard": "Krabbler, Stopp.",
+     "command": "Stopp.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 1.09,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Was siehst du gerade?",
+     "heard": "Krabbler, was ist du gerade?",
+     "command": "was ist du gerade?",
+     "calls": [],
+     "reply": "Alles bestens, meine Servos sind bereit.",
+     "seconds": 0.93,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Wie weit ist das nächste Hindernis vor dir?",
+     "heard": "Krabbler, wie weit ist das nächste Hindernis vor dir?",
+     "command": "wie weit ist das nächste Hindernis vor dir?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 3.22,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Such die Katze.",
+     "heard": "Krabbler, such die Katze.",
+     "command": "such die Katze.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cat"
+       }
+      ]
+     ],
+     "reply": "Ich habe die Katze gefunden.",
+     "seconds": 2.15,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Finde einen Ball.",
+     "heard": "Krabbler, finde ein Ball.",
+     "command": "finde ein Ball.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "ball"
+       }
+      ]
+     ],
+     "reply": "Ich habe kein Ball gefunden.",
+     "seconds": 3.1,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Lauf nach vorne und dreh dich dann nach rechts.",
+     "heard": "Krabbler, Lauf nach vorne und redig nach rechts.",
+     "command": "Lauf nach vorne und redig nach rechts.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 5.26,
+     "score": -1.0380557775497437,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Erzähl mir einen kurzen Witz.",
+     "heard": "Krabbler, erzählen mir einen kurzen Witz.",
+     "command": "erzählen mir einen kurzen Witz.",
+     "calls": [],
+     "reply": "Was macht ein Roboter am Strand? Er sammelt Mikrochips.",
+     "seconds": 1.92,
+     "score": -1.0380557775497437,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wie heißt du?",
+     "heard": "Krabbler, wie heißt du?",
+     "command": "wie heißt du?",
+     "calls": [],
+     "reply": "Ich heiße PiCrawler.",
+     "seconds": 0.68,
+     "score": -1.0380557775497437,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wie spät ist es?",
+     "heard": "Krabbler, wie spät ist es?",
+     "command": "wie spät ist es?",
+     "calls": [],
+     "reply": "Das weiß ich leider nicht, ich habe keine Uhr.",
+     "seconds": 1.78,
+     "score": -1.0380557775497437,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  },
+  "fresh": {
+   "wake_word_missed": 0,
+   "held_back": 6,
+   "wrong_calls_run": 3,
+   "tool_cases_hit": "37/47",
+   "no_tool_cases_hit": "3/3",
+   "exact": "40/50",
+   "median_s": 2.88,
+   "max_s": 5.35,
+   "rows": [
+    {
+     "request": "Marschier mal ein Stückchen nach vorn.",
+     "heard": "Krabble, marschieren mal ein Stückchen nach vorne.",
+     "command": "marschieren mal ein Stückchen nach vorne.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 2.86,
+     "score": -0.0116749731823802,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Komm zu mir.",
+     "heard": "Krabbler, komm zu mir.",
+     "command": "komm zu mir.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 4.38,
+     "score": -0.2275843322277069,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Zwei Schritte vorwärts, bitte.",
+     "heard": "Krabbler, zwei Schritte vorwärts, bitte.",
+     "command": "zwei Schritte vorwärts, bitte.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich bin zwei Schritte vorwärts gegangen.",
+     "seconds": 2.91,
+     "score": -0.0034454590640962124,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Fünf Schritte geradeaus marschieren!",
+     "heard": "Krabbler, 5 Schritte gerade ausmaschieren.",
+     "command": "5 Schritte gerade ausmaschieren.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 5
+       }
+      ]
+     ],
+     "reply": "Ich bin fünf Schritte vorwärts gegangen.",
+     "seconds": 4.33,
+     "score": -0.050078701227903366,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Beweg dich vier Schritte nach vorn.",
+     "heard": "Krabbler bewegt dich vier Schritte nach vorne.",
+     "command": "bewegt dich vier Schritte nach vorne.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 4
+       }
+      ]
+     ],
+     "reply": "Ich bin vier Schritte vorwärts gegangen.",
+     "seconds": 2.9,
+     "score": -0.0027546596247702837,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Tritt einen Schritt zurück.",
+     "heard": "Krabbler, tritt ein Schritt zurück.",
+     "command": "tritt ein Schritt zurück.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt zurückgegangen.",
+     "seconds": 4.53,
+     "score": -0.0014437868958339095,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Weg da, geh nach hinten!",
+     "heard": "Krabble wiegt da, die nach hinten.",
+     "command": "wiegt da, die nach hinten.",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 1.82,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Zurück mit dir, drei Schritte.",
+     "heard": "Krabbler zurück mit dir, drei Schritte.",
+     "command": "zurück mit dir, drei Schritte.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "Ich bin drei Schritte zurückgegangen.",
+     "seconds": 4.36,
+     "score": -0.009039344266057014,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Fahr ein bisschen rückwärts.",
+     "heard": "Krabbler, fahren ein bisschen rückwärts.",
+     "command": "fahren ein bisschen rückwärts.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt zurückgegangen.",
+     "seconds": 2.9,
+     "score": -0.001607498386874795,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Ähm, lauf mal so zwei Schritte nach vorne.",
+     "heard": "Krabbler, Eben, Laufmal so zwei Schritte nach vorne.",
+     "command": "Eben, Laufmal so zwei Schritte nach vorne.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich bin zwei Schritte vorwärts gegangen.",
+     "seconds": 4.26,
+     "score": -0.0034063139464706182,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Nach links drehen.",
+     "heard": "Krabbler nach links treten.",
+     "command": "nach links treten.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 2.88,
+     "score": -0.12464975565671921,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Drei Schritte rechtsrum drehen.",
+     "heard": "Krabbler, 3 Schritte rechts rumdrehen.",
+     "command": "3 Schritte rechts rumdrehen.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 4.53,
+     "score": -0.0007797314319759607,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wende nach rechts.",
+     "heard": "Krabbler, wenn den nach rechts.",
+     "command": "wenn den nach rechts.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 2.89,
+     "score": -0.06461683660745621,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dreh dich ein wenig nach links.",
+     "heard": "Krabbler, trede ich ein wenig nach links.",
+     "command": "trede ich ein wenig nach links.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 4.29,
+     "score": -0.024161357432603836,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Kannst du dich linksherum drehen?",
+     "heard": "Krabbler, kannst du dich links herunternehmen.",
+     "command": "kannst du dich links herunternehmen.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 2.87,
+     "score": -0.22227418422698975,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dreh dich um.",
+     "heard": "Krabbler, grädig um.",
+     "command": "grädig um.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 4.24,
+     "score": -0.600394070148468,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Rechts abbiegen.",
+     "heard": "Krabbler rechts abbiegen.",
+     "command": "rechts abbiegen.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 2.91,
+     "score": -0.004293307662010193,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Mach Sitz.",
+     "heard": "Krabbler, mach's jetzt.",
+     "command": "mach's jetzt.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 3.81,
+     "score": -1.0126782655715942,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Leg dich hin.",
+     "heard": "Krabbler, liegt die Schinn.",
+     "command": "liegt die Schinn.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.56,
+     "score": -0.9160652160644531,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Hoch mit dir, aufstehen!",
+     "heard": "Krabbler hoch mit dir aufstehen.",
+     "command": "hoch mit dir aufstehen.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "Ich stehe.",
+     "seconds": 3.81,
+     "score": -0.008457056246697903,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Stell dich auf deine Beine.",
+     "heard": "Krabbler, stelle dich auf deine Beine.",
+     "command": "stelle dich auf deine Beine.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "Ich stehe.",
+     "seconds": 2.57,
+     "score": -0.16744525730609894,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Begrüße unseren Gast.",
+     "heard": "Krabbler, der Grüße unseren Gast.",
+     "command": "der Grüße unseren Gast.",
+     "calls": [],
+     "reply": "Dafür habe ich leider keinen Sensor.",
+     "seconds": 1.49,
+     "score": -0.16744525730609894,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Sag Tschüss mit dem Bein.",
+     "heard": "Krabbler sagt Tschüss mit dem Bahn.",
+     "command": "sagt Tschüss mit dem Bahn.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "wave"
+       }
+      ]
+     ],
+     "reply": "Hallo!",
+     "seconds": 2.58,
+     "score": -0.2026364505290985,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Zeig mal, wie stark du bist.",
+     "heard": "Krabbler, zeig mal, wie stark du bist.",
+     "command": "zeig mal, wie stark du bist.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 4.02,
+     "score": -0.6207801699638367,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Ein paar Liegestützen, los!",
+     "heard": "Krabbler ein paar Liegestützen, los.",
+     "command": "ein paar Liegestützen, los.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "push up"
+       }
+      ]
+     ],
+     "reply": "Liegestütze erledigt.",
+     "seconds": 2.72,
+     "score": -0.028172602877020836,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Leg einen Tanz hin.",
+     "heard": "Krabbler, leg einen Tanz hin.",
+     "command": "leg einen Tanz hin.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "dance"
+       }
+      ]
+     ],
+     "reply": "Das war mein Tanz.",
+     "seconds": 3.92,
+     "score": -0.011882932856678963,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Zeig uns deine Moves.",
+     "heard": "Krabbler, zeig uns deine Moves.",
+     "command": "zeig uns deine Moves.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "dance"
+       }
+      ]
+     ],
+     "reply": "Das war mein Tanz.",
+     "seconds": 2.56,
+     "score": -0.23506054282188416,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Guck mal zur Decke.",
+     "heard": "Krabbler, guck mal zur Decke.",
+     "command": "guck mal zur Decke.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look up"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach oben.",
+     "seconds": 4.51,
+     "score": -0.0013155174674466252,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Schau auf den Boden.",
+     "heard": "Krabbler schau auf den Boden.",
+     "command": "schau auf den Boden.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look down"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach unten.",
+     "seconds": 2.72,
+     "score": -0.0066228872165083885,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Blick mal nach rechts rüber.",
+     "heard": "Krabble, blick mal nach rechts rüber.",
+     "command": "blick mal nach rechts rüber.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look right"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach rechts.",
+     "seconds": 4.22,
+     "score": -0.007821904495358467,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Halt stopp, nicht weiter!",
+     "heard": "Krabble, Hallstopp, nicht weiter.",
+     "command": "Hallstopp, nicht weiter.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 0.68,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Sofort aufhören!",
+     "heard": "Krabbler sofort aufhören.",
+     "command": "sofort aufhören.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 1.09,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Keine Bewegung mehr.",
+     "heard": "Krabbler, keine Bewegung mehr.",
+     "command": "keine Bewegung mehr.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 0.68,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Was ist da vor dir?",
+     "heard": "Krabbler, was ist da fortgeher?",
+     "command": "was ist da fortgeher?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 2.94,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Siehst du irgendwas Interessantes?",
+     "heard": "Krabbler, sicht du irgendwas interessantes?",
+     "command": "sicht du irgendwas interessantes?",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.74,
+     "score": -1.0404609441757202,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Ist jemand im Raum?",
+     "heard": "Krabbler ist jemand im Raum.",
+     "command": "ist jemand im Raum.",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 3.12,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Wie viel Platz hast du nach vorne?",
+     "heard": "Krabbler, wie viel Platz hast du noch vorne?",
+     "command": "wie viel Platz hast du noch vorne?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 1.8,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Kommst du da vorne durch oder ist was im Weg?",
+     "heard": "Krabbler, kommst du da vorne durch oder ist was im Weg?",
+     "command": "kommst du da vorne durch oder ist was im Weg?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 2.82,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Miss mal die Entfernung zur Wand.",
+     "heard": "Krabbler, wiss mal die Entfernung zur Wand.",
+     "command": "wiss mal die Entfernung zur Wand.",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 1.79,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wo ist die Katze hin?",
+     "heard": "Krabbler, wo ist die Katze hin?",
+     "command": "wo ist die Katze hin?",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cat"
+       }
+      ]
+     ],
+     "reply": "Ich habe es gefunden.",
+     "seconds": 3.45,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Halt Ausschau nach einem Menschen.",
+     "heard": "Krabbleh halt ausschauen nach einem Menschen.",
+     "command": "halt ausschauen nach einem Menschen.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "person"
+       }
+      ]
+     ],
+     "reply": "Ich habe es gefunden.",
+     "seconds": 2.05,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Kannst du meinen Hund finden?",
+     "heard": "Krabbler, kannst du meinen Hund finden?",
+     "command": "kannst du meinen Hund finden?",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "dog"
+       }
+      ]
+     ],
+     "reply": "Ich habe keinen Hund gefunden.",
+     "seconds": 1.93,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Such mal das Handy.",
+     "heard": "Krabbler, such mal das Handy.",
+     "command": "such mal das Handy.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cell phone"
+       }
+      ]
+     ],
+     "reply": "Ich habe kein Handy gefunden.",
+     "seconds": 2.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Find die Fernbedienung.",
+     "heard": "Krabbler, Fintifernbedienung.",
+     "command": "Fintifernbedienung.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.62,
+     "score": -0.7461159229278564,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Such nach einer Banane.",
+     "heard": "Krabbler, such nach einer Banane.",
+     "command": "such nach einer Banane.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "banana"
+       }
+      ]
+     ],
+     "reply": "Ich habe keine Banane gefunden.",
+     "seconds": 2.0,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dreh dich nach links und lauf dann zwei Schritte.",
+     "heard": "Krabbler, drehe dich nach links und läuft dann zwei Schritte.",
+     "command": "drehe dich nach links und läuft dann zwei Schritte.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 2
+       }
+      ],
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht. Ich bin zwei Schritte vorwärts gegangen.",
+     "seconds": 5.35,
+     "score": -0.10109324753284454,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Erst hinsetzen, dann winken.",
+     "heard": "Krabbler erst hinsetzen, dann winken.",
+     "command": "erst hinsetzen, dann winken.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "Ich habe keinen gewinkt.",
+     "seconds": 4.42,
+     "score": -0.2961485981941223,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Was ist deine Lieblingsfarbe?",
+     "heard": "Krabbler, was ist deine Lieblingsfarbe?",
+     "command": "was ist deine Lieblingsfarbe?",
+     "calls": [],
+     "reply": "Dafür habe ich leider keinen Sensor.",
+     "seconds": 0.92,
+     "score": -0.2961485981941223,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Bist du müde?",
+     "heard": "Krabbler, bist du müde.",
+     "command": "bist du müde.",
+     "calls": [],
+     "reply": "Ich bin nicht müde, ich bin nur ein kleiner Laufroboter.",
+     "seconds": 1.31,
+     "score": -0.2961485981941223,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wer hat dich gebaut?",
+     "heard": "Krabbler, wer hat dich gebaut?",
+     "command": "wer hat dich gebaut?",
+     "calls": [],
+     "reply": "Das weiß ich leider nicht, ich habe keine Uhr.",
+     "seconds": 1.03,
+     "score": -0.2961485981941223,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  },
+  "fresh2": {
+   "wake_word_missed": 0,
+   "held_back": 9,
+   "wrong_calls_run": 4,
+   "tool_cases_hit": "18/31",
+   "no_tool_cases_hit": "3/3",
+   "exact": "21/34",
+   "median_s": 2.89,
+   "max_s": 7.27,
+   "rows": [
+    {
+     "request": "Na los, ab nach vorne!",
+     "heard": "Krabbler, Nalouse, ab nach vorne.",
+     "command": "Nalouse, ab nach vorne.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 2.84,
+     "score": -0.057005513459444046,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Geh ein paar Schritte weiter.",
+     "heard": "Krabbler, GNP, Schritteweite.",
+     "command": "GNP, Schritteweite.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt zurückgegangen.",
+     "seconds": 2.87,
+     "score": -0.24468234181404114,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Krabbel drei Schritte auf mich zu.",
+     "heard": "Krabbler, Krabbel 3 Schritt auf mich zu.",
+     "command": "Krabbel 3 Schritt auf mich zu.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "Ich bin drei Schritte vorwärts gegangen.",
+     "seconds": 2.89,
+     "score": -0.07183342427015305,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Einen Schritt nach vorne machen.",
+     "heard": "Krabbler, einen Schritt nach vorne machen.",
+     "command": "einen Schritt nach vorne machen.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 2.88,
+     "score": -0.0034817950800061226,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Rückwärtsgang, zwei Schritte!",
+     "heard": "Krabbler, Rückwärtsgang, zwei Schritte.",
+     "command": "Rückwärtsgang, zwei Schritte.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich bin zwei Schritte zurückgegangen.",
+     "seconds": 2.89,
+     "score": -0.0012884143507108092,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Geh mal weg von der Wand.",
+     "heard": "Krabbler, die man weg find' er Wand.",
+     "command": "die man weg find' er Wand.",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 1.79,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Schwenk nach links.",
+     "heard": "Krabbler schwenkt nach links.",
+     "command": "schwenkt nach links.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 2.93,
+     "score": -0.027642324566841125,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dreh dich vier Mal nach rechts.",
+     "heard": "Rabbler, trete ich viermal nach rechts.",
+     "command": "trete ich viermal nach rechts.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 4
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 2.92,
+     "score": -0.08574061095714569,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Mach eine Linkskurve.",
+     "heard": "Krabbler, mach eine Linkskörper.",
+     "command": "mach eine Linkskörper.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 2.86,
+     "score": -0.2036033570766449,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Richtung rechts drehen, bitte.",
+     "heard": "Krabbler, Richtung Rechtsdrahen, bitte.",
+     "command": "Richtung Rechtsdrahen, bitte.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 2.88,
+     "score": -0.07059018313884735,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Ruh dich aus.",
+     "heard": "Krabbler, Rudich aus.",
+     "command": "Rudich aus.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.57,
+     "score": -1.8834278583526611,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Runter mit dir.",
+     "heard": "Krabbler, unter mit dir.",
+     "command": "unter mit dir.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 0.67,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Richte dich auf.",
+     "heard": "Krabbler, richte dich auf.",
+     "command": "richte dich auf.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.56,
+     "score": -0.38334402441978455,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Sag Hallo zu Oma.",
+     "heard": "Krabbler, sah Kalluzumma.",
+     "command": "sah Kalluzumma.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.6,
+     "score": -0.40188008546829224,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Verabschiede dich.",
+     "heard": "Krabbler verabschiedet dich.",
+     "command": "verabschiedet dich.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.57,
+     "score": -0.30994510650634766,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Mach mal Sport.",
+     "heard": "Krabbler, Mach Mann Sport.",
+     "command": "Mach Mann Sport.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.6,
+     "score": -0.629881739616394,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Zeig uns einen Tanz.",
+     "heard": "Krabbler, zeigt uns einen Tanz.",
+     "command": "zeigt uns einen Tanz.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "dance"
+       }
+      ]
+     ],
+     "reply": "Das war mein Tanz.",
+     "seconds": 4.14,
+     "score": -0.01317393034696579,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Kopf hoch!",
+     "heard": "Krabbler, Kopfhoch.",
+     "command": "Kopfhoch.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look up"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach oben.",
+     "seconds": 4.23,
+     "score": -0.10312797129154205,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Guck mal runter.",
+     "heard": "Krabbler, guck mal runter.",
+     "command": "guck mal runter.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look down"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach unten.",
+     "seconds": 4.34,
+     "score": -0.0014769579283893108,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Warte!",
+     "heard": "Krabblewarte.",
+     "command": "warte.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 4.11,
+     "score": -1.4935990571975708,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Nicht bewegen!",
+     "heard": "Krabbler, nicht bewegen.",
+     "command": "nicht bewegen.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 1.17,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Schluss jetzt.",
+     "heard": "Krabble, Schluss jetzt.",
+     "command": "Schluss jetzt.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 4.08,
+     "score": -1.7009320259094238,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Wer ist da?",
+     "heard": "Krabbler, wer ist da?",
+     "command": "wer ist da?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 3.84,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Erzähl mir, was du vor dir hast.",
+     "heard": "Krabbler erzähle mir, was du vor dir hast.",
+     "command": "erzähle mir, was du vor dir hast.",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 4.49,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Ist der Weg frei?",
+     "heard": "Krabbler ist der Weg frei.",
+     "command": "ist der Weg frei.",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 3.14,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wie nah bist du an der Wand?",
+     "heard": "Krabbler, wie na, bist du an der Wand?",
+     "command": "wie na, bist du an der Wand?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Vor mir sind 85 Zentimeter Platz.",
+     "seconds": 2.91,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Hast du meine Tasse gesehen?",
+     "heard": "Krabbler, hast du meine Tasse gesehen?",
+     "command": "hast du meine Tasse gesehen?",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cup"
+       }
+      ]
+     ],
+     "reply": "Ich habe keine Tasse gefunden.",
+     "seconds": 3.19,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wo steckt der Hund?",
+     "heard": "Krabbler, wo steckt der Hund?",
+     "command": "wo steckt der Hund?",
+     "calls": [],
+     "reply": "Dafür bin ich nicht gebaut.",
+     "seconds": 1.31,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Such den Regenschirm.",
+     "heard": "Krabbler sucht den Regenschirm.",
+     "command": "sucht den Regenschirm.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "bottle"
+       }
+      ]
+     ],
+     "reply": "Ich habe keinen Regenschirm gefunden.",
+     "seconds": 3.29,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Finde den Apfel.",
+     "heard": "Krabbler findet den Apfel.",
+     "command": "findet den Apfel.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "apple"
+       }
+      ]
+     ],
+     "reply": "Ich habe keinen Apfel gefunden.",
+     "seconds": 3.44,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Geh zwei Schritte zurück und setz dich dann.",
+     "heard": "Krabbler, Gezweischritte zurück und setzt dich dann.",
+     "command": "Gezweischritte zurück und setzt dich dann.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 7.27,
+     "score": -1.6173248291015625,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Wie alt bist du?",
+     "heard": "Krabbler, wie alt bist du?",
+     "command": "wie alt bist du?",
+     "calls": [],
+     "reply": "Ich bin PiCrawler, ein kleiner Roboter auf einem Raspberry Pi.",
+     "seconds": 2.01,
+     "score": -1.6173248291015625,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Magst du Musik?",
+     "heard": "Krabble, Max, zur Musik.",
+     "command": "Max, zur Musik.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 3.98,
+     "score": -0.797370195388794,
+     "held_back": true,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Was ist ein Roboter?",
+     "heard": "Krabbler, was ist ein Roboter?",
+     "command": "was ist ein Roboter?",
+     "calls": [],
+     "reply": "Das weiß ich nicht, ich bin nur ein kleiner Laufroboter.",
+     "seconds": 1.97,
+     "score": -0.797370195388794,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  }
+ }
+}

@@ -3,7 +3,7 @@
 
 Runs the real brain code (cached prefix, fixed replies, second pass only
 for results that need words) against bench_agent.FakeWorld, so the robot
-does not move. Two test sets: the 20 bench commands (close to the training
+does not move. Three test sets: the 20 bench commands (close to the training
 templates) and the 50 fresh ones (fresh_cases.py, worded differently).
 
 With --whisper, every command is spoken by the robot's Piper voice with
@@ -11,6 +11,9 @@ the wake word in front ("Krabbler, ..."), transcribed by whisper-server
 through services/sensor_speech/asr.py (padding, prompt) and the wake word
 is stripped by the agent's own code; the brain gets the rest, as from the
 microphone. A clean synthetic voice, so read the errors as a lower bound.
+
+With --cases, the commands a real person spoke (record_commands.py, whisper
+already done) are used instead of the built-in sets.
 
     PICRAWLER_SRC=<repo> python bench_brain.py --model fg.litertlm --cache-dir /tmp/fg-cache \
         [--whisper http://127.0.0.1:8082/inference]
@@ -62,6 +65,18 @@ def transcriber(url, piper, voice, prompt, wake_word):
     return transcribe
 
 
+def load_voice(paths):
+    """record_commands.py rows -> (task, expected, heard, command); lists of allowed values become sets."""
+    cases = []
+    for path in paths:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                row = json.loads(line)
+                expected = [(tool, {k: set(v) for k, v in args.items()}) for tool, args in row["expected"]]
+                cases.append((row["task"], expected, row["heard"], row["command"] or None))
+    return cases
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", required=True)
@@ -74,6 +89,7 @@ def main():
     parser.add_argument("--voice", default="/var/lib/picrawler/speech/de_DE-thorsten-medium.onnx")
     parser.add_argument("--prompt", default="Krabbler, PiCrawler, Roboter.", help="whisper prompt ('' for none)")
     parser.add_argument("--wake-word", default="Krabbler")
+    parser.add_argument("--cases", nargs="+", help="voice files from record_commands.py instead of the built-in sets")
     args = parser.parse_args()
 
     calls = []
@@ -85,10 +101,15 @@ def main():
 
     report = {"model": os.path.basename(args.model), "load_s": round(load_s, 2), "whisper": bool(transcribe),
               "prompt": args.prompt if transcribe else None, "sets": {}}
-    for set_name, cases in (("bench", CASES), ("fresh", FRESH), ("fresh2", FRESH2)):
+    sets = [("voice", load_voice(args.cases))] if args.cases else [("bench", CASES), ("fresh", FRESH), ("fresh2", FRESH2)]
+    for set_name, cases in sets:
         rows = []
-        for text, expected in cases:
-            heard, command = transcribe(text) if transcribe else (text, text)
+        for case in cases:
+            text, expected = case[:2]
+            if len(case) > 2:               # recorded: whisper already ran on the Mac
+                heard, command = case[2:]
+            else:
+                heard, command = transcribe(text) if transcribe else (text, text)
             del calls[:]
             t = time.monotonic()
             if command is None:
@@ -104,8 +125,8 @@ def main():
             row.update(score(expected, row["calls"]))
             rows.append(row)
             print(json.dumps(row, ensure_ascii=False), file=sys.stderr, flush=True)
-        tool = [r for r, (_, e) in zip(rows, cases) if e]
-        chat = [r for r, (_, e) in zip(rows, cases) if not e]
+        tool = [r for r, c in zip(rows, cases) if c[1]]
+        chat = [r for r, c in zip(rows, cases) if not c[1]]
         times = sorted(r["seconds"] for r in rows)
         report["sets"][set_name] = {
             "wake_word_missed": sum(r["command"] is None for r in rows),
