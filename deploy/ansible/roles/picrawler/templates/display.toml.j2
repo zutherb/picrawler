@@ -25,3 +25,11 @@ web_url = "{{ 'https' if picrawler_web_tls | bool else 'http' }}://{ip}:{{ picra
 {% for key, pair in picrawler_display_thresholds.items() %}
 {{ key }} = {{ pair | to_json }}
 {% endfor %}
+{% if network_hotspot_enabled | default(true) | bool %}
+
+# In hotspot mode with no phone connected, the network mode shows a QR code
+# that joins this network (shown on the robot's own screen only).
+[display.hotspot]
+ssid = {{ network_hotspot_ssid | to_json }}
+psk = {{ network_hotspot_psk | to_json }}
+{% endif %}

@@ -120,6 +120,17 @@ class ScreensTest(unittest.TestCase):
         img = screens.render_network(dict(INFO, ip=None), "https://{ip}:8080/")
         self.assertGreater(self.lit(img), 0)
 
+    def test_hotspot_join_code_until_a_phone_connects(self):
+        from services.display import screens
+        self.assertEqual(screens.wifi_qr_text('Pi;Crawler', 'a"b:c'), 'WIFI:T:WPA;S:Pi\\;Crawler;P:a\\"b\\:c;;')
+        hot = dict(INFO, ip="10.42.0.1", network={"mode": "hotspot", "clients": 0})
+        join = screens.render_network(hot, "https://{ip}:8080/", hotspot=("PiCrawler-1", "secret123"))
+        web = screens.render_network(dict(hot, network={"mode": "hotspot", "clients": 1}), "https://{ip}:8080/",
+                                     hotspot=("PiCrawler-1", "secret123"))
+        plain = screens.render_network(hot, "https://{ip}:8080/")          # no credentials: web UI code
+        self.assertNotEqual(join.tobytes(), web.tobytes())
+        self.assertNotEqual(join.tobytes(), plain.tobytes())
+
     def test_wrap(self):
         from PIL import ImageDraw
         from services.display.render import font, make_image

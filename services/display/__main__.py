@@ -68,7 +68,9 @@ def main():
                    cfg.get("network_status", "/run/picrawler/network.json"))
     interval = cfg.get("interval_s", 1.0)
     thresholds = dict(DEFAULT_THRESHOLDS, **{k: tuple(v) for k, v in cfg.get("thresholds", {}).items()})
-    display = Display(cfg.get("mode_button", "rst"), tuple(cfg.get("modes", MODES)), cfg.get("web_url"), thresholds)
+    hotspot = cfg.get("hotspot") or {}
+    display = Display(cfg.get("mode_button", "rst"), tuple(cfg.get("modes", MODES)), cfg.get("web_url"), thresholds,
+                      (hotspot["ssid"], hotspot["psk"]) if hotspot.get("ssid") and hotspot.get("psk") else None)
     lock = threading.Lock()         # paho delivers on its own thread, frames are drawn here
     refresh = threading.Event()     # set when the picture should change at once
     last_pixels = None

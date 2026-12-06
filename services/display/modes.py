@@ -22,11 +22,12 @@ POWER_STALE_S = 1.5     # a countdown without updates is over (power service gon
 
 class Display:
 
-    def __init__(self, mode_button="rst", modes=MODES, web_url=None, thresholds=None):
+    def __init__(self, mode_button="rst", modes=MODES, web_url=None, thresholds=None, hotspot=None):
         self.mode_button = mode_button
         self.modes = tuple(m for m in modes if m in MODES) or MODES
         self.mode = self.modes[0]
         self.web_url = web_url
+        self.hotspot = hotspot          # (ssid, psk) for the join QR code, or None
         self.thresholds = thresholds
         self.battery = None
         self.agent = None
@@ -97,7 +98,7 @@ class Display:
             return render_speech(self.heard, self.reply, shift)
         info = read_info()
         if screen == "network":
-            return render_network(info, self.web_url, shift)
+            return render_network(info, self.web_url, shift, hotspot=self.hotspot)
         if screen == "temps":
             return render_temps(info, shift, thresholds=self.thresholds, blink=int(elapsed) % 2 == 1)
         info["battery"] = self.battery

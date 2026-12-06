@@ -73,8 +73,18 @@ def qr_matrix(text):
     return [list(row) for row in segno.make(text, error="l", micro=False).matrix]
 
 
-def render_network(info, url=None, shift=(0, 0), image=None):
-    """QR code of the web UI on the left (2 px per module), name, IP and signal on the right."""
+def wifi_qr_text(ssid, psk):
+    """The Wi-Fi QR payload phones understand (join without typing)."""
+    def esc(value):
+        return "".join("\\" + ch if ch in '\\;,:"' else ch for ch in value)
+    return "WIFI:T:WPA;S:%s;P:%s;;" % (esc(ssid), esc(psk))
+
+
+def render_network(info, url=None, shift=(0, 0), image=None, hotspot=None):
+    """QR code on the left (2 px per module), name, IP and signal on the right.
+
+    The QR code opens the web UI; in hotspot mode with no phone connected
+    yet it joins the hotspot instead (hotspot = (ssid, psk))."""
     from PIL import ImageDraw
     image = blank(image)
     draw = ImageDraw.Draw(image)
@@ -82,7 +92,11 @@ def render_network(info, url=None, shift=(0, 0), image=None):
     dx, dy = shift
     ip = info.get("ip")
     network = info.get("network") or {}
-    matrix = qr_matrix(url.format(ip=ip)) if url and ip else None
+    join = network.get("mode") == "hotspot" and not network.get("clients") and hotspot and hotspot[0] and hotspot[1]
+    if join:
+        matrix = qr_matrix(wifi_qr_text(*hotspot))
+    else:
+        matrix = qr_matrix(url.format(ip=ip)) if url and ip else None
     text_x = dx
     if matrix:
         scale = 2 if len(matrix) * 2 <= HEIGHT - 2 else 1
@@ -97,7 +111,7 @@ def render_network(info, url=None, shift=(0, 0), image=None):
         text_x = dx + len(matrix) * scale + 8
     width = WIDTH - 2 - text_x
     if network.get("mode") == "hotspot":
-        name, extra = "Hotspot", "%d client(s)" % (network.get("clients") or 0)
+        name, extra = (hotspot[0] if join else "Hotspot"), "%d client(s)" % (network.get("clients") or 0)
     else:
         name, extra = network.get("connection") or "Wi-Fi", None
     y = dy + 2
@@ -121,7 +135,7 @@ def render_network(info, url=None, shift=(0, 0), image=None):
         wifi = info.get("wifi")
         draw_wifi(draw, text_x, y, wifi_bars(wifi[1] if wifi else None))
     if matrix:
-        draw.text((text_x, dy + HEIGHT - LINE_H - 1), "scan: web UI", font=fnt, fill=1)
+        draw.text((text_x, dy + HEIGHT - LINE_H - 1), "scan: join" if join else "scan: web UI", font=fnt, fill=1)
     return image
 
 
