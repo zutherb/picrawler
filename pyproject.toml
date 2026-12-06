@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "picrawler"
 authors = [
   { name="Bernd Zuther (zutherb)" },
-  { name="sunfounder", email="service@sunfounder.com" },   # upstream motion code
+  { name="AI Solutions", email="hallo@bernd-zuther.de" },   # upstream motion code
 ]
 description = "Motion framework (kinematics, gaits, servo control) for the SunFounder PiCrawler"
 readme = "README.md"
