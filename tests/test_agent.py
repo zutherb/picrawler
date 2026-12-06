@@ -3,7 +3,7 @@ import json
 import threading
 import unittest
 
-from services.agent.agent import Agent
+from services.agent.agent import STOP_WORDS, Agent
 from services.agent.brains import BrainUnavailable, KeywordBrain, OpenAiBrain
 from services.agent.tools import TOOL_SCHEMAS, build_tools
 from services.agent.world import World
@@ -205,6 +205,13 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(self.asked, [])
         self.assertIn("cmd/stop", [m[0] for m in self.sent])
         self.assertEqual(self.replies()[0]["brain"], "fast path")
+
+    def test_more_stop_words_take_the_fast_path(self):
+        for text in ["Warte!", "Nicht bewegen!", "Keine Bewegung mehr.", "Schluss jetzt.", "Hör auf!",
+                     "Sofort aufhören", "Beweg dich nicht", "Genug!"]:
+            self.assertTrue(STOP_WORDS.search(text), text)
+        for text in ["Geh vorwärts", "Was siehst du?", "Such die Katze", "Bewegung macht Spaß", "Warten ist doof"]:
+            self.assertFalse(STOP_WORDS.search(text), text)
 
     def test_retained_and_garbage_ignored(self):
         self.agent.on_message("agent/ask", {"text": "walk"}, retain=True)

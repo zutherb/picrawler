@@ -19,7 +19,11 @@ import traceback
 from .brains import BrainUnavailable
 from .world import World
 
-STOP_WORDS = re.compile(r"\b(stopp?|halt|anhalten|stehen ?bleiben|stop)\b", re.I)
+# Stop is handled here, never by a model: a fine-tuned FunctionGemma turned
+# "Warte!" into "sit". Stopping by mistake is harmless, moving is not.
+STOP_WORDS = re.compile(
+    r"\b(stopp?|halt|anhalten|halt an|stehen ?bleiben|bleib stehen|stop|warte|wart mal|hör auf|aufhören|"
+    r"schluss|genug|nicht bewegen|beweg dich nicht|keine bewegung|nicht weiter|still ?halten|freeze)\b", re.I)
 QUEUE_MAX = 3
 # whisper writes "Krabbler" as "Krabble", "Krabler", "Rabler" or glues it to
 # the next word ("Krabblewarte"); a wake word counts if it is this similar.
