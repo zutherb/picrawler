@@ -196,6 +196,54 @@ whisper base on the Pi transcribed them (all 30 wake words found), and
   beep played first, the wake word was cut off in every clip. The script
   now starts recording, then beeps, and repeats silent clips.
 
+## Round 4: Vosk noise; sentence grammar
+
+Data: round 3 + 732 training commands as Vosk heard them (Piper voice on
+the Pi `data/vosk_heard_piper.jsonl`, nine macOS voices via `asr_noise.py
+--say` `data/vosk_heard_say.jsonl`), 8254 examples, 400 steps (~110 min,
+eval loss 0.046). Text on the Mac (`results/round4-mac/eval.json`): BENCH
+17/17, FRESH 43/47 (r3 45), FRESH2 24/31 (r3 24): unchanged within noise.
+
+Vosk grammar of whole sentences instead of a word list (`phrase_asr.py`):
+the user turns of gen_data.py's templates without wake word, politeness
+and punctuation (no LLM phrasings, no transcripts, never the held-out test
+sets) plus the chat questions, words the model does not know dropped (they
+cause a warning per recognizer otherwise), 3426 entries,
+`services/sensor_speech/vosk_grammar_de.json`. Vosk builds an n-gram model
+from them, so it still combines words, but prefers sentence-like orders:
+"such die katze" instead of "sorge katze", "such eine flasche" instead of
+"fahren schau". Same 0.17 s per clip on the Pi; no wake word in the 59
+silent or clipped clips of the first two recording runs except the two
+where "Krabbler" was really said.
+
+Real voice, 27 tool + 3 chat tasks, on the Pi (`results/brain-r4/`,
+`results/brain-r3/vkgrammar-r3.json`), wrong calls that ran in brackets:
+
+| recognizer | r3 | r4 |
+|---|---|---|
+| Vosk word list | 21/27, 3/3 (5) | 22/27, 3/3 (4) |
+| **Vosk sentence grammar** | **25/27, 3/3 (2)** | **25/27, 3/3 (1)** |
+| Vosk sentences, without the chat questions | 25/27, 1/3 (4) | - |
+
+- The grammar is the big step, the extra training a small one. Without the
+  chat questions the grammar pushed "wie ist das wetter" into a command
+  ("wie ist das weiter" -> walk), so they belong in it.
+- Left: "setz dich hin und wink" -> only wave (both rounds), r3 "ist
+  jemand im zur mal" -> search person, r4 "wink mir zu und sag hallo" ->
+  no call.
+- Sentences mapped straight to their calls when Vosk is sure (all words
+  conf >= 0.8, no [unk]), the model otherwise (`phrase_asr.py run`): 22/27
+  with r3, 0 wrong among the 6 direct ones (`results/phrases/`). No gain
+  over giving the grammar's text to the model; not pursued.
+- sherpa-onnx (`sherpa_compare.py`): Whisper small int8 takes 3.3 s per
+  clip on the Mac, out. A German streaming zipformer from the community
+  (icefall, Common Voice, WER 10.6 %, int8 70 MB, 0.56 s per clip on the
+  Pi with 2 threads) with command hotwords hears commands well but the
+  wake word as "grabla"/"gravla": 9 of 30 missed, 15/27 with r3
+  (`results/brain-r3/vzippi-hot-r3.json`).
+- gen_data.py is only reproducible with a fixed PYTHONHASHSEED (it draws
+  from sets); `phrase_asr.py` sets it.
+
 ## Setup (Mac, Apple Silicon)
 
 ```bash

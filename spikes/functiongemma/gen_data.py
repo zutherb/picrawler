@@ -376,7 +376,7 @@ def gen_two(r):
 
 
 def strip_wrapping(text):
-    for w in sorted(set(WAKE) | set(PLEASE_PRE) | set(FILLER), key=len, reverse=True):
+    for w in sorted(set(WAKE) | set(PLEASE_PRE) | set(FILLER), key=lambda w: (-len(w), w)):  # ties: stable
         if w and text.lower().startswith(w.lower()):
             text = text[len(w):]
     for w in sorted(PLEASE_POST, key=len, reverse=True):

@@ -15,6 +15,8 @@ STEPS=${STEPS:-300}
 BATCH=${BATCH:-16}
 ACCUM=${ACCUM:-1}
 N=${N:-7000}
+# speech transcripts mixed in (asr_noise.py): whisper and Vosk
+ASR=${ASR:-data/asr_heard.jsonl}
 # PyTorch wheel index: ROCm for AMD GPUs; set TORCH_INDEX=cpu to train on the CPU
 TORCH_INDEX=${TORCH_INDEX:-https://download.pytorch.org/whl/rocm6.4}
 mkdir -p "$OUT"
@@ -52,7 +54,7 @@ fi
   "from huggingface_hub import snapshot_download; snapshot_download('unsloth/functiongemma-270m-it', local_dir='work/base')"
 
 .venv-train/bin/python make_tools.py
-.venv-train/bin/python gen_data.py --n "$N" --llm data/llm_phrases.jsonl --asr data/asr_heard.jsonl --out "$OUT/data.jsonl"
+.venv-train/bin/python gen_data.py --n "$N" --llm data/llm_phrases.jsonl --asr $ASR --out "$OUT/data.jsonl"
 .venv-train/bin/python fresh_cases.py "$OUT/data.jsonl"
 
 .venv-train/bin/python -u train.py --data "$OUT/data.jsonl" --out "$OUT/model" --epochs 1 --max-steps "$STEPS" \
