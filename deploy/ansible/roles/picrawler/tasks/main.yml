@@ -338,6 +338,54 @@
   loop: [bluetooth, bluealsa]
   when: picrawler_bt_mode is changed
 
+# The speaker switches itself off after a while of silence; BlueZ does not
+# reconnect when it comes back. A timer tries every 30 s while it is
+# disconnected (one connect attempt, nothing when it is connected).
+- name: Reconnect the Bluetooth speaker (service and timer)
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ item.name }}"
+    content: "{{ item.content }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - name: picrawler-bt-reconnect.service
+      content: |
+        # Managed by Ansible (picrawler role)
+        [Unit]
+        Description=Reconnect the Bluetooth speaker if it is disconnected
+        After=bluetooth.service
+        Requires=bluetooth.service
+
+        [Service]
+        Type=oneshot
+        ExecStart=/bin/sh -c 'bluetoothctl info {{ picrawler_bluetooth_speaker }} | grep -q "Connected: yes" || timeout 20 bluetoothctl connect {{ picrawler_bluetooth_speaker }} || true'
+    - name: picrawler-bt-reconnect.timer
+      content: |
+        # Managed by Ansible (picrawler role)
+        [Unit]
+        Description=Reconnect the Bluetooth speaker every 30 s
+
+        [Timer]
+        OnBootSec=30s
+        OnUnitActiveSec=30s
+        AccuracySec=5s
+
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: "{{ item.name }}"
+  when: picrawler_bluetooth_audio | bool
+  register: picrawler_bt_reconnect_units
+
+- name: Start the speaker reconnect timer
+  ansible.builtin.systemd_service:
+    name: picrawler-bt-reconnect.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ picrawler_bt_reconnect_units is changed }}"
+  when: picrawler_bluetooth_audio | bool
+
 - name: Let the service user play to BlueALSA (D-Bus policy for group audio)
   ansible.builtin.user:
     name: "{{ picrawler_user }}"
