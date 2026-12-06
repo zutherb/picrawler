@@ -75,6 +75,7 @@ sudo systemctl stop picrawler.target
 | `picrawler_vision_download_models` | `true` | fetch the Coral test model and COCO labels |
 | `picrawler_speech_enabled` | `true` | voice stack: builds whisper.cpp, installs Piper and litert-lm-api, runs whisper/agent/voice and the speech sensor |
 | `picrawler_agent_model_url` | `""` | `.litertlm` download URL (Gemma 4 E2B); empty = keyword parser only |
+| `picrawler_agent_command_model_src` | `""` | local path of the fine-tuned FunctionGemma `.litertlm` (`spikes/functiongemma/`), copied to the Pi; fast command brain tried before Gemma 4 |
 | `picrawler_agent_remote_url` | `""` | optional OpenAI-compatible server in the LAN, tried first |
 | `picrawler_whisper_model_url` | ggml-base | `ggml-small.bin` for better German, about 3x slower |
 | `mosquitto_users` | body, arbiter, sensors, ui | MQTT accounts with role → ACL |

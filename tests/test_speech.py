@@ -9,7 +9,7 @@ import threading
 import unittest
 import wave
 
-from services.sensor_speech.asr import AsrError, WhisperServer, clean
+from services.sensor_speech.asr import AsrError, WhisperServer, clean, pad_wav
 from services.sensor_speech.audio import FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, downsample, rms, to_wav
 
 
@@ -113,10 +113,25 @@ class AsrTest(unittest.TestCase):
             self.assertEqual(asr.transcribe(wav), "Crawler, geh vorwärts.")
             self.assertEqual(WhisperStub.received["language"], b"de")
             self.assertEqual(WhisperStub.received["response_format"], b"json")
-            self.assertEqual(WhisperStub.received["file"], wav)
+            self.assertEqual(WhisperStub.received["file"], pad_wav(wav))
+            self.assertNotIn("prompt", WhisperStub.received)
+            WhisperServer(asr.url, "de", prompt="Krabbler.").transcribe(wav)
+            self.assertEqual(WhisperStub.received["prompt"], "Krabbler.".encode())
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_short_clips_are_padded(self):
+        import io
+        import wave
+        short = to_wav(b"\x01\x00" * 8000)                   # 0.5 s at 16 kHz
+        padded = pad_wav(short)
+        with wave.open(io.BytesIO(padded)) as w:
+            self.assertAlmostEqual(w.getnframes() / w.getframerate(), 1.2, places=2)
+            self.assertEqual(w.getframerate(), 16000)
+        long = to_wav(b"\x01\x00" * 32000)
+        self.assertEqual(pad_wav(long), long)
+        self.assertEqual(pad_wav(b"x"), b"x")
 
     def test_unreachable(self):
         with self.assertRaises(AsrError):

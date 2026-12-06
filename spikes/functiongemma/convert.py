@@ -39,7 +39,9 @@ def main():
     parser.add_argument("--model", default=os.path.join(HERE, "work", "model"))
     parser.add_argument("--out", default=os.path.join(HERE, "work", "litertlm"))
     parser.add_argument("--prefix", default="picrawler-functiongemma")
-    parser.add_argument("--prefill", type=int, default=256)
+    parser.add_argument("--prefill", type=int, nargs="+", default=[32, 512],
+                        help="prefill signatures; LiteRT-LM picks the smallest that fits. A short command "
+                             "after a cached prefix fits in 32, the whole prompt (~390 tokens) in 512")
     parser.add_argument("--kv", type=int, default=1024)
     args = parser.parse_args()
 
@@ -61,7 +63,7 @@ def main():
         model,
         output_path=args.out,
         output_name_prefix=args.prefix,
-        prefill_seq_len=args.prefill,
+        prefill_seq_len=args.prefill if len(args.prefill) > 1 else args.prefill[0],
         kv_cache_max_len=args.kv,
         quantize="dynamic_int8",
         export_config=export_config,

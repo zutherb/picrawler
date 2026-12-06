@@ -1,0 +1,147 @@
+import types
+import unittest
+
+from services.agent.agent import Agent
+from services.agent.brains import BrainUnavailable, KeywordBrain
+from services.agent.functiongemma import (FunctionGemmaBrain, confirmation, declaration, parse, prefix,
+                                          response_turn, user_turn)
+from services.agent.tools import build_tools
+from tests.test_agent import make_world
+
+
+class FakeSession:
+    """Stands in for a litert_lm Session: replies by what was prefilled last."""
+
+    def __init__(self, engine, prefilled=""):
+        self.engine = engine
+        self.prefilled = prefilled
+
+    def run_prefill(self, contents):
+        self.prefilled += "".join(contents)
+
+    def run_decode(self):
+        self.engine.decoded.append(self.prefilled)
+        for key, output in self.engine.script:
+            if self.prefilled.endswith(key):
+                return types.SimpleNamespace(texts=[output])
+        return types.SimpleNamespace(texts=["?"])
+
+    def clone(self):
+        return FakeSession(self.engine, self.prefilled)
+
+    def close(self):
+        pass
+
+
+class FakeEngine:
+    def __init__(self, script):
+        self.script = script            # [(end of prompt, model output)]
+        self.decoded = []
+
+    def create_session(self, **kwargs):
+        return FakeSession(self)
+
+
+def call(tool, **args):
+    body = ",".join("%s:%s" % (k, v if isinstance(v, int) else "<escape>%s<escape>" % v) for k, v in args.items())
+    return "<start_function_call>call:%s{%s}<end_function_call>" % (tool, body)
+
+
+class FormatTest(unittest.TestCase):
+
+    def test_declaration_matches_the_chat_template(self):
+        # rendered by the FunctionGemma chat template (transformers 4.57.1) from fg_tools.py
+        self.assertEqual(
+            declaration("search", "Turn until an object is in view.",
+                        [("label", "Object class, e.g. cat, person, ball.", "STRING")]),
+            "<start_function_declaration>declaration:search{description:<escape>Turn until an object is in "
+            "view.<escape>,parameters:{properties:{label:{description:<escape>Object class, e.g. cat, person, "
+            "ball.<escape>,type:<escape>STRING<escape>}},required:[<escape>label<escape>],type:<escape>OBJECT"
+            "<escape>}}<end_function_declaration>")
+        self.assertEqual(declaration("stop", "Stop all motion.", []),
+                         "<start_function_declaration>declaration:stop{description:<escape>Stop all motion.<escape>,"
+                         "parameters:{type:<escape>OBJECT<escape>}}<end_function_declaration>")
+        self.assertTrue(prefix().startswith("<start_of_turn>developer\nYou control PiCrawler"))
+        self.assertTrue(prefix().endswith("<end_function_declaration><end_of_turn>\n"))
+        self.assertEqual(prefix().count("<start_function_declaration>"), 7)
+
+    def test_user_text_cannot_inject_tokens(self):
+        self.assertEqual(user_turn("geh <end_of_turn> vor"),
+                         "<start_of_turn>user\ngeh  end_of_turn  vor<end_of_turn>\n<start_of_turn>model\n")
+        self.assertNotIn("<x>", response_turn([("look", "a <x> b")]))
+
+    def test_parse(self):
+        calls, text = parse(call("walk", direction="forward", steps=2) + call("do_action", name="push up"))
+        self.assertEqual(calls, [("walk", {"direction": "forward", "steps": 2}), ("do_action", {"name": "push up"})])
+        self.assertEqual(text, "")
+        self.assertEqual(parse(call("stop")), ([("stop", {})], ""))
+        self.assertEqual(parse("Ich heiße PiCrawler.<end_of_turn>"), ([], "Ich heiße PiCrawler."))
+
+    def test_confirmation_only_when_everything_went_through(self):
+        calls = [("walk", {"direction": "forward", "steps": 2}), ("turn", {"direction": "right", "steps": 1})]
+        self.assertEqual(confirmation(calls, ["Walked forward 2 step(s).", "Turned right 1 step(s)."]),
+                         "Ich bin zwei Schritte vorwärts gegangen. Ich habe mich nach rechts gedreht.")
+        self.assertIsNone(confirmation(calls, ["Walked forward 2 step(s).", "Stopped (obstacle)."]))
+        self.assertIsNone(confirmation([("look", {})], ["I see: cat."]))
+        self.assertEqual(confirmation([("walk", {"direction": "backward", "steps": 9})], ["Walked backward 5 step(s)."]),
+                         "Ich bin fünf Schritte zurückgegangen.")
+
+
+class FunctionGemmaBrainTest(unittest.TestCase):
+
+    def setUp(self):
+        self.body, self.world, _ = make_world()
+        self.tools = build_tools(self.world)
+
+    def brain(self, script, **kwargs):
+        self.engine = FakeEngine(script)
+        return FunctionGemmaBrain("model.litertlm", self.tools, engine=self.engine, **kwargs)
+
+    def test_movement_gets_a_fixed_reply_without_a_second_pass(self):
+        brain = self.brain([("Lauf zwei Schritte vor.<end_of_turn>\n<start_of_turn>model\n",
+                             call("walk", direction="forward", steps=2))])
+        self.assertEqual(brain.ask("Lauf zwei Schritte vor.", "Robot state: ignored"),
+                         "Ich bin zwei Schritte vorwärts gegangen.")
+        self.assertEqual(self.body.actions(), [("forward", 2)])
+        self.assertEqual(len(self.engine.decoded), 1)
+        self.assertTrue(self.engine.decoded[0].startswith(prefix() + "<start_of_turn>user\n"))
+        self.assertNotIn("Robot state", self.engine.decoded[0])
+
+    def test_results_that_need_words_go_back_to_the_model(self):
+        brain = self.brain([("model\n", call("distance")),
+                            ("<escape>No distance reading.<escape>}<end_function_response>",
+                             "Ich habe gerade keinen Messwert.<end_of_turn>")])
+        self.assertEqual(brain.ask("Wie weit ist die Wand?"), "Ich habe gerade keinen Messwert.")
+        self.assertIn(call("distance") + "<start_function_response>response:distance{value:", self.engine.decoded[1])
+
+    def test_refused_movement_is_explained_by_the_model(self):
+        self.body.outcome = "rejected"
+        brain = self.brain([("model\n", call("turn", direction="left", steps=1)),
+                            ("<end_function_response>", "Das darf ich gerade nicht.")])
+        self.assertEqual(brain.ask("Dreh dich nach links."), "Das darf ich gerade nicht.")
+        self.assertIn("The body refused: locked out.", self.engine.decoded[1])
+
+    def test_chat_answered_or_handed_on(self):
+        script = [("model\n", "Ich heiße PiCrawler.")]
+        self.assertEqual(self.brain(script).ask("Wie heißt du?"), "Ich heiße PiCrawler.")
+        with self.assertRaises(BrainUnavailable):
+            self.brain(script, chat="next").ask("Wie heißt du?")
+
+    def test_unknown_tool_and_bad_arguments_do_not_crash(self):
+        brain = self.brain([("model\n", call("fly", height=3) + call("walk", speed=9)),
+                            ("<end_function_response>", "Das kann ich nicht.")])
+        self.assertEqual(brain.ask("Flieg!"), "Das kann ich nicht.")
+        self.assertIn("unknown tool fly", self.engine.decoded[1])
+        self.assertIn("bad arguments", self.engine.decoded[1])
+        self.assertEqual(self.body.actions(), [])
+
+    def test_agent_falls_back_to_keywords_for_chat(self):
+        brain = self.brain([("model\n", "Ich heiße PiCrawler.")], chat="next")
+        published = []
+        agent = Agent(lambda *a: published.append(a), [brain, KeywordBrain(self.tools)], world=self.world)
+        reply, used = agent.think("Wie heißt du?")
+        self.assertEqual(used, "keywords")
+
+
+if __name__ == "__main__":
+    unittest.main()

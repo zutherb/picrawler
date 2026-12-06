@@ -97,7 +97,7 @@ def main():
     bus = make_bus(cfg, "picrawler-sensor-speech", STATUS_TOPIC, fake=args.fake)
     mic = FakeMicrophone() if args.fake else Microphone(s.get("device_name", ""))
     asr = FakeAsr() if args.fake else WhisperServer(s.get("whisper_url", "http://127.0.0.1:8082/inference"),
-                                                     s.get("language", "de"))
+                                                     s.get("language", "de"), prompt=s.get("whisper_prompt", ""))
     detector = UtteranceDetector(ratio=s.get("vad_ratio", 3.0), min_level=s.get("vad_min_level", 300.0),
                                  end_ms=s.get("end_ms", 700))
     muted_until = [0.0]

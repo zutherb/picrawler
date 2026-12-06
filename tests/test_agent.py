@@ -180,6 +180,15 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(strip("Hey Crawler such die Katze"), "such die Katze")
         self.assertIsNone(strip("Was gibt es heute zum Essen"))
         self.assertIsNone(strip("Crawler"))
+        # how whisper writes "Krabbler"
+        self.assertEqual(strip("Krabble, Sucht die Katze."), "Sucht die Katze.")
+        self.assertEqual(strip("Rabler, tritt ich viermal nach rechts."), "tritt ich viermal nach rechts.")
+        self.assertEqual(strip("Krabblewarte."), "warte.")
+        self.assertEqual(strip("Krabbler steh auf"), "steh auf")
+        self.assertEqual(strip("Robote, setz dich"), "setz dich")
+        self.assertIsNone(strip("Krabbeln ist schwer"))
+        self.assertIsNone(strip("Das Kabel liegt da"))
+        self.assertIsNone(strip("Robotik macht Spaß"))
 
     def test_speech_needs_wake_word_web_does_not(self):
         self.agent.on_message("sensor/speech/text", {"text": "geh vorwärts"})

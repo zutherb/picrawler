@@ -205,6 +205,9 @@ picrawler_sensor_settings:
     device_name: ""        # substring of the microphone name; empty = first input device
     language: "{{ picrawler_speech_language }}"
     whisper_url: http://127.0.0.1:8082/inference
+    # the robot's names as context, so whisper writes the wake word right
+    # (no command words here, they get hallucinated into short utterances)
+    whisper_prompt: "Krabbler, PiCrawler, Roboter."
     vad_ratio: 3.0
     end_ms: 700
 
@@ -233,6 +236,13 @@ picrawler_agent_model_url: ""
 # sha256 of the model file; empty skips the check
 picrawler_agent_model_sha256: ""
 picrawler_agent_dir: "{{ picrawler_state_dir }}/agent"
+# Fast command brain: path on the control machine of the fine-tuned
+# FunctionGemma 270M .litertlm built in spikes/functiongemma/ (not published
+# anywhere, so it is copied, not downloaded). Tried before Gemma 4; empty: off.
+picrawler_agent_command_model_src: ""
+# What FunctionGemma does with requests that call no tool: "next" hands them
+# to the next brain (remote server, Gemma 4, keywords), "self" answers itself.
+picrawler_agent_command_chat: "{{ 'next' if (picrawler_agent_model_url | length > 0 or picrawler_agent_remote_url | length > 0) else 'self' }}"
 # Optional stronger brain in the LAN (OpenAI-compatible, e.g. llama-server
 # or Ollama on a Mac); tried first, skipped while unreachable.
 picrawler_agent_remote_url: ""

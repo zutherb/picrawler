@@ -9,6 +9,7 @@
 - Brains are tried in order (e.g. Mac server, then Gemma on the Pi), the
   keyword parser last, so the robot always understands simple commands.
 """
+import difflib
 import queue
 import re
 import threading
@@ -20,6 +21,9 @@ from .world import World
 
 STOP_WORDS = re.compile(r"\b(stopp?|halt|anhalten|stehen ?bleiben|stop)\b", re.I)
 QUEUE_MAX = 3
+# whisper writes "Krabbler" as "Krabble", "Krabler", "Rabler" or glues it to
+# the next word ("Krabblewarte"); a wake word counts if it is this similar.
+WAKE_SIMILARITY = 0.8
 # Fixed replies the robot speaks, by [agent] language (data, not code).
 MESSAGES = {
     "de": {"stopping": "Ich stoppe.", "busy": "Ich bin noch beschäftigt.", "done": "Erledigt.",
@@ -80,12 +84,28 @@ class Agent:
         """Command without the wake word, or None if speech was not for us."""
         if not self.require_wake_word:
             return text
-        words = re.findall(r"[\wäöüß]+", text.lower())
-        for i, word in enumerate(words[:3]):
-            if word in self.wake_words:
-                rest = text.split(None, i + 1)[-1] if len(text.split()) > i + 1 else ""
-                rest = rest.lstrip(",.!? ")
-                return rest or None
+        for match in list(re.finditer(r"[\wäöüß]+", text))[:3]:
+            word = match.group(0).lower()
+            glued = self._glued(word)
+            if glued is not None:
+                rest = glued + text[match.end():]
+            elif self._is_wake_word(word):
+                rest = text[match.end():]
+            else:
+                continue
+            return rest.lstrip(",.!? ") or None
+        return None
+
+    def _is_wake_word(self, word):
+        return any(word == w or (len(w) >= 5 and difflib.SequenceMatcher(None, word, w).ratio() >= WAKE_SIMILARITY)
+                   for w in self.wake_words)
+
+    def _glued(self, word):
+        """Rest of a word that starts with a wake word ("krabblewarte" -> "warte"), else None."""
+        for w in self.wake_words:
+            for stem in (w, w[:-1]):
+                if len(stem) >= 5 and word.startswith(stem) and len(word) - len(stem) >= 3:
+                    return word[len(stem):]
         return None
 
     def _drain(self):

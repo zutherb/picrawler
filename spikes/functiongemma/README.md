@@ -89,6 +89,56 @@ Caveats:
   ("und jetzt nochmal") are not covered.
 - The robot did not move; tools ran against `FakeWorld`.
 
+### Round 1b: in the agent, freely worded commands, speech
+
+`services/agent/functiongemma.py` (`FunctionGemmaBrain`) runs the model
+without LiteRT-LM's chat template: the instruction and tool declarations
+are prefilled once, each request clones that session and prefills only its
+own turn; a movement that went through gets a fixed German reply, only
+results that need words (look, distance, search, refusals) go back to the
+model. Converted with prefill signatures 32 and 512 (`convert.py`), so a
+command after the cached prefix runs the 32-token signature: prefill
+0.85 s -> 0.1 s. Tool call alone: 0.5-1.0 s on the Pi.
+
+`bench_brain.py` runs that brain on the Pi against `FakeWorld` with three
+sets: the 20 bench commands, `FRESH` (50 commands worded unlike the
+templates) and `FRESH2` (34 more, written before round 2, never used to
+shape the data). With `--whisper` each command is spoken as "Krabbler,
+<command>" by Piper, transcribed by whisper base through
+`services/sensor_speech/asr.py` and the wake word stripped by the agent.
+
+| model | input | bench 17 | FRESH 47 | FRESH2 31 | no-tool | median |
+|---|---|---|---|---|---|---|
+| round 1 | text | 17 | 32 | 19 | 7/9 | 1.3 s |
+| round 1 | speech | 10 | 23 | 14 | 6/9 | 1.3 s |
+| round 2 | text | 17 | 44 | **20** | 9/9 | 1.2 s |
+| round 2 | speech | (running) | | | | |
+
+(`results/brain-*.json`; speech: 9 of 104 wake words lost, 7 of them as
+"Krabble", before the agent's wake-word matching became fuzzy.)
+
+Findings:
+
+- **whisper is as big a problem as the model.** Clips under 1 s came
+  back empty ("input is too short"); "dreh dich" becomes "kred ich",
+  "Krabbler" becomes "Krabble", "Grapple", "Rappler". Fixed in
+  `asr.py`: clips are padded to 1.2 s, and the prompt
+  "Krabbler, PiCrawler, Roboter." makes the wake word come out right. A
+  prompt with whole commands helped more but whisper then turned "wink
+  mal" into one of the prompt's commands, so command words stay out.
+- **Round 2 (6000 examples, many more verbs, fillers, stop words, chat
+  questions starting with "was ist") learned the phrasings it saw but
+  barely generalizes**: FRESH, whose failures guided the new phrasings,
+  went from 32 to 44 of 47; FRESH2, never looked at, from 19 to 20 of 31.
+  A 270M model trained on templates learns a list of phrasings, not the
+  meaning. Wrong calls include unsafe ones: "Warte!" -> sit,
+  "Verabschiede dich" -> walk backward, "Mach eine Linkskurve" -> walk
+  forward.
+- Consequences: stop words must not depend on the model (the agent's fast
+  path); variety has to come from many more, independently written
+  phrasings; whisper's errors belong in the training data
+  (`asr_noise.py`, 382 of 600 transcribed so far).
+
 ## Setup (Mac, Apple Silicon)
 
 ```bash
@@ -129,6 +179,15 @@ Conversion pitfalls (litert-torch 0.10.0, December 2026):
 .venv-train/bin/python train.py                      # work/model
 .venv-train/bin/python evaluate.py --model work/model --show
 .venv-convert/bin/python convert.py --model work/model --out work/litertlm
+python fresh_cases.py                                # overlap of the test sets with the data: none
+```
+
+Brain on the Pi (`services/` from this checkout, `bench_agent.py` and
+`bench_asr.py` in `../agent/` next to this folder):
+
+```bash
+PICRAWLER_SRC=<checkout> python bench_brain.py --model fg.litertlm --cache-dir /tmp/fg-cache \
+  [--whisper http://127.0.0.1:8082/inference]
 ```
 
 On the Pi (copy `bench_agent.py` and `fg_tools.py` into one directory):

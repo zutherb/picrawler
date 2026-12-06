@@ -4,11 +4,17 @@ WhisperServer talks to whisper.cpp's `whisper-server` on localhost
 (POST /inference, multipart). Ansible builds and runs it as its own unit,
 so the model stays loaded and this service needs no native libraries.
 """
+import io
 import json
 import time
 import urllib.error
 import urllib.request
 import uuid
+import wave
+
+# whisper.cpp returns nothing for input under 1 s ("input is too short");
+# a short "Stopp!" is 0.9 s. Shorter clips get silence on both sides.
+MIN_AUDIO_S = 1.2
 
 
 class AsrError(Exception):
@@ -28,17 +34,45 @@ def multipart(fields, files):
     return b"".join(parts), "multipart/form-data; boundary=%s" % boundary
 
 
+def pad_wav(wav, min_s=MIN_AUDIO_S):
+    """WAV bytes, padded with silence to at least min_s seconds."""
+    try:
+        with wave.open(io.BytesIO(wav)) as w:
+            params, frames = w.getparams(), w.readframes(w.getnframes())
+    except (wave.Error, EOFError):
+        return wav
+    missing = int(min_s * params.framerate) - params.nframes
+    if missing <= 0:
+        return wav
+    frame_bytes = params.sampwidth * params.nchannels
+    before = b"\0" * (missing // 2) * frame_bytes
+    after = b"\0" * (missing - missing // 2) * frame_bytes
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setparams(params)
+        w.writeframes(before + frames + after)
+    return out.getvalue()
+
+
 class WhisperServer:
+    """prompt: text whisper treats as preceding speech. The robot's names
+    there make "Krabbler" come out right instead of "Grapple" or "Rappler",
+    so the wake word is found. Keep command words out of it: with whole
+    commands in the prompt whisper turned "wink mal" into one of them."""
+
     name = "whisper.cpp"
 
-    def __init__(self, url="http://127.0.0.1:8082/inference", language="de", timeout=30.0):
+    def __init__(self, url="http://127.0.0.1:8082/inference", language="de", timeout=30.0, prompt=""):
         self.url = url
         self.language = language
         self.timeout = timeout
+        self.prompt = prompt
 
     def transcribe(self, wav):
-        body, ctype = multipart({"response_format": "json", "language": self.language, "temperature": "0.0"},
-                                {"file": ("speech.wav", wav, "audio/wav")})
+        fields = {"response_format": "json", "language": self.language, "temperature": "0.0"}
+        if self.prompt:
+            fields["prompt"] = self.prompt
+        body, ctype = multipart(fields, {"file": ("speech.wav", pad_wav(wav), "audio/wav")})
         request = urllib.request.Request(self.url, data=body, headers={"Content-Type": ctype}, method="POST")
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as resp:

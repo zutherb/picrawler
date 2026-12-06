@@ -1,0 +1,198 @@
+"""Fast command brain: FunctionGemma 270M fine-tuned on the robot's tools.
+
+The model comes from spikes/functiongemma/ (synthetic German commands, int8
+.litertlm with prefill signatures 32 and 512). On the Pi 5 it turns a
+command into a tool call in 0.5-1 s; Gemma 4 E2B needs ~20 s.
+
+Speed comes from three things:
+
+- The fixed part of the prompt (instruction + tool declarations, ~390
+  tokens) is prefilled once at start-up. Every request clones that session
+  and prefills only its own turn (~15 tokens, the 32-token signature).
+- The model only picks the tool. When every call succeeded with a plain
+  movement, the spoken reply comes from a table, not from a second model
+  pass. Only results that need words (look, distance, search, refusals,
+  stops) go back to the model for one short German sentence.
+- The prompt is written here in FunctionGemma's own format with the short
+  tool descriptions it was trained on, bypassing LiteRT-LM's chat template.
+
+The model is German-only and weak at free conversation; with
+chat = "next" in [functiongemma] a request without a tool call is handed to
+the next brain (e.g. Gemma 4 or a server in the LAN).
+"""
+import re
+
+from .brains import BrainUnavailable
+
+PROMPT = ("You control PiCrawler, a small four-legged robot. Commands come in German. "
+          "Call the matching tool, then answer in one short German sentence.")
+
+# The short tool declarations the model was trained on (spikes/functiongemma/
+# fg_tools.py): name, description, [(parameter, description, type)].
+DECLARATIONS = [
+    ("walk", "Walk.", [("direction", "forward or backward.", "STRING"), ("steps", "1 to 5.", "INTEGER")]),
+    ("turn", "Turn on the spot.", [("direction", "left or right.", "STRING"), ("steps", "1 to 5.", "INTEGER")]),
+    ("do_action", "Body action.",
+     [("name", "stand, sit, wave, push up, dance, look left, look right, look up, look down.", "STRING")]),
+    ("stop", "Stop all motion.", []),
+    ("look", "Describe what the camera sees.", []),
+    ("distance", "Distance to the obstacle ahead.", []),
+    ("search", "Turn until an object is in view.", [("label", "Object class, e.g. cat, person, ball.", "STRING")]),
+]
+
+CALL = re.compile(r"<start_function_call>call:(\w+)\{(.*?)\}<end_function_call>", re.S)
+ARG = re.compile(r"(\w+):(?:<escape>(.*?)<escape>|([^,}]*))", re.S)
+
+# Spoken confirmations for movements that went through (data, German only:
+# the model is trained on German commands).
+STEPS = {1: "einen Schritt", 2: "zwei Schritte", 3: "drei Schritte", 4: "vier Schritte", 5: "fünf Schritte"}
+WALK = {"forward": "Ich bin %s vorwärts gegangen.", "backward": "Ich bin %s zurückgegangen."}
+TURN = {"left": "Ich habe mich nach links gedreht.", "right": "Ich habe mich nach rechts gedreht."}
+ACTION = {"stand": "Ich stehe.", "sit": "Ich sitze.", "wave": "Hallo!", "push up": "Liegestütze erledigt.",
+          "dance": "Das war mein Tanz.", "look left": "Ich schaue nach links.",
+          "look right": "Ich schaue nach rechts.", "look up": "Ich schaue nach oben.",
+          "look down": "Ich schaue nach unten."}
+DONE_PREFIXES = ("Walked ", "Turned ", "Did ", "Stopped.")
+
+
+def _escape(text):
+    return "<escape>%s<escape>" % text
+
+
+def declaration(name, description, params):
+    if params:
+        props = ",".join("%s:{description:%s,type:%s}" % (p, _escape(d), _escape(t)) for p, d, t in params)
+        required = ",".join(_escape(p) for p, _, _ in params)
+        parameters = "{properties:{%s},required:[%s],type:%s}" % (props, required, _escape("OBJECT"))
+    else:
+        parameters = "{type:%s}" % _escape("OBJECT")
+    return ("<start_function_declaration>declaration:%s{description:%s,parameters:%s}<end_function_declaration>"
+            % (name, _escape(description), parameters))
+
+
+def prefix(prompt=PROMPT):
+    """System turn with the tool declarations, prefilled once."""
+    return "<start_of_turn>developer\n%s%s<end_of_turn>\n" % (
+        prompt, "".join(declaration(*d) for d in DECLARATIONS))
+
+
+def clean(text):
+    """User text without characters that could form control tokens."""
+    return re.sub(r"[<>]", " ", text).strip()
+
+
+def user_turn(text):
+    return "<start_of_turn>user\n%s<end_of_turn>\n<start_of_turn>model\n" % clean(text)
+
+
+def response_turn(results):
+    """Tool results in the format the model saw in training."""
+    return "".join("<start_function_response>response:%s{value:%s}<end_function_response>"
+                   % (name, _escape(clean(str(value)))) for name, value in results)
+
+
+def parse(output):
+    """Model output -> ([(tool, {arg: value})], text outside the calls)."""
+    calls = []
+    for name, body in CALL.findall(output):
+        args = {}
+        for key, escaped, plain in ARG.findall(body):
+            value = escaped if escaped or not plain else plain.strip()
+            if not escaped and re.fullmatch(r"-?\d+", value or ""):
+                value = int(value)
+            args[key] = value
+        calls.append((name, args))
+    text = CALL.sub("", output)
+    text = re.sub(r"<[a-z_]+>", "", text).strip()
+    return calls, text
+
+
+def confirmation(calls, results):
+    """Fixed German reply if every call was a movement that went through, else None."""
+    if not calls or not all(str(r).startswith(DONE_PREFIXES) for r in results):
+        return None
+    parts = []
+    for name, args in calls:
+        if name == "walk":
+            steps = args.get("steps")
+            steps = max(1, min(5, steps)) if isinstance(steps, int) else 1
+            direction = args.get("direction")
+            parts.append(WALK[direction] % STEPS[steps] if direction in WALK else "Erledigt.")
+        elif name == "turn":
+            parts.append(TURN.get(args.get("direction"), "Erledigt."))
+        elif name == "do_action":
+            parts.append(ACTION.get(args.get("name"), "Erledigt."))
+        elif name == "stop":
+            parts.append("Ich stoppe.")
+        else:
+            return None
+    return " ".join(parts)
+
+
+class FunctionGemmaBrain:
+    """Commands -> tool calls with the fine-tuned FunctionGemma via LiteRT-LM."""
+
+    name = "functiongemma"
+
+    def __init__(self, model_path, tools, cache_dir=None, chat="self", max_calls=3, engine=None):
+        try:
+            if engine is None:
+                try:
+                    import litert_lm
+                except ImportError as e:
+                    raise BrainUnavailable("litert-lm-api not installed: %s" % e)
+                kwargs = {"backend": litert_lm.Backend.CPU()}
+                if cache_dir:
+                    kwargs["cache_dir"] = cache_dir
+                engine = litert_lm.Engine(model_path, **kwargs)
+            self._engine = engine
+            self._base = self._engine.create_session(apply_prompt_template=False, max_output_tokens=96)
+            self._base.run_prefill([prefix()])
+        except BrainUnavailable:
+            raise
+        except Exception as e:
+            raise BrainUnavailable("cannot load %s: %s" % (model_path, e))
+        self._tools = {fn.__name__: fn for fn in tools}
+        self.chat = chat
+        self.max_calls = max_calls
+
+    def _generate(self, text):
+        session = self._base.clone()
+        try:
+            session.run_prefill([text])
+            return session.run_decode().texts[0]
+        finally:
+            session.close()
+
+    def ask(self, text, context=""):
+        # context (robot state) is ignored: the model was trained without it
+        # and uses look/distance when it needs to know.
+        turn = user_turn(text)
+        output = self._generate(turn)
+        calls, reply = parse(output)
+        if not calls:
+            if self.chat == "next":
+                raise BrainUnavailable("no tool call, handing the request to the next brain")
+            return reply
+        calls = calls[:self.max_calls]
+        results = [(name, self.run_tool(name, args)) for name, args in calls]
+        fixed = confirmation(calls, [r for _, r in results])
+        if fixed:
+            return fixed
+        _, reply = parse(self._generate(turn + output + response_turn(results)))
+        return reply
+
+    def run_tool(self, name, args):
+        fn = self._tools.get(name)
+        if fn is None:
+            return "unknown tool %s" % name
+        try:
+            return str(fn(**args))
+        except TypeError as e:
+            return "bad arguments: %s" % e
+
+    def close(self):
+        for obj in (getattr(self, "_base", None), getattr(self, "_engine", None)):
+            close = getattr(obj, "close", None)
+            if close:
+                close()

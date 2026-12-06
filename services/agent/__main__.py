@@ -3,8 +3,10 @@
     python -m services.agent --config /etc/picrawler/agent.toml [--fake]
 
 Brains in order of preference, from agent.toml:
-  [remote]  OpenAI-compatible server in the LAN (optional, e.g. a Mac)
-  [litert]  Gemma 4 E2B on the Pi via LiteRT-LM
+  [functiongemma]  fine-tuned FunctionGemma 270M, commands in ~1 s
+                   (chat = "next" hands requests without a tool call on)
+  [remote]         OpenAI-compatible server in the LAN (optional, e.g. a Mac)
+  [litert]         Gemma 4 E2B on the Pi via LiteRT-LM
   keyword parser, always last
 --fake uses only the keyword parser.
 """
@@ -16,6 +18,7 @@ from services.common.mqtt import make_bus
 
 from .agent import Agent
 from .brains import BrainUnavailable, KeywordBrain, LiteRtBrain, OpenAiBrain
+from .functiongemma import FunctionGemmaBrain
 from .tools import build_tools
 from .world import World
 
@@ -26,6 +29,14 @@ SUBSCRIPTIONS = ("status", "arbiter/status", "state/motion", "event/rejected", "
 def make_brains(cfg, tools, fake, language="de"):
     brains = []
     if not fake:
+        commands = cfg.get("functiongemma", {})
+        if commands.get("model"):
+            try:
+                brains.append(FunctionGemmaBrain(commands["model"], tools, cache_dir=commands.get("cache_dir"),
+                                                 chat=commands.get("chat", "self")))
+                print("agent: loaded %s" % commands["model"])
+            except BrainUnavailable as e:
+                print("agent: FunctionGemma not available: %s" % e)
         remote = cfg.get("remote", {})
         if remote.get("url"):
             brains.append(OpenAiBrain(remote["url"], remote.get("model", "default"), tools,

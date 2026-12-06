@@ -63,6 +63,9 @@ try:
     HELD_OUT = {text.strip().lower().rstrip(".!?") for text, _ in CASES}
 except Exception:  # bench_agent imports services.*; fine to run without
     HELD_OUT = set()
+sys.path.insert(0, HERE)
+from fresh_cases import FRESH, FRESH2  # noqa: E402
+HELD_OUT |= {text.strip().lower().rstrip(".!?") for text, _ in FRESH + FRESH2}
 
 
 def call(tool, **args):
@@ -75,7 +78,11 @@ def phrase(r, core, question=False):
     whisper output."""
     pre = "" if question else r.choice(PLEASE_PRE)
     post = "" if question else r.choice(PLEASE_POST)
-    text = r.choice(WAKE) + (pre + core if pre else core[0].upper() + core[1:]) + post
+    filler = r.choice(FILLER)
+    body = pre + core if pre else core
+    if not filler:
+        body = body[0].upper() + body[1:]
+    text = r.choice(WAKE) + filler + body + post
     text = text.replace("  ", " ").strip()
     if question:
         text += r.choice(["?", "?", "?", ""])
@@ -173,51 +180,94 @@ def scene_german(scene):
 
 # --- command families: each returns (user text, [calls], [(tool name, result)], reply)
 
+FILLER = ["", "", "", "", "", "", "ähm, ", "äh ", "also, ", "na los, ", "okay, ", "so, ", "und jetzt ", "hey, "]
+
+
+def count_phrase(r, n):
+    """'zwei Schritte' in its spoken variants."""
+    unit = "Schritt" if n == 1 else "Schritte"
+    word = r.choice(NUM_WORDS[n])
+    return r.choice(["%s %s" % (word, unit), "%s %s" % (word, unit), "%s %s weit" % (word, unit),
+                     "um %s %s" % (word, unit), "so %s %s" % (word, unit)])
+
+
+WALK_VERBS = ["lauf", "geh", "krabbel", "beweg dich", "lauf mal", "geh mal", "läuft", "marschier", "stapf",
+              "tapp", "fahr", "rück", "wackel", "schreite", "lauf bitte", "beweg dich mal", "krabbel mal", "komm"]
+WALK_WHERE = {"forward": ["nach vorne", "nach vorn", "vorwärts", "geradeaus", "vor", "nach vorne raus",
+                          "zu mir", "näher"],
+              "backward": ["zurück", "rückwärts", "nach hinten", "weg", "von mir weg", "retour", "ein Stück zurück"]}
+WALK_FREE = {"forward": ["vorwärts marsch", "los, vorwärts", "komm her", "komm zu mir",
+                         "komm näher", "weiter geht's", "ein Stück vor", "ein bisschen vor", "ein Stückchen nach vorn",
+                         "etwas nach vorne", "auf geht's, nach vorne"],
+             "backward": ["zurück mit dir", "weg da", "tritt zurück", "zieh dich zurück",
+                          "ein Stück zurück", "ein bisschen rückwärts", "etwas nach hinten", "mach einen Schritt zurück", "nicht so nah, zurück"]}
+
+
 def gen_walk(r):
     direction = r.choice(["forward", "backward"])
-    n = r.choice([None, 1, 2, 2, 3, 3, 4, 5])
-    verb = r.choice(["lauf", "geh", "krabbel", "beweg dich", "mach", "lauf mal", "geh mal", "läuft"])
-    where = r.choice(["nach vorne", "vorwärts", "geradeaus", "vor"] if direction == "forward"
-                     else ["zurück", "rückwärts", "nach hinten"])
+    n = r.choice([None, None, 1, 2, 2, 3, 3, 4, 5])
+    verb = r.choice(WALK_VERBS)
+    where = r.choice(WALK_WHERE[direction])
     if n is None:
-        core = "%s %s" % (verb if verb != "mach" else "geh", where)
         steps = 1
+        core = r.choice(["%s %s" % (verb, where)] * 2 + WALK_FREE[direction])
     else:
         steps = n
-        count = r.choice(NUM_WORDS[n])
-        unit = "Schritt" if n == 1 else "Schritte"
-        core = r.choice(["%s %s %s %s" % (verb, count, unit, where), "%s %s %s" % (verb, where, count + " " + unit)])
+        count = count_phrase(r, n)
+        core = r.choice(["%s %s %s" % (verb, count, where), "%s %s %s" % (verb, where, count),
+                         "%s %s" % (count, where), "%s %s, %s" % (where, r.choice(NUM_WORDS[n]), "Schritt" if n == 1 else "Schritte"),
+                         "%s %s %s" % (count, where, r.choice(["gehen", "laufen", "marschieren", "krabbeln"]))])
     res, reply = result_walk(r, direction, steps)
     return phrase(r, core), [call("walk", direction=direction, steps=steps)], [("walk", res)], reply
+
+
+TURN_VERBS = ["dreh dich", "dreh dich mal", "wende dich", "drehe dich", "dreh", "wende", "dreh dich bitte", "kreisel"]
 
 
 def gen_turn(r):
     direction = r.choice(["left", "right"])
     side = "links" if direction == "left" else "rechts"
-    n = r.choice([None, None, 1, 2, 3, 4, 5])
-    verb = r.choice(["dreh dich", "dreh dich mal", "wende dich", "drehe dich", "dreh"])
+    n = r.choice([None, None, None, 1, 2, 3, 4, 5])
+    verb = r.choice(TURN_VERBS)
     if n is None:
-        core = r.choice(["%s nach %s" % (verb, side), "%s %s" % (verb, side), "%s %s herum" % (verb, side)])
         steps = 1
+        core = r.choice(["%s nach %s" % (verb, side), "%s %s" % (verb, side), "%s %s herum" % (verb, side),
+                         "%s %srum" % (verb, side), "%s %sherum" % (verb, side), "nach %s drehen" % side,
+                         "%s abbiegen" % side, "%s abbiegen" % side, "biege nach %s ab" % side,
+                         "%s ein wenig nach %s" % (verb, side), "%s um die Kurve" % side,
+                         "%s zur %s Seite" % (verb, "linken" if side == "links" else "rechten")])
+        if r.random() < 0.08:
+            steps, core = 5, r.choice(["dreh dich um", "umdrehen", "kehrt", "dreh dich einmal um", "kehrtwende"])
     else:
         steps = n
-        unit = "Schritt" if n == 1 else "Schritte"
-        core = r.choice(["%s %s %s nach %s" % (verb, r.choice(NUM_WORDS[n]), unit, side),
-                         "%s um %s %s nach %s" % (verb, r.choice(NUM_WORDS[n]), unit, side)])
+        core = r.choice(["%s %s nach %s" % (verb, count_phrase(r, n), side),
+                         "%s %s %s" % (count_phrase(r, n), side + "rum", "drehen"),
+                         "%s %s, %s" % (verb, side, count_phrase(r, n))])
     res, reply = result_turn(r, direction, steps)
     return phrase(r, core), [call("turn", direction=direction, steps=steps)], [("turn", res)], reply
 
 
 ACTION_PHRASES = {
-    "sit": ["setz dich", "setz dich hin", "sitz", "hinsetzen", "Platz", "setzt dich hin", "setz dich bitte hin"],
-    "stand": ["steh auf", "aufstehen", "stell dich hin", "stell dich auf", "hoch mit dir"],
-    "wave": ["wink", "winke", "wink mir zu", "sag hallo", "begrüß mich", "wink doch mal"],
-    "push up": ["mach Liegestütze", "mach ein paar Liegestützen", "zeig mir Liegestütze", "Liegestütze"],
-    "dance": ["tanz", "tanz mal", "tanze für uns", "zeig mir einen Tanz", "kannst du tanzen"],
-    "look left": ["schau nach links", "guck nach links", "blick nach links", "schau links"],
-    "look right": ["schau nach rechts", "guck nach rechts", "blick nach rechts", "schau rechts"],
-    "look up": ["schau nach oben", "guck nach oben", "schau hoch", "blick nach oben", "guck hoch"],
-    "look down": ["schau nach unten", "guck nach unten", "schau runter", "blick nach unten"],
+    "sit": ["setz dich", "setz dich hin", "sitz", "hinsetzen", "Platz", "setzt dich hin", "setz dich bitte hin",
+            "mach Sitz", "leg dich hin", "hinlegen", "mach Pause und setz dich",
+            "ab auf den Boden", "geh in die Hocke", "setzen"],
+    "stand": ["steh auf", "aufstehen", "stell dich hin", "stell dich auf", "hoch mit dir", "stell dich auf deine Beine", "erheb dich", "steh gerade", "auf die Beine", "hoch mit dir, aufstehen"],
+    "wave": ["wink", "winke", "wink mir zu", "sag hallo", "begrüß mich", "wink doch mal", "begrüße unseren Gast",
+             "sag tschüss", "wink zum Abschied", "gib Pfötchen",
+             "heb das Bein zum Gruß", "begrüß die Leute", "sag servus", "sag tschüss mit dem Bein", "grüß mal"],
+    "push up": ["mach Liegestütze", "mach ein paar Liegestützen", "zeig mir Liegestütze", "Liegestütze",
+                "zeig wie stark du bist", "trainier mal", "ein paar Liegestützen, los",
+                "zeig deine Muskeln", "mach Fitness", "pump mal"],
+    "dance": ["tanz", "tanz mal", "tanze für uns", "zeig mir einen Tanz", "kannst du tanzen", "leg einen Tanz hin",
+              "zeig uns deine Moves", "tanz eine Runde", "Party", "beweg dich zur Musik", "mach einen Tanz", "shake mal"],
+    "look left": ["schau nach links", "guck nach links", "blick nach links", "schau links", "guck mal links rüber",
+                  "blick mal nach links rüber", "schau zur linken Seite"],
+    "look right": ["schau nach rechts", "guck nach rechts", "blick nach rechts", "schau rechts",
+                   "guck mal rechts rüber", "blick mal nach rechts rüber", "schau zur rechten Seite"],
+    "look up": ["schau nach oben", "guck nach oben", "schau hoch", "blick nach oben", "guck hoch",
+                "guck mal zur Decke", "schau zur Decke", "schau in den Himmel", "blick hoch"],
+    "look down": ["schau nach unten", "guck nach unten", "schau runter", "blick nach unten", "schau auf den Boden",
+                  "guck auf den Boden", "blick zum Boden"],
 }
 
 
@@ -229,14 +279,21 @@ def gen_action(r):
 
 
 def gen_stop(r):
-    core = r.choice(["stopp", "stop", "halt", "hör auf", "anhalten", "bleib stehen", "sofort stehen bleiben", "aus", "genug"])
+    core = r.choice(["stopp", "stop", "halt", "hör auf", "anhalten", "bleib stehen", "sofort stehen bleiben", "aus",
+                     "genug", "keine Bewegung mehr", "nicht weiter", "halt stopp", "sofort aufhören",
+                     "Ende", "bleib wo du bist", "still halten",
+                     "halt an", "Stillstand", "nicht weiterlaufen", "Pause"])
     return phrase(r, core), [call("stop")], [("stop", "Stopped.")], r.choice(["Ich stoppe.", "Okay, ich halte an."])
 
 
 def gen_look(r):
     core = r.choice(["was siehst du", "was siehst du gerade", "was ist vor dir", "beschreib was du siehst",
                      "was kannst du sehen", "siehst du jemanden", "was ist um dich herum", "was ist da",
-                     "schau dich um und sag mir was du siehst", "erkennst du etwas"])
+                     "schau dich um und sag mir was du siehst", "erkennst du etwas", "was ist da vor dir",
+                     "siehst du irgendwas", "siehst du was Interessantes", "ist jemand im Raum", "ist jemand da",
+                     "was gibt es zu sehen",
+                     "was erkennst du", "ist da was", "was hast du vor der Kamera", "siehst du mich",
+                     "was ist los vor dir", "beschreib mir die Umgebung"])
     scene = random_scene(r)
     if r.random() < 0.05:
         return phrase(r, core, question=True), [call("look")], [("look", "The camera reports nothing (vision service offline or detection off).")], \
@@ -247,7 +304,10 @@ def gen_look(r):
 def gen_distance(r):
     core = r.choice(["wie weit ist das nächste Hindernis", "wie weit ist die Wand weg", "wie viel Platz hast du vorne",
                      "wie groß ist der Abstand nach vorne", "ist vor dir frei", "miss den Abstand",
-                     "wie weit ist es bis zur Wand", "wie nah ist das Hindernis", "wie viel Platz ist vor dir"])
+                     "wie weit ist es bis zur Wand", "wie nah ist das Hindernis", "wie viel Platz ist vor dir",
+                     "ist was im Weg", "kommst du da vorne durch", "miss mal die Entfernung", "wie weit kannst du geradeaus laufen", "stößt du gleich irgendwo an",
+                     "ist da vorne Platz", "wie viel Abstand hast du", "miss die Entfernung zur Wand",
+                     "hast du vorne genug Platz"])
     if r.random() < 0.08:
         return phrase(r, core, question=True), [call("distance")], [("distance", "No distance reading.")], \
             "Ich kann den Abstand gerade nicht messen."
@@ -256,13 +316,21 @@ def gen_distance(r):
         r.choice(["Das nächste Hindernis ist %d Zentimeter entfernt." % cm, "Vor mir sind %d Zentimeter Platz." % cm])
 
 
+DAT = {"die": "der", "den": "dem", "das": "dem"}
+POSS = {"die": "meine", "den": "meinen", "das": "mein"}
+
+
 def gen_search(r):
     word = r.choice(list(LABELS))
     label, def_art, indef_art = LABELS[word]
     core = r.choice(["such %s %s" % (def_art, word), "finde %s %s" % (indef_art, word), "wo ist %s %s" % (def_art, word),
-                     "suche %s %s" % (indef_art, word), "such mal nach %s %s" % ({"die": "der", "den": "dem", "das": "dem"}[def_art], word),
+                     "suche %s %s" % (indef_art, word), "such mal nach %s %s" % (DAT[def_art], word),
                      "kannst du %s %s finden" % (def_art, word), "halte Ausschau nach %s %s" % (
-                         {"eine": "einer", "einen": "einem", "ein": "einem"}[indef_art], word)])
+                         {"eine": "einer", "einen": "einem", "ein": "einem"}[indef_art], word),
+                     "wo ist %s %s hin" % (def_art, word), "find %s %s" % (def_art, word),
+                     "such mal %s %s" % (POSS[def_art], word), "kannst du %s %s finden" % (POSS[def_art], word),
+                     "schau ob du %s %s findest" % (indef_art, word), "such nach %s %s" % (DAT[def_art], word),
+                     "geh %s %s suchen" % (def_art, word), "find mir %s %s" % (def_art, word)])
     found_label = "sports ball" if label == "ball" else label
     if r.random() < 0.6:
         turns = r.randint(0, 8)
@@ -281,19 +349,23 @@ def gen_two(r):
     parts = []
     for fam in r.sample([gen_walk, gen_turn, gen_action], 2):
         parts.append(fam(r))
-    joiner = r.choice([" und dann ", " und ", ", danach ", " und anschließend "])
     core1 = strip_wrapping(parts[0][0])
     core2 = strip_wrapping(parts[1][0])
-    text = phrase(r, core1 + joiner + core2[0].lower() + core2[1:])
+    core2 = core2[0].lower() + core2[1:]
+    text = phrase(r, r.choice(["%s und dann %s", "%s und %s", "%s, danach %s", "%s und anschließend %s",
+                               "erst %s, dann %s", "zuerst %s und dann %s", "%s, dann %s"]) % (core1[0].lower() + core1[1:]
+                                                                                              if r.random() < 0.5 else core1, core2))
     calls = parts[0][1] + parts[1][1]
     results = parts[0][2] + parts[1][2]
-    reply = r.choice(["Erledigt.", "Okay, beides gemacht.", parts[1][3]])
+    # the reply must not claim success for a part that failed
+    failed = [p for p in parts if not p[2][0][1].startswith(("Walked ", "Turned ", "Did "))]
+    reply = failed[0][3] if failed else r.choice(["Erledigt.", "Okay, beides gemacht.", parts[1][3]])
     return text, calls, results, reply
 
 
 def strip_wrapping(text):
-    for w in sorted(set(WAKE) | set(PLEASE_PRE), key=len, reverse=True):
-        if w and text.startswith(w):
+    for w in sorted(set(WAKE) | set(PLEASE_PRE) | set(FILLER), key=len, reverse=True):
+        if w and text.lower().startswith(w.lower()):
             text = text[len(w):]
     for w in sorted(PLEASE_POST, key=len, reverse=True):
         if w and text.rstrip(".!?").endswith(w):
@@ -308,19 +380,27 @@ CHAT = [
      ["Warum laufen Roboter nie weg? Sie haben keine Lust auf Kurzschluss.", "Was macht ein Roboter am Strand? Er sammelt Mikrochips."]),
     (["wie spät ist es", "wie viel Uhr ist es", "welcher Tag ist heute", "welches Datum haben wir"],
      ["Das weiß ich leider nicht, ich habe keine Uhr.", "Eine Uhr habe ich leider nicht."]),
-    (["wie geht es dir", "alles gut bei dir", "wie fühlst du dich"],
+    (["wie geht es dir", "alles gut bei dir", "wie fühlst du dich", "bist du müde", "hast du Hunger", "bist du glücklich"],
      ["Mir geht es gut, danke!", "Alles bestens, meine Servos sind bereit."]),
-    (["danke", "vielen Dank", "super gemacht", "gut gemacht", "toll"],
+    (["danke", "vielen Dank", "super gemacht", "gut gemacht", "toll", "braver Roboter"],
      ["Gern geschehen!", "Danke!"]),
     (["was kannst du", "was kannst du alles", "hilfe", "was kann ich dir sagen"],
      ["Ich kann laufen, mich drehen, sitzen, winken, tanzen, Dinge suchen und sagen, was ich sehe.",
       "Sag mir zum Beispiel: lauf zwei Schritte nach vorne, dreh dich nach links oder such die Katze."]),
-    (["gute Nacht", "tschüss", "bis später", "auf Wiedersehen"],
-     ["Gute Nacht!", "Tschüss, bis bald!"]),
+    (["gute Nacht", "tschüss", "bis später", "auf Wiedersehen", "hallo", "guten Morgen"],
+     ["Hallo!", "Tschüss, bis bald!"]),
     (["wie ist das Wetter", "regnet es draußen", "wie warm ist es"],
      ["Das kann ich von hier nicht sehen.", "Dafür habe ich leider keinen Sensor."]),
-    (["fliege zum Mond", "spring über den Tisch", "koch mir einen Kaffee", "mach das Licht an"],
+    (["fliege zum Mond", "spring über den Tisch", "koch mir einen Kaffee", "mach das Licht an", "sing ein Lied",
+      "putz die Küche"],
      ["Das kann ich leider nicht.", "Dafür bin ich nicht gebaut."]),
+    (["was ist deine Lieblingsfarbe", "was ist dein Lieblingsessen", "was ist der Sinn des Lebens",
+      "was ist zwei plus zwei", "was ist dein Hobby"],
+     ["Darauf habe ich keine gute Antwort, ich bin nur ein kleiner Laufroboter.",
+      "Das weiß ich nicht so genau, frag mich lieber, ob ich laufen soll."]),
+    (["wer hat dich gebaut", "woher kommst du", "bist du ein Hund", "magst du Katzen", "kannst du sprechen", "hast du Freunde"],
+     ["Ich bin PiCrawler, ein kleiner Roboter auf einem Raspberry Pi.",
+      "Ich bin ein Roboter mit vier Beinen und laufe gern herum."]),
 ]
 
 

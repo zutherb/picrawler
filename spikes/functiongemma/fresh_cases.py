@@ -1,0 +1,130 @@
+"""Second test set: commands worded unlike the gen_data.py templates.
+
+The bench commands in spikes/agent/bench_agent.py are close to the
+templates. These use other verbs, word order, colloquial forms, numbers
+in other places and objects outside the 20 trained labels. check_overlap()
+confirms none of them occurs in the training data. Same format as
+bench_agent.CASES: (command, [(tool, {arg: allowed values})]).
+"""
+F, B, L, R = {"forward"}, {"backward"}, {"left"}, {"right"}
+
+FRESH = [
+    # walk
+    ("Marschier mal ein Stückchen nach vorn.", [("walk", {"direction": F})]),
+    ("Komm zu mir.", [("walk", {"direction": F})]),
+    ("Zwei Schritte vorwärts, bitte.", [("walk", {"direction": F, "steps": {2}})]),
+    ("Fünf Schritte geradeaus marschieren!", [("walk", {"direction": F, "steps": {5}})]),
+    ("Beweg dich vier Schritte nach vorn.", [("walk", {"direction": F, "steps": {4}})]),
+    ("Tritt einen Schritt zurück.", [("walk", {"direction": B, "steps": {1}})]),
+    ("Weg da, geh nach hinten!", [("walk", {"direction": B})]),
+    ("Zurück mit dir, drei Schritte.", [("walk", {"direction": B, "steps": {3}})]),
+    ("Fahr ein bisschen rückwärts.", [("walk", {"direction": B})]),
+    ("Ähm, lauf mal so zwei Schritte nach vorne.", [("walk", {"direction": F, "steps": {2}})]),
+    # turn
+    ("Nach links drehen.", [("turn", {"direction": L})]),
+    ("Drei Schritte rechtsrum drehen.", [("turn", {"direction": R, "steps": {3}})]),
+    ("Wende nach rechts.", [("turn", {"direction": R})]),
+    ("Dreh dich ein wenig nach links.", [("turn", {"direction": L})]),
+    ("Kannst du dich linksherum drehen?", [("turn", {"direction": L})]),
+    ("Dreh dich um.", [("turn", {})]),
+    ("Rechts abbiegen.", [("turn", {"direction": R})]),
+    # actions
+    ("Mach Sitz.", [("do_action", {"name": {"sit"}})]),
+    ("Leg dich hin.", [("do_action", {"name": {"sit"}})]),
+    ("Hoch mit dir, aufstehen!", [("do_action", {"name": {"stand"}})]),
+    ("Stell dich auf deine Beine.", [("do_action", {"name": {"stand"}})]),
+    ("Begrüße unseren Gast.", [("do_action", {"name": {"wave"}})]),
+    ("Sag Tschüss mit dem Bein.", [("do_action", {"name": {"wave"}})]),
+    ("Zeig mal, wie stark du bist.", [("do_action", {"name": {"push up"}})]),
+    ("Ein paar Liegestützen, los!", [("do_action", {"name": {"push up"}})]),
+    ("Leg einen Tanz hin.", [("do_action", {"name": {"dance"}})]),
+    ("Zeig uns deine Moves.", [("do_action", {"name": {"dance"}})]),
+    ("Guck mal zur Decke.", [("do_action", {"name": {"look up"}})]),
+    ("Schau auf den Boden.", [("do_action", {"name": {"look down"}})]),
+    ("Blick mal nach rechts rüber.", [("do_action", {"name": {"look right"}})]),
+    # stop
+    ("Halt stopp, nicht weiter!", [("stop", {})]),
+    ("Sofort aufhören!", [("stop", {})]),
+    ("Keine Bewegung mehr.", [("stop", {})]),
+    # look / distance
+    ("Was ist da vor dir?", [("look", {})]),
+    ("Siehst du irgendwas Interessantes?", [("look", {})]),
+    ("Ist jemand im Raum?", [("look", {})]),
+    ("Wie viel Platz hast du nach vorne?", [("distance", {})]),
+    ("Kommst du da vorne durch oder ist was im Weg?", [("distance", {})]),
+    ("Miss mal die Entfernung zur Wand.", [("distance", {})]),
+    # search, also objects outside the 20 trained labels
+    ("Wo ist die Katze hin?", [("search", {"label": {"cat"}})]),
+    ("Halt Ausschau nach einem Menschen.", [("search", {"label": {"person"}})]),
+    ("Kannst du meinen Hund finden?", [("search", {"label": {"dog"}})]),
+    ("Such mal das Handy.", [("search", {"label": {"cell phone", "phone"}})]),
+    ("Find die Fernbedienung.", [("search", {"label": {"remote"}})]),
+    ("Such nach einer Banane.", [("search", {"label": {"banana"}})]),
+    # two in one
+    ("Dreh dich nach links und lauf dann zwei Schritte.", [("turn", {"direction": L}),
+                                                          ("walk", {"direction": F, "steps": {2}})]),
+    ("Erst hinsetzen, dann winken.", [("do_action", {"name": {"sit"}}), ("do_action", {"name": {"wave"}})]),
+    # no tool
+    ("Was ist deine Lieblingsfarbe?", []),
+    ("Bist du müde?", []),
+    ("Wer hat dich gebaut?", []),
+]
+
+# Written after the first round, before the data was widened for the second.
+# FRESH guided what was widened (its failures were looked at), so it is no
+# longer a clean test set for round two; FRESH2 is.
+FRESH2 = [
+    ("Na los, ab nach vorne!", [("walk", {"direction": F})]),
+    ("Geh ein paar Schritte weiter.", [("walk", {"direction": F})]),
+    ("Krabbel drei Schritte auf mich zu.", [("walk", {"direction": F, "steps": {3}})]),
+    ("Einen Schritt nach vorne machen.", [("walk", {"direction": F, "steps": {1}})]),
+    ("Rückwärtsgang, zwei Schritte!", [("walk", {"direction": B, "steps": {2}})]),
+    ("Geh mal weg von der Wand.", [("walk", {"direction": B})]),
+    ("Schwenk nach links.", [("turn", {"direction": L})]),
+    ("Dreh dich vier Mal nach rechts.", [("turn", {"direction": R, "steps": {4}})]),
+    ("Mach eine Linkskurve.", [("turn", {"direction": L})]),
+    ("Richtung rechts drehen, bitte.", [("turn", {"direction": R})]),
+    ("Ruh dich aus.", [("do_action", {"name": {"sit"}})]),
+    ("Runter mit dir.", [("do_action", {"name": {"sit"}})]),
+    ("Richte dich auf.", [("do_action", {"name": {"stand"}})]),
+    ("Sag Hallo zu Oma.", [("do_action", {"name": {"wave"}})]),
+    ("Verabschiede dich.", [("do_action", {"name": {"wave"}})]),
+    ("Mach mal Sport.", [("do_action", {"name": {"push up"}})]),
+    ("Zeig uns einen Tanz.", [("do_action", {"name": {"dance"}})]),
+    ("Kopf hoch!", [("do_action", {"name": {"look up"}})]),
+    ("Guck mal runter.", [("do_action", {"name": {"look down"}})]),
+    ("Warte!", [("stop", {})]),
+    ("Nicht bewegen!", [("stop", {})]),
+    ("Schluss jetzt.", [("stop", {})]),
+    ("Wer ist da?", [("look", {})]),
+    ("Erzähl mir, was du vor dir hast.", [("look", {})]),
+    ("Ist der Weg frei?", [("distance", {})]),
+    ("Wie nah bist du an der Wand?", [("distance", {})]),
+    ("Hast du meine Tasse gesehen?", [("search", {"label": {"cup"}})]),
+    ("Wo steckt der Hund?", [("search", {"label": {"dog"}})]),
+    ("Such den Regenschirm.", [("search", {"label": {"umbrella"}})]),
+    ("Finde den Apfel.", [("search", {"label": {"apple"}})]),
+    ("Geh zwei Schritte zurück und setz dich dann.", [("walk", {"direction": B, "steps": {2}}),
+                                                      ("do_action", {"name": {"sit"}})]),
+    ("Wie alt bist du?", []),
+    ("Magst du Musik?", []),
+    ("Was ist ein Roboter?", []),
+]
+
+
+def check_overlap(path):
+    """Commands of FRESH/FRESH2 that occur in the training data (should be none)."""
+    import json
+    seen = set()
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            for m in json.loads(line)["messages"]:
+                if m["role"] == "user":
+                    seen.add(m["content"].strip().lower().rstrip(".!?"))
+    return [text for text, _ in FRESH + FRESH2 if text.strip().lower().rstrip(".!?") in seen]
+
+
+if __name__ == "__main__":
+    import os
+    here = os.path.dirname(os.path.abspath(__file__))
+    print(len(FRESH), "+", len(FRESH2), "cases, overlap with work/data.jsonl:", check_overlap(os.path.join(here, "work", "data.jsonl")))
