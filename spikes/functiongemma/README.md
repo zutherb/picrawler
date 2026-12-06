@@ -175,6 +175,12 @@ whisper base on the Pi transcribed them (all 30 wake words found), and
   alone missed 2 of 10 ("setz dich hin und winken" -> only wave; "ist
   jemand im Zimmer" -> search bed). The next gain is in speech recognition,
   not in the command model.
+- whisper small (`ggml-small.bin`, same prompt and padding) on the same 30
+  clips: round 3 hits 24/27 with and without the check (base: 17/27 and
+  19/27), 3 wrong calls, nothing held back. But it took 22 s per clip
+  against 6 s for base, measured while the Pi was at 94 C and throttled
+  (`vcgencmd get_throttled` 0xe0006); base normally takes ~1 s. Results
+  `results/brain-r3/vs-r3*.json`.
 - The confidence check only covers walk/turn/do_action; a wrong `search`
   still runs.
 - Recording pitfall: ffmpeg needs ~0.2 s to open the microphone; with the
