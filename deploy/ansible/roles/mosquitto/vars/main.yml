@@ -47,6 +47,7 @@ mosquitto_acl:
     - {access: write, topic: "voice/#"}
   display:
     - {access: read, topic: "state/battery"}
+    - {access: read, topic: "agent/status"}
     - {access: write, topic: "display/status"}
     - {access: write, topic: "display/frame"}
 mosquitto_acl_sensor:

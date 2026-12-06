@@ -198,6 +198,32 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(self.asked, ["geh vorwärts", "wave please"])
         self.assertEqual([r["source"] for r in self.replies()], ["speech", "anna"])
 
+    def test_bare_wake_word_opens_a_listening_window(self):
+        now = [100.0]
+        self.agent._mono = lambda: now[0]
+        self.agent.on_message("sensor/speech/text", {"text": "Krabbler!"})
+        self.assertTrue(self.agent.listening)
+        status = [m[1] for m in self.sent if m[0] == "agent/status"]
+        self.assertTrue(status[-1]["listening"])
+        now[0] += 2
+        self.agent.on_message("sensor/speech/text", {"text": "dreh dich nach links"})
+        self.assertFalse(self.agent.listening)
+        self.assertFalse([m[1] for m in self.sent if m[0] == "agent/status"][-1]["listening"])
+        self.agent.on_message("sensor/speech/text", {"text": "geh vorwärts"})      # window closed again
+        self.process()
+        self.assertEqual(self.asked, ["dreh dich nach links"])
+
+    def test_listening_window_expires(self):
+        now = [100.0]
+        self.agent._mono = lambda: now[0]
+        self.agent.on_message("sensor/speech/text", {"text": "Krabble."})
+        now[0] += 7
+        self.agent.tick()
+        self.assertFalse([m[1] for m in self.sent if m[0] == "agent/status"][-1]["listening"])
+        self.agent.on_message("sensor/speech/text", {"text": "geh vorwärts"})
+        self.assertTrue(self.agent._queue.empty())
+        self.assertFalse(self.agent.is_bare_wake_word("Krabbeln ist schwer"))
+
     def test_stop_is_immediate_and_drains_queue(self):
         self.agent.on_message("agent/ask", {"text": "walk forward"})
         self.agent.on_message("sensor/speech/text", {"text": "Crawler stopp!"})

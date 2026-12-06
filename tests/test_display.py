@@ -146,3 +146,37 @@ class RenderTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VoiceStateTest(unittest.TestCase):
+
+    def test_from_agent_status(self):
+        from services.display.render import voice_state
+        self.assertIsNone(voice_state(None))
+        self.assertIsNone(voice_state({"status": "online", "busy": False, "listening": False}))
+        self.assertEqual(voice_state({"status": "online", "busy": False, "listening": True}), "listening")
+        self.assertEqual(voice_state({"status": "online", "busy": True}), "thinking")
+        self.assertIsNone(voice_state({"status": "offline", "busy": True}))   # LWT of a crashed agent
+
+
+@unittest.skipIf(PIL is None, "Pillow not installed")
+class VoiceScreenTest(unittest.TestCase):
+
+    def test_waves_grow_and_dots_run(self):
+        from services.display.render import render_voice
+        frames = [render_voice("listening", step=i).tobytes() for i in range(3)]
+        self.assertEqual(len(set(frames)), 3)
+        lit = [sum(bin(b).count("1") for b in f) for f in frames]
+        self.assertLess(lit[0], lit[1])
+        self.assertLess(lit[1], lit[2])
+        dots = {render_voice("thinking", step=i).tobytes() for i in range(3)}
+        self.assertEqual(len(dots), 3)
+        self.assertEqual(render_voice("thinking", step=0).tobytes(), render_voice("thinking", step=3).tobytes())
+        with self.assertRaises(ValueError):
+            render_voice("sleeping")
+
+    def test_shift_and_size(self):
+        from services.display.render import render_voice
+        img = render_voice("listening", shift=(1, 1))
+        self.assertEqual(img.size, (128, 64))
+        self.assertNotEqual(img.tobytes(), render_voice("listening").tobytes())

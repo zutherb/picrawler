@@ -9,7 +9,13 @@
 
 The layout leaves one pixel spare on each axis so the whole picture can be
 shifted against OLED burn-in.
+
+While the agent listens after a bare wake word, or works on a request,
+render_voice() replaces the status screen: the robot with a microphone
+(sound waves while listening, three running dots while thinking).
 """
+import functools
+
 from .sysinfo import wifi_bars
 
 WIDTH, HEIGHT = 128, 64
@@ -235,4 +241,66 @@ def render(info, shift=(0, 0), page=0, image=None, blink=False, thresholds=None)
                           lvl=level("nvme", info["nvme"], thresholds), blink=blink)
         else:
             draw_bar(draw, fnt, dx, y, label, value, lvl=lvl, blink=blink)
+    return image
+
+
+# --- voice screen: the agent listens or thinks ---
+
+VOICE_STATES = ("listening", "thinking")
+MIC_W, MIC_H = 30, 34
+
+
+def voice_state(agent_status):
+    """"listening", "thinking" or None from an agent/status payload."""
+    if not isinstance(agent_status, dict) or agent_status.get("status") != "online":
+        return None
+    if agent_status.get("listening"):
+        return "listening"
+    if agent_status.get("busy"):
+        return "thinking"
+    return None
+
+
+@functools.lru_cache(maxsize=2)
+def robot(height):
+    from .splash import robot_bitmap
+    return robot_bitmap(height)
+
+
+def draw_mic(draw, x, y, waves=0):
+    """MIC_W x MIC_H microphone: capsule, holder, stand; `waves` (0-2) arcs on each side."""
+    cx = x + MIC_W // 2
+    draw.rounded_rectangle((cx - 5, y, cx + 5, y + 19), radius=5, fill=1)
+    draw.arc((cx - 9, y + 7, cx + 9, y + 25), start=0, end=180, fill=1, width=2)
+    draw.line((cx, y + 25, cx, y + 30), fill=1, width=2)
+    draw.line((cx - 6, y + 32, cx + 6, y + 32), fill=1, width=2)
+    for i in range(waves):
+        r = 14 + 6 * i
+        box = (cx - r, y + 9 - r, cx + r, y + 9 + r)
+        draw.arc(box, start=145, end=215, fill=1, width=2)     # left
+        draw.arc(box, start=-35, end=35, fill=1, width=2)      # right
+
+
+def render_voice(state, shift=(0, 0), step=0, image=None):
+    """Robot on the left, microphone on the right. step counts animation
+    frames: the waves grow while listening, the dots run while thinking."""
+    from PIL import ImageDraw
+    if state not in VOICE_STATES:
+        raise ValueError("state must be one of %s" % ", ".join(VOICE_STATES))
+    image = image or make_image()
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, WIDTH - 1, HEIGHT - 1), fill=0)
+    dx, dy = shift
+    bot = robot(HEIGHT - 4)
+    image.paste(bot, (dx + 4, dy + 2))
+    right = dx + 4 + bot.width
+    mic_x = right + (WIDTH - right - MIC_W) // 2
+    if state == "listening":
+        draw_mic(draw, mic_x, dy + 8, waves=step % 3)
+    else:
+        draw_mic(draw, mic_x, dy + 4)
+        for i in range(3):
+            cx = mic_x + MIC_W // 2 - 8 + 8 * i
+            r = 3 if i == step % 3 else 2
+            draw.ellipse((cx - r, dy + 52 - r, cx + r, dy + 52 + r), fill=1 if i == step % 3 else 0, outline=1)
     return image

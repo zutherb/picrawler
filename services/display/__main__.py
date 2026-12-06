@@ -4,7 +4,9 @@
 
 Works without any other service. With an [mqtt] section it also shows
 the battery from the body service (state/battery); the body measures it so
-the HAT's I2C microcontroller is never read from two processes. --fake
+the HAT's I2C microcontroller is never read from two processes. While the
+agent listens after a bare wake word or works on a request (agent/status),
+the robot with a microphone replaces the status screen. --fake
 writes the picture to a PNG (default /tmp/picrawler-display.png).
 """
 import signal
@@ -14,13 +16,14 @@ import time
 from services.common import config
 from services.common.mqtt import Bus
 
-from .render import DEFAULT_THRESHOLDS, frame_payload, render
+from .render import DEFAULT_THRESHOLDS, frame_payload, render, render_voice, voice_state
 from .splash import draw_splash
 from .sysinfo import SysInfo
 
 SHIFT_EVERY_S = 60
 PAGE_EVERY_S = 3       # header alternates between IP and temperature
 SHIFTS = ((0, 0), (1, 0), (1, 1), (0, 1))   # against burn-in
+VOICE_FRAME_S = 0.4    # animation of the voice screen
 
 
 def open_device(cfg):
@@ -57,7 +60,8 @@ def main():
                    cfg.get("network_status", "/run/picrawler/network.json"))
     interval = cfg.get("interval_s", 1.0)
     thresholds = dict(DEFAULT_THRESHOLDS, **{k: tuple(v) for k, v in cfg.get("thresholds", {}).items()})
-    latest = {"battery": None}
+    latest = {"battery": None, "agent": None}
+    refresh = threading.Event()     # set on agent/status: show the voice screen at once
     bus = None
     if "mqtt" in full_cfg:
         bus = Bus(full_cfg, client_id="picrawler-display", status_topic="display/status")
@@ -65,24 +69,32 @@ def main():
         def on_message(suffix, payload, retain):
             if suffix == "state/battery" and isinstance(payload, dict):
                 latest["battery"] = payload
+            elif suffix == "agent/status":
+                latest["agent"] = payload
+                refresh.set()
 
         bus.subscribe("state/battery")
+        bus.subscribe("agent/status")
         bus.on_message = on_message
         bus.on_connect = lambda: bus.publish_status("online")
         bus.start()
 
     stopping = threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stopping.set())
-    signal.signal(signal.SIGINT, lambda *_: stopping.set())
+    signal.signal(signal.SIGTERM, lambda *_: (stopping.set(), refresh.set()))
+    signal.signal(signal.SIGINT, lambda *_: (stopping.set(), refresh.set()))
     print("display: running%s" % (" (fake, %s)" % device.path if args.fake else ""))
     started = time.monotonic()
     while not stopping.is_set():
         elapsed = time.monotonic() - started
         shift = SHIFTS[int(elapsed // SHIFT_EVERY_S) % len(SHIFTS)]
-        data = info.read()
-        data["battery"] = latest["battery"]
-        image = render(data, shift, page=int(elapsed // PAGE_EVERY_S), blink=int(elapsed) % 2 == 1,
-                       thresholds=thresholds)
+        voice = voice_state(latest["agent"])
+        if voice:
+            image = render_voice(voice, shift, step=int(elapsed / VOICE_FRAME_S))
+        else:
+            data = info.read()
+            data["battery"] = latest["battery"]
+            image = render(data, shift, page=int(elapsed // PAGE_EVERY_S), blink=int(elapsed) % 2 == 1,
+                           thresholds=thresholds)
         device.display(image)
         if bus:
             # mirror for the web UI, only when the picture changed
@@ -90,7 +102,8 @@ def main():
             if pixels != latest.get("pixels"):
                 latest["pixels"] = pixels
                 bus.publish("display/frame", dict(frame_payload(image), ts=time.time()), 0, True)
-        stopping.wait(interval)
+        refresh.wait(VOICE_FRAME_S if voice else interval)
+        refresh.clear()
     # Leave the logo on: the OLED keeps it while powered. At system shutdown
     # picrawler-splash-shutdown.service takes over and makes the icon blink.
     device.display(draw_splash("shutdown"))

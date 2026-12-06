@@ -70,6 +70,7 @@ ACL = {
     ],
     "display": [
         (READ, "state/battery"),
+        (READ, "agent/status"),          # voice screen while the agent listens or thinks
         (WRITE, "display/status"),
         (WRITE, "display/frame"),
     ],

@@ -1,7 +1,10 @@
 """Agent: requests in (speech or web), tool-using brain, replies out.
 
 - Speech must start with a wake word ("Crawler, geh vorwärts"); typed
-  requests from the web UI need none.
+  requests from the web UI need none. The wake word alone opens a
+  listening window: the next utterance within listen_s is the command
+  ("Krabbler." ... "dreh dich nach links"). agent/status says "listening"
+  meanwhile, so the display can show it.
 - "Stopp"/"halt" is handled at once, without the model, and also cancels
   queued requests.
 - One request at a time on a worker thread. While busy, agent/status says
@@ -25,6 +28,7 @@ STOP_WORDS = re.compile(
     r"\b(stopp?|halt|anhalten|halt an|stehen ?bleiben|bleib stehen|stop|warte|wart mal|hör auf|aufhören|"
     r"schluss|genug|nicht bewegen|beweg dich nicht|keine bewegung|nicht weiter|still ?halten|freeze)\b", re.I)
 QUEUE_MAX = 3
+LISTEN_S = 6.0
 # whisper writes "Krabbler" as "Krabble", "Krabler", "Rabler" or glues it to
 # the next word ("Krabblewarte"); a wake word counts if it is this similar.
 WAKE_SIMILARITY = 0.8
@@ -39,7 +43,7 @@ MESSAGES = {
 
 class Agent:
 
-    def __init__(self, publish, brains, cfg=None, world=None, wall=time.time):
+    def __init__(self, publish, brains, cfg=None, world=None, wall=time.time, mono=time.monotonic):
         cfg = cfg or {}
         self.publish = publish
         self.world = world or World(publish)
@@ -47,7 +51,10 @@ class Agent:
         self.wake_words = [w.lower() for w in cfg.get("wake_words", ["crawler", "krabbler", "roboter"])]
         self.require_wake_word = cfg.get("require_wake_word", True)
         self.messages = MESSAGES.get(cfg.get("language", "de"), MESSAGES["en"])
+        self.listen_s = cfg.get("listen_s", LISTEN_S)
         self._wall = wall
+        self._mono = mono
+        self._listen_until = None         # mono time the listening window closes
         self._queue = queue.Queue(maxsize=QUEUE_MAX)
         self._stopping = threading.Event()
         self.busy = False
@@ -71,8 +78,16 @@ class Agent:
         text = text.strip()[:500]
         if source == "speech":
             command = self.strip_wake_word(text)
+            if command is None and self.listening:
+                command = text            # the follow-up after a bare wake word
             if command is None:
+                if self.require_wake_word and self.is_bare_wake_word(text):
+                    self._listen_until = self._mono() + self.listen_s
+                    self.status()
                 return
+            if self._listen_until is not None:
+                self._listen_until = None
+                self.status()
             text = command
         if STOP_WORDS.search(text):
             self.world.stop("voice" if source == "speech" else "agent")
@@ -99,6 +114,21 @@ class Agent:
                 continue
             return rest.lstrip(",.!? ") or None
         return None
+
+    def is_bare_wake_word(self, text):
+        """True if the utterance is nothing but a wake word ("Krabbler!")."""
+        words = re.findall(r"[\wäöüß]+", text.lower())
+        return len(words) == 1 and (self._is_wake_word(words[0]))
+
+    @property
+    def listening(self):
+        return self._listen_until is not None and self._mono() < self._listen_until
+
+    def tick(self):
+        """Close an expired listening window (called by the worker loop)."""
+        if self._listen_until is not None and not self.listening:
+            self._listen_until = None
+            self.status()
 
     def _is_wake_word(self, word):
         return any(word == w or (len(w) >= 5 and difflib.SequenceMatcher(None, word, w).ratio() >= WAKE_SIMILARITY)
@@ -127,6 +157,7 @@ class Agent:
             try:
                 text, source = self._queue.get(timeout=0.5)
             except queue.Empty:
+                self.tick()
                 continue
             self.busy = True
             self.status()
@@ -163,6 +194,6 @@ class Agent:
         self.publish("agent/reply", payload, 1, False)
 
     def status(self):
-        self.publish("agent/status", {"status": "online", "busy": self.busy,
+        self.publish("agent/status", {"status": "online", "busy": self.busy, "listening": self.listening,
                                       "brains": [b.name for b in self.brains], "last_brain": self.last_brain,
                                       "ts": self._wall()}, 1, True)

@@ -17,7 +17,7 @@ this (units from `deploy/ansible`). Background: `docs/target-architecture.md`.
 | `services.sensor_speech` | USB microphone, voice activity detection, Vosk (word list of the command model) or whisper.cpp → text | `sensor-speech` |
 | `services.agent` | offline language model (Gemma 4 E2B via LiteRT-LM) with robot tools; asks the arbiter for movement; keyword parser as fallback | `agent` |
 | `services.voice` | speaks the agent's replies with Piper, on a Bluetooth speaker (BlueALSA) while connected, else the Robot HAT speaker | `voice` |
-| `services.display` | 128x64 I2C OLED: Wi-Fi, IP/temperature, Bluetooth, bars for battery, CPU, RAM, SD, NVMe | `display` (battery only) |
+| `services.display` | 128x64 I2C OLED: Wi-Fi, IP/temperature, Bluetooth, bars for battery, CPU, RAM, SD, NVMe; the robot with a microphone while the agent listens or thinks | `display` (battery, agent status) |
 | `services.common` | config, MQTT connection, message validation, broker ACL (`topics.py`) | – |
 
 The logic of each service lives in a class without networking
@@ -152,7 +152,10 @@ are in `picrawler_sensor_settings.hat`. Try it without hardware:
 ## Voice and agent
 
 Speak with the wake word first: "Crawler, geh zwei Schritte vorwärts",
-"Crawler, such die Katze", "Crawler, was siehst du?". "Stopp" or "halt"
+"Crawler, such die Katze", "Crawler, was siehst du?". The wake word alone
+("Krabbler!") opens a 6 s listening window (`[agent] listen_s`): the next
+sentence needs no wake word, and the OLED shows the robot with a
+microphone meanwhile (with dots while the agent works on a request). "Stopp" or "halt"
 always stops at once, without waiting for the model. Admins can also type
 requests on the live page.
 
