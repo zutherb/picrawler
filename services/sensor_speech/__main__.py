@@ -14,7 +14,7 @@ import time
 from services.common import config
 from services.common.mqtt import make_bus
 
-from .asr import AsrError, FakeAsr, WhisperServer
+from .asr import AsrError, FakeAsr, VoskAsr, WhisperServer, load_words
 from .audio import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, downsample, to_wav
 
 TEXT_TOPIC = "sensor/speech/text"
@@ -89,6 +89,15 @@ class FakeMicrophone:
         pass
 
 
+def make_asr(s):
+    """[sensor] asr = "whisper" (default) or "vosk" with vosk_model and an optional vosk_words file."""
+    if s.get("asr", "whisper") == "vosk":
+        words = load_words(s["vosk_words"]) if s.get("vosk_words") else None
+        return VoskAsr(s["vosk_model"], words)
+    return WhisperServer(s.get("whisper_url", "http://127.0.0.1:8082/inference"), s.get("language", "de"),
+                         prompt=s.get("whisper_prompt", ""))
+
+
 def main():
     args = config.arg_parser("PiCrawler speech sensor").parse_args()
     cfg = config.load(args.config)
@@ -96,8 +105,7 @@ def main():
 
     bus = make_bus(cfg, "picrawler-sensor-speech", STATUS_TOPIC, fake=args.fake)
     mic = FakeMicrophone() if args.fake else Microphone(s.get("device_name", ""))
-    asr = FakeAsr() if args.fake else WhisperServer(s.get("whisper_url", "http://127.0.0.1:8082/inference"),
-                                                     s.get("language", "de"), prompt=s.get("whisper_prompt", ""))
+    asr = FakeAsr() if args.fake else make_asr(s)
     detector = UtteranceDetector(ratio=s.get("vad_ratio", 3.0), min_level=s.get("vad_min_level", 300.0),
                                  end_ms=s.get("end_ms", 700))
     muted_until = [0.0]

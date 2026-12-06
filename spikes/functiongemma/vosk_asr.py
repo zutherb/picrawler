@@ -6,9 +6,10 @@ Schritte"); whisper small hears them but takes several seconds. Vosk's
 small German model (~45 MB) is fast, and it can be limited to a word list,
 so it can only hear words the command model knows.
 
-    python vosk_asr.py vocab --out work/vosk_words.json        # word list from the training data
+    python vosk_asr.py vocab        # word list -> services/sensor_speech/vosk_words_de.json
     python vosk_asr.py transcribe --model vosk-model-small-de-0.15 \\
-        --cases work/voice/<stamp>.jsonl --words work/vosk_words.json --out work/voice/<stamp>-vosk.jsonl
+        --cases work/voice/<stamp>.jsonl --words ../../services/sensor_speech/vosk_words_de.json \
+        --out work/voice/<stamp>-vosk.jsonl
 
 `vocab` takes the user turns of gen_data.py with the second-author phrasings
 but without the whisper transcripts (their mishearings would become words).
@@ -98,7 +99,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("vocab")
-    p.add_argument("--out", default=os.path.join(HERE, "work", "vosk_words.json"))
+    p.add_argument("--out", default=os.path.join(HERE, "..", "..", "services", "sensor_speech", "vosk_words_de.json"))
     p.add_argument("--n", type=int, default=7000)
     p = sub.add_parser("transcribe")
     p.add_argument("--model", required=True)

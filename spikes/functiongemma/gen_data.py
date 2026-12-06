@@ -488,7 +488,7 @@ def gen_llm(r):
 
 def asr_examples(path):
     """Conversations from asr_noise.py with the user turn replaced by what
-    whisper heard (wake word already stripped by the agent's code)."""
+    whisper or Vosk heard (wake word already stripped by the agent's code)."""
     out = []
     for line in open(path, encoding="utf-8"):
         row = json.loads(line)
@@ -523,7 +523,7 @@ def main():
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--llm", help="phrasings from gen_llm.py, mixed in as one more family")
     parser.add_argument("--llm-weight", type=float, default=70)
-    parser.add_argument("--asr", help="transcripts from asr_noise.py, each added once")
+    parser.add_argument("--asr", nargs="+", help="transcripts from asr_noise.py (whisper, Vosk), each added once")
     args = parser.parse_args()
     r = random.Random(args.seed)
     if args.llm:
@@ -539,10 +539,10 @@ def main():
                 continue
             seen.add(key)
             f.write(key + "\n")
-        extra = asr_examples(args.asr) if args.asr else []
+        extra = [ex for path in args.asr or [] for ex in asr_examples(path)]
         for ex in extra:
             f.write(json.dumps(ex, ensure_ascii=False, sort_keys=True) + "\n")
-    print("wrote %d examples (%d from whisper transcripts) to %s" % (len(seen) + len(extra), len(extra), args.out))
+    print("wrote %d examples (%d from speech transcripts) to %s" % (len(seen) + len(extra), len(extra), args.out))
 
 
 if __name__ == "__main__":

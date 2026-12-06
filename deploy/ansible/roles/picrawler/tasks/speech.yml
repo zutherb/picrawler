@@ -1,9 +1,9 @@
 ---
 # whisper.cpp (speech-to-text server), Piper (text-to-speech), agent model.
 
-- name: Install build tools for whisper.cpp
+- name: Install build tools for whisper.cpp (and unzip for the Vosk model)
   ansible.builtin.apt:
-    name: [build-essential, cmake]
+    name: [build-essential, cmake, unzip]
     state: present
 
 - name: Create speech and agent directories
@@ -61,6 +61,27 @@
     owner: "{{ picrawler_user }}"
     group: "{{ picrawler_user }}"
     mode: "0644"
+
+- name: Download the Vosk model
+  ansible.builtin.get_url:
+    url: "{{ picrawler_vosk_model_url }}"
+    dest: "{{ picrawler_speech_dir }}/{{ picrawler_vosk_model_url | basename }}"
+    checksum: "sha256:{{ picrawler_vosk_model_sha256 }}"
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0644"
+  when: picrawler_speech_asr == 'vosk'
+
+- name: Unpack the Vosk model
+  ansible.builtin.unarchive:
+    src: "{{ picrawler_speech_dir }}/{{ picrawler_vosk_model_url | basename }}"
+    dest: "{{ picrawler_speech_dir }}"
+    remote_src: true
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    creates: "{{ picrawler_speech_dir }}/{{ picrawler_vosk_model_url | basename | regex_replace('\\.zip$', '') }}/conf"
+  when: picrawler_speech_asr == 'vosk'
+  notify: Restart picrawler
 
 - name: Install Piper
   ansible.builtin.unarchive:

@@ -5,11 +5,17 @@ import http.server
 import io
 import json
 import math
+import os
+import sys
+import tempfile
 import threading
+import types
 import unittest
 import wave
+from unittest import mock
 
-from services.sensor_speech.asr import AsrError, WhisperServer, clean, pad_wav
+from services.sensor_speech.__main__ import make_asr
+from services.sensor_speech.asr import AsrError, VoskAsr, WhisperServer, clean, load_words, pad_wav
 from services.sensor_speech.audio import FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, downsample, rms, to_wav
 
 
@@ -136,6 +142,60 @@ class AsrTest(unittest.TestCase):
     def test_unreachable(self):
         with self.assertRaises(AsrError):
             WhisperServer("http://127.0.0.1:9/inference", timeout=1).transcribe(b"x")
+
+
+def fake_vosk():
+    """A stand-in for the vosk package that records what the recognizer got."""
+    seen = {}
+
+    class Model:
+        def __init__(self, path):
+            seen["model"] = path
+
+    class KaldiRecognizer:
+        def __init__(self, model, rate, grammar=None):
+            seen["rate"], seen["grammar"] = rate, grammar
+
+        def AcceptWaveform(self, data):
+            seen["bytes"] = len(data)
+
+        def FinalResult(self):
+            return json.dumps({"text": "krabbler [unk] dreh dich nach links"})
+
+    module = types.SimpleNamespace(Model=Model, KaldiRecognizer=KaldiRecognizer, SetLogLevel=lambda level: None)
+    return module, seen
+
+
+class VoskTest(unittest.TestCase):
+
+    def test_word_list_as_grammar_and_unk_dropped(self):
+        module, seen = fake_vosk()
+        with mock.patch.dict(sys.modules, {"vosk": module}):
+            asr = VoskAsr("/models/de", ["dreh", "links"])
+            self.assertEqual(asr.transcribe(to_wav(VOICE)), "krabbler dreh dich nach links")
+            self.assertEqual(json.loads(seen["grammar"]), ["dreh", "links", "[unk]"])
+            self.assertEqual((seen["model"], seen["rate"], seen["bytes"]), ("/models/de", SAMPLE_RATE, len(VOICE)))
+            VoskAsr("/models/de").transcribe(to_wav(VOICE))
+            self.assertIsNone(seen["grammar"])                 # no list: free recognition
+            with self.assertRaises(AsrError):
+                asr.transcribe(b"not a wav")
+
+    def test_make_asr_from_config(self):
+        module, seen = fake_vosk()
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+            json.dump(["krabbler", "stopp"], fh)
+        self.addCleanup(os.remove, fh.name)
+        self.assertEqual(load_words(fh.name), ["krabbler", "stopp"])
+        with mock.patch.dict(sys.modules, {"vosk": module}):
+            asr = make_asr({"asr": "vosk", "vosk_model": "/m", "vosk_words": fh.name})
+        self.assertEqual((asr.name, json.loads(asr._grammar)), ("vosk", ["krabbler", "stopp", "[unk]"]))
+        self.assertEqual(make_asr({}).name, "whisper.cpp")
+
+    def test_shipped_word_list(self):
+        words = load_words(os.path.join(os.path.dirname(__file__), "..", "services", "sensor_speech",
+                                        "vosk_words_de.json"))
+        for word in ("krabbler", "stopp", "dreh", "links", "rechts", "schritte", "liegestütze"):
+            self.assertIn(word, words)
 
 
 if __name__ == "__main__":

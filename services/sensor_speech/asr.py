@@ -3,6 +3,11 @@
 WhisperServer talks to whisper.cpp's `whisper-server` on localhost
 (POST /inference, multipart). Ansible builds and runs it as its own unit,
 so the model stays loaded and this service needs no native libraries.
+
+VoskAsr runs Vosk (Kaldi) in this process, optionally limited to a word
+list. On the Pi it took 0.17 s per command instead of whisper base's
+2.6 s and heard more command words right (spikes/functiongemma/README.md,
+round 3).
 """
 import io
 import json
@@ -80,6 +85,42 @@ class WhisperServer:
         except (urllib.error.URLError, OSError, ValueError) as e:
             raise AsrError("%s: %s" % (self.url, e))
         return clean(data.get("text", ""))
+
+
+def load_words(path):
+    """Word list for VoskAsr: a JSON array of lowercase words."""
+    with open(path, encoding="utf-8") as fh:
+        words = json.load(fh)
+    if not isinstance(words, list) or not all(isinstance(w, str) for w in words):
+        raise ValueError("%s: expected a JSON array of words" % path)
+    return words
+
+
+class VoskAsr:
+    """words: the only words Vosk may hear (plus "[unk]" for anything else).
+    That keeps it from hearing "Preischritte"; words outside the list, e.g.
+    a new object name, come out as nothing. Vosk writes lowercase without
+    punctuation, which the wake word check and the command model accept."""
+
+    name = "vosk"
+
+    def __init__(self, model_path, words=None):
+        from vosk import Model, SetLogLevel
+        SetLogLevel(-1)
+        self._model = Model(model_path)
+        self._grammar = json.dumps(list(words) + ["[unk]"], ensure_ascii=False) if words else None
+
+    def transcribe(self, wav):
+        from vosk import KaldiRecognizer
+        try:
+            with wave.open(io.BytesIO(wav)) as w:
+                rate, frames = w.getframerate(), w.readframes(w.getnframes())
+        except (wave.Error, EOFError) as e:
+            raise AsrError("bad WAV: %s" % e)
+        rec = KaldiRecognizer(self._model, rate, self._grammar) if self._grammar else KaldiRecognizer(self._model, rate)
+        rec.AcceptWaveform(frames)
+        text = json.loads(rec.FinalResult()).get("text", "")
+        return " ".join(text.replace("[unk]", " ").split())
 
 
 def clean(text):

@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Training commands as whisper hears them.
+"""Training commands as whisper (or Vosk) hears them.
 
     Mac:  python asr_noise.py export --n 600            # work/asr_src.jsonl
     Pi:   python asr_noise.py transcribe asr_src.jsonl asr_heard.jsonl
+          python asr_noise.py transcribe asr_src.jsonl vosk_heard.jsonl \
+              --vosk-model vosk-model-small-de-0.15 --vosk-words vosk_words_de.json
+    Mac:  python asr_noise.py transcribe work/vosk_src.jsonl work/vosk_say.jsonl --say \
+              --vosk-model <model> --vosk-words ../../services/sensor_speech/vosk_words_de.json
+          (macOS voices instead of Piper: faster, and nine speakers instead of one)
     Mac:  python gen_data.py --asr work/asr_heard.jsonl  # mixes them in
 
 export writes generated conversations (gen_data.py, another seed) with the
@@ -48,9 +53,27 @@ def transcribe(args):
     sys.path.insert(0, src)
     sys.path.insert(0, os.path.join(HERE, "..", "agent"))
     from bench_asr import piper, to_16k
+    import itertools
+    import subprocess
+    voices = itertools.cycle(args.say_voices.split(","))
+
+    def speak(text, path):
+        """Piper (the robot's voice) or, with --say, the next macOS voice; returns 16 kHz WAV bytes."""
+        if not args.say:
+            piper(args.piper, args.voice, text, path)
+            return to_16k(path, None)
+        aiff = path + ".aiff"
+        subprocess.run(["say", "-v", next(voices), "-o", aiff, text], check=True)
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", aiff, "-ar", "16000", "-ac", "1",
+                        "-sample_fmt", "s16", path], check=True)
+        with open(path, "rb") as fh:
+            return fh.read()
     from services.agent.agent import Agent
-    from services.sensor_speech.asr import WhisperServer
-    asr = WhisperServer(args.whisper, "de", timeout=120, prompt=args.prompt)
+    from services.sensor_speech.asr import VoskAsr, WhisperServer, load_words
+    if args.vosk_model:
+        asr = VoskAsr(args.vosk_model, load_words(args.vosk_words) if args.vosk_words else None)
+    else:
+        asr = WhisperServer(args.whisper, "de", timeout=120, prompt=args.prompt)
     agent = Agent(lambda *a: None, [], world=object())
     tmp = tempfile.mkdtemp(prefix="asr-noise-")
     path = os.path.join(tmp, "c.wav")
@@ -62,8 +85,7 @@ def transcribe(args):
             if i < done:
                 continue        # resume
             ex = json.loads(line)
-            piper(args.piper, args.voice, "%s, %s" % (args.wake_word, ex["speak"]), path)
-            heard = asr.transcribe(to_16k(path, None)).strip()
+            heard = asr.transcribe(speak("%s, %s" % (args.wake_word, ex["speak"]), path)).strip()
             ex["heard"] = heard
             ex["command"] = agent.strip_wake_word(heard)
             fout.write(json.dumps(ex, ensure_ascii=False) + "\n")
@@ -85,6 +107,12 @@ def main():
     t.add_argument("--wake-word", default="Krabbler")
     t.add_argument("--piper", default="/opt/picrawler/piper/piper")
     t.add_argument("--voice", default="/var/lib/picrawler/speech/de_DE-thorsten-medium.onnx")
+    t.add_argument("--say", action="store_true", help="speak with macOS voices (Mac only) instead of Piper")
+    t.add_argument("--say-voices", default="Anna,Eddy (German (Germany)),Flo (German (Germany)),"
+                   "Grandma (German (Germany)),Grandpa (German (Germany)),Reed (German (Germany)),"
+                   "Rocko (German (Germany)),Sandy (German (Germany)),Shelley (German (Germany))")
+    t.add_argument("--vosk-model", help="transcribe with Vosk (services/sensor_speech/asr.py) instead of whisper")
+    t.add_argument("--vosk-words", help="Vosk word list, e.g. services/sensor_speech/vosk_words_de.json")
     args = parser.parse_args()
     export(args) if args.cmd == "export" else transcribe(args)
 

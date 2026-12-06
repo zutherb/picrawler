@@ -34,6 +34,9 @@ picrawler_vision_pip_packages:
 # LiteRT-LM Python API for the agent (Gemma 4 E2B on the CPU)
 picrawler_agent_pip_packages:
   - litert-lm-api
+# Vosk speech recognizer for sensor-speech (picrawler_speech_asr: vosk)
+picrawler_speech_pip_packages:
+  - vosk==0.3.45
 
 # Start/enable the units. Starting the body initializes the servos, so
 # enable this after a first manual test on the robot.
@@ -216,6 +219,10 @@ picrawler_sensor_settings:
   speech:
     device_name: ""        # substring of the microphone name; empty = first input device
     language: "{{ picrawler_speech_language }}"
+    asr: "{{ picrawler_speech_asr }}"
+    vosk_model: "{{ picrawler_speech_dir }}/{{ picrawler_vosk_model_url | basename | regex_replace('\\.zip$', '') }}"
+    # only the words of the training data; regenerate with spikes/functiongemma/vosk_asr.py vocab
+    vosk_words: "{{ picrawler_src_dir }}/services/sensor_speech/vosk_words_de.json"
     whisper_url: http://127.0.0.1:8082/inference
     # the robot's names as context, so whisper writes the wake word right
     # (no command words here, they get hallucinated into short utterances)
@@ -223,8 +230,14 @@ picrawler_sensor_settings:
     vad_ratio: 3.0
     end_ms: 700
 
-# Speech (whisper.cpp) and voice (Piper)
+# Speech (Vosk or whisper.cpp) and voice (Piper)
 picrawler_speech_language: de
+# Recognizer of sensor-speech. vosk: 0.17 s per command on the Pi with a word
+# list, more command words right than whisper base (2.6 s); whisper: whisper-server.
+# whisper-server keeps running either way, so switching back is one variable.
+picrawler_speech_asr: vosk
+picrawler_vosk_model_url: https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip
+picrawler_vosk_model_sha256: b7e53c90b1f0a38456f4cd62b366ecd58803cd97cd42b06438e2c131713d5e43
 picrawler_speech_dir: "{{ picrawler_state_dir }}/speech"
 picrawler_whisper_repo: https://github.com/ggml-org/whisper.cpp.git
 picrawler_whisper_version: v1.7.4

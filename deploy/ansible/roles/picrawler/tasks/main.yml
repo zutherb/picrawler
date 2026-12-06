@@ -86,6 +86,12 @@
     virtualenv: "{{ picrawler_venv }}"
   when: picrawler_speech_enabled | bool
 
+- name: Install speech python dependencies (Vosk)
+  ansible.builtin.pip:
+    name: "{{ picrawler_speech_pip_packages }}"
+    virtualenv: "{{ picrawler_venv }}"
+  when: picrawler_speech_enabled | bool and picrawler_speech_asr == 'vosk'
+
 - name: Install robot_hat and picrawler into the virtualenv
   ansible.builtin.include_tasks: pip_local.yml
   loop:
