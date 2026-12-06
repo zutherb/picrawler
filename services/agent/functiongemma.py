@@ -19,6 +19,14 @@ Speed comes from three things:
 The model is German-only and weak at free conversation; with
 chat = "next" in [functiongemma] a request without a tool call is handed to
 the next brain (e.g. Gemma 4 or a server in the LAN).
+
+It also learned a list of phrasings rather than their meaning: unseen
+wordings sometimes map to a wrong movement ("Verabschiede dich" -> walk
+backward). Before a movement runs, the model's own log-probability of its
+call is measured (one scoring pass, ~1 s on the Pi); below min_score the
+robot does not move and says so (unsure = "ask") or hands the request to
+the next brain (unsure = "next"). On 94 test commands a threshold of -0.3
+kept 7 of 13 wrong calls from running and held back 4 of 81 right ones.
 """
 import re
 
@@ -53,6 +61,8 @@ ACTION = {"stand": "Ich stehe.", "sit": "Ich sitze.", "wave": "Hallo!", "push up
           "look right": "Ich schaue nach rechts.", "look up": "Ich schaue nach oben.",
           "look down": "Ich schaue nach unten."}
 DONE_PREFIXES = ("Walked ", "Turned ", "Did ", "Stopped.")
+MOVES = ("walk", "turn", "do_action")
+NOT_SURE = "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders."
 
 
 def _escape(text):
@@ -134,7 +144,8 @@ class FunctionGemmaBrain:
 
     name = "functiongemma"
 
-    def __init__(self, model_path, tools, cache_dir=None, chat="self", max_calls=3, engine=None):
+    def __init__(self, model_path, tools, cache_dir=None, chat="self", max_calls=3, min_score=-0.3,
+                 unsure="ask", engine=None):
         try:
             if engine is None:
                 try:
@@ -155,12 +166,24 @@ class FunctionGemmaBrain:
         self._tools = {fn.__name__: fn for fn in tools}
         self.chat = chat
         self.max_calls = max_calls
+        self.min_score = min_score        # None: never check
+        self.unsure = unsure
+        self.last_score = None
 
     def _generate(self, text):
         session = self._base.clone()
         try:
             session.run_prefill([text])
             return session.run_decode().texts[0]
+        finally:
+            session.close()
+
+    def _score(self, turn, output):
+        """Log-probability of the model's own output (0 = certain)."""
+        session = self._base.clone()
+        try:
+            session.run_prefill([turn])
+            return session.run_text_scoring([output]).scores[0]
         finally:
             session.close()
 
@@ -175,6 +198,13 @@ class FunctionGemmaBrain:
                 raise BrainUnavailable("no tool call, handing the request to the next brain")
             return reply
         calls = calls[:self.max_calls]
+        self.last_score = None
+        if self.min_score is not None and any(name in MOVES for name, _ in calls):
+            self.last_score = self._score(turn, output)
+            if self.last_score < self.min_score:
+                if self.unsure == "next":
+                    raise BrainUnavailable("unsure about %s (score %.2f)" % (calls, self.last_score))
+                return NOT_SURE
         results = [(name, self.run_tool(name, args)) for name, args in calls]
         fixed = confirmation(calls, [r for _, r in results])
         if fixed:

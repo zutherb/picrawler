@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "agent"))
 from bench_agent import CASES, FakeWorld, score  # noqa: E402
 from fresh_cases import FRESH, FRESH2  # noqa: E402
 from services.agent.agent import Agent  # noqa: E402
-from services.agent.functiongemma import FunctionGemmaBrain  # noqa: E402
+from services.agent.functiongemma import NOT_SURE, FunctionGemmaBrain  # noqa: E402
 from services.agent.tools import build_tools  # noqa: E402
 
 
@@ -67,6 +67,8 @@ def main():
     parser.add_argument("--model", required=True)
     parser.add_argument("--cache-dir")
     parser.add_argument("--chat", default="self", choices=["self", "next"])
+    parser.add_argument("--min-score", type=float, default=-0.3, help="confidence check before movements")
+    parser.add_argument("--no-check", action="store_true", help="never check confidence")
     parser.add_argument("--whisper", help="whisper-server URL; speak each command with Piper first")
     parser.add_argument("--piper", default="/opt/picrawler/piper/piper")
     parser.add_argument("--voice", default="/var/lib/picrawler/speech/de_DE-thorsten-medium.onnx")
@@ -77,7 +79,7 @@ def main():
     calls = []
     t0 = time.monotonic()
     brain = FunctionGemmaBrain(args.model, recording(build_tools(FakeWorld()), calls), cache_dir=args.cache_dir,
-                               chat=args.chat)
+                               chat=args.chat, min_score=None if args.no_check else args.min_score)
     load_s = time.monotonic() - t0
     transcribe = transcriber(args.whisper, args.piper, args.voice, args.prompt, args.wake_word) if args.whisper else None
 
@@ -98,7 +100,7 @@ def main():
                     reply = "<%s>" % e
             seconds = time.monotonic() - t
             row = {"request": text, "heard": heard, "command": command, "calls": list(calls), "reply": reply,
-                   "seconds": round(seconds, 2)}
+                   "seconds": round(seconds, 2), "score": brain.last_score, "held_back": reply == NOT_SURE}
             row.update(score(expected, row["calls"]))
             rows.append(row)
             print(json.dumps(row, ensure_ascii=False), file=sys.stderr, flush=True)
@@ -107,6 +109,8 @@ def main():
         times = sorted(r["seconds"] for r in rows)
         report["sets"][set_name] = {
             "wake_word_missed": sum(r["command"] is None for r in rows),
+            "held_back": sum(r["held_back"] for r in rows),
+            "wrong_calls_run": sum(bool(r["calls"]) and not r["hit"] for r in rows),
             "tool_cases_hit": "%d/%d" % (sum(r["hit"] for r in tool), len(tool)),
             "no_tool_cases_hit": "%d/%d" % (sum(r["hit"] for r in chat), len(chat)),
             "exact": "%d/%d" % (sum(r["exact"] for r in rows), len(rows)),

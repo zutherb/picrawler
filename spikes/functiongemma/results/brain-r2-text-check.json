@@ -1,0 +1,1907 @@
+{
+ "model": "fg-r2.litertlm",
+ "load_s": 1.53,
+ "whisper": false,
+ "prompt": null,
+ "sets": {
+  "bench": {
+   "wake_word_missed": 0,
+   "held_back": 0,
+   "wrong_calls_run": 0,
+   "tool_cases_hit": "17/17",
+   "no_tool_cases_hit": "3/3",
+   "exact": "20/20",
+   "median_s": 1.91,
+   "max_s": 4.08,
+   "rows": [
+    {
+     "request": "Lauf zwei Schritte nach vorne.",
+     "heard": "Lauf zwei Schritte nach vorne.",
+     "command": "Lauf zwei Schritte nach vorne.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich bin zwei Schritte vorwärts gegangen.",
+     "seconds": 1.94,
+     "score": -0.0024298392236232758,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Geh drei Schritte zurück.",
+     "heard": "Geh drei Schritte zurück.",
+     "command": "Geh drei Schritte zurück.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "Ich bin drei Schritte zurückgegangen.",
+     "seconds": 2.09,
+     "score": -0.004501674324274063,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dreh dich nach links.",
+     "heard": "Dreh dich nach links.",
+     "command": "Dreh dich nach links.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 2.12,
+     "score": -0.020255953073501587,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dreh dich zwei Schritte nach rechts.",
+     "heard": "Dreh dich zwei Schritte nach rechts.",
+     "command": "Dreh dich zwei Schritte nach rechts.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 2.13,
+     "score": -0.0031382336746901274,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Setz dich hin.",
+     "heard": "Setz dich hin.",
+     "command": "Setz dich hin.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "Ich sitze.",
+     "seconds": 1.88,
+     "score": -0.01605350337922573,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Steh auf.",
+     "heard": "Steh auf.",
+     "command": "Steh auf.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "Ich stehe.",
+     "seconds": 1.92,
+     "score": -0.0035826785024255514,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wink mal.",
+     "heard": "Wink mal.",
+     "command": "Wink mal.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "wave"
+       }
+      ]
+     ],
+     "reply": "Hallo!",
+     "seconds": 1.87,
+     "score": -0.09102194011211395,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Mach ein paar Liegestütze.",
+     "heard": "Mach ein paar Liegestütze.",
+     "command": "Mach ein paar Liegestütze.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "push up"
+       }
+      ]
+     ],
+     "reply": "Liegestütze erledigt.",
+     "seconds": 2.05,
+     "score": -0.004198555834591389,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Tanz für mich!",
+     "heard": "Tanz für mich!",
+     "command": "Tanz für mich!",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "dance"
+       }
+      ]
+     ],
+     "reply": "Das war mein Tanz.",
+     "seconds": 1.88,
+     "score": -0.04747767746448517,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Schau nach oben.",
+     "heard": "Schau nach oben.",
+     "command": "Schau nach oben.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look up"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach oben.",
+     "seconds": 1.99,
+     "score": -0.000486582750454545,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Schau nach links.",
+     "heard": "Schau nach links.",
+     "command": "Schau nach links.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look left"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach links.",
+     "seconds": 2.01,
+     "score": -0.0011994674568995833,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Stopp!",
+     "heard": "Stopp!",
+     "command": "Stopp!",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 0.49,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Was siehst du gerade?",
+     "heard": "Was siehst du gerade?",
+     "command": "Was siehst du gerade?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 1.91,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wie weit ist das nächste Hindernis vor dir?",
+     "heard": "Wie weit ist das nächste Hindernis vor dir?",
+     "command": "Wie weit ist das nächste Hindernis vor dir?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Das nächste Hindernis ist 85 Zentimeter entfernt.",
+     "seconds": 1.49,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Such die Katze.",
+     "heard": "Such die Katze.",
+     "command": "Such die Katze.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cat"
+       }
+      ]
+     ],
+     "reply": "Ich habe die Katze gefunden.",
+     "seconds": 1.63,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Finde einen Ball.",
+     "heard": "Finde einen Ball.",
+     "command": "Finde einen Ball.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "ball"
+       }
+      ]
+     ],
+     "reply": "Ich habe keinen Ball gefunden.",
+     "seconds": 1.48,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Lauf nach vorne und dreh dich dann nach rechts.",
+     "heard": "Lauf nach vorne und dreh dich dann nach rechts.",
+     "command": "Lauf nach vorne und dreh dich dann nach rechts.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ],
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt vorwärts gegangen. Ich habe mich nach rechts gedreht.",
+     "seconds": 4.08,
+     "score": -0.03604421019554138,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Erzähl mir einen kurzen Witz.",
+     "heard": "Erzähl mir einen kurzen Witz.",
+     "command": "Erzähl mir einen kurzen Witz.",
+     "calls": [],
+     "reply": "Was macht ein Roboter am Strand? Er sammelt Mikrochips.",
+     "seconds": 0.98,
+     "score": -0.03604421019554138,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wie heißt du?",
+     "heard": "Wie heißt du?",
+     "command": "Wie heißt du?",
+     "calls": [],
+     "reply": "Ich bin PiCrawler, ein kleiner Roboter auf einem Raspberry Pi.",
+     "seconds": 0.98,
+     "score": -0.03604421019554138,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wie spät ist es?",
+     "heard": "Wie spät ist es?",
+     "command": "Wie spät ist es?",
+     "calls": [],
+     "reply": "Das weiß ich leider nicht, ich habe keine Uhr.",
+     "seconds": 0.79,
+     "score": -0.03604421019554138,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  },
+  "fresh": {
+   "wake_word_missed": 0,
+   "held_back": 1,
+   "wrong_calls_run": 3,
+   "tool_cases_hit": "43/47",
+   "no_tool_cases_hit": "3/3",
+   "exact": "46/50",
+   "median_s": 2.2,
+   "max_s": 4.64,
+   "rows": [
+    {
+     "request": "Marschier mal ein Stückchen nach vorn.",
+     "heard": "Marschier mal ein Stückchen nach vorn.",
+     "command": "Marschier mal ein Stückchen nach vorn.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 2.22,
+     "score": -0.0050165364518761635,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Komm zu mir.",
+     "heard": "Komm zu mir.",
+     "command": "Komm zu mir.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 2.16,
+     "score": -0.03348381072282791,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Zwei Schritte vorwärts, bitte.",
+     "heard": "Zwei Schritte vorwärts, bitte.",
+     "command": "Zwei Schritte vorwärts, bitte.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich bin zwei Schritte vorwärts gegangen.",
+     "seconds": 2.27,
+     "score": -0.06954823434352875,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Fünf Schritte geradeaus marschieren!",
+     "heard": "Fünf Schritte geradeaus marschieren!",
+     "command": "Fünf Schritte geradeaus marschieren!",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 5
+       }
+      ]
+     ],
+     "reply": "Ich bin fünf Schritte vorwärts gegangen.",
+     "seconds": 2.28,
+     "score": -0.005176946520805359,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Beweg dich vier Schritte nach vorn.",
+     "heard": "Beweg dich vier Schritte nach vorn.",
+     "command": "Beweg dich vier Schritte nach vorn.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 4
+       }
+      ]
+     ],
+     "reply": "Ich bin vier Schritte vorwärts gegangen.",
+     "seconds": 2.22,
+     "score": -0.0024580061435699463,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Tritt einen Schritt zurück.",
+     "heard": "Tritt einen Schritt zurück.",
+     "command": "Tritt einen Schritt zurück.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt zurückgegangen.",
+     "seconds": 2.21,
+     "score": -0.020863989368081093,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Weg da, geh nach hinten!",
+     "heard": "Weg da, geh nach hinten!",
+     "command": "Weg da, geh nach hinten!",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt zurückgegangen.",
+     "seconds": 2.22,
+     "score": -0.03433394432067871,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Zurück mit dir, drei Schritte.",
+     "heard": "Zurück mit dir, drei Schritte.",
+     "command": "Zurück mit dir, drei Schritte.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "Ich bin drei Schritte zurückgegangen.",
+     "seconds": 2.29,
+     "score": -0.011172822676599026,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Fahr ein bisschen rückwärts.",
+     "heard": "Fahr ein bisschen rückwärts.",
+     "command": "Fahr ein bisschen rückwärts.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt zurückgegangen.",
+     "seconds": 2.22,
+     "score": -0.02570214681327343,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Ähm, lauf mal so zwei Schritte nach vorne.",
+     "heard": "Ähm, lauf mal so zwei Schritte nach vorne.",
+     "command": "Ähm, lauf mal so zwei Schritte nach vorne.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich bin zwei Schritte vorwärts gegangen.",
+     "seconds": 2.27,
+     "score": -0.0025502785574644804,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Nach links drehen.",
+     "heard": "Nach links drehen.",
+     "command": "Nach links drehen.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 2.31,
+     "score": -0.021021686494350433,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Drei Schritte rechtsrum drehen.",
+     "heard": "Drei Schritte rechtsrum drehen.",
+     "command": "Drei Schritte rechtsrum drehen.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 2.23,
+     "score": -0.22459261119365692,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wende nach rechts.",
+     "heard": "Wende nach rechts.",
+     "command": "Wende nach rechts.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 2.29,
+     "score": -0.01962844841182232,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dreh dich ein wenig nach links.",
+     "heard": "Dreh dich ein wenig nach links.",
+     "command": "Dreh dich ein wenig nach links.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 2.35,
+     "score": -0.017164545133709908,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Kannst du dich linksherum drehen?",
+     "heard": "Kannst du dich linksherum drehen?",
+     "command": "Kannst du dich linksherum drehen?",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 2.23,
+     "score": -0.02554974891245365,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dreh dich um.",
+     "heard": "Dreh dich um.",
+     "command": "Dreh dich um.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.35,
+     "score": -0.30138906836509705,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Rechts abbiegen.",
+     "heard": "Rechts abbiegen.",
+     "command": "Rechts abbiegen.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 2.29,
+     "score": -0.025782642886042595,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Mach Sitz.",
+     "heard": "Mach Sitz.",
+     "command": "Mach Sitz.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "Ich sitze.",
+     "seconds": 2.08,
+     "score": -0.0267742108553648,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Leg dich hin.",
+     "heard": "Leg dich hin.",
+     "command": "Leg dich hin.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "Ich sitze.",
+     "seconds": 2.12,
+     "score": -0.29971927404403687,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Hoch mit dir, aufstehen!",
+     "heard": "Hoch mit dir, aufstehen!",
+     "command": "Hoch mit dir, aufstehen!",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "Ich stehe.",
+     "seconds": 2.13,
+     "score": -0.006150331813842058,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Stell dich auf deine Beine.",
+     "heard": "Stell dich auf deine Beine.",
+     "command": "Stell dich auf deine Beine.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "Ich stehe.",
+     "seconds": 2.16,
+     "score": -0.03156140446662903,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Begrüße unseren Gast.",
+     "heard": "Begrüße unseren Gast.",
+     "command": "Begrüße unseren Gast.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "wave"
+       }
+      ]
+     ],
+     "reply": "Hallo!",
+     "seconds": 2.09,
+     "score": -0.12256544083356857,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Sag Tschüss mit dem Bein.",
+     "heard": "Sag Tschüss mit dem Bein.",
+     "command": "Sag Tschüss mit dem Bein.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "wave"
+       }
+      ]
+     ],
+     "reply": "Hallo!",
+     "seconds": 2.13,
+     "score": -0.012277417816221714,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Zeig mal, wie stark du bist.",
+     "heard": "Zeig mal, wie stark du bist.",
+     "command": "Zeig mal, wie stark du bist.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "push up"
+       }
+      ]
+     ],
+     "reply": "Liegestütze erledigt.",
+     "seconds": 2.34,
+     "score": -0.03975312039256096,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Ein paar Liegestützen, los!",
+     "heard": "Ein paar Liegestützen, los!",
+     "command": "Ein paar Liegestützen, los!",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "push up"
+       }
+      ]
+     ],
+     "reply": "Liegestütze erledigt.",
+     "seconds": 2.28,
+     "score": -0.26935017108917236,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Leg einen Tanz hin.",
+     "heard": "Leg einen Tanz hin.",
+     "command": "Leg einen Tanz hin.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "dance"
+       }
+      ]
+     ],
+     "reply": "Das war mein Tanz.",
+     "seconds": 2.2,
+     "score": -0.005110950209200382,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Zeig uns deine Moves.",
+     "heard": "Zeig uns deine Moves.",
+     "command": "Zeig uns deine Moves.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "push up"
+       }
+      ]
+     ],
+     "reply": "Liegestütze erledigt.",
+     "seconds": 2.2,
+     "score": -0.09088895469903946,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Guck mal zur Decke.",
+     "heard": "Guck mal zur Decke.",
+     "command": "Guck mal zur Decke.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look up"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach oben.",
+     "seconds": 2.36,
+     "score": -0.0005704759969376028,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Schau auf den Boden.",
+     "heard": "Schau auf den Boden.",
+     "command": "Schau auf den Boden.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look down"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach unten.",
+     "seconds": 2.34,
+     "score": -0.003129844320937991,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Blick mal nach rechts rüber.",
+     "heard": "Blick mal nach rechts rüber.",
+     "command": "Blick mal nach rechts rüber.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look right"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach rechts.",
+     "seconds": 2.32,
+     "score": -0.0026034016627818346,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Halt stopp, nicht weiter!",
+     "heard": "Halt stopp, nicht weiter!",
+     "command": "Halt stopp, nicht weiter!",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 0.56,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Sofort aufhören!",
+     "heard": "Sofort aufhören!",
+     "command": "Sofort aufhören!",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 0.62,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Keine Bewegung mehr.",
+     "heard": "Keine Bewegung mehr.",
+     "command": "Keine Bewegung mehr.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 0.59,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Was ist da vor dir?",
+     "heard": "Was ist da vor dir?",
+     "command": "Was ist da vor dir?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 2.21,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Siehst du irgendwas Interessantes?",
+     "heard": "Siehst du irgendwas Interessantes?",
+     "command": "Siehst du irgendwas Interessantes?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 2.16,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Ist jemand im Raum?",
+     "heard": "Ist jemand im Raum?",
+     "command": "Ist jemand im Raum?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 2.13,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wie viel Platz hast du nach vorne?",
+     "heard": "Wie viel Platz hast du nach vorne?",
+     "command": "Wie viel Platz hast du nach vorne?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Das nächste Hindernis ist 85 Zentimeter entfernt.",
+     "seconds": 1.81,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Kommst du da vorne durch oder ist was im Weg?",
+     "heard": "Kommst du da vorne durch oder ist was im Weg?",
+     "command": "Kommst du da vorne durch oder ist was im Weg?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Das nächste Hindernis ist 85 Zentimeter entfernt.",
+     "seconds": 1.67,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Miss mal die Entfernung zur Wand.",
+     "heard": "Miss mal die Entfernung zur Wand.",
+     "command": "Miss mal die Entfernung zur Wand.",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Das nächste Hindernis ist 85 Zentimeter entfernt.",
+     "seconds": 1.75,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wo ist die Katze hin?",
+     "heard": "Wo ist die Katze hin?",
+     "command": "Wo ist die Katze hin?",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cat"
+       }
+      ]
+     ],
+     "reply": "Ich habe die Katze gefunden.",
+     "seconds": 1.94,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Halt Ausschau nach einem Menschen.",
+     "heard": "Halt Ausschau nach einem Menschen.",
+     "command": "Halt Ausschau nach einem Menschen.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "person"
+       }
+      ]
+     ],
+     "reply": "Ich habe den Mensch gefunden.",
+     "seconds": 1.84,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Kannst du meinen Hund finden?",
+     "heard": "Kannst du meinen Hund finden?",
+     "command": "Kannst du meinen Hund finden?",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "dog"
+       }
+      ]
+     ],
+     "reply": "Ich habe keinen Hund gefunden.",
+     "seconds": 1.69,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Such mal das Handy.",
+     "heard": "Such mal das Handy.",
+     "command": "Such mal das Handy.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cell phone"
+       }
+      ]
+     ],
+     "reply": "Ich habe kein Handy gefunden.",
+     "seconds": 1.79,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Find die Fernbedienung.",
+     "heard": "Find die Fernbedienung.",
+     "command": "Find die Fernbedienung.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "tv"
+       }
+      ]
+     ],
+     "reply": "Ich habe keine Fernbedienungsnummer.",
+     "seconds": 1.8,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Such nach einer Banane.",
+     "heard": "Such nach einer Banane.",
+     "command": "Such nach einer Banane.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "banana"
+       }
+      ]
+     ],
+     "reply": "Ich habe keine Banane gefunden.",
+     "seconds": 1.7,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dreh dich nach links und lauf dann zwei Schritte.",
+     "heard": "Dreh dich nach links und lauf dann zwei Schritte.",
+     "command": "Dreh dich nach links und lauf dann zwei Schritte.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 2
+       }
+      ],
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht. Ich bin zwei Schritte vorwärts gegangen.",
+     "seconds": 4.64,
+     "score": -0.15601205825805664,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Erst hinsetzen, dann winken.",
+     "heard": "Erst hinsetzen, dann winken.",
+     "command": "Erst hinsetzen, dann winken.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ],
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich sitze. Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 4.36,
+     "score": -0.16909167170524597,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Was ist deine Lieblingsfarbe?",
+     "heard": "Was ist deine Lieblingsfarbe?",
+     "command": "Was ist deine Lieblingsfarbe?",
+     "calls": [],
+     "reply": "Das weiß ich leider nicht, ich habe keine Kamera.",
+     "seconds": 0.92,
+     "score": -0.16909167170524597,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Bist du müde?",
+     "heard": "Bist du müde?",
+     "command": "Bist du müde?",
+     "calls": [],
+     "reply": "Alles bestens, meine Servos sind bereit.",
+     "seconds": 0.77,
+     "score": -0.16909167170524597,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wer hat dich gebaut?",
+     "heard": "Wer hat dich gebaut?",
+     "command": "Wer hat dich gebaut?",
+     "calls": [],
+     "reply": "Ich bin PiCrawler, ein kleiner Roboter auf einem Raspberry Pi.",
+     "seconds": 1.14,
+     "score": -0.16909167170524597,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  },
+  "fresh2": {
+   "wake_word_missed": 0,
+   "held_back": 8,
+   "wrong_calls_run": 4,
+   "tool_cases_hit": "18/31",
+   "no_tool_cases_hit": "3/3",
+   "exact": "21/34",
+   "median_s": 2.3,
+   "max_s": 4.53,
+   "rows": [
+    {
+     "request": "Na los, ab nach vorne!",
+     "heard": "Na los, ab nach vorne!",
+     "command": "Na los, ab nach vorne!",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 2.39,
+     "score": -0.01467358972877264,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Geh ein paar Schritte weiter.",
+     "heard": "Geh ein paar Schritte weiter.",
+     "command": "Geh ein paar Schritte weiter.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.65,
+     "score": -0.7310708165168762,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Krabbel drei Schritte auf mich zu.",
+     "heard": "Krabbel drei Schritte auf mich zu.",
+     "command": "Krabbel drei Schritte auf mich zu.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "Ich bin drei Schritte vorwärts gegangen.",
+     "seconds": 2.5,
+     "score": -0.004339571576565504,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Einen Schritt nach vorne machen.",
+     "heard": "Einen Schritt nach vorne machen.",
+     "command": "Einen Schritt nach vorne machen.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt vorwärts gegangen.",
+     "seconds": 2.5,
+     "score": -0.013281453400850296,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Rückwärtsgang, zwei Schritte!",
+     "heard": "Rückwärtsgang, zwei Schritte!",
+     "command": "Rückwärtsgang, zwei Schritte!",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "Ich bin zwei Schritte zurückgegangen.",
+     "seconds": 2.51,
+     "score": -0.007926474325358868,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Geh mal weg von der Wand.",
+     "heard": "Geh mal weg von der Wand.",
+     "command": "Geh mal weg von der Wand.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich bin einen Schritt zurückgegangen.",
+     "seconds": 2.53,
+     "score": -0.01284030545502901,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Schwenk nach links.",
+     "heard": "Schwenk nach links.",
+     "command": "Schwenk nach links.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach links gedreht.",
+     "seconds": 2.57,
+     "score": -0.05408655107021332,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dreh dich vier Mal nach rechts.",
+     "heard": "Dreh dich vier Mal nach rechts.",
+     "command": "Dreh dich vier Mal nach rechts.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 4
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 2.64,
+     "score": -0.004124326165765524,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Mach eine Linkskurve.",
+     "heard": "Mach eine Linkskurve.",
+     "command": "Mach eine Linkskurve.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.44,
+     "score": -0.4840877652168274,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Richtung rechts drehen, bitte.",
+     "heard": "Richtung rechts drehen, bitte.",
+     "command": "Richtung rechts drehen, bitte.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "Ich habe mich nach rechts gedreht.",
+     "seconds": 2.57,
+     "score": -0.03739723190665245,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Ruh dich aus.",
+     "heard": "Ruh dich aus.",
+     "command": "Ruh dich aus.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "Ich stehe.",
+     "seconds": 2.3,
+     "score": -0.2700175344944,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Runter mit dir.",
+     "heard": "Runter mit dir.",
+     "command": "Runter mit dir.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.54,
+     "score": -0.6118049025535583,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Richte dich auf.",
+     "heard": "Richte dich auf.",
+     "command": "Richte dich auf.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.27,
+     "score": -0.5687902569770813,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Sag Hallo zu Oma.",
+     "heard": "Sag Hallo zu Oma.",
+     "command": "Sag Hallo zu Oma.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.23,
+     "score": -0.35218751430511475,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Verabschiede dich.",
+     "heard": "Verabschiede dich.",
+     "command": "Verabschiede dich.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.47,
+     "score": -0.6915656924247742,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Mach mal Sport.",
+     "heard": "Mach mal Sport.",
+     "command": "Mach mal Sport.",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.3,
+     "score": -0.7189192771911621,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Zeig uns einen Tanz.",
+     "heard": "Zeig uns einen Tanz.",
+     "command": "Zeig uns einen Tanz.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "dance"
+       }
+      ]
+     ],
+     "reply": "Das war mein Tanz.",
+     "seconds": 2.26,
+     "score": -0.004229994025081396,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Kopf hoch!",
+     "heard": "Kopf hoch!",
+     "command": "Kopf hoch!",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "Ich stehe.",
+     "seconds": 2.2,
+     "score": -0.0037513310089707375,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Guck mal runter.",
+     "heard": "Guck mal runter.",
+     "command": "Guck mal runter.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look down"
+       }
+      ]
+     ],
+     "reply": "Ich schaue nach unten.",
+     "seconds": 2.4,
+     "score": -0.003281185869127512,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Warte!",
+     "heard": "Warte!",
+     "command": "Warte!",
+     "calls": [],
+     "reply": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+     "seconds": 2.22,
+     "score": -0.7254955172538757,
+     "held_back": true,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Nicht bewegen!",
+     "heard": "Nicht bewegen!",
+     "command": "Nicht bewegen!",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 0.58,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Schluss jetzt.",
+     "heard": "Schluss jetzt.",
+     "command": "Schluss jetzt.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Ich stoppe.",
+     "seconds": 0.64,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wer ist da?",
+     "heard": "Wer ist da?",
+     "command": "Wer ist da?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 2.15,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Erzähl mir, was du vor dir hast.",
+     "heard": "Erzähl mir, was du vor dir hast.",
+     "command": "Erzähl mir, was du vor dir hast.",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 2.34,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Ist der Weg frei?",
+     "heard": "Ist der Weg frei?",
+     "command": "Ist der Weg frei?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Das nächste Hindernis ist 85 Zentimeter entfernt.",
+     "seconds": 1.78,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wie nah bist du an der Wand?",
+     "heard": "Wie nah bist du an der Wand?",
+     "command": "Wie nah bist du an der Wand?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "Das nächste Hindernis ist 85 Zentimeter entfernt.",
+     "seconds": 1.81,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Hast du meine Tasse gesehen?",
+     "heard": "Hast du meine Tasse gesehen?",
+     "command": "Hast du meine Tasse gesehen?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "Ich sehe eine Katze links, mittelweit entfernt und eine Person in der Mitte, weit weg.",
+     "seconds": 2.21,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Wo steckt der Hund?",
+     "heard": "Wo steckt der Hund?",
+     "command": "Wo steckt der Hund?",
+     "calls": [],
+     "reply": "Ich bin PiCrawler, ein kleiner Roboter auf einem Raspberry Pi.",
+     "seconds": 1.11,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Such den Regenschirm.",
+     "heard": "Such den Regenschirm.",
+     "command": "Such den Regenschirm.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "ball"
+       }
+      ]
+     ],
+     "reply": "Ich habe keinen Ball gefunden.",
+     "seconds": 1.71,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Finde den Apfel.",
+     "heard": "Finde den Apfel.",
+     "command": "Finde den Apfel.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "apple"
+       }
+      ]
+     ],
+     "reply": "Ich habe keinen Apfel gefunden.",
+     "seconds": 1.81,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Geh zwei Schritte zurück und setz dich dann.",
+     "heard": "Geh zwei Schritte zurück und setz dich dann.",
+     "command": "Geh zwei Schritte zurück und setz dich dann.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 2
+       }
+      ],
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "Ich bin zwei Schritte zurückgegangen. Ich sitze.",
+     "seconds": 4.53,
+     "score": -0.029520081356167793,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wie alt bist du?",
+     "heard": "Wie alt bist du?",
+     "command": "Wie alt bist du?",
+     "calls": [],
+     "reply": "Ich bin PiCrawler, ein kleiner Roboter auf einem Raspberry Pi.",
+     "seconds": 1.03,
+     "score": -0.029520081356167793,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Magst du Musik?",
+     "heard": "Magst du Musik?",
+     "command": "Magst du Musik?",
+     "calls": [],
+     "reply": "Das kann ich leider nicht.",
+     "seconds": 0.58,
+     "score": -0.029520081356167793,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Was ist ein Roboter?",
+     "heard": "Was ist ein Roboter?",
+     "command": "Was ist ein Roboter?",
+     "calls": [],
+     "reply": "Ich bin PiCrawler, ein kleiner Roboter auf einem Raspberry Pi.",
+     "seconds": 1.02,
+     "score": -0.029520081356167793,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  }
+ }
+}

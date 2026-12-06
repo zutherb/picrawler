@@ -112,7 +112,8 @@ shape the data). With `--whisper` each command is spoken as "Krabbler,
 | round 1 | text | 17 | 32 | 19 | 7/9 | 1.3 s |
 | round 1 | speech | 10 | 23 | 14 | 6/9 | 1.3 s |
 | round 2 | text | 17 | 44 | **20** | 9/9 | 1.2 s |
-| round 2 | speech | (running) | | | | |
+| round 2 | speech | 11 | 34 | 17 | 8/9 | 1.2 s |
+| round 2 + confidence check | text | 17 | 43 | 18 (8 held back) | 9/9 | 2.2 s |
 
 (`results/brain-*.json`; speech: 9 of 104 wake words lost, 7 of them as
 "Krabble", before the agent's wake-word matching became fuzzy.)
@@ -134,6 +135,11 @@ Findings:
   meaning. Wrong calls include unsafe ones: "Warte!" -> sit,
   "Verabschiede dich" -> walk backward, "Mach eine Linkskurve" -> walk
   forward.
+- **Confidence check** (`min_score`, default -0.3): before a movement the
+  model's log-probability of its own call is measured with
+  `Session.run_text_scoring` (decoding returns no scores; ~1 s). On FRESH2
+  wrong calls that ran dropped from 10 to 4, 2 right ones were held back,
+  the median went from 1.2 to 2.2 s.
 - Consequences: stop words must not depend on the model (the agent's fast
   path); variety has to come from many more, independently written
   phrasings; whisper's errors belong in the training data

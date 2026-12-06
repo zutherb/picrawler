@@ -3,7 +3,7 @@ import unittest
 
 from services.agent.agent import Agent
 from services.agent.brains import BrainUnavailable, KeywordBrain
-from services.agent.functiongemma import (FunctionGemmaBrain, confirmation, declaration, parse, prefix,
+from services.agent.functiongemma import (NOT_SURE, FunctionGemmaBrain, confirmation, declaration, parse, prefix,
                                           response_turn, user_turn)
 from services.agent.tools import build_tools
 from tests.test_agent import make_world
@@ -26,6 +26,10 @@ class FakeSession:
                 return types.SimpleNamespace(texts=[output])
         return types.SimpleNamespace(texts=["?"])
 
+    def run_text_scoring(self, targets):
+        self.engine.scored.append(self.prefilled + targets[0])
+        return types.SimpleNamespace(scores=[self.engine.score])
+
     def clone(self):
         return FakeSession(self.engine, self.prefilled)
 
@@ -37,6 +41,8 @@ class FakeEngine:
     def __init__(self, script):
         self.script = script            # [(end of prompt, model output)]
         self.decoded = []
+        self.scored = []
+        self.score = -0.01
 
     def create_session(self, **kwargs):
         return FakeSession(self)
@@ -120,6 +126,27 @@ class FunctionGemmaBrainTest(unittest.TestCase):
                             ("<end_function_response>", "Das darf ich gerade nicht.")])
         self.assertEqual(brain.ask("Dreh dich nach links."), "Das darf ich gerade nicht.")
         self.assertIn("The body refused: locked out.", self.engine.decoded[1])
+
+    def test_unsure_movement_does_not_run(self):
+        brain = self.brain([("model\n", call("walk", direction="backward", steps=1))])
+        self.engine.score = -0.69
+        self.assertEqual(brain.ask("Verabschiede dich."), NOT_SURE)
+        self.assertEqual(self.body.actions(), [])
+        self.assertTrue(self.engine.scored[0].endswith(call("walk", direction="backward", steps=1)))
+        brain = self.brain([("model\n", call("walk", direction="backward", steps=1))], unsure="next")
+        self.engine.score = -0.69
+        with self.assertRaises(BrainUnavailable):
+            brain.ask("x")
+        brain = self.brain([("model\n", call("walk", direction="backward", steps=1))], min_score=None)
+        self.engine.score = -0.69
+        brain.ask("Verabschiede dich.")
+        self.assertEqual(self.body.actions(), [("backward", 1)])
+
+    def test_only_movements_are_scored(self):
+        brain = self.brain([("model\n", call("stop"))])
+        self.engine.score = -5.0
+        self.assertEqual(brain.ask("Halt"), "Ich stoppe.")
+        self.assertEqual(self.engine.scored, [])
 
     def test_chat_answered_or_handed_on(self):
         script = [("model\n", "Ich heiße PiCrawler.")]
