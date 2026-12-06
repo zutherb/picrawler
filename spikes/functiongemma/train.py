@@ -63,6 +63,7 @@ def main():
     parser.add_argument("--bf16", action="store_true", help="bf16 autocast (weights and optimizer stay fp32)")
     parser.add_argument("--max-steps", type=int, default=0, help="stop after N optimizer steps (speed test)")
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--device", default="auto", help="auto: cuda (also ROCm), then mps, then cpu")
     args = parser.parse_args()
 
     import math
@@ -88,7 +89,9 @@ def main():
     evals = [encode(d) for d in data["eval"]][:200]
     print("train pairs %d, eval pairs %d, longest %d tokens" % (len(train), len(evals), max(len(t) for t, _ in train)))
 
-    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    from evaluate import pick_device
+    device = pick_device(torch, args.device)
+    print("device", device, torch.cuda.get_device_name(0) if device == "cuda" else "", flush=True)
     model = AutoModelForCausalLM.from_pretrained(args.base, dtype=torch.float32, attn_implementation="eager").to(device)
     model.config.pad_token_id = tokenizer.pad_token_id
 
@@ -112,7 +115,7 @@ def main():
             target[i, keep - n:] = torch.tensor(ids[-n:])
         positions = (mask.cumsum(-1) - 1).clamp(min=0)
         x, mask, positions, target = x.to(device), mask.to(device), positions.to(device), target.to(device)
-        with torch.autocast(device_type=device, dtype=torch.bfloat16, enabled=args.bf16):
+        with torch.autocast(device_type=device.split(":")[0], dtype=torch.bfloat16, enabled=args.bf16):
             logits = model(input_ids=x, attention_mask=mask, position_ids=positions, logits_to_keep=keep + 1).logits[:, :-1]
         return torch.nn.functional.cross_entropy(logits.reshape(-1, logits.shape[-1]).float(), target.reshape(-1),
                                                  ignore_index=-100)

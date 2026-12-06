@@ -145,6 +145,15 @@ Findings:
   phrasings; whisper's errors belong in the training data
   (`asr_noise.py`, 382 of 600 transcribed so far).
 
+## Round 3: handed over
+
+Data: templates + ~1900 phrasings from a second author (`gen_llm.py`,
+`data/llm_phrases.jsonl`) + training commands as whisper heard them
+(`asr_noise.py`, `data/asr_heard.jsonl`). Training runs on another machine
+with `run_round.sh`, see `HANDOVER.md`. Round 2 on the Mac in fp32 gives the
+same scores as int8 on the Pi (`results/round2-mac/eval.json`), so
+`evaluate.py` on the training machine is comparable.
+
 ## Setup (Mac, Apple Silicon)
 
 ```bash
