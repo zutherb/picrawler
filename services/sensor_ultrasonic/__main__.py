@@ -23,7 +23,11 @@ class RealSonar:
         self._sonar = Ultrasonic(Pin(trig), Pin(echo), timeout=timeout)
 
     def read(self):
-        return self._sonar.read()
+        # One attempt per tick: robot_hat busy-waits on the echo pin, and its
+        # default of 10 retries kept a whole core at ~90 % whenever echoes
+        # were lost (the Pi 5 reached 94 C and dropped its NVMe). A missed
+        # reading is skipped; the next tick comes 1/rate_hz later anyway.
+        return self._sonar.read(times=1)
 
 
 class FakeSonar:
