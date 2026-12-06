@@ -77,7 +77,7 @@ sudo systemctl stop picrawler.target
 | `picrawler_agent_model_url` | `""` | `.litertlm` download URL (Gemma 4 E2B); empty = keyword parser only |
 | `picrawler_agent_command_model_src` | `""` | local path of the fine-tuned FunctionGemma `.litertlm` (`spikes/functiongemma/`), copied to the Pi; fast command brain tried before Gemma 4 |
 | `picrawler_agent_remote_url` | `""` | optional OpenAI-compatible server in the LAN, tried first |
-| `picrawler_speech_asr` | `vosk` | recognizer of the speech sensor: `vosk` (Vosk small German model with the word list `services/sensor_speech/vosk_words_de.json`, 0.17 s per command) or `whisper` (whisper-server) |
+| `picrawler_speech_asr` | `vosk` | recognizer of the speech sensor: `vosk` (Vosk small German model with the sentence grammar `services/sensor_speech/vosk_grammar_de.json`, 0.17 s per command) or `whisper` (whisper-server) |
 | `picrawler_whisper_model_url` | ggml-base | `ggml-small.bin` for better German, about 3x slower |
 | `mosquitto_users` | body, arbiter, sensors, ui | MQTT accounts with role → ACL |
 | `mosquitto_listen_address` | `127.0.0.1` | non-local only with `mosquitto_allow_plaintext_remote: true` (no TLS yet) |

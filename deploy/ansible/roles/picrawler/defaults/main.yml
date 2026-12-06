@@ -221,8 +221,11 @@ picrawler_sensor_settings:
     language: "{{ picrawler_speech_language }}"
     asr: "{{ picrawler_speech_asr }}"
     vosk_model: "{{ picrawler_speech_dir }}/{{ picrawler_vosk_model_url | basename | regex_replace('\\.zip$', '') }}"
-    # only the words of the training data; regenerate with spikes/functiongemma/vosk_asr.py vocab
-    vosk_words: "{{ picrawler_src_dir }}/services/sensor_speech/vosk_words_de.json"
+    # whole command sentences from the training templates (Vosk hears
+    # "such die katze", not "sorge katze"); regenerate with
+    # spikes/functiongemma/phrase_asr.py grammar. vosk_words_de.json is the
+    # older plain word list.
+    vosk_words: "{{ picrawler_src_dir }}/services/sensor_speech/vosk_grammar_de.json"
     whisper_url: http://127.0.0.1:8082/inference
     # the robot's names as context, so whisper writes the wake word right
     # (no command words here, they get hallucinated into short utterances)

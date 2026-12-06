@@ -88,7 +88,7 @@ class WhisperServer:
 
 
 def load_words(path):
-    """Word list for VoskAsr: a JSON array of lowercase words."""
+    """Grammar for VoskAsr: a JSON array of lowercase words or sentences."""
     with open(path, encoding="utf-8") as fh:
         words = json.load(fh)
     if not isinstance(words, list) or not all(isinstance(w, str) for w in words):
@@ -97,10 +97,13 @@ def load_words(path):
 
 
 class VoskAsr:
-    """words: the only words Vosk may hear (plus "[unk]" for anything else).
-    That keeps it from hearing "Preischritte"; words outside the list, e.g.
-    a new object name, come out as nothing. Vosk writes lowercase without
-    punctuation, which the wake word check and the command model accept."""
+    """words: the grammar, words or whole sentences (plus "[unk]" for
+    anything else). Vosk builds a language model from the entries, so with
+    sentences it prefers word orders that occur in them ("such die katze",
+    not "sorge katze") but can still combine them. That keeps it from
+    hearing "Preischritte"; words outside the entries, e.g. a new object
+    name, come out as nothing. Vosk writes lowercase without punctuation,
+    which the wake word check and the command model accept."""
 
     name = "vosk"
 

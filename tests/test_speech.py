@@ -197,6 +197,15 @@ class VoskTest(unittest.TestCase):
         for word in ("krabbler", "stopp", "dreh", "links", "rechts", "schritte", "liegestütze"):
             self.assertIn(word, words)
 
+    def test_shipped_sentence_grammar(self):
+        entries = load_words(os.path.join(os.path.dirname(__file__), "..", "services", "sensor_speech",
+                                          "vosk_grammar_de.json"))
+        # wake word forms the small model knows, commands and chat questions
+        for entry in ("krabble", "krabbel", "roboter", "schau nach unten", "such den hund", "halt",
+                      "mach liegestütze", "wie geht es dir"):
+            self.assertIn(entry, entries)
+        self.assertEqual(len(entries), len(set(entries)))
+
 
 if __name__ == "__main__":
     unittest.main()

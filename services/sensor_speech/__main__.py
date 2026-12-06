@@ -90,7 +90,8 @@ class FakeMicrophone:
 
 
 def make_asr(s):
-    """[sensor] asr = "whisper" (default) or "vosk" with vosk_model and an optional vosk_words file."""
+    """[sensor] asr = "whisper" (default) or "vosk" with vosk_model and an optional vosk_words
+    file (JSON array of words or whole sentences, see VoskAsr)."""
     if s.get("asr", "whisper") == "vosk":
         words = load_words(s["vosk_words"]) if s.get("vosk_words") else None
         return VoskAsr(s["vosk_model"], words)
