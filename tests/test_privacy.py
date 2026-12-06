@@ -114,6 +114,7 @@ class FaceBlurTest(unittest.TestCase):
         self.assertEqual(blur.apply(noise(), 1.2), "blank")
 
 
+@unittest.skipIf(np is None, "numpy not installed")
 class PeopleTest(unittest.TestCase):
 
     def test_head_region(self):

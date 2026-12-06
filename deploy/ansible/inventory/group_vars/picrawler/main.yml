@@ -30,6 +30,9 @@ picrawler_agent_model_sha256: 181938105e0eefd105961417e8da75903eacda102c4fce9ce9
 # README.md), tried before Gemma 4. Built on this Mac with run_round.sh
 # round4-mac; work/ is not in git, so the file must exist here.
 picrawler_agent_command_model_src: "{{ playbook_dir }}/../../spikes/functiongemma/work/round4-mac/litertlm/picrawler-functiongemma_q8_ekv1024.litertlm"
+# FunctionGemma answers chat itself (3/3 on the recorded chat tasks, ~1.5 s)
+# instead of handing it to Gemma 4, which is slow and heats the Pi.
+picrawler_agent_command_chat: self
 
 # Bluetooth speaker for the voice (Anker Soundcore Mini), via BlueALSA.
 picrawler_bluetooth_speaker: "00:E0:4C:5B:0C:4F"
