@@ -96,6 +96,11 @@ picrawler_display_pip_packages:
 
 # BNO085 9-DOF IMU on I2C (sensor-imu). Off until the module is wired.
 picrawler_imu_enabled: false
+
+# Robot HAT buttons and LED (sensor-hat). Needs vault_mqtt_password_sensor_hat.
+picrawler_hat_enabled: false
+# Arbiter safety rule: pressing USR stops whatever runs
+picrawler_hat_usr_stop: true
 picrawler_imu_pip_packages:
   - adafruit-blinka
   - adafruit-circuitpython-bno08x
@@ -197,6 +202,13 @@ picrawler_sensor_settings:
     upside_down: false     # chip facing the floor
     roll_offset_deg: 0     # readings while standing on a level floor
     pitch_offset_deg: 0
+  hat:
+    rate_hz: 5             # button state; changes go out at once
+    button_names: [usr, rst]
+    button_pins: [SW, RST] # robot_hat names: GPIO25, GPIO16
+    pressed_level: 0       # pulled up, 0 while pressed
+    long_press_s: 2.0
+    led_pin: LED           # GPIO26
   gamepad:
     rate_hz: 10
     device_name: ""        # substring of the pad name; empty = first gamepad found

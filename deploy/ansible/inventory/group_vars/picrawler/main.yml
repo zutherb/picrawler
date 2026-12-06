@@ -10,10 +10,15 @@ picrawler_services_start: true
 picrawler_sensors: >-
   {{ ['ultrasonic', 'gamepad']
      + (['speech'] if picrawler_speech_enabled | default(true) | bool else [])
-     + (['imu'] if picrawler_imu_enabled | default(false) | bool else []) }}
+     + (['imu'] if picrawler_imu_enabled | default(false) | bool else [])
+     + (['hat'] if picrawler_hat_enabled | default(false) | bool else []) }}
 
 # BNO085 IMU (sensor-imu), off until the module is wired; see services/README.md.
 # picrawler_imu_enabled: true
+
+# Robot HAT buttons and LED (sensor-hat): USR stops, the LED shows the state.
+# Add vault_mqtt_password_sensor_hat to vault.yml first.
+# picrawler_hat_enabled: true
 
 # Voice stack (USB microphone, whisper.cpp, agent, Piper). See docs section 9.
 # picrawler_speech_enabled: true
@@ -29,12 +34,18 @@ picrawler_bluetooth_speaker: "00:E0:4C:5B:0C:4F"
 # MQTT accounts. Passwords come from vault.yml (see vault.example.yml).
 mosquitto_users: >-
   {{ picrawler_mqtt_users
-     + (picrawler_mqtt_users_imu if picrawler_imu_enabled | default(false) | bool else []) }}
+     + (picrawler_mqtt_users_imu if picrawler_imu_enabled | default(false) | bool else [])
+     + (picrawler_mqtt_users_hat if picrawler_hat_enabled | default(false) | bool else []) }}
 picrawler_mqtt_users_imu:
   - name: sensor-imu
     role: sensor
     sensor: imu
     password: "{{ vault_mqtt_password_sensor_imu }}"
+picrawler_mqtt_users_hat:
+  - name: sensor-hat
+    role: sensor
+    sensor: hat
+    password: "{{ vault_mqtt_password_sensor_hat }}"
 picrawler_mqtt_users:
   - name: body
     role: body

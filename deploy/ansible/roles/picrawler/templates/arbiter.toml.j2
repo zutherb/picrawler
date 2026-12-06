@@ -25,6 +25,18 @@ priority = "safety"
 cooldown_s = 0.5
 median_of = 5
 {% endif %}
+{% if picrawler_hat_enabled | bool and picrawler_hat_usr_stop | bool %}
+
+# USR button on the Robot HAT (services.sensor_hat): stop whatever runs.
+[[rule]]
+name = "button_stop"
+when = "sensor/hat/buttons"
+condition = "usr == 1"
+then = { kind = "stop", reason = "button" }
+priority = "safety"
+cooldown_s = 1.0
+median_of = 1
+{% endif %}
 
 # Gamepad control (services.sensor_gamepad). Pauses wander while in use.
 [manual]

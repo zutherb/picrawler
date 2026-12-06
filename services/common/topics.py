@@ -79,6 +79,8 @@ ACL = {
 SENSOR_EXTRA = {
     "vision": [(READ, "vision/mode"), (READ, "vision/privacy")],
     "speech": [(READ, "voice/speaking")],
+    # the Robot HAT's LED shows the robot's state
+    "hat": [(READ, "status"), (READ, "state/motion"), (READ, "state/battery"), (READ, "agent/status")],
 }
 
 

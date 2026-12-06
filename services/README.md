@@ -10,6 +10,7 @@ this (units from `deploy/ansible`). Background: `docs/target-architecture.md`.
 | `services.arbiter` | sensor readings and requests → commands: rules, heartbeat, gamepad/remote, look-around scan (local map), agent goals, optional "wander" | `arbiter` |
 | `services.sensor_ultrasonic` | measures and publishes the distance | `sensor-ultrasonic` |
 | `services.sensor_imu` | BNO085 9-DOF IMU: roll, pitch, yaw, tilt, gyro, acceleration (off by default) | `sensor-imu` |
+| `services.sensor_hat` | Robot HAT USR and RST buttons as facts (press, release, long press), the HAT's LED as status light (off by default) | `sensor-hat` |
 | `services.sensor_gamepad` | reads any Bluetooth/USB gamepad via evdev, publishes both sticks, D-pad and buttons (raw HID for pads whose D-pad evdev misses, e.g. the Nimbus) | `sensor-gamepad` |
 | `services.vision` | camera, MJPEG stream on 127.0.0.1:8081 with faces blurred before encoding (also the head end of "person" detections, for faces the face model misses; blanked if face detection fails), object detection on the Coral (with bearing and floor distance), free floor ahead for the local map | `sensor-vision` |
 | `services.web` | login, live video with boxes and a face-blur switch (off: admins only), video recording to MP4 with a Videos tab (admins only; the detections are kept as a box track and drawn over the video), System tab (last hour of CPU, temperatures, TPU busy, memory, network, battery, vision, under-voltage and Robot HAT I2C timeouts; in memory only), object log, emergency stop, agent input, admin (Bluetooth, vision mode, services, metrics), MQTT debug page | `ui` |
@@ -129,6 +130,25 @@ wire SDA to D0 and SCL to D1, reboot, check with `i2cdetect -y 3` and set
 `bus: 3` in `picrawler_sensor_settings.imu`. (D2/D3 are taken by the
 ultrasonic sensor.)
 
+## Robot HAT buttons and LED
+
+`services.sensor_hat` polls the USR (GPIO25) and RST (GPIO16) buttons at
+50 Hz and publishes `sensor/hat/buttons` (`{"usr": 0|1, "rst": 0|1, "led"}`,
+5 Hz and on every change) and `sensor/hat/event` (`press`, `release` with
+`held_s`, `long_press` after 2 s). Like every sensor it never sends
+commands: with `picrawler_hat_usr_stop` (default) the arbiter has a safety
+rule `button_stop` (`usr == 1` -> stop). RST has no meaning yet.
+
+The LED shows the robot's state from `status`, `state/motion`,
+`state/battery` and `agent/status`: solid while a button is held, fast
+blink when the body is offline, double blink on a low battery, solid while
+a motion runs or the agent works, a short blip every 2 s when all is fine.
+
+Enable it with `picrawler_hat_enabled: true` and a
+`vault_mqtt_password_sensor_hat` in `vault.yml`. Pins and the pressed level
+are in `picrawler_sensor_settings.hat`. Try it without hardware:
+`python -m services.sensor_hat --config /dev/null --fake`.
+
 ## Voice and agent
 
 Speak with the wake word first: "Crawler, geh zwei Schritte vorwärts",
@@ -215,6 +235,8 @@ they run alone. Requires `paho-mqtt>=2`, plus `aiohttp` for the web UI.
   `tipped_over`, repeated every 0.5 s while it lies there, so the 1 s
   lockout holds until it is upright again. Unlike the obstacle stop this
   lives only in the arbiter.
+- With the Robot HAT node: pressing USR → `cmd/stop` with reason `button`,
+  repeated every second while it is held. Only in the arbiter.
 - Precedence of goal sources in the arbiter: gamepad/remote > scan > agent >
   wander. None of them beats the safety stop.
 - Broker rights per service are defined in `services/common/topics.py`.

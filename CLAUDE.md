@@ -28,7 +28,7 @@ services/         # python -m services.<name> --config x.toml [--fake]; needs Py
   common/         # config, paho wrapper (Bus), schema validation
   body/           # BodyAdapter: MQTT <-> executor, watchdog
   arbiter/        # Arbiter: rules, heartbeat, Manual > Scan (scan.py, local map) > AgentGoals > Wander
-  sensor_ultrasonic/, sensor_gamepad/, sensor_imu/ (BNO085, attitude.py = pure quaternion math)
+  sensor_ultrasonic/, sensor_gamepad/, sensor_imu/ (BNO085, attitude.py = pure quaternion math), sensor_hat/ (HAT buttons + status LED, logic.py)
   vision/         # camera, MJPEG on 127.0.0.1:8081, Edge TPU detector; geometry.py + floor.py (floor edge for the map); privacy.py blurs faces before encoding, fail-closed
   web/            # aiohttp UI: login, SSE, object log, admin (+ hardware.py check), recorder.py (stream -> ffmpeg -> MP4 + box track, Videos tab), metrics.py (in-memory history for the System tab); static/ has no inline JS (CSP); --fake --demo replays rl_coral/demo_kitchen.py
   sensor_speech/  # mic + VAD + whisper-server client; agent/ (World, tools, brains, functiongemma.py = fast command brain); voice/ (Piper)

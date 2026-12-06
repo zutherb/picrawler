@@ -55,3 +55,8 @@ mosquitto_acl_sensor:
     - {access: read, topic: "vision/privacy"}
   speech:
     - {access: read, topic: "voice/speaking"}
+  hat:
+    - {access: read, topic: "status"}
+    - {access: read, topic: "state/motion"}
+    - {access: read, topic: "state/battery"}
+    - {access: read, topic: "agent/status"}
