@@ -22,6 +22,7 @@ from services.display.sysinfo import parse_wireless
 THERMAL = "/sys/class/thermal/thermal_zone0/temp"
 CPUFREQ = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"
 TPU_TEMP = "/sys/class/apex/apex_0/temp"
+HWMON = "/sys/class/hwmon"
 NVME = "/mnt/picrawler-data"
 I2C_TIMEOUT = "controller timed out"
 
@@ -40,6 +41,18 @@ def read_number(path, scale=1.0, digits=1):
         return round(int(text.strip()) * scale, digits)
     except (AttributeError, ValueError):
         return None
+
+
+def nvme_temp(root=HWMON):
+    """The NVMe's composite temperature in C (temp1 of the hwmon named "nvme"), None without one."""
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return None
+    for name in names:
+        if (read_text(os.path.join(root, name, "name")) or "").strip() == "nvme":
+            return read_number(os.path.join(root, name, "temp1_input"), 0.001)
+    return None
 
 
 def parse_net_dev(text):
@@ -131,6 +144,7 @@ class Sampler:
         s["cpu_temp"] = read_number(THERMAL, 0.001)
         s["cpu_mhz"] = read_number(CPUFREQ, 0.001, 0)
         s["tpu_temp"] = read_number(TPU_TEMP, 0.001)
+        s["nvme_temp"] = nvme_temp()
         for name, path in (("sd", "/"), ("nvme", self.nvme if self.nvme and os.path.ismount(self.nvme) else None)):
             d = disk(path) if path else None
             s["disk_" + name] = d["percent"] if d else None
@@ -218,7 +232,8 @@ class FakeSampler:
         return {"ts": time.time(), "cpu": round(25 + 15 * wave + r.random() * 10, 1), "load": round(1.2 + wave, 2),
                 "mem": round(41 + r.random(), 1), "mem_used": int(3.3 * 2 ** 30), "mem_total": 8 * 2 ** 30, "swap_used": 0,
                 "cpu_temp": round(55 + 6 * wave, 1), "cpu_mhz": 2400 if wave > -0.5 else 1500,
-                "tpu_temp": round(58 + 3 * wave, 1), "disk_sd": 11.0, "disk_sd_used": int(6.2 * 2 ** 30), "disk_sd_total": 58 * 2 ** 30,
+                "tpu_temp": round(58 + 3 * wave, 1),
+                "nvme_temp": round(38 + 2 * wave, 1), "disk_sd": 11.0, "disk_sd_used": int(6.2 * 2 ** 30), "disk_sd_total": 58 * 2 ** 30,
                 "disk_sd_free": 50 * 2 ** 30, "disk_nvme": 1.7, "disk_nvme_used": int(3.8 * 2 ** 30),
                 "disk_nvme_total": 234 * 2 ** 30, "disk_nvme_free": 218 * 2 ** 30,
                 "net_rx": int(40000 + 30000 * r.random()), "net_tx": int(900000 + 400000 * r.random()),

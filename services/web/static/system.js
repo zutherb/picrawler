@@ -27,6 +27,7 @@ const level = (v, warn, bad, lowIsBad = false) => {
 const CHARTS = [
   { title: "CPU usage", unit: "%", min: 0, max: 100, series: [["CPU", "cpu", "s1"]], digits: 0 },
   { title: "Temperature", unit: "°C", min: 30, series: [["CPU", "cpu_temp", "s1"], ["TPU", "tpu_temp", "s2"]], digits: 1 },
+  { title: "SSD temperature", unit: "°C", min: 30, series: [["NVMe", "nvme_temp", "s1"]], digits: 1 },
   { title: "Memory used", unit: "%", min: 0, max: 100, series: [["RAM", "mem", "s1", ["mem_used", "mem_total"]]], digits: 0 },
   { title: "Disk used", unit: "%", min: 0, max: 100, digits: 0,
     series: [["SD", "disk_sd", "s1", ["disk_sd_used", "disk_sd_total"]], ["NVMe", "disk_nvme", "s2", ["disk_nvme_used", "disk_nvme_total"]]] },
@@ -56,6 +57,7 @@ function tileSpecs(s) {
     ["CPU", fmt(s.cpu, 0, " %"), level(s.cpu, 70, 90), s.load == null ? null : `load ${s.load.toFixed(2)}`],
     ["CPU temperature", fmt(s.cpu_temp, 1, " °C"), level(s.cpu_temp, 70, 80), s.cpu_mhz == null ? null : `${s.cpu_mhz} MHz`],
     ["TPU temperature", fmt(s.tpu_temp, 1, " °C"), level(s.tpu_temp, 75, 85), null],
+    ["SSD temperature", fmt(s.nvme_temp, 1, " °C"), level(s.nvme_temp, 65, 75), null],
     ["TPU busy", fmt(s.tpu_busy, 0, " %"), level(s.tpu_busy, 80, 95),
      s.inferences_hz == null ? null : `${fmt(s.inferences_hz, 0)} inferences/s`],
     ["Memory", fmt(s.mem, 0, " %"), level(s.mem, 75, 90),
@@ -262,7 +264,8 @@ function renderCharts() {
 // --- table: header once, rows replaced ---
 
 const COLS = [["time", (s) => new Date(s.ts * 1000).toLocaleTimeString()], ["CPU %", (s) => fmt(s.cpu)],
-  ["CPU °C", (s) => fmt(s.cpu_temp, 1)], ["TPU °C", (s) => fmt(s.tpu_temp, 1)], ["TPU %", (s) => fmt(s.tpu_busy)],
+  ["CPU °C", (s) => fmt(s.cpu_temp, 1)], ["TPU °C", (s) => fmt(s.tpu_temp, 1)],
+  ["SSD °C", (s) => fmt(s.nvme_temp, 1)], ["TPU %", (s) => fmt(s.tpu_busy)],
   ["RAM %", (s) => fmt(s.mem)], ["SD %", (s) => fmt(s.disk_sd)], ["NVMe %", (s) => fmt(s.disk_nvme)],
   ["down", (s) => rate(s.net_rx)], ["up", (s) => rate(s.net_tx)], ["battery V", (s) => fmt(s.battery_v, 2)],
   ["inference ms", (s) => fmt(s.inference_ms, 1)], ["Wi-Fi dBm", (s) => fmt(s.wifi_dbm)],
