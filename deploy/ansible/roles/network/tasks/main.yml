@@ -23,6 +23,40 @@
     name: [iw]
     state: present
 
+- name: Switch Wi-Fi power saving off (brcmfmac drops connections with it)
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/picrawler-wifi-powersave.conf
+    content: |
+      # Managed by Ansible (network role). 2 = disable; netwatch also runs
+      # `iw dev <if> set power_save off` at start and after every reset.
+      [connection]
+      wifi.powersave = 2
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload NetworkManager
+
+- name: Create the journald drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Keep the journal across reboots (to see why Wi-Fi or power failed)
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/picrawler.conf
+    content: |
+      # Managed by Ansible (network role)
+      [Journal]
+      Storage=persistent
+      SystemMaxUse=200M
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart journald
+
 - name: Read the Wi-Fi country
   ansible.builtin.command: raspi-config nonint get_wifi_country
   register: network_country

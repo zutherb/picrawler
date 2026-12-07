@@ -68,6 +68,42 @@ class WatchTest(unittest.TestCase):
         self.assertIsNone(self.w.decide("hotspot", 0, 3100))
         self.assertEqual(self.w.decide("hotspot", 0, 3120), "probe")
 
+    def test_failed_radio_reset_escalates_to_driver_reload(self):
+        self.assertEqual(self.w.decide("none", 0, 46), "reset_radio")
+        self.assertEqual(self.w.decide("none", 0, 86), "hotspot_up")      # hotspot does not come up either
+        self.assertIsNone(self.w.decide("none", 0, 100))
+        self.assertEqual(self.w.decide("none", 0, 107), "reload_driver")
+        self.assertIsNone(self.w.decide("hotspot", 0, 150))               # works again: counter cleared
+        self.w.decide("client", 0, 2000, True)
+        self.assertIsNone(self.w.decide("none", 0, 2010))
+        self.assertEqual(self.w.decide("none", 0, 2030), "reset_radio")
+
+    def test_connected_but_gateway_silent_counts_as_lost(self):
+        w = self.mod.Watch(stuck_s=60, start=0)
+        self.assertIsNone(w.decide("client", 0, 100, True))
+        self.assertIsNone(w.decide("client", 0, 105, False))
+        self.assertIsNone(w.decide("client", 0, 140, True))               # one lost ping is no outage
+        self.assertIsNone(w.decide("client", 0, 145, False))
+        self.assertIsNone(w.decide("client", 0, 200, False))
+        self.assertEqual(w.decide("client", 0, 205, False), "reset_radio")
+        self.assertIsNone(w.decide("client", 0, 230, False))              # back as "connected", still silent
+        self.assertIsNone(w.decide("client", 0, 265, False))              # a fresh stuck_s after the reset
+        self.assertEqual(w.decide("client", 0, 290, False), "reload_driver")
+        self.assertIsNone(w.decide("client", 0, 300, True))
+        self.assertIsNone(w.decide("client", 0, 400, None))               # no gateway to ask: trust NetworkManager
+        self.assertEqual(w.resets, 0)
+
+    def test_gateway_parsing(self):
+        out = "default via 192.168.178.1 proto dhcp src 192.168.178.59 metric 600 \n"
+        with mock.patch.object(self.mod, "run", return_value=(0, out)):
+            self.assertEqual(self.mod.gateway("wlan0"), "192.168.178.1")
+        with mock.patch.object(self.mod, "run", return_value=(0, "")):
+            self.assertIsNone(self.mod.gateway("wlan0"))
+            self.assertIsNone(self.mod.reachable("wlan0"))
+        calls = iter([(0, out), (1, ""), (0, "")])                        # route, ping lost, ping ok
+        with mock.patch.object(self.mod, "run", side_effect=lambda *a, **k: next(calls)):
+            self.assertTrue(self.mod.reachable("wlan0"))
+
     def test_mode_and_nmcli_parsing(self):
         self.assertEqual(self.mod.mode_of("connected", "picrawler-hotspot", "picrawler-hotspot"), "hotspot")
         self.assertEqual(self.mod.mode_of("connected", "Home", "picrawler-hotspot"), "client")

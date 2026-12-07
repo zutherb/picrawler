@@ -4,7 +4,10 @@
     netwatch.py --hotspot picrawler-hotspot [--status /run/picrawler/network.json]
 
 Standard library plus nmcli/iw. Rules:
-- Connected to a known network: nothing to do.
+- Connected to a known network and the gateway answers a ping: nothing to
+  do. NetworkManager can report "connected" while the chip has stopped
+  passing traffic; when the gateway has not answered for `stuck_s`, that
+  counts as lost.
 - Not connected for `boot_grace_s` after start (or later for `lost_s`):
   first switch the radio off and on once and give NetworkManager
   `reset_wait_s` more; only then bring the hotspot up. The Pi's brcmfmac
@@ -15,6 +18,10 @@ Standard library plus nmcli/iw. Rules:
   `probe_s` (radio reset first, for the same reason); if that fails, the
   hotspot comes back. With a phone connected
   the hotspot stays, so the connection never drops under you.
+- When a radio reset did not help, the next try within the same offline
+  spell reloads the brcmfmac driver instead (deeper reset of the chip).
+- Wi-Fi power saving is switched off at start and after every reset: the
+  brcmfmac power save is a known cause of drops and missed packets.
 The state goes to a JSON file for the OLED and the web UI.
 """
 import argparse
@@ -53,6 +60,33 @@ def wifi_state(interface):
     return "unavailable", None
 
 
+def gateway(interface):
+    """IPv4 default gateway on the interface, or None."""
+    code, out = run("ip", "-4", "route", "show", "default", "dev", interface)
+    if code != 0:
+        return None
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[0] == "default" and parts[1] == "via":
+            return parts[2]
+    return None
+
+
+def reachable(interface):
+    """True if the default gateway answers a ping, None if there is no gateway to ask."""
+    gw = gateway(interface)
+    if gw is None:
+        return None
+    for _ in range(2):
+        if run("ping", "-c", "1", "-W", "2", "-I", interface, gw, timeout=5)[0] == 0:
+            return True
+    return False
+
+
+def power_save_off(interface):
+    run("iw", "dev", interface, "set", "power_save", "off")
+
+
 def station_count(interface):
     code, out = run("iw", "dev", interface, "station", "dump")
     return sum(1 for line in out.splitlines() if line.startswith("Station")) if code == 0 else 0
@@ -68,8 +102,9 @@ class Watch:
     """The decisions, without side effects (testable)."""
 
     def __init__(self, boot_grace_s=45, lost_s=20, idle_s=120, retry_s=600, probe_s=40, reset_wait_s=40,
-                 start=0.0):
+                 stuck_s=60, start=0.0):
         self.boot_grace_s = boot_grace_s
+        self.stuck_s = stuck_s
         self.reset_wait_s = reset_wait_s
         self.lost_s = lost_s
         self.idle_s = idle_s
@@ -81,14 +116,35 @@ class Watch:
         self.last_station = None
         self.probing_since = None
         self.reset_at = None          # radio reset in this offline spell
+        self.resets = 0               # resets in this offline spell without a working connection
+        self.unreachable_since = None
 
-    def decide(self, mode, stations, now):
-        """Returns 'reset_radio', 'hotspot_up', 'probe' or None."""
+    def _reset(self, now):
+        self.reset_at = now
+        self.resets += 1
+        return "reset_radio" if self.resets == 1 else "reload_driver"
+
+    def decide(self, mode, stations, now, gateway_ok=None):
+        """Returns 'reset_radio', 'reload_driver', 'hotspot_up', 'probe' or None.
+
+        gateway_ok: in client mode, whether the gateway answered (None: unknown).
+        """
         if mode == "client":
-            self.offline_since = self.hotspot_since = self.probing_since = self.reset_at = None
+            self.offline_since = self.hotspot_since = self.probing_since = None
+            if gateway_ok is False:
+                if self.unreachable_since is None:
+                    self.unreachable_since = now
+                if now - self.unreachable_since >= self.stuck_s:
+                    self.unreachable_since = None
+                    return self._reset(now)
+                return None
+            self.unreachable_since = self.reset_at = None
+            self.resets = 0
             return None
+        self.unreachable_since = None
         if mode == "hotspot":
-            self.offline_since = self.probing_since = None
+            self.offline_since = self.probing_since = self.reset_at = None
+            self.resets = 0
             if self.hotspot_since is None:
                 self.hotspot_since = now
             if stations > 0:
@@ -119,8 +175,7 @@ class Watch:
             self.offline_since = now
         grace = self.boot_grace_s if now - self.start < self.boot_grace_s else self.lost_s
         if now - self.offline_since >= grace:
-            self.reset_at = now
-            return "reset_radio"
+            return self._reset(now)
         return None
 
 
@@ -130,6 +185,22 @@ def reset_radio(interface):
     time.sleep(3)
     run("nmcli", "radio", "wifi", "on")
     time.sleep(5)
+    power_save_off(interface)
+    run("nmcli", "device", "connect", interface, timeout=40)
+
+
+def reload_driver(interface):
+    """Unload and load the Wi-Fi driver: resets the chip when it no longer answers at all."""
+    run("modprobe", "-r", "brcmfmac_wcc", timeout=30)     # newer kernels: vendor module on top
+    run("modprobe", "-r", "brcmfmac", timeout=30)
+    time.sleep(2)
+    run("modprobe", "brcmfmac", timeout=30)
+    for _ in range(20):                                  # wait for the interface to come back
+        if os.path.exists("/sys/class/net/%s" % interface):
+            break
+        time.sleep(1)
+    time.sleep(3)
+    power_save_off(interface)
     run("nmcli", "device", "connect", interface, timeout=40)
 
 
@@ -150,17 +221,25 @@ def main():
     parser.add_argument("--interval", type=float, default=5.0)
     parser.add_argument("--boot-grace", type=float, default=45)
     parser.add_argument("--retry", type=float, default=600)
+
+    parser.add_argument("--stuck", type=float, default=60, help="gateway silent this long while connected: reset")
     args = parser.parse_args()
 
-    watch = Watch(boot_grace_s=args.boot_grace, retry_s=args.retry, start=time.monotonic())
+    watch = Watch(boot_grace_s=args.boot_grace, retry_s=args.retry, stuck_s=args.stuck, start=time.monotonic())
+    power_save_off(args.interface)
     while True:
         state, connection = wifi_state(args.interface)
         mode = mode_of(state, connection, args.hotspot)
         stations = station_count(args.interface) if mode == "hotspot" else 0
-        action = watch.decide(mode, stations, time.monotonic())
+        gateway_ok = reachable(args.interface) if mode == "client" else None
+        action = watch.decide(mode, stations, time.monotonic(), gateway_ok)
         if action == "reset_radio":
-            print("netwatch: no Wi-Fi yet, resetting the radio before falling back", flush=True)
+            print("netwatch: %s, resetting the radio" % (
+                "gateway silent for %ds" % args.stuck if mode == "client" else "no Wi-Fi"), flush=True)
             reset_radio(args.interface)
+        elif action == "reload_driver":
+            print("netwatch: radio reset did not help, reloading the Wi-Fi driver", flush=True)
+            reload_driver(args.interface)
         elif action == "hotspot_up":
             print("netwatch: no known Wi-Fi, starting the hotspot", flush=True)
             run("nmcli", "connection", "up", args.hotspot, timeout=40)

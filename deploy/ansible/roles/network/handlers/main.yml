@@ -4,3 +4,15 @@
     name: picrawler-netwatch.service
     state: restarted
     daemon_reload: true
+
+- name: Reload NetworkManager
+  # reload, not restart: a restart would drop the Wi-Fi Ansible runs over;
+  # the setting applies to the next activation, netwatch sets it at once
+  ansible.builtin.systemd_service:
+    name: NetworkManager.service
+    state: reloaded
+
+- name: Restart journald
+  ansible.builtin.systemd_service:
+    name: systemd-journald.service
+    state: restarted

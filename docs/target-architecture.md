@@ -942,6 +942,13 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
   NetworkManager try the known networks for 40 s; with a phone connected it
   never switches. State in `/run/picrawler/network.json`: the OLED shows a
   radio-mast icon and the hotspot IP, the admin page a Network tile.
+  Robustness against the Pi's brcmfmac chip: Wi-Fi power saving is off
+  (NetworkManager drop-in, plus `iw` at netwatch start and after every
+  reset); "connected" only counts if the default gateway answers a ping
+  (silent for 60 s = lost); a lost connection first gets a radio reset, a
+  second failure in the same spell reloads the driver (`modprobe -r
+  brcmfmac`). The journal is kept across reboots (`Storage=persistent`,
+  200 MB) so an outage can be traced afterwards.
   Bluetooth PAN was considered and rejected: ~1-2 Mbit/s is too little for
   the video stream.
 - **iPhone/iPad app** (`apps/ios`, SwiftUI): remote control in the look of

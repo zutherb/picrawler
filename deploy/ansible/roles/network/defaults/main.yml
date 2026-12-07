@@ -11,6 +11,7 @@ network_hotspot_channel: 6
 network_wifi_country: DE
 network_boot_grace_s: 45      # wait this long for a known network after boot
 network_retry_s: 600          # idle hotspot: look for known networks this often
+network_stuck_s: 60           # connected, but the gateway silent this long: reset the radio
 network_status_file: /run/picrawler/network.json
 network_script_dir: /usr/local/lib/picrawler
 # Optional client networks to add, e.g. [{ssid: Home, psk: "{{ vault_wifi_home }}", priority: 10}].
