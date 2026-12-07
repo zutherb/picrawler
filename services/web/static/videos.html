@@ -20,14 +20,21 @@
         </span>
       </div>
       <div class="player hidden" id="player-box">
-        <div class="player-frame">
-          <video id="player" controls playsinline preload="metadata"></video>
-          <canvas id="player-overlay"></canvas>
+        <div class="player-body">
+          <div class="player-frame">
+            <video id="player" controls playsinline preload="metadata"></video>
+            <canvas id="player-overlay"></canvas>
+          </div>
+          <figure class="player-map hidden" id="player-map-box">
+            <canvas id="player-map" class="local-map" width="480" height="480" aria-label="Map around the crawler while recording"></canvas>
+            <figcaption class="muted small" id="player-map-info"></figcaption>
+          </figure>
         </div>
         <div class="row">
           <strong id="player-title"></strong>
           <span class="muted" id="player-meta"></span>
           <label class="muted hidden" id="player-boxes-label" title="Object detections recorded with the video"><input type="checkbox" id="player-boxes" checked> boxes</label>
+          <label class="muted hidden" id="player-map-label" title="Map of the surroundings recorded with the video"><input type="checkbox" id="player-map-show" checked> map</label>
           <a class="button" id="player-download">Download</a>
           <button id="player-close">Close</button>
         </div>

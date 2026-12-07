@@ -12,7 +12,9 @@ When the recording ends it is remuxed (no re-encoding) into a regular
 Next to it: `<id>.jpg` (first frame, the poster), `<id>.json` (metadata)
 and `<id>.boxes.jsonl`, the object detections while recording (see
 add_detections), so the player can draw the boxes over the video and they
-can be rendered into it later.
+can be rendered into it later, and `<id>.map.jsonl`, the map of the
+surroundings (map/local) while recording (see add_map), so the player can
+show it next to the video.
 
 Stops on its own at the time limit, when the storage limit or the free
 space floor is reached, or when the stream delivers nothing for `stall_s`.
@@ -26,7 +28,7 @@ import time
 
 ID_RE = re.compile(r"^\d{8}-\d{6}(-\d{1,3})?$")
 MB = 1024 * 1024
-EXTENSIONS = {"mp4": "mp4", "jpg": "jpg", "json": "json", "boxes": "boxes.jsonl"}
+EXTENSIONS = {"mp4": "mp4", "jpg": "jpg", "json": "json", "boxes": "boxes.jsonl", "map": "map.jsonl"}
 BOX_KEYS = ("label", "score", "box", "floor_cm")
 
 
@@ -155,6 +157,7 @@ class Recorder:
         self.min_free = float(cfg.get("min_free_mb", 1024)) * MB
         self.first_frame_s = float(cfg.get("first_frame_s", 5))
         self.stall_s = float(cfg.get("stall_s", 10))
+        self.map_interval_s = float(cfg.get("map_interval_s", 1.0))
         self.ffmpeg = cfg.get("ffmpeg", "ffmpeg")
         preset, crf = cfg.get("preset", "veryfast"), cfg.get("crf", 26)
         self.encoder_factory = encoder_factory or (
@@ -172,6 +175,9 @@ class Recorder:
         self._stop_reason = None
         self._boxes = None            # open box track of the running recording
         self._boxes_empty = True      # the last line written had no objects
+        self._map = None              # open map track of the running recording
+        self._map_pending = None      # (video time, payload) not written yet
+        self._map_written_at = None   # monotonic time of the last map line
         self.last = None              # metadata of the last finished recording
 
     # --- files ---
@@ -220,7 +226,8 @@ class Recorder:
             except OSError:
                 continue
             meta.update(id=rec_id, size=st.st_size, poster=os.path.exists(self.path(rec_id, "jpg")),
-                        has_boxes=os.path.exists(self.path(rec_id, "boxes")))
+                        has_boxes=os.path.exists(self.path(rec_id, "boxes")),
+                        has_map=os.path.exists(self.path(rec_id, "map")))
             meta.setdefault("started", st.st_mtime)
             out.append(meta)
         out.sort(key=lambda m: m["id"], reverse=True)
@@ -250,13 +257,20 @@ class Recorder:
 
     def boxes(self, rec_id):
         """The box track of a recording: [{"t": video seconds, "objects": [...]}]."""
+        return self._track(rec_id, "boxes")
+
+    def map_track(self, rec_id):
+        """The map track of a recording: [{"t": video seconds, "map": map/local payload}]."""
+        return self._track(rec_id, "map")
+
+    def _track(self, rec_id, ext):
         if self.path(rec_id, "mp4") is None:
             raise RecorderError(400, "bad recording id")
         if not os.path.exists(self.path(rec_id, "mp4")):
             raise RecorderError(404, "no such recording")
         track = []
         try:
-            with open(self.path(rec_id, "boxes")) as f:
+            with open(self.path(rec_id, ext)) as f:
                 for line in f:
                     try:
                         entry = json.loads(line)
@@ -291,6 +305,35 @@ class Recorder:
             self._current["boxes"] += 1
         except (OSError, TypeError, ValueError) as e:
             print("recorder: box track write failed: %s" % e)
+
+    def add_map(self, payload):
+        """The map of the surroundings (map/local) while recording.
+
+        Stamped with the video time like the detections. A scan or the
+        demo replay sends a new map many times a second; at most one per
+        `map_interval_s` is written, the newest one (the rest follows in
+        the write loop and when the recording ends).
+        """
+        if self._map is None or not isinstance(payload, dict):
+            return
+        self._map_pending = (round(self._current["frames"] / self.fps, 3), payload)
+        self._flush_map()
+
+    def _flush_map(self, force=False):
+        if self._map_pending is None:
+            return
+        now = time.monotonic()
+        if not force and self._map_written_at is not None and now - self._map_written_at < self.map_interval_s:
+            return
+        t, payload = self._map_pending
+        self._map_pending = None
+        self._map_written_at = now
+        try:
+            self._map.write(json.dumps({"t": t, "map": payload}) + "\n")
+            self._map.flush()
+            self._current["maps"] += 1
+        except (OSError, TypeError, ValueError) as e:
+            print("recorder: map track write failed: %s" % e)
 
     def _storage_problem(self, extra=0):
         usage = self.usage()
@@ -328,7 +371,8 @@ class Recorder:
 
     # --- recording ---
 
-    async def start(self, user, blur_faces=None):
+    async def start(self, user, blur_faces=None, local_map=None):
+        """local_map: the map shown at the start (written at video time 0)."""
         if self._task is not None:
             raise RecorderError(409, "already recording")
         if self._check_ffmpeg and shutil.which(self.ffmpeg) is None:
@@ -360,9 +404,12 @@ class Recorder:
         self._encoder = encoder
         self._stop_reason = None
         self._current = {"id": rec_id, "user": user, "started": self.clock(), "frames": 0, "fps": self.fps,
-                         "blur_faces": blur_faces, "boxes": 0}
+                         "blur_faces": blur_faces, "boxes": 0, "maps": 0}
         self._boxes = open(self.path(rec_id, "boxes"), "w")
         self._boxes_empty = True
+        self._map = open(self.path(rec_id, "map"), "w")
+        self._map_pending = self._map_written_at = None
+        self.add_map(local_map)
         self._task = asyncio.ensure_future(self._write_loop(part))
         print("recorder: %s started by %s" % (rec_id, user))
         self._changed()
@@ -414,6 +461,7 @@ class Recorder:
                     self._changed()
                 await self._encoder.write(self._latest)
                 cur["frames"] += 1
+                self._flush_map()
                 next_t += period
                 delay = next_t - loop.time()
                 if delay < -1.0:            # far behind (CPU busy): drop instead of catching up
@@ -438,6 +486,12 @@ class Recorder:
             self._boxes = None
             if not cur["boxes"]:
                 os.remove(self.path(cur["id"], "boxes"))
+        if self._map is not None:
+            self._flush_map(force=True)
+            self._map.close()
+            self._map = None
+            if not cur["maps"]:
+                os.remove(self.path(cur["id"], "map"))
         mp4 = self.path(cur["id"], "mp4")
         if os.path.exists(part):
             if await self.remux(part, mp4):

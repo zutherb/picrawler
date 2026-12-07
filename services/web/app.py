@@ -92,6 +92,7 @@ class WebApp:
         self.recorder = Recorder(rec_cfg.get("dir", "/var/lib/picrawler-web/recordings"), self.camera_frames,
                                  rec_cfg, on_change=lambda status: self.hub.push("recording", status))
         state.on_detections = lambda payload: self.recorder.add_detections(payload)
+        state.on_map = lambda payload: self.recorder.add_map(payload)
 
     def build(self):
         app = web.Application(middlewares=[self.security_headers, self.authenticate], client_max_size=64 * 1024)
@@ -114,6 +115,7 @@ class WebApp:
         r.add_post("/api/recording/stop", self.recording_stop)
         r.add_post("/api/recordings/{rec_id}/delete", self.recording_delete)
         r.add_get("/api/recordings/{rec_id}/boxes", self.recording_boxes)
+        r.add_get("/api/recordings/{rec_id}/map", self.recording_map)
         r.add_get("/stream.mjpg", self.stream)
         r.add_get("/events", self.events)
         r.add_get("/api/me", self.me)
@@ -319,7 +321,8 @@ class WebApp:
     async def recording_start(self, request):
         blur = (self.state.snapshot.get("vision") or {}).get("blur_faces")
         try:
-            return web.json_response(await self.recorder.start(request[SESSION]["user"], blur_faces=blur))
+            return web.json_response(await self.recorder.start(request[SESSION]["user"], blur_faces=blur,
+                                                                local_map=self.state.local_map))
         except RecorderError as e:
             return json_error(e.status, str(e))
 
@@ -347,6 +350,14 @@ class WebApp:
     async def recording_boxes(self, request):
         try:
             track = self.recorder.boxes(request.match_info["rec_id"])
+        except RecorderError as e:
+            return json_error(e.status, str(e))
+        return web.json_response({"track": track}, headers={"Cache-Control": "private, max-age=3600"})
+
+    @requires_admin
+    async def recording_map(self, request):
+        try:
+            track = self.recorder.map_track(request.match_info["rec_id"])
         except RecorderError as e:
             return json_error(e.status, str(e))
         return web.json_response({"track": track}, headers={"Cache-Control": "private, max-age=3600"})

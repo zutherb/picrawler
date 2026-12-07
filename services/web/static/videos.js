@@ -31,14 +31,70 @@ async function loadBoxes(v) {
   }
 }
 
-function objectsAt(t) {
-  let lo = 0, hi = track.length - 1, found = -1;
-  while (lo <= hi) {                        // last entry with entry.t <= t
+// Index of the last entry with entry.t <= t, or -1.
+function entryAt(list, t) {
+  let lo = 0, hi = list.length - 1, found = -1;
+  while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    if (track[mid].t <= t) { found = mid; lo = mid + 1; } else hi = mid - 1;
+    if (list[mid].t <= t) { found = mid; lo = mid + 1; } else hi = mid - 1;
   }
+  return found;
+}
+
+function objectsAt(t) {
+  const found = entryAt(track, t);
   return found >= 0 && t - track[found].t < BOX_TTL_S ? track[found].objects : [];
 }
+
+// --- map: the surroundings (map/local) recorded with the video, drawn like on the Remote page ---
+
+const mapBox = document.getElementById("player-map-box");
+const mapCanvas = document.getElementById("player-map");
+const mapInfo = document.getElementById("player-map-info");
+const showMap = document.getElementById("player-map-show");
+const mapLabel = document.getElementById("player-map-label");
+let mapTrack = [];           // [{t: video seconds, map}], sorted by t
+let mapFor = null;
+let mapShown = null;         // index drawn last (null: nothing drawn yet)
+
+async function loadMap(v) {
+  mapTrack = [];
+  mapFor = v.id;
+  mapShown = null;
+  mapLabel.classList.add("hidden");
+  mapBox.classList.add("hidden");
+  if (!v.has_map) return;
+  try {
+    const data = await PC.api("GET", `/api/recordings/${encodeURIComponent(v.id)}/map`);
+    if (mapFor !== v.id) return;
+    mapTrack = data.track;
+    mapLabel.classList.remove("hidden");
+  } catch (err) {
+    PC.toast("Map: " + err.message, true);
+  }
+}
+
+function mapCaption(m) {
+  if (!m) return "No map yet at this point of the video.";
+  if (m.message) return m.message;
+  const parts = [m.status];
+  if (m.ts) parts.push(new Date(m.ts * 1000).toLocaleTimeString());
+  if (m.nearest) parts.push(`nearest ${Math.round(m.nearest[1])} cm at ${Math.round(m.nearest[0])}°`);
+  return parts.join(" · ");
+}
+
+function drawRecordedMap() {
+  const on = showMap.checked && mapTrack.length > 0;
+  mapBox.classList.toggle("hidden", !on);
+  if (!on) return;
+  const i = entryAt(mapTrack, player.currentTime);
+  if (i === mapShown) return;              // only redraw when the map changes
+  mapShown = i;
+  const m = i >= 0 ? mapTrack[i].map : null;
+  PC.drawMap(mapCanvas, m);
+  mapInfo.textContent = mapCaption(m);
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { mapShown = null; });
 
 // The video keeps its aspect ratio inside the element: lay the canvas over the picture only.
 function placeOverlay() {
@@ -56,6 +112,7 @@ function drawOverlay() {
   if (!playerBox.classList.contains("hidden")) {
     const on = showBoxes.checked && track.length > 0 && placeOverlay();
     PC.drawBoxes(overlay, on ? objectsAt(player.currentTime) : []);
+    drawRecordedMap();
   }
   requestAnimationFrame(drawOverlay);
 }
@@ -72,6 +129,7 @@ function meta(v) {
 function play(v) {
   player.src = `/recordings/${v.id}.mp4`;
   loadBoxes(v);
+  loadMap(v);
   player.poster = v.poster ? `/recordings/${v.id}.jpg` : "";
   document.getElementById("player-title").textContent = title(v);
   document.getElementById("player-meta").textContent = meta(v);
@@ -88,6 +146,9 @@ function closePlayer() {
   playerBox.classList.add("hidden");
   track = [];
   trackFor = null;
+  mapTrack = [];
+  mapFor = null;
+  mapBox.classList.add("hidden");
 }
 document.getElementById("player-close").addEventListener("click", closePlayer);
 

@@ -36,6 +36,7 @@ class LiveState:
         self.local_map = None             # latest scan (map/local)
         self.facts = {}                   # suffix -> (payload, received), HARDWARE_TOPICS only
         self.on_detections = None         # also handed every detection (recorder box track)
+        self.on_map = None                # also handed every map/local (recorder map track)
         self._dirty = True
         self._last_prune = None
         self._services = {}               # service name -> last status string
@@ -67,6 +68,8 @@ class LiveState:
         elif suffix == "map/local":
             self.local_map = payload
             self.push("map", payload)
+            if self.on_map:
+                self.on_map(payload)
         elif suffix == "agent/reply" and not retain:
             self._log_agent(payload)
         elif suffix == "sensor/vision/status":

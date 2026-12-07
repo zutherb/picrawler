@@ -156,11 +156,13 @@ if AioHTTPTestCase is not None:
             self.assertEqual((await self.client.get("/api/recordings")).status, 403)
             self.assertEqual((await self.client.get("/recordings/20260101-000000.mp4")).status, 403)
             self.assertEqual((await self.client.get("/api/recordings/20260101-000000/boxes")).status, 403)
+            self.assertEqual((await self.client.get("/api/recordings/20260101-000000/map")).status, 403)
             self.assertEqual((await self.client.get("/videos", allow_redirects=False)).status, 302)
 
         async def test_record_watch_delete(self):
             csrf = await self.login("anna")
             self.assertEqual((await self.client.get("/videos")).status, 200)
+            self.webapp.state.on_message("map/local", {"status": "done", "grid": ["..", ".#"]}, retain=True)
             resp = await self.post("/api/recording/start", {}, csrf)
             self.assertEqual(resp.status, 200)
             rec_id = (await resp.json())["id"]
@@ -173,6 +175,9 @@ if AioHTTPTestCase is not None:
             self.assertEqual(last["boxes"], 1)
             track = (await (await self.client.get("/api/recordings/%s/boxes" % rec_id)).json())["track"]
             self.assertEqual([e["objects"] for e in track], [[box]])
+            track = (await (await self.client.get("/api/recordings/%s/map" % rec_id)).json())["track"]
+            self.assertEqual([(e["t"], e["map"]["status"]) for e in track], [(0.0, "done")])
+            self.assertEqual((await self.client.get("/api/recordings/nope/map")).status, 400)
             self.assertEqual((await self.client.get("/api/recordings/nope/boxes")).status, 400)
             self.assertEqual((await self.client.get("/api/recordings/20260101-000000/boxes")).status, 404)
             self.assertEqual((last["id"], last["reason"]), (rec_id, "stopped by anna"))

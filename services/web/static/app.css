@@ -465,7 +465,12 @@ button.record.recording { background: var(--bad); border-color: var(--bad); colo
 
 /* --- videos page --- */
 .player { margin-bottom: 18px; }
-.player-frame { position: relative; margin-bottom: 10px; }
+.player-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: start; margin-bottom: 10px; }
+.player-body:has(.player-map.hidden) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 900px) { .player-body { grid-template-columns: minmax(0, 1fr); } }
+.player-frame { position: relative; }
+.player-map { margin: 0; display: grid; gap: 6px; width: min(320px, 100%); justify-self: center; }
+.player-map .local-map { max-width: none; }
 .player video { width: 100%; max-height: 70vh; background: #000; border-radius: var(--radius); display: block; }
 .player-frame canvas { position: absolute; pointer-events: none; }
 .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }

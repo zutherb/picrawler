@@ -154,6 +154,39 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
             rec.boxes(rec_id)
         self.assertEqual(cm.exception.status, 404)
 
+    async def test_map_track_throttled_and_complete(self):
+        rec = self.make(map_interval_s=0.2)
+        rec.add_map({"status": "done", "n": -1})                        # not recording
+        status = await rec.start("anna", local_map={"status": "done", "n": 0})
+        rec_id = status["id"]
+        await asyncio.sleep(0.05)
+        for n in range(1, 4):                                           # a burst: only the newest is kept
+            rec.add_map({"status": "scanning", "n": n})
+        rec.add_map("junk")
+        await asyncio.sleep(0.3)                                        # the write loop writes it
+        rec.add_map({"status": "scanning", "n": 4})
+        rec.add_map({"status": "done", "n": 5})                         # written when the recording ends
+        status = await rec.stop()
+        track = rec.map_track(rec_id)
+        self.assertEqual([e["map"]["n"] for e in track], [0, 3, 5])
+        self.assertEqual(track[0]["t"], 0.0)
+        self.assertTrue(0 < track[1]["t"] <= track[2]["t"] <= status["last"]["duration_s"])
+        self.assertEqual(status["last"]["maps"], 3)
+        self.assertTrue(rec.list()[0]["has_map"])
+        with self.assertRaises(RecorderError):
+            rec.map_track("../x")
+        rec.delete(rec_id)
+        self.assertEqual(os.listdir(os.path.join(self.dir, "rec")), [])
+
+    async def test_no_map_no_map_track(self):
+        rec = self.make()
+        await rec.start("anna")
+        await asyncio.sleep(0.05)
+        status = await rec.stop()
+        self.assertEqual(status["last"]["maps"], 0)
+        self.assertFalse(rec.list()[0]["has_map"])
+        self.assertEqual(rec.map_track(status["last"]["id"]), [])
+
     async def test_no_detections_no_box_track(self):
         rec = self.make()
         await rec.start("anna")
