@@ -32,7 +32,7 @@ services/         # python -m services.<name> --config x.toml [--fake]; needs Py
   vision/         # camera, MJPEG on 127.0.0.1:8081, Edge TPU detector; geometry.py + floor.py (floor edge for the map); privacy.py blurs faces before encoding, fail-closed
   web/            # aiohttp UI: login, SSE, object log, admin (+ hardware.py check), recorder.py (stream -> ffmpeg -> MP4 + box track, Videos tab), metrics.py (in-memory history for the System tab); static/ has no inline JS (CSP); --fake --demo replays rl_coral/demo_kitchen.py
   mcp/            # MCP server (Streamable HTTP, aiohttp): agent tools for Claude Code in the LAN; protocol.py (no networking, scopes), auth.py (SHA-256 bearer tokens), app.py (TLS, origin, lockout)
-  sensor_speech/  # mic + VAD + whisper-server client; agent/ (World, tools, brains, functiongemma.py = fast command brain); voice/ (Piper)
+  sensor_speech/  # mic + VAD + whisper-server client; agent/ (World, tools, brains, functiongemma.py = fast command brain, missions.py = pure mission state machines + MissionRunner guardrails, ticked at 5 Hz); voice/ (Piper)
   display/        # OLED: sysinfo.py reads /proc+/sys, render.py draws a 128x64 1-bit image (testable, Pillow); screens.py = other modes, modes.py = which screen (mode button, voice, power countdown)
   power/          # hold the HAT's RST button: cmd/stop sit, then systemctl poweroff (logic.py, own user + polkit rule)
 deploy/ansible/   # Pi provisioning; unit names/configs must match services/; TLS certs from a local CA kept on the control machine (credentials/ca/, tasks/ca.yml)

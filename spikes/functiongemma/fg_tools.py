@@ -36,6 +36,16 @@ SHORT_DOCS = {
         Args:
             label: Object class, e.g. cat, person, ball.
         ''',
+    # Mission macro tools (services/agent/missions.py), only present when
+    # build_tools() gets a MissionRunner. Not trained yet: see README, "Round 5".
+    "scan_surroundings": "Look all around and say what is there.",
+    "search_object": '''Search the room for an object.
+
+        Args:
+            label: Object class, e.g. cat, person, ball.
+        ''',
+    "patrol": "Walk a round through the room.",
+    "cancel_mission": "Cancel the running mission.",
 }
 
 

@@ -59,6 +59,7 @@ ACL = {
         (READ, "arbiter/status"),
         (READ, "arbiter/rejected"),
         (READ, "state/motion"),
+        (READ, "state/battery"),         # missions stop on a low battery
         (READ, "event/#"),
         (READ, "sensor/#"),
         (READ, "agent/ask"),

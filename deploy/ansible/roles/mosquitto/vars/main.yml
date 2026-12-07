@@ -38,6 +38,7 @@ mosquitto_acl:
     - {access: read, topic: "arbiter/status"}
     - {access: read, topic: "arbiter/rejected"}
     - {access: read, topic: "state/motion"}
+    - {access: read, topic: "state/battery"}
     - {access: read, topic: "event/#"}
     - {access: read, topic: "sensor/#"}
     - {access: read, topic: "agent/ask"}

@@ -5,6 +5,10 @@ agent's worker thread and wait for the body to finish a command. Movement
 goes to the arbiter as agent/goal; it decides when (and whether) the body
 gets it, so manual control, the obstacle stop and the body's lockout win.
 Stop goes straight to the body as cmd/stop.
+
+Tools block in act(); missions (missions.py) must not, so they use
+send_goal() and poll take_outcome() from the agent's tick loop, and read
+the robot's state as a WorldSnapshot.
 """
 import threading
 import time
@@ -12,6 +16,8 @@ import uuid
 
 ACTION_TIMEOUT_S = 30.0
 STALE_S = 2.0
+MANUAL_HOLD_S = 3.0               # gamepad in use this long after its last input
+STICK_THRESHOLD = 0.5
 
 
 def new_id():
@@ -43,6 +49,8 @@ class World:
         self.body_online = False
         self.arbiter_online = False
         self.motion = {}
+        self.battery = {}                 # last state/battery payload
+        self.manual_at = None             # mono time of the last gamepad input
 
     # --- incoming (network thread) ---
 
@@ -70,6 +78,13 @@ class World:
             objects = payload.get("objects")
             self.detections = objects if isinstance(objects, list) else []
             self.detections_at = self._mono()
+        elif suffix == "state/battery":
+            self.battery = payload
+        elif suffix == "sensor/gamepad/state" and not retain:
+            x, y, buttons = payload.get("x", 0), payload.get("y", 0), payload.get("buttons")
+            stick = [v for v in (x, y) if isinstance(v, (int, float)) and not isinstance(v, bool)]
+            if any(abs(v) >= STICK_THRESHOLD for v in stick) or (isinstance(buttons, list) and buttons):
+                self.manual_at = self._mono()
         elif suffix == "sensor/ultrasonic/distance" and not retain:
             cm = payload.get("cm")
             if isinstance(cm, (int, float)) and not isinstance(cm, bool):
@@ -84,29 +99,75 @@ class World:
 
     # --- actions (worker thread) ---
 
+    def offline_reason(self):
+        if not self.body_online:
+            return "the body service is offline"
+        if not self.arbiter_online:
+            return "the arbiter is offline"
+        return None
+
     def act(self, name, steps=1, speed=60, timeout=ACTION_TIMEOUT_S):
         """Ask the arbiter for an action and wait for it. Returns (outcome, detail)."""
-        if not self.body_online:
-            return "failed", "the body service is offline"
-        if not self.arbiter_online:
-            return "failed", "the arbiter is offline"
-        cmd_id = new_id()
-        waiter = [threading.Event(), ("timeout", None)]
-        with self._lock:
-            self._waiters[cmd_id] = waiter
+        offline = self.offline_reason()
+        if offline:
+            return "failed", offline
+        cmd_id = self.send_goal(name, steps, speed)
+        waiter = self._waiters[cmd_id]
         try:
-            self.publish("agent/goal", {"id": cmd_id, "name": name, "steps": steps, "speed": speed,
-                                        "ts": self._wall()}, 1, False)
             waiter[0].wait(timeout)
             return waiter[1]
         finally:
             with self._lock:
                 self._waiters.pop(cmd_id, None)
 
+    def send_goal(self, name, steps=1, speed=60):
+        """Ask the arbiter for an action without waiting; returns its id for
+        take_outcome(), or None while body or arbiter are offline."""
+        if self.offline_reason():
+            return None
+        cmd_id = new_id()
+        with self._lock:
+            self._waiters[cmd_id] = [threading.Event(), ("timeout", None)]
+        self.publish("agent/goal", {"id": cmd_id, "name": name, "steps": steps, "speed": speed,
+                                    "ts": self._wall()}, 1, False)
+        return cmd_id
+
+    def take_outcome(self, cmd_id):
+        """(outcome, detail) once the command finished, else None. Forgets it then."""
+        with self._lock:
+            waiter = self._waiters.get(cmd_id)
+            if waiter is None or not waiter[0].is_set():
+                return None
+            del self._waiters[cmd_id]
+        return waiter[1]
+
+    def forget(self, cmd_id):
+        with self._lock:
+            self._waiters.pop(cmd_id, None)
+
     def stop(self, reason, sit=False):
         self.publish("cmd/stop", {"id": new_id(), "sit": sit, "reason": reason[:64], "ts": self._wall()}, 1, False)
 
     # --- perception ---
+
+    def snapshot(self):
+        """The robot's state for missions, as one immutable value."""
+        from .missions import WorldSnapshot   # missions.py imports this module
+        now = self._mono()
+        battery = self.battery if self.battery.get("present") else {}
+        percent = battery.get("percent")
+        return WorldSnapshot(
+            now=now,
+            body_online=self.body_online,
+            arbiter_online=self.arbiter_online,
+            body_busy=self.motion.get("status") == "running",
+            detections=None if self.fresh_detections() is None else tuple(self.detections),
+            detections_at=self.detections_at,
+            distance_cm=self.fresh_distance(),
+            battery_percent=percent if isinstance(percent, (int, float)) and not isinstance(percent, bool) else None,
+            battery_level=battery.get("level"),
+            manual_active=self.manual_at is not None and now - self.manual_at <= MANUAL_HOLD_S,
+        )
 
     def fresh_detections(self):
         if self.detections_at is None or self._mono() - self.detections_at > STALE_S:

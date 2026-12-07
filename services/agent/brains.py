@@ -15,7 +15,8 @@ import time
 import urllib.error
 import urllib.request
 
-from .tools import TOOL_SCHEMAS
+from .missions import LABELS_DE, spoken_label, texts
+from .tools import ALL_SCHEMAS, label_of, schemas_for
 
 SYSTEM_PROMPT = (
     "You are the brain of PiCrawler, a small four-legged robot. "
@@ -81,6 +82,7 @@ class OpenAiBrain:
         self.timeout = timeout
         self.api_key = api_key
         self._tools = {fn.__name__: fn for fn in tools}
+        self._schemas = schemas_for(tools)
         self._system_prompt = system_prompt
         self._down_until = 0.0
 
@@ -105,7 +107,7 @@ class OpenAiBrain:
         messages = [{"role": "system", "content": self._system_prompt},
                     {"role": "user", "content": "%s\n\n%s" % (context, text) if context else text}]
         for _ in range(MAX_TOOL_ROUNDS):
-            reply = self._post({"model": self.model, "messages": messages, "tools": TOOL_SCHEMAS,
+            reply = self._post({"model": self.model, "messages": messages, "tools": self._schemas,
                                 "temperature": 0.2})
             message = reply["choices"][0]["message"]
             calls = message.get("tool_calls") or []
@@ -134,8 +136,8 @@ CLAUDE_MODEL = "claude-opus-5-5"
 CLAUDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
-def claude_tools(schemas=TOOL_SCHEMAS):
-    """TOOL_SCHEMAS (OpenAI format) as Anthropic tool definitions."""
+def claude_tools(schemas=ALL_SCHEMAS):
+    """Tool schemas (OpenAI format) as Anthropic tool definitions."""
     return [{"name": t["function"]["name"], "description": t["function"]["description"],
              "input_schema": t["function"]["parameters"]} for t in schemas]
 
@@ -244,8 +246,15 @@ PATTERNS = [
     (r"\b(abstand|entfernung|distance)\b", "distance", {}),
 ]
 SEARCH = re.compile(r"\b(?:such|find|search)\w*\s+(?:die|den|das|eine?n?|the|a)?\s*(\w+)", re.I)
+# Missions (with a MissionRunner): checked before any model runs, see Agent.think
+MISSION_PATTERNS = [
+    (re.compile(r"\b(schau dich um|sieh dich um|guck dich um|umschauen|umsehen|look around)\b", re.I),
+     "scan_surroundings"),
+    (re.compile(r"\b(patrouill\w*|dreh eine runde|mach eine runde|lauf eine runde|patrol)\b", re.I), "patrol"),
+]
 GERMAN_LABELS = {"katze": "cat", "hund": "dog", "person": "person", "mensch": "person", "ball": "sports ball",
                  "stuhl": "chair", "flasche": "bottle", "tasse": "cup", "becher": "cup"}
+SEARCHABLE = set(GERMAN_LABELS.values()) | set(LABELS_DE)
 
 
 class KeywordBrain:
@@ -256,8 +265,37 @@ class KeywordBrain:
     def __init__(self, tools, language="de"):
         self._tools = {fn.__name__: fn for fn in tools}
         german = language == "de"
+        self.language = language
         self.not_understood = "Das habe ich nicht verstanden." if german else "I did not understand that."
         self.confirm = "Okay."
+
+    def mission(self, text):
+        """Start or cancel a mission for a matching phrase, without a model.
+        Returns the spoken reply, or None if the text is no mission request."""
+        if "search_object" not in self._tools:
+            return None
+        lowered = text.lower()
+        for pattern, tool in MISSION_PATTERNS:
+            if pattern.search(lowered):
+                return self._mission_reply(tool, self._tools[tool]())
+        m = SEARCH.search(lowered)
+        if m:
+            # only known objects: "ich finde dich toll" must not send the robot searching for "dich"
+            word = m.group(1)
+            label = label_of(GERMAN_LABELS.get(word, word))
+            if label in SEARCHABLE:
+                return self._mission_reply("search_object", self._tools["search_object"](label), label)
+        return None
+
+    def _mission_reply(self, tool, result, label=None):
+        # tool results are English (TEXTS["en"]); say the same in our language
+        english, spoken = texts("en"), texts(self.language)
+        for key, value in english.items():
+            if isinstance(value, str) and "%" not in value and result == value:
+                return spoken[key]
+        if result.startswith("Started"):
+            return spoken[tool + "_started"] % {"label": spoken_label(label, self.language) if label else ""}
+        return result
 
     def ask(self, text, context=""):
         lowered = text.lower()

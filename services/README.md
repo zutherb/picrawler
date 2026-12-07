@@ -173,6 +173,21 @@ microphone meanwhile (with dots while the agent works on a request). "Stopp" or 
 always stops at once, without waiting for the model. Admins can also type
 requests on the live page.
 
+**Missions** are tasks of many steps that run without a model
+(`services/agent/missions.py`): "schau dich um" (turn once around, then say
+what the camera saw), "such die Katze" / "finde den Ball" (look around, move
+to another spot when the way is clear, up to three times; stops as soon as
+it is in view), "dreh eine Runde" / "patrouillieren" (walk a short round,
+turning away from obstacles). These phrases start a mission directly, before
+any model; larger brains can call the same macro tools. A state machine
+then drives the robot at 5 Hz through the arbiter and speaks the result.
+Any new request, "Stopp", "brich ab" or the gamepad ends a mission at once.
+A mission also stops below `picrawler_agent_mission_min_battery_percent`
+(20 %), after `picrawler_agent_mission_max_duration_s`, after too many
+steps, or when the body refuses or the obstacle stop hits it four times in a
+row. With the Vosk sentence grammar, only the search phrases are heard so
+far (spikes/functiongemma/README.md, "Round 5").
+
 The agent model is a `.litertlm` file of Gemma 4 E2B from the
 `litert-community` organisation on Hugging Face; set its download URL as
 `picrawler_agent_model_url`. Without it the agent still understands simple

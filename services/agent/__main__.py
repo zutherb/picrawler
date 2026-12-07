@@ -10,6 +10,9 @@ Brains in order of preference, from agent.toml:
   [litert]         Gemma 4 E2B on the Pi via LiteRT-LM
   keyword parser, always last
 --fake uses only the keyword parser.
+
+[missions] (optional): min_battery_percent, max_duration_s, max_steps,
+max_retries; missions run on their own thread (agent.mission_loop).
 """
 import signal
 import threading
@@ -20,11 +23,13 @@ from services.common.mqtt import make_bus
 from .agent import Agent
 from .brains import BrainUnavailable, ClaudeBrain, KeywordBrain, LiteRtBrain, OpenAiBrain
 from .functiongemma import FunctionGemmaBrain
+from .missions import MissionRunner
 from .tools import build_tools
 from .world import World
 
-SUBSCRIPTIONS = ("status", "arbiter/status", "state/motion", "event/rejected", "arbiter/rejected", "event/stop",
-                 "sensor/vision/detections", "sensor/ultrasonic/distance", "sensor/speech/text", "agent/ask")
+SUBSCRIPTIONS = ("status", "arbiter/status", "state/motion", "state/battery", "event/rejected", "arbiter/rejected",
+                 "event/stop", "sensor/vision/detections", "sensor/ultrasonic/distance", "sensor/gamepad/state",
+                 "sensor/speech/text", "agent/ask")
 
 
 def make_brains(cfg, tools, fake, language="de"):
@@ -72,10 +77,19 @@ def main():
     agent_cfg = cfg.get("agent", {})
 
     bus = make_bus(cfg, "picrawler-agent", "agent/status", fake=args.fake)
+    language = agent_cfg.get("language", "de")
     world = World(bus.publish)
-    tools = build_tools(world, speed=agent_cfg.get("speed", 60), log=lambda t: print("tool:", t))
-    agent = Agent(bus.publish, make_brains(cfg, tools, args.fake, agent_cfg.get("language", "de")), agent_cfg,
-                  world=world)
+    missions = cfg.get("missions", {})
+    runner = MissionRunner(world.send_goal, world.take_outcome, lambda reason: world.stop(reason[:64]),
+                           forget=world.forget, language=language, speed=agent_cfg.get("speed", 60),
+                           min_battery_percent=missions.get("min_battery_percent", 20.0),
+                           max_duration_s=missions.get("max_duration_s", 300.0),
+                           max_steps=missions.get("max_steps", 40), max_retries=missions.get("max_retries", 3))
+    tools = build_tools(world, speed=agent_cfg.get("speed", 60), log=lambda t: print("tool:", t), runner=runner,
+                        language=language)
+    brains = make_brains(cfg, tools, args.fake, language)
+    keywords = next(b for b in brains if isinstance(b, KeywordBrain))
+    agent = Agent(bus.publish, brains, agent_cfg, world=world, runner=runner, fast_path=keywords.mission)
     for topic in SUBSCRIPTIONS:
         bus.subscribe(topic, qos=0 if topic.startswith("sensor/vision") else 1)
     bus.on_message = agent.on_message
@@ -88,10 +102,14 @@ def main():
     bus.start()
     worker = threading.Thread(target=agent.run, daemon=True)
     worker.start()
+    ticker = threading.Thread(target=agent.mission_loop, daemon=True)
+    ticker.start()
     print("agent: running with %s" % ", ".join(b.name for b in agent.brains))
     stopping.wait()
+    runner.cancel("agent stopped")
     agent.stop()
     worker.join(5)
+    ticker.join(1)
     for brain in agent.brains:
         close = getattr(brain, "close", None)
         if close:

@@ -244,6 +244,43 @@ Real voice, 27 tool + 3 chat tasks, on the Pi (`results/brain-r4/`,
 - gen_data.py is only reproducible with a fixed PYTHONHASHSEED (it draws
   from sets); `phrase_asr.py` sets it.
 
+## Round 5 (open): mission macro tools
+
+The agent has four macro tools (`services/agent/missions.py`):
+`scan_surroundings`, `search_object(label)`, `patrol`, `cancel_mission`. A
+deterministic state machine runs them; the model would only have to pick
+one. Until a round 5, the keyword fast path (`KeywordBrain.mission`) starts
+them before any model runs, for fixed phrases only, and the round 4 model
+keeps its prompt (`DECLARATIONS` in `functiongemma.py` without them).
+`fg_tools.SHORT_DOCS` already has their short declarations.
+
+Missing for a round 5:
+
+- **Generators in `gen_data.py`** with results in the English tool texts
+  (`missions.TEXTS["en"]`, "Started mission ..."; a mission tool returns at
+  once, the outcome is spoken later by the runner):
+  - `scan_surroundings`: "schau dich um", "sieh dich mal um", "guck mal
+    rundherum", "was ist hier alles", "dreh dich einmal und sag was du
+    siehst". Must stay apart from `look` ("was siehst du", "schau mal").
+  - `search_object(label)`: the `gen_search` phrasings move here, or both
+    stay with a rule: "dreh dich bis du X siehst" -> `search`, "such X",
+    "finde X", "wo ist X" -> `search_object`. Labels as in `LABELS`.
+  - `patrol`: "dreh eine Runde", "patrouillier mal", "lauf durch den Raum",
+    "mach einen Rundgang", "geh auf Streife".
+  - `cancel_mission`: "brich ab", "Mission abbrechen", "hör mit dem Suchen
+    auf", "lass das Suchen". Note: "hör auf", "Schluss" are stop words and
+    never reach the model.
+  - negatives: "tanz eine Runde" (`do_action dance`), "dreh dich" (`turn`),
+    "such dir was aus" / "ich finde dich toll" (chat, no call).
+- **The Vosk sentence grammar** (`phrase_asr.py grammar`) is built from
+  these templates. Today it has "such den ball", "finde eine katze" and
+  "schau dich um und sag mir was du siehst", but no patrol or cancel
+  sentences and no bare "schau dich um": with `picrawler_speech_asr: vosk`
+  those missions are only reachable by typing (web) or with whisper until
+  the grammar is regenerated with the new generators.
+- **Held-out cases** in `fresh_cases.py` for the four tools, and room talk
+  with "Runde", "suchen", "abbrechen" in `data/chatter_de.txt`.
+
 ## Setup (Mac, Apple Silicon)
 
 ```bash

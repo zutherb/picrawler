@@ -11,6 +11,10 @@
   so; the arbiter pauses wander meanwhile.
 - Brains are tried in order (e.g. Mac server, then Gemma on the Pi), the
   keyword parser last, so the robot always understands simple commands.
+- Missions (missions.py): any new request first cancels a running mission,
+  without a model. Mission phrases ("schau dich um", "such die Katze") are
+  started by the keyword fast path, also without a model; mission_loop()
+  ticks the MissionRunner at 5 Hz, so no model runs while a mission does.
 """
 import difflib
 import queue
@@ -27,6 +31,10 @@ from .world import World
 STOP_WORDS = re.compile(
     r"\b(stopp?|halt|anhalten|halt an|stehen ?bleiben|bleib stehen|stop|warte|wart mal|hör auf|aufhören|"
     r"schluss|genug|nicht bewegen|beweg dich nicht|keine bewegung|nicht weiter|still ?halten|freeze)\b", re.I)
+# Cancels a running mission without stopping the robot's reflexes (data)
+CANCEL_MISSION = re.compile(r"\b(abbrechen|brich ab|mission (?:abbrechen|beenden|stoppen)|cancel(?: the)? mission)\b",
+                            re.I)
+MISSION_TICK_S = 0.2
 QUEUE_MAX = 3
 LISTEN_S = 6.0
 # whisper writes "Krabbler" as "Krabble", "Krabler", "Rabler" or glues it to
@@ -39,19 +47,27 @@ LEAD_WORDS = {"hey", "hei", "he", "ey", "hallo", "hi", "ok", "okay", "also", "na
 # Fixed replies the robot speaks, by [agent] language (data, not code).
 MESSAGES = {
     "de": {"stopping": "Ich stoppe.", "busy": "Ich bin noch beschäftigt.", "done": "Erledigt.",
-           "failed": "Ich konnte das gerade nicht ausführen."},
+           "failed": "Ich konnte das gerade nicht ausführen.", "mission_cancelled": "Mission abgebrochen.",
+           "no_mission": "Es läuft gerade keine Mission."},
     "en": {"stopping": "Stopping.", "busy": "I am still busy.", "done": "Done.",
-           "failed": "I could not do that right now."},
+           "failed": "I could not do that right now.", "mission_cancelled": "Mission cancelled.",
+           "no_mission": "No mission is running."},
 }
 
 
 class Agent:
 
-    def __init__(self, publish, brains, cfg=None, world=None, wall=time.time, mono=time.monotonic):
+    def __init__(self, publish, brains, cfg=None, world=None, runner=None, fast_path=None,
+                 wall=time.time, mono=time.monotonic):
         cfg = cfg or {}
         self.publish = publish
         self.world = world or World(publish)
         self.brains = list(brains)
+        self.runner = runner              # MissionRunner or None
+        self.fast_path = fast_path        # fn(text) -> reply or None, e.g. KeywordBrain.mission
+        if runner is not None:
+            runner.announce = self.announce_mission
+            runner.on_change = self.status
         self.wake_words = [w.lower() for w in cfg.get("wake_words", ["crawler", "krabbler", "roboter"])]
         self.require_wake_word = cfg.get("require_wake_word", True)
         self.messages = MESSAGES.get(cfg.get("language", "de"), MESSAGES["en"])
@@ -94,9 +110,16 @@ class Agent:
                 self.status()
             text = command
         if STOP_WORDS.search(text):
+            if self.runner:
+                self.runner.cancel("stop")
             self.world.stop("voice" if source == "speech" else "agent")
             self._drain()
             self.reply(self.messages["stopping"], text, source, "fast path")
+            return
+        cancelled = self.runner.cancel("new request") if self.runner else False
+        if self.runner and CANCEL_MISSION.search(text):
+            self._drain()
+            self.reply(self.messages["mission_cancelled" if cancelled else "no_mission"], text, source, "fast path")
             return
         try:
             self._queue.put_nowait((text, source))
@@ -174,6 +197,10 @@ class Agent:
             self.status()
 
     def think(self, text):
+        if self.fast_path:
+            reply = self.fast_path(text)
+            if reply is not None:
+                return reply, "missions"
         context = "Robot state: %s Obstacle ahead: %s." % (
             self.world.describe(),
             "%.0f cm" % self.world.fresh_distance() if self.world.fresh_distance() is not None else "unknown")
@@ -191,6 +218,28 @@ class Agent:
     def stop(self):
         self._stopping.set()
 
+    # --- missions (own thread) ---
+
+    def mission_loop(self, period_s=MISSION_TICK_S):
+        """Tick the MissionRunner until stop(); never blocks on the body."""
+        while not self._stopping.wait(period_s):
+            self.tick_missions()
+
+    def tick_missions(self):
+        if self.runner is None:
+            return None
+        snapshot = self.world.snapshot()
+        try:
+            return self.runner.tick(snapshot, snapshot.now)
+        except Exception:
+            traceback.print_exc()
+            self.runner.cancel("internal error")
+            return None
+
+    def announce_mission(self, text):
+        name = self.runner.last_result[0] if self.runner and self.runner.last_result else "mission"
+        self.reply(text, name, "mission", "mission")
+
     # --- outgoing ---
 
     def reply(self, text, request, source, brain, seconds=None):
@@ -200,6 +249,9 @@ class Agent:
         self.publish("agent/reply", payload, 1, False)
 
     def status(self):
-        self.publish("agent/status", {"status": "online", "busy": self.busy, "listening": self.listening,
+        mission = self.runner.name if self.runner else None
+        # busy while a mission runs too, so the arbiter pauses wander
+        self.publish("agent/status", {"status": "online", "busy": self.busy or mission is not None,
+                                      "listening": self.listening, "mission": mission,
                                       "brains": [b.name for b in self.brains], "last_brain": self.last_brain,
                                       "ts": self._wall()}, 1, True)

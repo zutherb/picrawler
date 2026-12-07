@@ -7,6 +7,10 @@ language = "{{ picrawler_speech_language }}"
 wake_words = {{ picrawler_agent_wake_words | to_json }}
 require_wake_word = true
 speed = 60
+
+[missions]
+min_battery_percent = {{ picrawler_agent_mission_min_battery_percent }}
+max_duration_s = {{ picrawler_agent_mission_max_duration_s }}
 {% if picrawler_agent_command_model_src | length > 0 %}
 
 [functiongemma]

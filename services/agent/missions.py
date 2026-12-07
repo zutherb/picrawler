@@ -1,0 +1,510 @@
+"""Missions: multi-step tasks as deterministic state machines.
+
+A brain (FunctionGemma, a larger model or the keyword fast path) starts a
+mission with one macro tool call; from then on no model runs. The agent's
+tick loop (agent.py, 5 Hz) hands the MissionRunner a WorldSnapshot; the
+runner applies the guardrails and asks the active mission for its next
+action, which goes to the arbiter as agent/goal.
+
+Everything here is pure: no I/O, no sleeping, no clock of its own. Time
+comes in as `now` (the World's monotonic clock), side effects go out
+through the runner's injected callbacks. That makes every path testable.
+
+Guardrails (MissionRunner.tick, before a mission is asked):
+  - gamepad in use: cancelled at once (manual control wins)
+  - battery below min_battery_percent or "critical": stop and fail
+  - mission older than its time limit: stop and fail
+  - busy gate: nothing new while the last action is still running
+  - more than max_retries refusals or obstacle stops in a row: fail
+  - more than its step limit of actions: fail
+Any new command (speech, web, a new mission, cancel_mission, "Stopp")
+cancels the running mission through MissionRunner.cancel().
+
+Spoken texts come from TEXTS by language; the English table doubles as
+the tool results for the model.
+"""
+import dataclasses
+import enum
+import math
+import threading
+import typing
+
+from .world import position
+
+
+class MissionStatus(enum.Enum):
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+@dataclasses.dataclass(frozen=True)
+class MissionResult:
+    status: MissionStatus
+    action: typing.Optional[dict] = None      # {"name": "turn left", "steps": 2}
+    reason: str = ""                           # spoken when the mission ends
+
+
+def running(action=None):
+    return MissionResult(MissionStatus.RUNNING, action)
+
+
+@dataclasses.dataclass(frozen=True)
+class WorldSnapshot:
+    """What a mission may know about the robot at one moment."""
+    now: float = 0.0
+    body_online: bool = True
+    arbiter_online: bool = True
+    body_busy: bool = False                    # the body is running some command
+    detections: typing.Optional[tuple] = None  # fresh detections, None = camera silent
+    detections_at: typing.Optional[float] = None
+    distance_cm: typing.Optional[float] = None  # fresh ultrasonic reading
+    battery_percent: typing.Optional[float] = None
+    battery_level: typing.Optional[str] = None  # ok | low | critical
+    manual_active: bool = False                 # gamepad in use
+    last_outcome: typing.Optional[tuple] = None  # (outcome, detail) of the mission's previous action
+
+
+class Mission(typing.Protocol):
+    name: str
+
+    def tick(self, world: WorldSnapshot, now: float) -> MissionResult: ...
+
+
+# --- texts --------------------------------------------------------------------
+
+TEXTS = {
+    "de": {
+        "scan_surroundings_started": "Ich schaue mich um.",
+        "search_object_started": "Ich suche %(label)s.",
+        "patrol_started": "Ich drehe eine Runde.",
+        "cancelled": "Mission abgebrochen.",
+        "no_mission": "Es läuft gerade keine Mission.",
+        "refused_battery": "Mein Akku ist zu schwach dafür.",
+        "refused_offline": "Ich kann mich gerade nicht bewegen.",
+        "scan_seen": "Rundum gesehen: %(things)s.",
+        "scan_nothing": "Ich habe rundum nichts erkannt.",
+        "found": "Ich habe %(label)s gefunden, %(where)s.",
+        "not_found": "Ich habe %(label)s nicht gefunden.",
+        "patrol_done": "Meine Runde ist beendet.",
+        "no_camera": "Meine Kamera liefert gerade nichts.",
+        "no_distance": "Mein Abstandssensor liefert nichts, ich laufe nicht blind los.",
+        "battery": "Mein Akku ist schwach, ich breche ab.",
+        "timeout": "Das hat zu lange gedauert, ich breche ab.",
+        "step_limit": "Zu viele Schritte, ich breche ab.",
+        "blocked": "Ich komme nicht weiter, ich breche ab.",
+        "body_failed": "Mein Körper hat nicht reagiert, ich breche ab.",
+        "offline": "Ich kann mich gerade nicht bewegen, ich breche ab.",
+        "stopped": "Gestoppt.",
+        "manual": "",
+        "where": {"left": "links", "center": "vor mir", "right": "rechts"},
+        "and": "und",
+    },
+    "en": {
+        "scan_surroundings_started": "Started mission scan_surroundings: turning once around.",
+        "search_object_started": "Started mission search_object for %(label)s.",
+        "patrol_started": "Started mission patrol.",
+        "cancelled": "Mission cancelled.",
+        "no_mission": "No mission is running.",
+        "refused_battery": "Not started: battery too low.",
+        "refused_offline": "Not started: body or arbiter offline.",
+        "scan_seen": "Seen all around: %(things)s.",
+        "scan_nothing": "Nothing recognized all around.",
+        "found": "Found %(label)s, %(where)s.",
+        "not_found": "Did not find %(label)s.",
+        "patrol_done": "Patrol finished.",
+        "no_camera": "The camera reports nothing.",
+        "no_distance": "No distance reading, not walking blind.",
+        "battery": "Battery low, mission aborted.",
+        "timeout": "Mission took too long, aborted.",
+        "step_limit": "Too many steps, mission aborted.",
+        "blocked": "Blocked repeatedly, mission aborted.",
+        "body_failed": "The body did not respond, mission aborted.",
+        "offline": "Body or arbiter offline, mission aborted.",
+        "stopped": "Stopped.",
+        "manual": "",
+        "where": {"left": "on the left", "center": "ahead", "right": "on the right"},
+        "and": "and",
+    },
+}
+# COCO labels the speech may name in German (data); others are said as they are
+LABELS_DE = {"person": "eine Person", "cat": "eine Katze", "dog": "einen Hund", "sports ball": "einen Ball",
+             "chair": "einen Stuhl", "bottle": "eine Flasche", "cup": "eine Tasse", "couch": "ein Sofa",
+             "tv": "einen Fernseher", "potted plant": "eine Pflanze", "bed": "ein Bett", "book": "ein Buch",
+             "dining table": "einen Tisch", "laptop": "einen Laptop", "backpack": "einen Rucksack"}
+
+
+def texts(language):
+    return TEXTS.get(language, TEXTS["en"])
+
+
+def spoken_label(label, language):
+    if language == "de":
+        return LABELS_DE.get(label, label)
+    return "a " + label if label != "person" else "a person"
+
+
+def join_words(words, language):
+    if len(words) <= 1:
+        return "".join(words)
+    return "%s %s %s" % (", ".join(words[:-1]), texts(language)["and"], words[-1])
+
+
+# --- missions -----------------------------------------------------------------
+
+DEG_PER_STEP = 25          # one turning step is roughly 20 to 30 degrees
+SETTLE_S = 0.8             # stand still before believing the camera
+VISION_WAIT_S = 3.0        # after settling, wait this long for a fresh frame
+
+
+class LookingMission:
+    """Shared mechanics: turn, wait for the body to settle, then take one
+    fresh camera frame taken after settling. Re-issues a refused turn (the
+    runner counts and limits those)."""
+
+    name = "looking"
+    turn_steps = 2                             # 2 x ~25 degrees per look, the camera sees ~53
+
+    def __init__(self, language="de", min_score=0.5, settle_s=SETTLE_S, vision_wait_s=VISION_WAIT_S):
+        self.language = language
+        self.t = texts(language)
+        self.min_score = min_score
+        self.settle_s = settle_s
+        self.vision_wait_s = vision_wait_s
+        self.looks = 0
+        self._settle_until = None
+        self._last_action = None
+
+    def looks_per_round(self):
+        return math.ceil(360 / (self.turn_steps * DEG_PER_STEP))
+
+    def act(self, name, steps):
+        self._last_action = {"name": name, "steps": steps}
+        self._settle_until = None
+        return running(self._last_action)
+
+    def refused(self, world):
+        """The previous action did not happen (the runner retries it at most a few times)."""
+        return world.last_outcome is not None and world.last_outcome[0] != "done" and self._last_action
+
+    def view(self, world, now):
+        """(objects, status): objects seen after settling; status "wait", "ok" or "silent"."""
+        if self._settle_until is None:
+            self._settle_until = now + self.settle_s
+        if now < self._settle_until:
+            return None, "wait"
+        if world.detections is not None and world.detections_at is not None \
+                and world.detections_at >= self._settle_until:
+            return [o for o in world.detections if isinstance(o, dict)
+                    and isinstance(o.get("score"), (int, float)) and o["score"] >= self.min_score], "ok"
+        if now - self._settle_until < self.vision_wait_s:
+            return None, "wait"
+        return None, "silent"
+
+
+class ScanSurroundingsMission(LookingMission):
+    """Turn once around in steps, collect what the camera recognizes, say it."""
+
+    name = "scan_surroundings"
+    max_duration_s = 120.0
+
+    def __init__(self, language="de", **kwargs):
+        super().__init__(language, **kwargs)
+        self.seen = {}                         # label -> best score, in order of first sight
+
+    def tick(self, world, now):
+        if self.refused(world):
+            return running(self._last_action)
+        objects, status = self.view(world, now)
+        if status == "wait":
+            return running()
+        if status == "silent":
+            if self.looks == 0:
+                return MissionResult(MissionStatus.FAILED, reason=self.t["no_camera"])
+            objects = []                       # a hiccup after the first look: go on
+        for o in objects:
+            label = o.get("label")
+            if isinstance(label, str):
+                self.seen[label] = max(self.seen.get(label, 0.0), o["score"])
+        self.looks += 1
+        if self.looks >= self.looks_per_round():
+            return MissionResult(MissionStatus.DONE, reason=self.summary())
+        return self.act("turn left", self.turn_steps)
+
+    def summary(self):
+        if not self.seen:
+            return self.t["scan_nothing"]
+        words = [spoken_label(label, self.language) for label in list(self.seen)[:5]]
+        return self.t["scan_seen"] % {"things": join_words(words, self.language)}
+
+
+class SearchObjectMission(LookingMission):
+    """SCAN the current view -> ROTATE until a full turn -> REPOSITION (walk on
+    when the way is clear, else turn away), at most max_repositions times.
+    Done as soon as a fresh, confident detection of the label is in view."""
+
+    name = "search_object"
+    max_duration_s = 240.0
+    SCAN, ROTATE, REPOSITION = "scan", "rotate", "reposition"
+
+    def __init__(self, label, language="de", max_repositions=3, clear_cm=40.0, walk_steps=2, away_steps=4,
+                 **kwargs):
+        super().__init__(language, **kwargs)
+        self.label = label
+        self.max_repositions = max_repositions
+        self.clear_cm = clear_cm
+        self.walk_steps = walk_steps
+        self.away_steps = away_steps
+        self.state = self.SCAN
+        self.repositions = 0
+
+    def tick(self, world, now):
+        if self.refused(world):
+            if self._last_action["name"] == "forward":     # the way was blocked: turn away instead
+                return self.act("turn left", self.away_steps)
+            return running(self._last_action)
+        objects, status = self.view(world, now)
+        if status == "wait":
+            return running()
+        if status == "silent":
+            return MissionResult(MissionStatus.FAILED, reason=self.t["no_camera"])
+        matches = [o for o in objects if o.get("label") == self.label]
+        if matches:
+            best = max(matches, key=lambda o: o["score"])
+            where = self.t["where"][position(best["box"])[0]] if _is_box(best.get("box")) else ""
+            return MissionResult(MissionStatus.DONE, reason=self.t["found"] % {
+                "label": spoken_label(self.label, self.language), "where": where})
+        self.looks += 1
+        if self.looks < self.looks_per_round():
+            self.state = self.ROTATE
+            return self.act("turn left", self.turn_steps)
+        if self.repositions >= self.max_repositions:
+            return MissionResult(MissionStatus.FAILED, reason=self.t["not_found"] % {
+                "label": spoken_label(self.label, self.language)})
+        self.state = self.REPOSITION
+        self.repositions += 1
+        self.looks = 0
+        if world.distance_cm is not None and world.distance_cm > self.clear_cm:
+            return self.act("forward", self.walk_steps)
+        return self.act("turn left", self.away_steps)
+
+
+class PatrolMission:
+    """Walk a time- and step-limited round; turn away from obstacles (close
+    ultrasonic reading, or the body refusing / stopping a walk)."""
+
+    name = "patrol"
+    max_duration_s = 300.0
+
+    def __init__(self, language="de", duration_s=120.0, max_legs=12, clear_cm=35.0, walk_steps=2,
+                 avoid_steps=3, distance_wait_s=3.0):
+        self.t = texts(language)
+        self.duration_s = duration_s
+        self.max_legs = max_legs
+        self.clear_cm = clear_cm
+        self.walk_steps = walk_steps
+        self.avoid_steps = avoid_steps
+        self.distance_wait_s = distance_wait_s
+        self.legs = 0
+        self.started_at = None
+        self.no_distance_since = None
+        self._turn_left = True
+
+    def tick(self, world, now):
+        if self.started_at is None:
+            self.started_at = now
+        if self.legs >= self.max_legs or now - self.started_at >= self.duration_s:
+            return MissionResult(MissionStatus.DONE, reason=self.t["patrol_done"])
+        blocked = world.last_outcome is not None and world.last_outcome[0] != "done"
+        if blocked:
+            return self._avoid()
+        if world.distance_cm is None:
+            if self.no_distance_since is None:
+                self.no_distance_since = now
+            if now - self.no_distance_since >= self.distance_wait_s:
+                return MissionResult(MissionStatus.FAILED, reason=self.t["no_distance"])
+            return running()
+        self.no_distance_since = None
+        if world.distance_cm < self.clear_cm:
+            return self._avoid()
+        self.legs += 1
+        return running({"name": "forward", "steps": self.walk_steps})
+
+    def _avoid(self):
+        # alternate, so a corner does not trap the robot in one direction
+        name = "turn left" if self._turn_left else "turn right"
+        self._turn_left = not self._turn_left
+        self.legs += 1
+        return running({"name": name, "steps": self.avoid_steps})
+
+
+def _is_box(box):
+    return isinstance(box, (list, tuple)) and len(box) == 4 and all(isinstance(v, (int, float)) for v in box)
+
+
+# --- runner -------------------------------------------------------------------
+
+class MissionRunner:
+    """Runs at most one mission and enforces the guardrails.
+
+    Callbacks (all non-blocking):
+      send_goal(name, steps, speed) -> command id, or None when offline
+      take_outcome(command id) -> (outcome, detail) once finished, else None
+      forget(command id)        drop a command we no longer wait for
+      send_stop(reason)         cmd/stop to the body
+      announce(text)            speak (agent/reply)
+      on_change()               a mission started or ended (agent/status)
+    """
+
+    def __init__(self, send_goal, take_outcome, send_stop, announce=None, forget=None, on_change=None,
+                 language="de", speed=60, min_battery_percent=20.0, max_duration_s=300.0, max_steps=40,
+                 max_retries=3, retry_delay_s=1.0, command_timeout_s=30.0):
+        self.send_goal = send_goal
+        self.take_outcome = take_outcome
+        self.send_stop = send_stop
+        self.announce = announce or (lambda text: None)
+        self.forget = forget or (lambda cmd_id: None)
+        self.on_change = on_change or (lambda: None)
+        self.t = texts(language)
+        self.speed = speed
+        self.min_battery_percent = min_battery_percent
+        self.max_duration_s = max_duration_s
+        self.max_steps = max_steps
+        self.max_retries = max_retries
+        self.retry_delay_s = retry_delay_s
+        self.command_timeout_s = command_timeout_s
+        self._lock = threading.RLock()
+        self._reset()
+        self.last_result = None                # (name, MissionStatus, reason) of the last finished mission
+
+    def _reset(self):
+        self.mission = None
+        self.started_at = None
+        self.steps = 0
+        self.retries = 0
+        self.pending = None                    # (command id, sent at)
+        self.last_outcome = None
+        self.wait_until = 0.0
+
+    @property
+    def active(self):
+        return self.mission is not None
+
+    @property
+    def name(self):
+        mission = self.mission
+        return mission.name if mission else None
+
+    def battery_low(self, world):
+        if world.battery_level == "critical":
+            return True
+        return world.battery_percent is not None and world.battery_percent < self.min_battery_percent
+
+    def start(self, mission, world, now):
+        """Start a mission, replacing any running one. Returns None, or the
+        TEXTS key of the reason it was refused."""
+        with self._lock:
+            self.cancel("replaced by %s" % mission.name)
+            if self.battery_low(world):
+                return "refused_battery"
+            if not (world.body_online and world.arbiter_online):
+                return "refused_offline"
+            self.mission = mission
+            self.started_at = now
+        self.on_change()
+        return None
+
+    def cancel(self, reason="cancelled"):
+        """End the running mission at once (new command, stop, cancel_mission).
+        Silent: whoever cancels answers the user. True if one was running."""
+        with self._lock:
+            if self.mission is None:
+                return False
+            if self.pending:
+                self.forget(self.pending[0])
+                self.send_stop("mission %s: %s" % (self.mission.name, reason))
+            self.last_result = (self.mission.name, MissionStatus.CANCELLED, reason)
+            self._reset()
+        self.on_change()
+        return True
+
+    def tick(self, world, now):
+        """One step of the running mission. Returns its MissionStatus, or None."""
+        with self._lock:
+            if self.mission is None:
+                return None
+            return self._tick(world, now)
+
+    def _tick(self, world, now):
+        mission = self.mission
+        if world.manual_active:
+            return self._end(MissionStatus.CANCELLED, self.t["manual"], stop=False)
+        if self.battery_low(world):
+            return self._end(MissionStatus.FAILED, self.t["battery"], stop=True)
+        limit = min(self.max_duration_s, getattr(mission, "max_duration_s", self.max_duration_s))
+        if now - self.started_at > limit:
+            return self._end(MissionStatus.FAILED, self.t["timeout"], stop=True)
+        if self.pending:
+            outcome = self.take_outcome(self.pending[0])
+            if outcome is None:                # busy gate: the last action still runs
+                if now - self.pending[1] > self.command_timeout_s:
+                    return self._end(MissionStatus.FAILED, self.t["body_failed"], stop=True)
+                return MissionStatus.RUNNING
+            self.pending = None
+            ended = self._judge(outcome, now)
+            if ended:
+                return ended
+        if now < self.wait_until:
+            return MissionStatus.RUNNING
+        if not (world.body_online and world.arbiter_online):
+            return self._end(MissionStatus.FAILED, self.t["offline"], stop=False)
+        if world.body_busy:                    # someone else's command still runs
+            return MissionStatus.RUNNING
+        result = mission.tick(dataclasses.replace(world, last_outcome=self.last_outcome), now)
+        self.last_outcome = None
+        if result.status is not MissionStatus.RUNNING:
+            return self._end(result.status, result.reason, stop=False)
+        if result.action:
+            if self.steps >= min(self.max_steps, getattr(mission, "max_steps", self.max_steps)):
+                return self._end(MissionStatus.FAILED, self.t["step_limit"], stop=False)
+            cmd_id = self.send_goal(result.action["name"], result.action.get("steps", 1), self.speed)
+            if cmd_id is None:
+                return self._end(MissionStatus.FAILED, self.t["offline"], stop=False)
+            self.steps += 1
+            self.pending = (cmd_id, now)
+        return MissionStatus.RUNNING
+
+    def _judge(self, outcome, now):
+        """Count refusals and obstacle stops; end the mission when it must."""
+        self.last_outcome = outcome
+        kind, detail = outcome
+        detail = str(detail or "")
+        if kind == "done":
+            self.retries = 0
+            return None
+        if "manual" in detail:
+            return self._end(MissionStatus.CANCELLED, self.t["manual"], stop=False)
+        if kind == "stopped" and "obstacle" not in detail:
+            # someone stopped the robot (web, power button, safety rule): not ours to retry
+            return self._end(MissionStatus.CANCELLED, self.t["stopped"], stop=False)
+        if kind in ("rejected", "stopped"):
+            self.retries += 1
+            if self.retries > self.max_retries:
+                return self._end(MissionStatus.FAILED, self.t["blocked"], stop=False)
+            self.wait_until = now + self.retry_delay_s
+            return None
+        return self._end(MissionStatus.FAILED, self.t["body_failed"], stop=True)
+
+    def _end(self, status, reason, stop):
+        name = self.mission.name
+        if stop:
+            if self.pending:
+                self.forget(self.pending[0])
+            self.send_stop("mission %s: %s" % (name, status.value))
+        self.last_result = (name, status, reason)
+        self._reset()
+        if reason:
+            self.announce(reason)
+        self.on_change()
+        return status

@@ -36,7 +36,11 @@ PROMPT = ("You control PiCrawler, a small four-legged robot. Commands come in Ge
           "Call the matching tool, then answer in one short German sentence.")
 
 # The short tool declarations the model was trained on (spikes/functiongemma/
-# fg_tools.py): name, description, [(parameter, description, type)].
+# fg_tools.py): name, description, [(parameter, description, type)]. The
+# mission tools are left out on purpose: the model has not seen them, and
+# changing the prefilled prompt costs accuracy on the trained ones. Mission
+# phrases are handled before any model (KeywordBrain.mission); see
+# spikes/functiongemma/README.md, "Round 5".
 DECLARATIONS = [
     ("walk", "Walk.", [("direction", "forward or backward.", "STRING"), ("steps", "1 to 5.", "INTEGER")]),
     ("turn", "Turn on the spot.", [("direction", "left or right.", "STRING"), ("steps", "1 to 5.", "INTEGER")]),

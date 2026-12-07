@@ -6,7 +6,9 @@ from types import SimpleNamespace as NS
 
 from services.agent.agent import STOP_WORDS, Agent
 from services.agent.brains import BrainUnavailable, ClaudeBrain, KeywordBrain, OpenAiBrain, claude_tools
-from services.agent.tools import TOOL_SCHEMAS, build_tools
+from services.agent.missions import (MissionRunner, MissionStatus, PatrolMission, ScanSurroundingsMission,
+                                     SearchObjectMission, WorldSnapshot)
+from services.agent.tools import MISSION_SCHEMAS, TOOL_SCHEMAS, build_tools, schemas_for
 from services.agent.world import World
 
 try:
@@ -264,6 +266,390 @@ class AgentTest(unittest.TestCase):
 
         self.agent.brains.insert(0, Down())
         self.assertEqual(self.agent.think("hello"), ("ok", "recording"))
+
+
+
+# --- missions ---------------------------------------------------------------
+
+def cat_at(lo, hi, score=0.8, label="cat"):
+    """Vision that sees `label` while the robot faces between lo and hi degrees."""
+    def see(sim):
+        return ({"label": label, "score": score, "box": [0.1, 0.3, 0.3, 0.7]},) if lo <= sim.heading % 360 <= hi else ()
+    return see
+
+
+class Sim:
+    """Ticks a MissionRunner at 5 Hz against a scripted body and world."""
+
+    DT = 0.2
+
+    def __init__(self, mission=None, language="en", **runner_kw):
+        self.t = 0.0
+        self.heading = 0
+        self.sent, self.stops, self.spoken, self.forgotten = [], [], [], []
+        self.pending = {}
+        self.answer_after = 0.0           # seconds the body takes per action
+        self.respond = lambda action: ("done", None)
+        self.vision = lambda sim: ()      # -> detections tuple, or None for a silent camera
+        self.fields = {"distance_cm": 100.0, "battery_percent": 80.0}
+        runner_kw.setdefault("retry_delay_s", 0.5)
+        self.runner = MissionRunner(self.send_goal, self.take_outcome, self.stops.append,
+                                    announce=self.spoken.append, forget=self.forgotten.append,
+                                    language=language, **runner_kw)
+        if mission is not None:
+            self.assertless_start(mission)
+
+    def assertless_start(self, mission):
+        return self.runner.start(mission, self.snapshot(), self.t)
+
+    def send_goal(self, name, steps, speed):
+        cmd_id = "c%d" % len(self.sent)
+        self.sent.append((name, steps))
+        outcome = self.respond((name, steps))
+        if outcome[0] == "done" and name.startswith("turn"):
+            self.heading += (25 if name == "turn left" else -25) * steps
+        self.pending[cmd_id] = (self.t + self.answer_after, outcome)
+        return cmd_id
+
+    def take_outcome(self, cmd_id):
+        due, outcome = self.pending.get(cmd_id, (None, None))
+        if due is None or self.t < due:
+            return None
+        del self.pending[cmd_id]
+        return outcome
+
+    def snapshot(self, **extra):
+        detections = self.vision(self)
+        return WorldSnapshot(now=self.t, detections=detections, detections_at=None if detections is None else self.t,
+                             **dict(self.fields, **extra))
+
+    def run(self, max_s=600.0, **extra):
+        while self.runner.active and self.t < max_s:
+            self.t += self.DT
+            self.runner.tick(self.snapshot(**extra), self.t)
+        return self.runner.last_result
+
+
+class ScanSurroundingsTest(unittest.TestCase):
+
+    def test_turns_once_around_and_names_what_it_saw(self):
+        sim = Sim(ScanSurroundingsMission("en"))
+        sim.vision = lambda s: (cat_at(100, 150)(s) + cat_at(0, 0, label="chair")(s)
+                                + cat_at(200, 250, score=0.3, label="dog")(s))     # too unsure to count
+        name, status, reason = sim.run()
+        self.assertEqual((name, status), ("scan_surroundings", MissionStatus.DONE))
+        self.assertEqual(reason, "Seen all around: a chair and a cat.")
+        self.assertEqual(sim.sent, [("turn left", 2)] * 7)          # 8 looks, 50 degrees apart
+        self.assertEqual(sim.spoken, [reason])
+        self.assertEqual(sim.stops, [])
+
+    def test_german_summary(self):
+        sim = Sim(ScanSurroundingsMission("de"), language="de")
+        sim.vision = cat_at(0, 360)
+        self.assertEqual(sim.run()[2], "Rundum gesehen: eine Katze.")
+        sim = Sim(ScanSurroundingsMission("de"), language="de")
+        self.assertEqual(sim.run()[2], "Ich habe rundum nichts erkannt.")
+
+    def test_fails_without_camera_and_does_not_move(self):
+        sim = Sim(ScanSurroundingsMission("en"))
+        sim.vision = lambda s: None
+        name, status, reason = sim.run()
+        self.assertEqual((status, reason), (MissionStatus.FAILED, "The camera reports nothing."))
+        self.assertEqual(sim.sent, [])
+        self.assertLess(sim.t, 5.0)
+
+    def test_frames_from_before_settling_do_not_count(self):
+        sim = Sim(ScanSurroundingsMission("en"))
+        stale = {"label": "cat", "score": 0.9, "box": [0, 0, 1, 1]}
+        sim.snapshot = lambda **e: WorldSnapshot(now=sim.t, detections=(stale,), detections_at=0.0)
+        self.assertEqual(sim.run()[1], MissionStatus.FAILED)
+
+
+class SearchObjectTest(unittest.TestCase):
+
+    def test_found_while_rotating_stops_at_once(self):
+        sim = Sim(SearchObjectMission("cat", "en"))
+        sim.vision = cat_at(140, 160)
+        name, status, reason = sim.run()
+        self.assertEqual((status, reason), (MissionStatus.DONE, "Found a cat, on the left."))
+        self.assertEqual(sim.sent, [("turn left", 2)] * 3)          # 150 degrees, then no more actions
+        self.assertEqual(sim.heading, 150)
+
+    def test_unsure_detections_are_ignored(self):
+        sim = Sim(SearchObjectMission("cat", "en", max_repositions=0))
+        sim.vision = cat_at(0, 360, score=0.3)
+        self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "Did not find a cat."))
+
+    def test_repositions_forward_when_clear_then_gives_up(self):
+        mission = SearchObjectMission("cat", "en")
+        sim = Sim(mission, max_steps=100)
+        states = []
+        sim.respond = lambda action: (states.append(mission.state), ("done", None))[1]
+        self.assertEqual(sim.run()[1], MissionStatus.FAILED)
+        self.assertEqual(sim.sent.count(("forward", 2)), 3)          # one walk per new spot
+        self.assertEqual(sim.sent.count(("turn left", 2)), 4 * 7)    # four full rounds
+        self.assertEqual(mission.repositions, 3)
+        self.assertIn(SearchObjectMission.REPOSITION, states)
+
+    def test_turns_away_instead_of_walking_into_an_obstacle(self):
+        sim = Sim(SearchObjectMission("cat", "en", max_repositions=1))
+        sim.fields["distance_cm"] = 20.0
+        sim.run()
+        self.assertNotIn(("forward", 2), sim.sent)
+        self.assertIn(("turn left", 4), sim.sent)
+
+    def test_refused_walk_turns_away(self):
+        sim = Sim(SearchObjectMission("cat", "en", max_repositions=1))
+        sim.respond = lambda action: ("rejected", "obstacle ahead") if action[0] == "forward" else ("done", None)
+        sim.run()
+        walk = sim.sent.index(("forward", 2))
+        self.assertEqual(sim.sent[walk + 1], ("turn left", 4))
+
+
+class PatrolTest(unittest.TestCase):
+
+    def test_walks_and_avoids_obstacles_until_done(self):
+        sim = Sim(PatrolMission("en", max_legs=6))
+        sim.respond = lambda action: (sim.fields.update(distance_cm=20.0 if len(sim.sent) == 2 else 100.0),
+                                      ("done", None))[1]
+        name, status, reason = sim.run()
+        self.assertEqual((status, reason), (MissionStatus.DONE, "Patrol finished."))
+        self.assertEqual(sim.sent, [("forward", 2), ("forward", 2), ("turn left", 3),
+                                    ("forward", 2), ("forward", 2), ("forward", 2)])
+
+    def test_refusals_alternate_the_turn_direction(self):
+        sim = Sim(PatrolMission("en", max_legs=5))
+        sim.respond = lambda action: ("rejected", "obstacle ahead") if action[0] == "forward" else ("done", None)
+        sim.run()
+        self.assertEqual(sim.sent[:4], [("forward", 2), ("turn left", 3), ("forward", 2), ("turn right", 3)])
+
+    def test_time_limit_ends_the_round(self):
+        sim = Sim(PatrolMission("en", duration_s=10.0, max_legs=100))
+        sim.answer_after = 2.0
+        self.assertEqual(sim.run()[1], MissionStatus.DONE)
+        self.assertLess(sim.t, 13.0)
+
+    def test_never_walks_blind(self):
+        sim = Sim(PatrolMission("en"))
+        sim.fields["distance_cm"] = None
+        self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "No distance reading, not walking blind."))
+        self.assertEqual(sim.sent, [])
+
+
+class MissionRunnerTest(unittest.TestCase):
+
+    def test_start_is_refused_on_low_battery_or_offline(self):
+        sim = Sim()
+        self.assertEqual(sim.runner.start(PatrolMission(), sim.snapshot(battery_percent=10.0), 0), "refused_battery")
+        self.assertEqual(sim.runner.start(PatrolMission(), sim.snapshot(battery_level="critical"), 0),
+                         "refused_battery")
+        self.assertEqual(sim.runner.start(PatrolMission(), sim.snapshot(body_online=False), 0), "refused_offline")
+        self.assertFalse(sim.runner.active)
+
+    def test_new_mission_cancels_the_running_one(self):
+        sim = Sim(PatrolMission("en"))
+        sim.answer_after = 100.0
+        sim.run(max_s=1.0)
+        self.assertEqual(sim.sent, [("forward", 2)])
+        sim.runner.start(ScanSurroundingsMission("en"), sim.snapshot(), sim.t)
+        self.assertEqual(sim.forgotten, ["c0"])
+        self.assertEqual(len(sim.stops), 1)                           # the running step is stopped
+        self.assertEqual(sim.runner.name, "scan_surroundings")
+        self.assertEqual(sim.spoken, [])                              # the caller answers, not the runner
+
+    def test_cancel_stops_the_running_step_silently(self):
+        sim = Sim(PatrolMission("en"))
+        sim.answer_after = 100.0
+        sim.run(max_s=1.0)
+        self.assertTrue(sim.runner.cancel("stop"))
+        self.assertEqual(sim.runner.last_result, ("patrol", MissionStatus.CANCELLED, "stop"))
+        self.assertEqual((len(sim.stops), sim.spoken), (1, []))
+        self.assertFalse(sim.runner.cancel("again"))
+
+    def test_low_battery_stops_and_fails(self):
+        sim = Sim(PatrolMission("en"))
+        sim.answer_after = 1.0
+        sim.respond = lambda action: (sim.fields.update(battery_percent=15.0), ("done", None))[1]
+        self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "Battery low, mission aborted."))
+        self.assertEqual(len(sim.stops), 1)
+        self.assertEqual(sim.spoken, ["Battery low, mission aborted."])
+
+    def test_mission_time_limit(self):
+        sim = Sim(PatrolMission("en", duration_s=1000, max_legs=1000), max_duration_s=8.0, max_steps=1000)
+        sim.answer_after = 1.0
+        self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "Mission took too long, aborted."))
+        self.assertTrue(8.0 <= sim.t <= 8.4, sim.t)
+        self.assertEqual(len(sim.stops), 1)
+
+    def test_step_limit(self):
+        sim = Sim(PatrolMission("en", max_legs=100), max_steps=3)
+        self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "Too many steps, mission aborted."))
+        self.assertEqual(len(sim.sent), 3)
+
+    def test_busy_gate_waits_for_the_running_step(self):
+        sim = Sim(PatrolMission("en"))
+        sim.answer_after = 5.0
+        sim.run(max_s=4.8)
+        self.assertEqual(len(sim.sent), 1)                            # nothing new while it runs
+        sim.run(max_s=5.4)
+        self.assertEqual(len(sim.sent), 2)
+        sim = Sim(PatrolMission("en"))
+        sim.run(max_s=0.3, body_busy=True)                            # someone else's command
+        self.assertEqual(sim.sent, [])
+
+    def test_body_that_never_answers_fails_the_mission(self):
+        sim = Sim(PatrolMission("en"), command_timeout_s=3.0)
+        sim.answer_after = 1e9
+        self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "The body did not respond, mission aborted."))
+        self.assertEqual((len(sim.sent), len(sim.stops)), (1, 1))
+
+    def test_repeated_refusals_abort_after_the_retry_limit(self):
+        sim = Sim(ScanSurroundingsMission("en"), max_retries=2)
+        sim.respond = lambda action: ("rejected", "obstacle ahead")
+        self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "Blocked repeatedly, mission aborted."))
+        self.assertEqual(sim.sent, [("turn left", 2)] * 3)            # first try and two retries
+        self.assertEqual(sim.stops, [])
+
+    def test_obstacle_stops_count_as_refusals_and_success_resets(self):
+        sim = Sim(PatrolMission("en", max_legs=8), max_retries=1)
+        answers = iter([("stopped", "obstacle"), ("done", None)] * 10)
+        sim.respond = lambda action: next(answers)
+        self.assertEqual(sim.run()[1], MissionStatus.DONE)
+
+    def test_gamepad_cancels_at_once_without_a_stop(self):
+        sim = Sim(PatrolMission("en"))
+        sim.run(max_s=1.0)
+        sim.t += 0.2
+        self.assertEqual(sim.runner.tick(sim.snapshot(manual_active=True), sim.t), MissionStatus.CANCELLED)
+        self.assertEqual((sim.stops, sim.spoken), ([], []))
+
+    def test_manual_refusal_and_foreign_stop_cancel(self):
+        for outcome in (("rejected", "manual control active"), ("stopped", "web")):
+            sim = Sim(PatrolMission("en"))
+            sim.respond = lambda action, outcome=outcome: outcome
+            self.assertEqual(sim.run()[1], MissionStatus.CANCELLED, outcome)
+            self.assertEqual(len(sim.sent), 1)                        # not retried
+
+
+class MissionAgentTest(unittest.TestCase):
+    """Agent, World, tools and keyword fast path together, with FakeBody."""
+
+    def setUp(self):
+        self.body, self.world, self.mono = make_world()
+        self.world.on_message("sensor/ultrasonic/distance", {"cm": 120})
+        self.runner = MissionRunner(self.world.send_goal, self.world.take_outcome, self.world.stop,
+                                    forget=self.world.forget, language="de")
+        tools = build_tools(self.world, runner=self.runner, language="de")
+        self.asked = []
+        test = self
+
+        class CountingBrain:
+            name = "functiongemma"
+
+            def ask(self, text, context=""):
+                test.asked.append(text)
+                return "ok"
+
+        keywords = KeywordBrain(tools, "de")
+        self.agent = Agent(self.body.publish, [CountingBrain(), keywords], {"language": "de"}, world=self.world,
+                           runner=self.runner, fast_path=keywords.mission, mono=self.mono)
+
+    def say(self, text):
+        self.agent.on_message("sensor/speech/text", {"text": "Krabbler, " + text})
+        while not self.agent._queue.empty():
+            request, source = self.agent._queue.get_nowait()
+            reply, brain = self.agent.think(request)
+            self.agent.reply(reply, request, source, brain)
+
+    def tick(self, seconds, see=None):
+        for _ in range(int(round(seconds / 0.2))):
+            self.mono.t += 0.2
+            self.world.on_message("sensor/ultrasonic/distance", {"cm": 120})
+            self.world.on_message("sensor/vision/detections", {"objects": see() if see else []})
+            self.agent.tick_missions()
+
+    def replies(self):
+        return [p for s, p in self.body.sent if s == "agent/reply"]
+
+    def test_search_runs_without_the_model_and_reports(self):
+        self.say("such die Katze")
+        self.assertEqual(self.replies()[-1]["text"], "Ich suche eine Katze.")
+        self.assertEqual(self.replies()[-1]["brain"], "missions")
+        status = [p for s, p in self.body.sent if s == "agent/status"][-1]
+        self.assertEqual((status["mission"], status["busy"]), ("search_object", True))
+        turns = []
+        self.body.on_turn = lambda: turns.append(1)
+        self.tick(20, see=lambda: [{"label": "cat", "score": 0.9, "box": [0.7, 0.2, 0.9, 0.8]}] if len(turns) >= 2
+                  else [])
+        self.assertFalse(self.runner.active)
+        self.assertEqual(self.replies()[-1]["text"], "Ich habe eine Katze gefunden, rechts.")
+        self.assertEqual(self.replies()[-1]["source"], "mission")
+        self.assertEqual(self.asked, [])                              # the model never ran
+        self.assertEqual(self.body.actions(), [("turn left", 2), ("turn left", 2)])
+        self.assertIsNone([p for s, p in self.body.sent if s == "agent/status"][-1]["mission"])
+
+    def test_fast_path_only_for_clear_mission_phrases(self):
+        for text in ("ich finde dich toll", "such dir was aus", "das ist rundum gut", "wie spät ist es"):
+            self.say(text)
+            self.assertFalse(self.runner.active, text)
+        self.assertEqual(len(self.asked), 4)                         # all went to the model
+        self.say("finde den Ball")
+        self.assertEqual(self.runner.name, "search_object")
+        self.assertEqual(self.runner.mission.label, "sports ball")
+
+    def test_any_new_request_cancels_the_mission(self):
+        self.say("schau dich um")
+        self.assertEqual(self.runner.name, "scan_surroundings")
+        self.say("wie spät ist es")
+        self.assertFalse(self.runner.active)
+        self.assertEqual(self.asked, ["wie spät ist es"])
+
+    def test_stop_word_and_cancel_phrase(self):
+        self.say("patrouillieren")
+        self.assertEqual(self.replies()[-1]["text"], "Ich drehe eine Runde.")
+        self.tick(0.4)
+        self.say("stopp")
+        self.assertFalse(self.runner.active)
+        self.assertIn("cmd/stop", [s for s, p in self.body.sent])
+        self.say("brich ab")
+        self.assertEqual(self.replies()[-1]["text"], "Es läuft gerade keine Mission.")
+        self.say("schau dich um")
+        self.say("brich ab")
+        self.assertEqual(self.replies()[-1]["text"], "Mission abgebrochen.")
+
+    def test_battery_and_gamepad_reach_the_runner(self):
+        self.world.on_message("state/battery", {"present": True, "voltage": 6.9, "percent": 12, "level": "low"})
+        self.say("schau dich um")
+        self.assertEqual(self.replies()[-1]["text"], "Mein Akku ist zu schwach dafür.")
+        self.world.on_message("state/battery", {"present": True, "voltage": 8.0, "percent": 90, "level": "ok"})
+        self.say("schau dich um")
+        self.assertTrue(self.runner.active)
+        self.world.on_message("sensor/gamepad/state", {"x": 0.0, "y": -0.9, "buttons": []})
+        self.agent.tick_missions()
+        self.assertEqual(self.runner.last_result[1], MissionStatus.CANCELLED)
+
+    def test_mission_tools_and_schemas(self):
+        tools = {fn.__name__: fn for fn in build_tools(self.world, runner=self.runner, language="en")}
+        self.assertEqual(tools["cancel_mission"](), "No mission is running.")
+        self.assertEqual(tools["search_object"]("ball"), "Started mission search_object for sports ball.")
+        self.assertEqual(tools["cancel_mission"](), "Mission cancelled.")
+        self.assertEqual({s["function"]["name"] for s in schemas_for(tools.values())},
+                         {t["function"]["name"] for t in TOOL_SCHEMAS + MISSION_SCHEMAS})
+        self.assertEqual(len(build_tools(self.world)), len(TOOL_SCHEMAS))   # no runner: no mission tools
+
+    def test_world_send_goal_and_snapshot(self):
+        self.body.outcome = "silent"
+        cmd_id = self.world.send_goal("forward", 1)
+        self.assertIsNone(self.world.take_outcome(cmd_id))
+        self.world.on_message("state/motion", {"status": "idle", "command_id": cmd_id})
+        self.assertEqual(self.world.take_outcome(cmd_id), ("done", None))
+        self.assertIsNone(self.world.take_outcome(cmd_id))
+        self.world.on_message("status", {"status": "offline"})
+        self.assertIsNone(self.world.send_goal("forward", 1))
+        snap = self.world.snapshot()
+        self.assertFalse(snap.body_online)
+        self.assertEqual(snap.distance_cm, 120)
+        self.assertFalse(snap.manual_active)
 
 
 class StubChatServer(http.server.BaseHTTPRequestHandler):

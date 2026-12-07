@@ -5,15 +5,26 @@ hints, so they are plain functions with Google-style docstrings. The same
 functions back the OpenAI-compatible backend via TOOL_SCHEMAS. Loops such
 as "turn until you see X" live here, not in the model: the small model only
 decides what to do, the code does the repetitive part.
+
+With a MissionRunner, four macro tools start or cancel missions
+(missions.py) and return at once; the agent's tick loop runs them.
 """
+from .missions import PatrolMission, ScanSurroundingsMission, SearchObjectMission, texts
 
 MAX_STEPS = 5
 ACTIONS = ("stand", "sit", "wave", "push up", "dance", "look left", "look right", "look up", "look down")
 SEARCH_TURNS = 8
 
 
-def build_tools(world, speed=60, log=None):
-    """Return the tool functions bound to a World."""
+def label_of(label):
+    """Detection class for a label the model or a person said."""
+    label = (label or "").strip().lower()[:64]
+    return "sports ball" if label in ("ball", "football") else label
+
+
+def build_tools(world, speed=60, log=None, runner=None, language="de"):
+    """Return the tool functions bound to a World (plus the mission tools
+    when a MissionRunner is given)."""
 
     def note(text):
         if log:
@@ -96,9 +107,7 @@ def build_tools(world, speed=60, log=None):
         Args:
             label: Object class to look for, e.g. person, cat, dog, ball, chair, bottle, cup.
         """
-        label = (label or "").strip().lower()
-        if label in ("ball", "football"):
-            label = "sports ball"
+        label = label_of(label)
         for turn_no in range(SEARCH_TURNS + 1):
             found = world.find(label)
             if found is not None:
@@ -110,7 +119,40 @@ def build_tools(world, speed=60, log=None):
                 return result(outcome, detail, "")
         return note("Did not find %s after a full turn." % label)
 
-    return [walk, turn, do_action, stop, look, distance, search]
+    tools = [walk, turn, do_action, stop, look, distance, search]
+    if runner is None:
+        return tools
+    english = texts("en")
+
+    def start(mission, key, **fmt):
+        snapshot = world.snapshot()
+        refused = runner.start(mission, snapshot, snapshot.now)
+        return note(english[refused] if refused else english[key] % fmt)
+
+    def scan_surroundings() -> str:
+        """Turn once around and report everything the camera recognizes. Runs on its own; returns at once."""
+        return start(ScanSurroundingsMission(language), "scan_surroundings_started")
+
+    def search_object(label: str) -> str:
+        """Search the room for an object: look around, move elsewhere and look again. Runs on its own.
+
+        Args:
+            label: Object class to look for, e.g. person, cat, dog, ball, chair, bottle, cup.
+        """
+        label = label_of(label)
+        if not label:
+            return note("label must not be empty")
+        return start(SearchObjectMission(label, language), "search_object_started", label=label)
+
+    def patrol() -> str:
+        """Walk a short round through the room, turning away from obstacles. Runs on its own."""
+        return start(PatrolMission(language), "patrol_started")
+
+    def cancel_mission() -> str:
+        """Cancel the running mission (scan, search or patrol)."""
+        return note(english["cancelled"] if runner.cancel("cancel_mission") else english["no_mission"])
+
+    return tools + [scan_surroundings, search_object, patrol, cancel_mission]
 
 
 def _string(description, enum=None):
@@ -142,3 +184,20 @@ TOOL_SCHEMAS = [
     _tool("search", "Turn step by step until an object is in view, then stop.",
           {"label": _string("Object class, e.g. person, cat, dog, ball, chair, bottle, cup.")}, ["label"]),
 ]
+MISSION_SCHEMAS = [
+    _tool("scan_surroundings", "Turn once around and report everything the camera recognizes. "
+                               "Runs on its own; returns at once."),
+    _tool("search_object", "Search the room for an object: look around, move elsewhere and look again. "
+                           "Runs on its own; returns at once.",
+          {"label": _string("Object class, e.g. person, cat, dog, ball, chair, bottle, cup.")}, ["label"]),
+    _tool("patrol", "Walk a short round through the room, turning away from obstacles. "
+                    "Runs on its own; returns at once."),
+    _tool("cancel_mission", "Cancel the running mission (scan, search or patrol)."),
+]
+ALL_SCHEMAS = TOOL_SCHEMAS + MISSION_SCHEMAS
+
+
+def schemas_for(tools):
+    """The schemas of the given tool functions."""
+    names = {fn.__name__ for fn in tools}
+    return [s for s in ALL_SCHEMAS if s["function"]["name"] in names]
