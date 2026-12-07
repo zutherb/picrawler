@@ -89,6 +89,24 @@ class NodeTest(unittest.TestCase):
         self.node.tick({"usr": DOWN, "rst": UP})
         self.assertEqual(len(self.published(BUTTONS_TOPIC)), 3)     # periodic
 
+    def test_no_battery_means_no_buttons(self):
+        # unpowered HAT: both pins read low ("pressed") from the start
+        self.node.on_message("state/battery", {"present": False, "ts": 1.0})
+        for _ in range(20):
+            self.node.tick({"usr": DOWN, "rst": DOWN})
+            self.mono.t += 0.05
+        state = self.published(BUTTONS_TOPIC)[-1]
+        self.assertEqual((state["usr"], state["rst"], state["powered"]), (0, 0, False))
+        self.assertEqual(self.published(EVENT_TOPIC), [])
+        self.assertNotEqual(self.node.pattern, "pressed")
+        # battery back: the readings count again
+        self.node.on_message("state/battery", {"present": True, "level": "ok", "voltage": 7.6})
+        self.node.tick({"usr": UP, "rst": DOWN})
+        self.mono.t += 0.05
+        self.node.tick({"usr": UP, "rst": DOWN})
+        state = self.published(BUTTONS_TOPIC)[-1]
+        self.assertEqual((state["usr"], state["rst"], state["powered"]), (0, 1, True))
+
     def test_arbiter_rule_stops_on_usr(self):
         # the rule as in deploy/ansible/roles/picrawler/templates/arbiter.toml.j2
         cmds = []

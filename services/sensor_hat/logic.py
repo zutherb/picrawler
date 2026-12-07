@@ -7,6 +7,11 @@ injected publish(suffix, payload, qos, retain).
 
 Buttons are facts (sensor/hat/buttons, sensor/hat/event); what a press
 does is decided elsewhere, e.g. an arbiter rule that stops on "usr == 1".
+
+Without a battery the HAT is unpowered and both button pins read low,
+i.e. "pressed" (this powered the Pi off on every boot). While the body
+reports no battery (state/battery present false) the buttons count as
+released and sensor/hat/buttons carries "powered": false.
 The LED shows the robot's state from the facts the node reads:
 
     pressed   a button is held                  solid
@@ -82,6 +87,7 @@ class HatNode:
         self.motion_running = False
         self.agent_busy = False
         self.battery_level = None
+        self.hat_powered = True             # until the body says the battery is gone
         self.pattern = "offline"
         self._last_state = None
         self._last_sent = None
@@ -97,6 +103,7 @@ class HatNode:
             self.motion_running = payload.get("status") == "running"
         elif suffix == "state/battery":
             self.battery_level = payload.get("level") if payload.get("present", True) else None
+            self.hat_powered = payload.get("present", True) is not False
         elif suffix == "agent/status":
             self.agent_busy = payload.get("status") == "online" and bool(payload.get("busy"))
 
@@ -119,7 +126,8 @@ class HatNode:
         for button in self.buttons:
             if button.name not in levels:
                 continue
-            for event, held in button.feed(levels[button.name], now):
+            level = levels[button.name] if self.hat_powered else 1 - button.pressed_level   # released
+            for event, held in button.feed(level, now):
                 payload = {"button": button.name, "event": event, "ts": self._wall()}
                 if held is not None:
                     payload["held_s"] = round(held, 2)
@@ -128,6 +136,7 @@ class HatNode:
         state = {b.name: int(b.pressed) for b in self.buttons}
         if state != self._last_state or self._last_sent is None or now - self._last_sent >= self.period:
             # numbers, so arbiter rules can test them ("usr == 1")
-            self.publish(BUTTONS_TOPIC, dict(state, led=self.pattern, ts=self._wall()), 0, False)
+            self.publish(BUTTONS_TOPIC, dict(state, led=self.pattern, powered=self.hat_powered, ts=self._wall()),
+                         0, False)
             self._last_state, self._last_sent = state, now
         return lit(self.pattern, now)

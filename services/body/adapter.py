@@ -77,6 +77,7 @@ class BodyAdapter:
         self._disconnected_since = None
         self._sat_after_disconnect = False
         battery = cfg.get("battery", {})
+        self._battery_present = None
         self.battery = BatteryMonitor(low_v=battery.get("low_v", 7.0), critical_v=battery.get("critical_v", 6.6),
                                       hold_s=battery.get("hold_s", 20.0))
         self.interlock = Interlock(cfg.get("interlock", {}), mono)
@@ -185,7 +186,13 @@ class BodyAdapter:
         changed = self.battery.feed(volts, self._mono())
         state = self.battery.state()
         if not state["present"]:
+            # once, retained: replaces a stale "critical" from before the battery went away;
+            # the HAT sensor also learns from it that its button readings are meaningless
+            if self._battery_present is not False:
+                self._battery_present = False
+                self.publish("state/battery", dict(state, ts=self._wall()), 1, True)
             return
+        self._battery_present = True
         self.publish("state/battery", dict(state, ts=self._wall()), 1, True)
         if changed is None:
             return

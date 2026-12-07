@@ -57,6 +57,23 @@ class BodyBatteryTest(unittest.TestCase):
         self.assertEqual(self.ex.stops[-1], (2, True))         # SAFETY, sit down
         self.assertIn("event/battery", [m[0] for m in self.sent])
 
+    def test_battery_gone_replaces_the_stale_state_once(self):
+        self.body.on_battery(6.5)
+        self.assertTrue(self.sent[-1][1]["present"])
+        self.body.on_battery(0.0)                               # one odd reading: nothing yet
+        self.body.on_battery(6.5)
+        self.assertTrue(self.sent[-1][1]["present"])
+        for _ in range(3):
+            self.body.on_battery(0.0)
+        gone = [m for m in self.sent if m[0] == "state/battery" and not m[1]["present"]]
+        self.assertEqual(len(gone), 1)                          # once, retained
+        self.assertTrue(gone[0][3])
+        for _ in range(5):
+            self.body.on_battery(0.0)
+        self.assertEqual(len([m for m in self.sent if m[0] == "state/battery" and not m[1]["present"]]), 1)
+        self.body.on_battery(7.6)                               # battery back
+        self.assertEqual((self.sent[-1][1]["present"], self.sent[-1][1]["level"]), (True, "ok"))
+
     def test_motion_refused_while_critical(self):
         self.body.on_battery(6.5)
         self.mono.t = 11

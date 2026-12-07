@@ -36,19 +36,28 @@ class BatteryMonitor:
     for `hold_s` before it changes, so a sag while walking does not count.
     """
 
-    def __init__(self, low_v=7.0, critical_v=6.6, hold_s=20.0, window=12, present_min_v=3.0):
+    def __init__(self, low_v=7.0, critical_v=6.6, hold_s=20.0, window=12, present_min_v=3.0, absent_after=3):
         self.low_v = low_v
+        self.absent_after = absent_after    # readings below present_min_v in a row = battery gone
         self.critical_v = critical_v
         self.hold_s = hold_s
         self.present_min_v = present_min_v
         self._readings = collections.deque(maxlen=window)
         self.level = "ok"
         self._candidate = None      # (level, since)
+        self._absent = 0
 
     def feed(self, volts, now):
         """Returns the new level when it changed, else None."""
         if volts is None or volts < self.present_min_v:
-            return None      # no battery on A4 (e.g. powered by USB only)
+            # no battery on A4 (empty, switched off, or powered by USB only);
+            # a single odd reading keeps the last state
+            self._absent += 1
+            if self._absent >= self.absent_after:
+                self._readings.clear()
+                self._candidate = None
+            return None
+        self._absent = 0
         self._readings.append(volts)
         raw_level = self._raw_level(self.voltage)
         if raw_level == self.level:
