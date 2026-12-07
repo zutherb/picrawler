@@ -177,6 +177,16 @@ class WanderTest(ArbiterTestBase):
         self.arbiter.tick()
         self.assertEqual(self.actions(), [])          # body offline
 
+    def test_pauses_while_an_mcp_client_moves(self):
+        self.arbiter.on_message("mcp/status", {"status": "online", "busy": True}, retain=True)
+        self.distance(80)
+        self.arbiter.tick()
+        self.assertEqual(self.actions(), [])
+        self.arbiter.on_message("mcp/status", {"status": "offline"}, retain=True)    # last will
+        self.distance(80)
+        self.arbiter.tick()
+        self.assertEqual([a["name"] for a in self.actions()], ["forward"])
+
     def test_off_by_default(self):
         self.make({"rule": [OBSTACLE_RULE]})
         self.arbiter.on_message("status", {"status": "online"})

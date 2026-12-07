@@ -15,6 +15,7 @@ mosquitto_acl:
     - {access: read, topic: "event/#"}
     - {access: read, topic: "agent/status"}
     - {access: read, topic: "agent/goal"}
+    - {access: read, topic: "mcp/status"}
     - {access: read, topic: "remote/state"}
     - {access: read, topic: "map/scan"}
     - {access: write, topic: "cmd/#"}
@@ -42,6 +43,17 @@ mosquitto_acl:
     - {access: read, topic: "agent/ask"}
     - {access: write, topic: "cmd/stop"}
     - {access: write, topic: "agent/#"}
+  mcp:
+    - {access: read, topic: "status"}
+    - {access: read, topic: "arbiter/status"}
+    - {access: read, topic: "arbiter/rejected"}
+    - {access: read, topic: "state/motion"}
+    - {access: read, topic: "event/#"}
+    - {access: read, topic: "sensor/vision/detections"}
+    - {access: read, topic: "sensor/ultrasonic/distance"}
+    - {access: write, topic: "agent/goal"}
+    - {access: write, topic: "cmd/stop"}
+    - {access: write, topic: "mcp/status"}
   voice:
     - {access: read, topic: "agent/reply"}
     - {access: write, topic: "voice/#"}

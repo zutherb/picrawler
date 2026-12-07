@@ -16,6 +16,7 @@ this (units from `deploy/ansible`). Background: `docs/target-architecture.md`.
 | `services.web` | login, live video with boxes and a face-blur switch (off: admins only), video recording to MP4 with a Videos tab (admins only; the detections are kept as a box track and drawn over the video), System tab (last hour of CPU, temperatures, TPU busy, memory, network, battery, vision, under-voltage and Robot HAT I2C timeouts; in memory only), object log, emergency stop, agent input, admin (Bluetooth, vision mode, services, metrics), MQTT debug page | `ui` |
 | `services.sensor_speech` | USB microphone, voice activity detection, Vosk (word list of the command model) or whisper.cpp → text | `sensor-speech` |
 | `services.agent` | offline language model (Gemma 4 E2B via LiteRT-LM) with robot tools; asks the arbiter for movement; keyword parser as fallback | `agent` |
+| `services.mcp` | MCP server for Claude Code & co. in the LAN: the agent's robot tools over HTTPS with bearer tokens; movement goes through the arbiter like the agent's (off by default) | `mcp` |
 | `services.voice` | speaks the agent's replies with Piper, on a Bluetooth speaker (BlueALSA) while connected, else the Robot HAT speaker | `voice` |
 | `services.display` | 128x64 I2C OLED with modes switched by a short press of the HAT's RST button: status (Wi-Fi, IP/temperature, Bluetooth, bars for battery, CPU, RAM, SD, NVMe), network (QR code to the web UI), voice (last heard and answered), temperatures, off; the robot with a microphone while the agent listens or thinks; the power-off countdown | `display` (battery, agent, speech, buttons, power state) |
 | `services.power` | hold the HAT's RST button 3 s: stop and sit down, then power the Pi off (its own user, the only one besides the web UI that polkit lets power off) | `power` |
@@ -184,6 +185,64 @@ in the inventory and pair it once (web admin page, Bluetooth). Ansible then
 installs BlueALSA (A2DP source only, no login session needed, PipeWire kept
 away from Bluetooth); the voice plays to `bluealsa:DEV=<mac>` while the
 speaker is connected and falls back to the Robot HAT speaker otherwise.
+
+## MCP server
+
+`services.mcp` offers the agent's robot tools (`walk`, `turn`, `do_action`,
+`stop`, `look`, `distance`, `search`) to MCP clients such as Claude Code, over
+Streamable HTTP at `https://<pi>:8090/mcp`. Off by default.
+
+**Setup.** On the control machine, one token per client:
+
+```bash
+python3 -m services.mcp.token laptop
+```
+
+Put the printed hash into `vault.yml` (`vault_mcp_token_sha256_laptop`), then
+in `group_vars`:
+
+```yaml
+picrawler_mcp_enabled: true
+picrawler_mcp_clients:
+  - name: laptop
+    scope: move            # observe: look, distance and stop only
+    token_sha256: "{{ vault_mcp_token_sha256_laptop }}"
+```
+
+Run Ansible, then on the laptop trust the robot's certificate and add the server:
+
+```bash
+scp pi@picrawler.local:/etc/picrawler/mcp-tls/cert.pem ~/.config/picrawler-mcp.pem
+export NODE_EXTRA_CA_CERTS=~/.config/picrawler-mcp.pem     # e.g. in ~/.zshrc
+claude mcp add --transport http --scope user picrawler https://picrawler.local:8090/mcp \
+  --header "Authorization: Bearer pcmcp_..."
+```
+
+`/mcp` in Claude Code shows whether it is connected. In hotspot mode use
+`https://10.42.0.1:8090/mcp` (also in the certificate).
+
+**Security.**
+
+- TLS only: the service refuses to listen beyond loopback without a
+  certificate. It has its own key, separate from the web UI's.
+- Each client has its own random 256-bit token; the robot stores only the
+  SHA-256 and compares in constant time. Revoke a client by removing it and
+  running Ansible.
+- Scopes: `observe` sees the camera and distance and may stop, `move` may
+  also walk. Stop is never refused and never rate limited.
+- 10 bad tokens within a minute lock the address out for 5 minutes; each
+  client may make 60 tool calls a minute.
+- Requests with an `Origin` header (web pages, DNS rebinding) are refused;
+  bodies over 64 KiB, batches and unknown protocol versions too; tool
+  arguments are checked against the schema before anything moves.
+- The service runs as its own user `picrawler-mcp` (no I2C, GPIO, camera or
+  API keys) with its own MQTT account. Its ACL allows `agent/goal` and
+  `cmd/stop`, never `cmd/action`: the arbiter decides, manual control wins,
+  and the body's obstacle interlock and watchdog still apply. One movement at
+  a time; a second is refused, not queued.
+- Every call is logged with the client name: `journalctl -u picrawler-mcp`.
+- Keep the port in the LAN; do not forward it from the router. For access
+  from outside use a VPN (WireGuard, Tailscale).
 
 ## On a Mac without a Pi
 

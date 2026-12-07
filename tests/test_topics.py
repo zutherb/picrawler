@@ -13,6 +13,7 @@ SERVICES = {
     "body": ("body", None),
     "arbiter": ("arbiter", None),
     "agent": ("agent", None),
+    "mcp": ("mcp", None),
     "web": ("ui", None),
     "voice": ("voice", None),
     "display": ("display", None),
@@ -126,8 +127,18 @@ class AclTest(unittest.TestCase):
     def test_only_the_arbiter_may_move_the_body(self):
         movers = [role for role in topics.ACL if topics.allowed(role, "write", "cmd/action", "x")]
         self.assertEqual(movers, ["arbiter"])
-        self.assertTrue(all(topics.allowed(role, "write", "cmd/stop") for role in ("arbiter", "ui", "agent")))
+        self.assertTrue(all(topics.allowed(role, "write", "cmd/stop") for role in ("arbiter", "ui", "agent", "mcp")))
         self.assertFalse(topics.allowed("sensor", "write", "cmd/stop", "gamepad"))
+
+    def test_mcp_may_do_what_the_agent_world_does(self):
+        # services/mcp drives services.agent.world.World, which the scanner counts for the agent
+        writes, _, _ = scan_service("agent")
+        world = {"agent/goal", "cmd/stop"}
+        self.assertLessEqual(world, writes)
+        for topic in world:
+            self.assertTrue(topics.allowed("mcp", "write", topic), topic)
+        self.assertFalse(topics.allowed("mcp", "write", "agent/ask"))
+        self.assertFalse(topics.allowed("mcp", "write", "agent/reply"))
 
     def test_scanner_sees_the_known_topics(self):
         writes, reads, _ = scan_service("agent")

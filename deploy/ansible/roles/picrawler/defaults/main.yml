@@ -2,6 +2,7 @@
 picrawler_user: picrawler
 picrawler_web_user: picrawler-web
 picrawler_power_user: picrawler-power
+picrawler_mcp_user: picrawler-mcp
 picrawler_state_dir: /var/lib/picrawler
 picrawler_web_state_dir: /var/lib/picrawler-web    # home of the web user (base role)
 # With the storage role, units wait for these (bind mounts from the NVMe)
@@ -48,7 +49,8 @@ picrawler_services: >-
   {{ picrawler_core_services
      + (picrawler_speech_services if picrawler_speech_enabled | bool else [])
      + (picrawler_display_services if picrawler_display_enabled | bool else [])
-     + (picrawler_power_services if picrawler_hat_enabled | bool else []) }}
+     + (picrawler_power_services if picrawler_hat_enabled | bool else [])
+     + (picrawler_mcp_services if picrawler_mcp_enabled | bool else []) }}
 
 picrawler_core_services:
   - name: body
@@ -331,6 +333,27 @@ picrawler_vision_threshold: 0.4
 picrawler_vision_blur_faces: true
 picrawler_vision_face_model_url: https://github.com/google-coral/test_data/raw/master/ssd_mobilenet_v2_face_quant_postprocess_edgetpu.tflite
 picrawler_vision_face_threshold: 0.5
+
+# MCP server (services/mcp): the agent's robot tools for MCP clients in the
+# LAN, e.g. Claude Code on a laptop. Off by default. Needs at least one
+# client; token and hash: python3 -m services.mcp.token <name>, the hash goes
+# into the vault, the token to the client. Scopes: observe (look, distance,
+# stop) or move (also walk, turn, actions, search).
+picrawler_mcp_enabled: false
+picrawler_mcp_listen: "0.0.0.0:8090"
+# [{name, scope: observe|move, token_sha256}]
+picrawler_mcp_clients: []
+picrawler_mcp_calls_per_minute: 60
+picrawler_mcp_speed: 60
+picrawler_mcp_services:
+  - name: mcp
+    module: services.mcp
+    description: PiCrawler MCP server (robot tools for MCP clients)
+    mqtt_user: mcp
+    user: "{{ picrawler_mcp_user }}"
+    groups: []
+    restart: on-failure
+    stop_timeout: 5
 
 # web.toml
 picrawler_web_listen: "0.0.0.0:8080"

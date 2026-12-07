@@ -20,6 +20,19 @@
     quiet: true
   when: "'web' in picrawler_services | map(attribute='name')"
 
+- name: Check MCP clients
+  ansible.builtin.assert:
+    that:
+      - picrawler_mcp_clients | length > 0
+      - picrawler_mcp_clients | rejectattr('token_sha256', 'match', '^[0-9a-f]{64}$') | list | length == 0
+      - picrawler_mcp_clients | rejectattr('scope', 'in', ['observe', 'move']) | list | length == 0
+      - picrawler_mcp_clients | rejectattr('name', 'match', '^[a-z0-9_-]+$') | list | length == 0
+    fail_msg: >-
+      picrawler_mcp_clients needs at least one client {name, scope: observe|move,
+      token_sha256} (python3 -m services.mcp.token <name>, store the hash in the vault).
+    quiet: true
+  when: picrawler_mcp_enabled | bool
+
 - name: Create install directory
   ansible.builtin.file:
     path: "{{ picrawler_install_dir }}"
@@ -297,6 +310,56 @@
     group: "{{ picrawler_web_user }}"
     mode: "0640"
   when: picrawler_web_tls | bool
+
+- name: Create MCP TLS directory
+  ansible.builtin.file:
+    path: "{{ picrawler_config_dir }}/mcp-tls"
+    state: directory
+    owner: root
+    group: "{{ picrawler_mcp_user }}"
+    mode: "0750"
+  when: picrawler_mcp_enabled | bool
+
+# Own key, so the MCP user cannot read the web UI's and vice versa. Clients
+# trust this certificate itself (services/README.md, "MCP server").
+- name: Create self-signed certificate for the MCP server
+  ansible.builtin.command: >-
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650
+    -subj "/CN={{ inventory_hostname }}"
+    -addext "subjectAltName=DNS:{{ inventory_hostname }},DNS:{{ ansible_facts['hostname'] | default(inventory_hostname) }}.local,IP:10.42.0.1"
+    -keyout {{ picrawler_config_dir }}/mcp-tls/key.pem
+    -out {{ picrawler_config_dir }}/mcp-tls/cert.pem
+  args:
+    creates: "{{ picrawler_config_dir }}/mcp-tls/cert.pem"
+  when: picrawler_mcp_enabled | bool
+  notify: Restart picrawler
+
+- name: Set MCP TLS file permissions
+  ansible.builtin.file:
+    path: "{{ picrawler_config_dir }}/mcp-tls/{{ item.name }}"
+    owner: root
+    group: "{{ picrawler_mcp_user }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { name: key.pem, mode: "0640" }
+    - { name: cert.pem, mode: "0644" }
+  when: picrawler_mcp_enabled | bool
+
+- name: Write MCP server config
+  ansible.builtin.template:
+    src: mcp.toml.j2
+    dest: "{{ picrawler_config_dir }}/mcp.toml"
+    owner: root
+    group: "{{ picrawler_mcp_user }}"
+    mode: "0640"
+  when: picrawler_mcp_enabled | bool
+  notify: Restart picrawler
+
+- name: Remove the MCP server config when it is off
+  ansible.builtin.file:
+    path: "{{ picrawler_config_dir }}/mcp.toml"
+    state: absent
+  when: not (picrawler_mcp_enabled | bool)
 
 - name: Install avahi for Bonjour discovery
   ansible.builtin.apt:

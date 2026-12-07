@@ -30,6 +30,7 @@ ACL = {
         (READ, "event/#"),
         (READ, "agent/status"),
         (READ, "agent/goal"),
+        (READ, "mcp/status"),
         (READ, "remote/state"),
         (READ, "map/scan"),
         (WRITE, "cmd/#"),
@@ -63,6 +64,20 @@ ACL = {
         (READ, "agent/ask"),
         (WRITE, "cmd/stop"),
         (WRITE, "agent/#"),
+    ],
+    # MCP clients in the LAN: the agent's tools, so the same path as the agent
+    # (agent/goal to the arbiter, cmd/stop), but no agent/ask or agent/reply
+    "mcp": [
+        (READ, "status"),
+        (READ, "arbiter/status"),
+        (READ, "arbiter/rejected"),
+        (READ, "state/motion"),
+        (READ, "event/#"),
+        (READ, "sensor/vision/detections"),
+        (READ, "sensor/ultrasonic/distance"),
+        (WRITE, "agent/goal"),
+        (WRITE, "cmd/stop"),
+        (WRITE, "mcp/status"),
     ],
     "voice": [
         (READ, "agent/reply"),

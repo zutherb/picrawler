@@ -45,7 +45,14 @@ mosquitto_users: >-
   {{ picrawler_mqtt_users
      + (picrawler_mqtt_users_imu if picrawler_imu_enabled | default(false) | bool else [])
      + (picrawler_mqtt_users_hat if picrawler_hat_enabled | default(false) | bool else [])
-     + (picrawler_mqtt_users_power if picrawler_hat_enabled | default(false) | bool else []) }}
+     + (picrawler_mqtt_users_power if picrawler_hat_enabled | default(false) | bool else [])
+     + (picrawler_mqtt_users_mcp if picrawler_mcp_enabled | default(false) | bool else []) }}
+picrawler_mqtt_users_mcp:
+  - name: mcp
+    role: mcp
+    owner: picrawler-mcp
+    password: "{{ vault_mqtt_password_mcp | default(lookup('ansible.builtin.password',
+      playbook_dir ~ '/credentials/mqtt-mcp', length=32, chars=['ascii_letters', 'digits'])) }}"
 picrawler_mqtt_users_imu:
   - name: sensor-imu
     role: sensor
@@ -101,6 +108,14 @@ picrawler_mqtt_users:
   - name: display
     role: display
     password: "{{ vault_mqtt_password_display }}"
+
+# MCP server for Claude Code & co. in the LAN (services/README.md, "MCP server").
+# Token + hash: python3 -m services.mcp.token laptop; hash into vault.yml.
+picrawler_mcp_enabled: false
+# picrawler_mcp_clients:
+#   - name: laptop
+#     scope: move                  # or observe: look, distance, stop only
+#     token_sha256: "{{ vault_mcp_token_sha256_laptop }}"
 
 # Web UI logins. Hash: python3 -m services.web.hashpw (store the hash in vault.yml).
 picrawler_web_users:

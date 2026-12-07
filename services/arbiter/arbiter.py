@@ -99,6 +99,7 @@ class Arbiter:
         self._sensor_offline = set()
         self.body_online = False
         self.agent_busy = False           # the language model agent is acting
+        self.mcp_busy = False             # an MCP client's movement is running
         self.motion = {}                  # last state/motion payload
         # Order is precedence: manual control, a requested scan, the agent, wander.
         self.manual = Manual(self, cfg.get("manual", {}))
@@ -126,6 +127,9 @@ class Arbiter:
             return
         if suffix == "agent/status":
             self.agent_busy = isinstance(payload, dict) and payload.get("status") == "online" and bool(payload.get("busy"))
+            return
+        if suffix == "mcp/status":
+            self.mcp_busy = isinstance(payload, dict) and payload.get("status") == "online" and bool(payload.get("busy"))
             return
         if suffix == AgentGoals.topic:
             if not retain:
@@ -599,7 +603,7 @@ class Wander(Behavior):
 
     Off by default. Only acts on fresh distance readings while the body is
     online and idle, one command at a time, and pauses while the gamepad
-    or the agent is in use. The safety stop rule still does the actual emergency stop.
+    or the agent or an MCP client is in use. The safety stop rule still does the actual emergency stop.
     """
 
     def __init__(self, arbiter, cfg):
@@ -622,6 +626,6 @@ class Wander(Behavior):
         a = self.arbiter
         if not self.enabled or self.distance is None or not a.sensor_fresh(self.sensor):
             return
-        if a.manual.active() or a.scan.active() or a.agent_busy or a.agent.active() or not self.ready():
+        if a.manual.active() or a.scan.active() or a.agent_busy or a.mcp_busy or a.agent.active() or not self.ready():
             return
         self.send("forward" if self.distance > self.clear_cm else self.turn, self.speed)

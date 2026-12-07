@@ -71,5 +71,16 @@
     groups: ["{{ base_user }}"]
     append: true
 
+- name: Create MCP server user
+  ansible.builtin.user:
+    name: "{{ base_mcp_user }}"
+    system: true
+    create_home: false
+    home: /nonexistent
+    shell: /usr/sbin/nologin
+    # base user group: enter /etc/picrawler
+    groups: ["{{ base_user }}"]
+    append: true
+
 - name: Flush handlers so I2C is active before the robot stack is installed
   ansible.builtin.meta: flush_handlers

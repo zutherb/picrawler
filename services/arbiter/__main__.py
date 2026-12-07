@@ -11,7 +11,7 @@ from services.common.mqtt import Bus
 from .arbiter import Arbiter
 
 TICK_S = 0.05
-SUBSCRIPTIONS = ("sensor/#", "state/motion", "status", "event/rejected", "agent/status", "agent/goal",
+SUBSCRIPTIONS = ("sensor/#", "state/motion", "status", "event/rejected", "agent/status", "agent/goal", "mcp/status",
                  "remote/state", "map/scan")
 
 

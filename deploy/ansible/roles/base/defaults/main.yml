@@ -6,6 +6,8 @@ base_web_user: "{{ picrawler_web_user | default('picrawler-web') }}"
 # Runs only the power button service; the one user polkit lets power off
 # besides the web UI.
 base_power_user: "{{ picrawler_power_user | default('picrawler-power') }}"
+# Runs only the MCP server: no I2C/GPIO, no API keys, no camera.
+base_mcp_user: "{{ picrawler_mcp_user | default('picrawler-mcp') }}"
 
 # Reboot automatically when enabling I2C requires it.
 base_reboot_allowed: true

@@ -73,6 +73,7 @@ connect to the same broker with the `sensor` role.
 | `services.web` | own process | Login, live page, stream proxy, object log, remote, emergency stop, admin, MQTT debug, OLED mirror (section 8) | drive servos or camera directly |
 | `services.sensor_speech` | own process | Microphone, VAD, whisper.cpp client, publish transcripts (section 8a) | send commands |
 | `services.agent` | own process | Wake word, stop fast path, language model with tools; asks the arbiter for movement (`agent/goal`), may stop (`cmd/stop`) (section 8a) | send `cmd/action` |
+| `services.mcp` | own process | The agent's tools for MCP clients in the LAN (HTTPS, bearer tokens, scopes); movement as `agent/goal` like the agent | send `cmd/action` |
 | `services.voice` | own process | Speak replies with Piper | — |
 | `services.display` | own process | OLED status from `/proc` and `/sys`, battery from MQTT, publish `display/frame` (section 12) | depend on MQTT for its basic picture |
 | `netwatch` | Ansible `network` role | Wi-Fi hotspot fallback, state in `/run/picrawler/network.json` (section 12) | — |

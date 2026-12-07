@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+{% set mqtt_user = 'mcp' %}
+{% include '_mqtt.toml.j2' %}
+
+[http]
+listen = "{{ picrawler_mcp_listen }}"
+cert = "{{ picrawler_config_dir }}/mcp-tls/cert.pem"
+key = "{{ picrawler_config_dir }}/mcp-tls/key.pem"
+# MCP clients send no Origin header; any request that does comes from a web page
+allowed_origins = []
+
+[mcp]
+speed = {{ picrawler_mcp_speed }}
+calls_per_minute = {{ picrawler_mcp_calls_per_minute }}
+{% for client in picrawler_mcp_clients %}
+
+[clients.{{ client.name }}]
+scope = "{{ client.scope }}"
+token_sha256 = "{{ client.token_sha256 }}"
+{% endfor %}
