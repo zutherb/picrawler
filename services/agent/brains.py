@@ -251,7 +251,13 @@ MISSION_PATTERNS = [
     (re.compile(r"\b(schau dich um|sieh dich um|guck dich um|umschauen|umsehen|look around)\b", re.I),
      "scan_surroundings"),
     (re.compile(r"\b(patrouill\w*|dreh eine runde|mach eine runde|lauf eine runde|patrol)\b", re.I), "patrol"),
+    (re.compile(r"\b(folge? mir|komm mit|lauf mir nach|geh mir nach|follow me)\b", re.I), "follow"),
+    (re.compile(r"\b(komm (?:her|zu mir|mal her)|come here)\b", re.I), "come_here"),
 ]
+COMPOUND = re.compile(r"\b(und|dann|danach|anschließend|and|then)\b")
+# "folge dem Ball", "lauf der Katze nach": follow a known object
+FOLLOW = re.compile(r"\b(?:(?:folge?|follow)\s+(?:dem|der|the)\s+(\w+)"
+                    r"|(?:lauf|geh)\s+(?:dem|der)\s+(\w+)\s+(?:nach|hinterher))\b", re.I)
 GERMAN_LABELS = {"katze": "cat", "hund": "dog", "person": "person", "mensch": "person", "ball": "sports ball",
                  "stuhl": "chair", "flasche": "bottle", "tasse": "cup", "becher": "cup"}
 SEARCHABLE = set(GERMAN_LABELS.values()) | set(LABELS_DE)
@@ -275,9 +281,18 @@ class KeywordBrain:
         if "search_object" not in self._tools:
             return None
         lowered = text.lower()
+        if COMPOUND.search(lowered):
+            return None               # "dreh dich und dann komm her": the model handles sequences
+
         for pattern, tool in MISSION_PATTERNS:
             if pattern.search(lowered):
                 return self._mission_reply(tool, self._tools[tool]())
+        m = FOLLOW.search(lowered)
+        if m:
+            word = m.group(1) or m.group(2)
+            label = label_of(GERMAN_LABELS.get(word, word))
+            if label in SEARCHABLE:
+                return self._mission_reply("follow", self._tools["follow"](label), label)
         m = SEARCH.search(lowered)
         if m:
             # only known objects: "ich finde dich toll" must not send the robot searching for "dich"

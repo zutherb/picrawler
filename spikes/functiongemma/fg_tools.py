@@ -45,6 +45,12 @@ SHORT_DOCS = {
             label: Object class, e.g. cat, person, ball.
         ''',
     "patrol": "Walk a round through the room.",
+    "follow": '''Walk after a person or object.
+
+        Args:
+            label: person, cat, dog, ball.
+        ''',
+    "come_here": "Walk to the person in view.",
     "cancel_mission": "Cancel the running mission.",
 }
 

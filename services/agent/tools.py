@@ -9,7 +9,7 @@ decides what to do, the code does the repetitive part.
 With a MissionRunner, four macro tools start or cancel missions
 (missions.py) and return at once; the agent's tick loop runs them.
 """
-from .missions import PatrolMission, ScanSurroundingsMission, SearchObjectMission, texts
+from .missions import FollowMission, PatrolMission, ScanSurroundingsMission, SearchObjectMission, texts
 
 MAX_STEPS = 5
 ACTIONS = ("stand", "sit", "wave", "push up", "dance", "look left", "look right", "look up", "look down")
@@ -148,11 +148,25 @@ def build_tools(world, speed=60, log=None, runner=None, language="de"):
         """Walk a short round through the room, turning away from obstacles. Runs on its own."""
         return start(PatrolMission(language), "patrol_started")
 
+    def follow(label: str = "person") -> str:
+        """Walk after a person or object the camera sees, keeping a little distance, until told to stop.
+
+        Args:
+            label: Object class to follow, usually person; or cat, dog, ball.
+        """
+        label = label_of(label) or "person"
+        key = "follow_started_person" if label == "person" else "follow_started"
+        return start(FollowMission(label, language, stay=True), key, label=label)
+
+    def come_here() -> str:
+        """Walk to the person in view and stop in front of them."""
+        return start(FollowMission("person", language, stay=False), "come_here_started")
+
     def cancel_mission() -> str:
-        """Cancel the running mission (scan, search or patrol)."""
+        """Cancel the running mission (scan, search, patrol, follow)."""
         return note(english["cancelled"] if runner.cancel("cancel_mission") else english["no_mission"])
 
-    return tools + [scan_surroundings, search_object, patrol, cancel_mission]
+    return tools + [scan_surroundings, search_object, patrol, follow, come_here, cancel_mission]
 
 
 def _string(description, enum=None):
@@ -192,7 +206,11 @@ MISSION_SCHEMAS = [
           {"label": _string("Object class, e.g. person, cat, dog, ball, chair, bottle, cup.")}, ["label"]),
     _tool("patrol", "Walk a short round through the room, turning away from obstacles. "
                     "Runs on its own; returns at once."),
-    _tool("cancel_mission", "Cancel the running mission (scan, search or patrol)."),
+    _tool("follow", "Walk after a person or object the camera sees, keeping a little distance, until told to stop. "
+                    "Runs on its own; returns at once.",
+          {"label": _string("Object class to follow, usually person; or cat, dog, ball.")}),
+    _tool("come_here", "Walk to the person in view and stop in front of them. Runs on its own; returns at once."),
+    _tool("cancel_mission", "Cancel the running mission (scan, search, patrol, follow)."),
 ]
 ALL_SCHEMAS = TOOL_SCHEMAS + MISSION_SCHEMAS
 

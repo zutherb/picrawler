@@ -178,15 +178,18 @@ requests on the live page.
 what the camera saw), "such die Katze" / "finde den Ball" (look around, move
 to another spot when the way is clear, up to three times; stops as soon as
 it is in view), "dreh eine Runde" / "patrouillieren" (walk a short round,
-turning away from obstacles). These phrases start a mission directly, before
+turning away from obstacles), "folge mir" / "folge dem Ball" (walk after it,
+wait when close, go on when it moves away; 2 minutes) and "komm her" (walk
+up to the person in view and stop). These phrases start a mission directly, before
 any model; larger brains can call the same macro tools. A state machine
 then drives the robot at 5 Hz through the arbiter and speaks the result.
 Any new request, "Stopp", "brich ab" or the gamepad ends a mission at once.
 A mission also stops below `picrawler_agent_mission_min_battery_percent`
 (20 %), after `picrawler_agent_mission_max_duration_s`, after too many
 steps, or when the body refuses or the obstacle stop hits it four times in a
-row. With the Vosk sentence grammar, only the search phrases are heard so
-far (spikes/functiongemma/README.md, "Round 5").
+row. Sentences with "und"/"dann" go to the model. With the Vosk sentence
+grammar, only the search phrases and "komm her" are heard so far
+(spikes/functiongemma/README.md, "Round 5").
 
 The agent model is a `.litertlm` file of Gemma 4 E2B from the
 `litert-community` organisation on Hugging Face; set its download URL as

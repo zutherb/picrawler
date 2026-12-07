@@ -16,7 +16,8 @@ Guardrails (MissionRunner.tick, before a mission is asked):
   - mission older than its time limit: stop and fail
   - busy gate: nothing new while the last action is still running
   - more than max_retries refusals or obstacle stops in a row: fail
-  - more than its step limit of actions: fail
+  - more than its step limit of actions (its own max_steps, else the
+    runner's, never above hard_max_steps): fail
 Any new command (speech, web, a new mission, cancel_mission, "Stopp")
 cancels the running mission through MissionRunner.cancel().
 
@@ -79,6 +80,9 @@ TEXTS = {
         "scan_surroundings_started": "Ich schaue mich um.",
         "search_object_started": "Ich suche %(label)s.",
         "patrol_started": "Ich drehe eine Runde.",
+        "follow_started": "Ich behalte %(label)s im Blick und laufe hinterher.",
+        "follow_started_person": "Ich folge dir.",
+        "come_here_started": "Ich komme.",
         "cancelled": "Mission abgebrochen.",
         "no_mission": "Es läuft gerade keine Mission.",
         "refused_battery": "Mein Akku ist zu schwach dafür.",
@@ -88,6 +92,10 @@ TEXTS = {
         "found": "Ich habe %(label)s gefunden, %(where)s.",
         "not_found": "Ich habe %(label)s nicht gefunden.",
         "patrol_done": "Meine Runde ist beendet.",
+        "follow_done": "Ich höre jetzt auf zu folgen.",
+        "arrived": "Da bin ich.",
+        "lost": "Ich habe %(label)s aus den Augen verloren.",
+        "lost_person": "Ich habe dich aus den Augen verloren.",
         "no_camera": "Meine Kamera liefert gerade nichts.",
         "no_distance": "Mein Abstandssensor liefert nichts, ich laufe nicht blind los.",
         "battery": "Mein Akku ist schwach, ich breche ab.",
@@ -105,6 +113,9 @@ TEXTS = {
         "scan_surroundings_started": "Started mission scan_surroundings: turning once around.",
         "search_object_started": "Started mission search_object for %(label)s.",
         "patrol_started": "Started mission patrol.",
+        "follow_started": "Started mission follow for %(label)s.",
+        "follow_started_person": "Started mission follow for person.",
+        "come_here_started": "Started mission come_here.",
         "cancelled": "Mission cancelled.",
         "no_mission": "No mission is running.",
         "refused_battery": "Not started: battery too low.",
@@ -114,6 +125,10 @@ TEXTS = {
         "found": "Found %(label)s, %(where)s.",
         "not_found": "Did not find %(label)s.",
         "patrol_done": "Patrol finished.",
+        "follow_done": "Stopped following.",
+        "arrived": "Arrived.",
+        "lost": "Lost sight of %(label)s.",
+        "lost_person": "Lost sight of the person.",
         "no_camera": "The camera reports nothing.",
         "no_distance": "No distance reading, not walking blind.",
         "battery": "Battery low, mission aborted.",
@@ -339,6 +354,113 @@ class PatrolMission:
         return running({"name": name, "steps": self.avoid_steps})
 
 
+class FollowMission(LookingMission):
+    """Walk after an object the camera sees (7_bull_fight of the original
+    examples, with detections instead of a colour): turn toward it while it
+    is off-centre, else step forward, using the bearing and floor distance
+    the vision service adds to each detection.
+
+    Close enough (ultrasonic, floor distance or a box filling the image):
+    with stay=True ("folge mir") wait there and go on when the target moves
+    away, until duration_s; with stay=False ("komm her") done. A forward
+    step the body refuses while the target is ahead also counts as arrived.
+    Target out of view: look again lost_looks times, then turn toward the
+    side it was last seen on, at most once around."""
+
+    name = "follow"
+    settle_s = 0.4
+    max_steps = 150                           # many short steps; the runner caps it
+
+    def __init__(self, label="person", language="de", stay=True, duration_s=120.0, stop_cm=45.0,
+                 center_deg=10.0, far_cm=150.0, lost_looks=2, close_height=0.8, **kwargs):
+        kwargs.setdefault("settle_s", self.settle_s)
+        super().__init__(language, **kwargs)
+        self.label = label
+        self.stay = stay
+        self.duration_s = duration_s
+        self.max_duration_s = duration_s + 30.0
+        self.stop_cm = stop_cm
+        self.center_deg = center_deg
+        self.far_cm = far_cm
+        self.lost_looks = lost_looks
+        self.close_height = close_height
+        self.name = "follow" if stay else "come_here"
+        self.started_at = None
+        self.last_bearing = None
+        self.lost = 0
+        self.search_turns = 0
+
+    def tick(self, world, now):
+        if self.started_at is None:
+            self.started_at = now
+        if self.stay and now - self.started_at >= self.duration_s:
+            return MissionResult(MissionStatus.DONE, reason=self.t["follow_done"])
+        if self.refused(world):
+            if self._last_action["name"] == "forward" and self.last_bearing is not None \
+                    and abs(self.last_bearing) <= self.center_deg:
+                return self.arrived()             # the obstacle ahead is most likely the target
+            return running(self._last_action)
+        objects, status = self.view(world, now)
+        if status == "wait":
+            return running()
+        if status == "silent":
+            return MissionResult(MissionStatus.FAILED, reason=self.t["no_camera"])
+        target = self.pick([o for o in objects if o.get("label") == self.label])
+        if target is None:
+            return self.searching()
+        self.lost = self.search_turns = 0
+        bearing = target.get("bearing_deg")
+        if not isinstance(bearing, (int, float)):
+            bearing = 0.0
+        self.last_bearing = bearing
+        if self.is_close(target, world):
+            return self.arrived()
+        if abs(bearing) > self.center_deg:
+            return self.act("turn left" if bearing > 0 else "turn right", 1 if abs(bearing) < 30 else 2)
+        floor_cm = target.get("floor_cm")
+        far = isinstance(floor_cm, (int, float)) and floor_cm > self.far_cm
+        return self.act("forward", 2 if far else 1)
+
+    def pick(self, matches):
+        """The detection to follow: nearest to where the target was, else the surest."""
+        if not matches:
+            return None
+        if self.last_bearing is not None:
+            return min(matches, key=lambda o: abs(o.get("bearing_deg", 0.0) - self.last_bearing)
+                       if isinstance(o.get("bearing_deg"), (int, float)) else 999.0)
+        return max(matches, key=lambda o: o["score"])
+
+    def is_close(self, target, world):
+        floor_cm = target.get("floor_cm")
+        if isinstance(floor_cm, (int, float)) and floor_cm <= self.stop_cm:
+            return True
+        box = target.get("box")
+        if _is_box(box) and box[3] - box[1] >= self.close_height:
+            return True
+        centred = abs(target.get("bearing_deg", 0.0) or 0.0) <= self.center_deg
+        return centred and world.distance_cm is not None and world.distance_cm <= self.stop_cm
+
+    def arrived(self):
+        if not self.stay:
+            return MissionResult(MissionStatus.DONE, reason=self.t["arrived"])
+        self._settle_until = None                 # wait here, look again
+        self._last_action = None
+        return running()
+
+    def searching(self):
+        self.lost += 1
+        if self.lost <= self.lost_looks:
+            self._settle_until = None             # a fresh look before turning
+            return running()
+        if self.search_turns >= self.looks_per_round():
+            key = "lost_person" if self.label == "person" else "lost"
+            return MissionResult(MissionStatus.FAILED, reason=self.t[key] % {
+                "label": spoken_label(self.label, self.language)})
+        self.search_turns += 1
+        left = self.last_bearing is None or self.last_bearing >= 0
+        return self.act("turn left" if left else "turn right", self.turn_steps)
+
+
 def _is_box(box):
     return isinstance(box, (list, tuple)) and len(box) == 4 and all(isinstance(v, (int, float)) for v in box)
 
@@ -359,7 +481,7 @@ class MissionRunner:
 
     def __init__(self, send_goal, take_outcome, send_stop, announce=None, forget=None, on_change=None,
                  language="de", speed=60, min_battery_percent=20.0, max_duration_s=300.0, max_steps=40,
-                 max_retries=3, retry_delay_s=1.0, command_timeout_s=30.0):
+                 max_retries=3, retry_delay_s=1.0, command_timeout_s=30.0, hard_max_steps=200):
         self.send_goal = send_goal
         self.take_outcome = take_outcome
         self.send_stop = send_stop
@@ -370,7 +492,8 @@ class MissionRunner:
         self.speed = speed
         self.min_battery_percent = min_battery_percent
         self.max_duration_s = max_duration_s
-        self.max_steps = max_steps
+        self.max_steps = max_steps            # for missions without their own max_steps
+        self.hard_max_steps = hard_max_steps  # no mission gets more
         self.max_retries = max_retries
         self.retry_delay_s = retry_delay_s
         self.command_timeout_s = command_timeout_s
@@ -466,7 +589,7 @@ class MissionRunner:
         if result.status is not MissionStatus.RUNNING:
             return self._end(result.status, result.reason, stop=False)
         if result.action:
-            if self.steps >= min(self.max_steps, getattr(mission, "max_steps", self.max_steps)):
+            if self.steps >= min(self.hard_max_steps, getattr(mission, "max_steps", self.max_steps)):
                 return self._end(MissionStatus.FAILED, self.t["step_limit"], stop=False)
             cmd_id = self.send_goal(result.action["name"], result.action.get("steps", 1), self.speed)
             if cmd_id is None:

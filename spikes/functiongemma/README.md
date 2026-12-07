@@ -246,8 +246,9 @@ Real voice, 27 tool + 3 chat tasks, on the Pi (`results/brain-r4/`,
 
 ## Round 5 (open): mission macro tools
 
-The agent has four macro tools (`services/agent/missions.py`):
-`scan_surroundings`, `search_object(label)`, `patrol`, `cancel_mission`. A
+The agent has six macro tools (`services/agent/missions.py`):
+`scan_surroundings`, `search_object(label)`, `patrol`, `follow(label)`,
+`come_here`, `cancel_mission`. A
 deterministic state machine runs them; the model would only have to pick
 one. Until a round 5, the keyword fast path (`KeywordBrain.mission`) starts
 them before any model runs, for fixed phrases only, and the round 4 model
@@ -267,6 +268,10 @@ Missing for a round 5:
     "finde X", "wo ist X" -> `search_object`. Labels as in `LABELS`.
   - `patrol`: "dreh eine Runde", "patrouillier mal", "lauf durch den Raum",
     "mach einen Rundgang", "geh auf Streife".
+  - `follow(label)`: "folge mir", "komm mit", "lauf mir nach", "folge dem
+    Ball", "lauf der Katze hinterher". `come_here`: "komm her", "komm zu
+    mir". **Conflict:** round 4 learned "komm her" and "komm zu mir" as
+    `walk forward` (`WALK_FREE` in gen_data.py); they move to `come_here`.
   - `cancel_mission`: "brich ab", "Mission abbrechen", "hör mit dem Suchen
     auf", "lass das Suchen". Note: "hör auf", "Schluss" are stop words and
     never reach the model.
@@ -275,10 +280,13 @@ Missing for a round 5:
 - **The Vosk sentence grammar** (`phrase_asr.py grammar`) is built from
   these templates. Today it has "such den ball", "finde eine katze" and
   "schau dich um und sag mir was du siehst", but no patrol or cancel
-  sentences and no bare "schau dich um": with `picrawler_speech_asr: vosk`
+  sentences, no "folge mir" / "komm mit" and no bare "schau dich um"
+  ("komm her" and "komm zu mir" are in): with `picrawler_speech_asr: vosk`
   those missions are only reachable by typing (web) or with whisper until
   the grammar is regenerated with the new generators.
-- **Held-out cases** in `fresh_cases.py` for the four tools, and room talk
+- The fast path leaves sentences with "und", "dann", "danach" to the model
+  (sequences); round 5 could add mission + movement sequences.
+- **Held-out cases** in `fresh_cases.py` for the six tools, and room talk
   with "Runde", "suchen", "abbrechen" in `data/chatter_de.txt`.
 
 ## Setup (Mac, Apple Silicon)

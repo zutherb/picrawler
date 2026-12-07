@@ -6,8 +6,8 @@ from types import SimpleNamespace as NS
 
 from services.agent.agent import STOP_WORDS, Agent
 from services.agent.brains import BrainUnavailable, ClaudeBrain, KeywordBrain, OpenAiBrain, claude_tools
-from services.agent.missions import (MissionRunner, MissionStatus, PatrolMission, ScanSurroundingsMission,
-                                     SearchObjectMission, WorldSnapshot)
+from services.agent.missions import (FollowMission, MissionRunner, MissionStatus, PatrolMission,
+                                     ScanSurroundingsMission, SearchObjectMission, WorldSnapshot)
 from services.agent.tools import MISSION_SCHEMAS, TOOL_SCHEMAS, build_tools, schemas_for
 from services.agent.world import World
 
@@ -436,6 +436,90 @@ class PatrolTest(unittest.TestCase):
         self.assertEqual(sim.sent, [])
 
 
+
+class Target:
+    """Something at a fixed angle (degrees, left positive) and distance from the robot."""
+
+    def __init__(self, angle, cm, label="person", hfov=53.5):
+        self.angle, self.cm, self.label, self.half = angle, cm, label, hfov / 2
+
+    def see(self, sim):
+        rel = (self.angle - sim.heading + 180) % 360 - 180
+        if self.cm is None or abs(rel) > self.half:
+            return ()
+        return ({"label": self.label, "score": 0.9, "bearing_deg": rel, "floor_cm": self.cm,
+                 "box": [0.4, 0.3, 0.6, 0.5]},)
+
+    def step(self, action):
+        if action[0] == "forward" and self.cm is not None:
+            self.cm = max(10, self.cm - 12 * action[1])
+        return ("done", None)
+
+
+def follow_sim(target, mission, **runner_kw):
+    sim = Sim(mission, **runner_kw)
+    sim.vision, sim.respond = target.see, target.step
+    return sim
+
+
+class FollowTest(unittest.TestCase):
+
+    def test_come_here_turns_toward_the_person_and_walks_up(self):
+        target = Target(angle=60, cm=200)
+        sim = follow_sim(target, FollowMission("person", "en", stay=False))
+        name, status, reason = sim.run()
+        self.assertEqual((name, status, reason), ("come_here", MissionStatus.DONE, "Arrived."))
+        self.assertEqual(sim.sent[0], ("turn left", 2))              # 60 degrees off: two steps
+        walks = [a for a in sim.sent if a[0] == "forward"]
+        self.assertEqual(walks[0], ("forward", 2))                    # far away: longer steps
+        self.assertEqual(walks[-1], ("forward", 1))
+        self.assertLessEqual(target.cm, 45)
+
+    def test_follow_waits_near_the_target_and_goes_on_when_it_moves(self):
+        target = Target(angle=0, cm=60)
+        sim = follow_sim(target, FollowMission("person", "en", duration_s=30.0))
+        sim.run(max_s=5.0)
+        self.assertEqual(sim.sent, [("forward", 1), ("forward", 1)])  # 60 -> 48 -> 36 cm, then waits
+        sim.run(max_s=10.0)
+        self.assertEqual(len(sim.sent), 2)                            # still waiting
+        target.cm = 120                                               # the person walks away
+        sim.run(max_s=15.0)
+        self.assertGreater(len(sim.sent), 2)
+        self.assertEqual(sim.run()[1:], (MissionStatus.DONE, "Stopped following."))
+
+    def test_lost_target_is_searched_on_its_side_then_given_up(self):
+        target = Target(angle=-20, cm=100)
+        sim = follow_sim(target, FollowMission("person", "en"))
+        sim.run(max_s=1.0)
+        target.cm = None                                              # gone
+        self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "Lost sight of the person."))
+        turns = [a for a in sim.sent if a[0].startswith("turn")]
+        self.assertEqual(turns[-8:], [("turn right", 2)] * 8)         # toward where it was, once around
+
+    def test_refused_step_with_the_target_ahead_counts_as_arrived(self):
+        target = Target(angle=0, cm=100)
+        sim = follow_sim(target, FollowMission("person", "en", stay=False))
+        sim.respond = lambda action: ("rejected", "obstacle ahead") if action[0] == "forward" else ("done", None)
+        self.assertEqual(sim.run()[1:], (MissionStatus.DONE, "Arrived."))
+        self.assertEqual(sim.sent, [("forward", 1)])
+
+    def test_keeps_to_the_same_target(self):
+        mission = FollowMission("person", "en")
+        mission.last_bearing = -15.0
+        people = [{"label": "person", "score": 0.95, "bearing_deg": 20.0},
+                  {"label": "person", "score": 0.6, "bearing_deg": -12.0}]
+        self.assertEqual(mission.pick(people)["bearing_deg"], -12.0)
+
+    def test_own_step_limit_and_hard_cap(self):
+        target = Target(angle=0, cm=5000)                             # never reached
+        sim = follow_sim(target, FollowMission("person", "en", duration_s=60.0))
+        self.assertEqual(sim.run()[1], MissionStatus.DONE)            # ends by its duration...
+        self.assertGreater(len(sim.sent), 40)                         # ...above the runner's default of 40
+        sim = follow_sim(Target(angle=0, cm=5000), FollowMission("person", "en"), hard_max_steps=10)
+        self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "Too many steps, mission aborted."))
+        self.assertEqual(len(sim.sent), 10)
+
+
 class MissionRunnerTest(unittest.TestCase):
 
     def test_start_is_refused_on_low_battery_or_offline(self):
@@ -596,6 +680,22 @@ class MissionAgentTest(unittest.TestCase):
         self.say("finde den Ball")
         self.assertEqual(self.runner.name, "search_object")
         self.assertEqual(self.runner.mission.label, "sports ball")
+
+    def test_follow_phrases(self):
+        cases = [("folge mir", "follow", "person", "Ich folge dir."),
+                 ("komm her", "come_here", "person", "Ich komme."),
+                 ("folge dem Ball", "follow", "sports ball", "Ich behalte einen Ball im Blick und laufe hinterher."),
+                 ("lauf der Katze nach", "follow", "cat", None)]
+        for text, name, label, reply in cases:
+            self.say(text)
+            self.assertEqual((self.runner.name, self.runner.mission.label), (name, label), text)
+            if reply:
+                self.assertEqual(self.replies()[-1]["text"], reply)
+        compound = "dreh dich nach links und dann bitte komm her"           # sequences stay with the model
+        for text in ("lauf den Flur entlang", "geh den Ball suchen", compound):
+            self.say(text)
+            self.assertFalse(self.runner.active, text)
+        self.assertEqual(self.asked, ["lauf den Flur entlang", "geh den Ball suchen", compound])
 
     def test_any_new_request_cancels_the_mission(self):
         self.say("schau dich um")
