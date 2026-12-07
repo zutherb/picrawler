@@ -477,9 +477,12 @@ class MissionRunner:
       send_stop(reason)         cmd/stop to the body
       announce(text)            speak (agent/reply)
       on_change()               a mission started or ended (agent/status)
+      on_event(dict)            the same as a record for the event log (agent/mission):
+                                {"event": "started", "mission", "label"} or
+                                {"event": "ended", "mission", "status", "reason", "steps", "seconds"}
     """
 
-    def __init__(self, send_goal, take_outcome, send_stop, announce=None, forget=None, on_change=None,
+    def __init__(self, send_goal, take_outcome, send_stop, announce=None, forget=None, on_change=None, on_event=None,
                  language="de", speed=60, min_battery_percent=20.0, max_duration_s=300.0, max_steps=40,
                  max_retries=3, retry_delay_s=1.0, command_timeout_s=30.0, hard_max_steps=200):
         self.send_goal = send_goal
@@ -488,6 +491,7 @@ class MissionRunner:
         self.announce = announce or (lambda text: None)
         self.forget = forget or (lambda cmd_id: None)
         self.on_change = on_change or (lambda: None)
+        self.on_event = on_event or (lambda event: None)
         self.t = texts(language)
         self.speed = speed
         self.min_battery_percent = min_battery_percent
@@ -498,6 +502,7 @@ class MissionRunner:
         self.retry_delay_s = retry_delay_s
         self.command_timeout_s = command_timeout_s
         self._lock = threading.RLock()
+        self._now = 0.0                        # the latest time seen, for durations on cancel()
         self._reset()
         self.last_result = None                # (name, MissionStatus, reason) of the last finished mission
 
@@ -534,7 +539,8 @@ class MissionRunner:
             if not (world.body_online and world.arbiter_online):
                 return "refused_offline"
             self.mission = mission
-            self.started_at = now
+            self.started_at = self._now = now
+        self.on_event({"event": "started", "mission": mission.name, "label": getattr(mission, "label", None)})
         self.on_change()
         return None
 
@@ -548,7 +554,9 @@ class MissionRunner:
                 self.forget(self.pending[0])
                 self.send_stop("mission %s: %s" % (self.mission.name, reason))
             self.last_result = (self.mission.name, MissionStatus.CANCELLED, reason)
+            event = self._ended_event(MissionStatus.CANCELLED, reason)
             self._reset()
+        self.on_event(event)
         self.on_change()
         return True
 
@@ -557,6 +565,7 @@ class MissionRunner:
         with self._lock:
             if self.mission is None:
                 return None
+            self._now = now
             return self._tick(world, now)
 
     def _tick(self, world, now):
@@ -626,8 +635,14 @@ class MissionRunner:
                 self.forget(self.pending[0])
             self.send_stop("mission %s: %s" % (name, status.value))
         self.last_result = (name, status, reason)
+        event = self._ended_event(status, reason)
         self._reset()
         if reason:
             self.announce(reason)
+        self.on_event(event)
         self.on_change()
         return status
+
+    def _ended_event(self, status, reason):
+        return {"event": "ended", "mission": self.mission.name, "status": status.value, "reason": reason,
+                "steps": self.steps, "seconds": round(max(0.0, self._now - self.started_at), 1)}

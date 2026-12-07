@@ -79,6 +79,7 @@ ACL = {
         (WRITE, "agent/goal"),
         (WRITE, "cmd/stop"),
         (WRITE, "mcp/status"),
+        (WRITE, "mcp/event"),            # tool calls and lockouts, for the event log
     ],
     "voice": [
         (READ, "agent/reply"),

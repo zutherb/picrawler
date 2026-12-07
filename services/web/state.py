@@ -7,6 +7,12 @@ runs on the web server's event loop thread.
 import time
 
 LOGGED_EVENTS = ("event/stop", "event/watchdog", "event/rejected", "event/battery")
+# Also in the event log (label in brackets): arbiter refusals [rejected], mission
+# ends [mission], MCP calls and lockouts [mcp], services going on- or offline
+# [service], someone taking over by gamepad or web remote [manual], power-off
+# by button [power]. Not stored: room talk, camera frames, raw MQTT traffic.
+MANUAL_GAP_S = 10.0               # input after this long a pause counts as a new takeover
+STICK_THRESHOLD = 0.5
 # Latest payload and receipt time of these, for the hardware check (services/web/hardware.py).
 HARDWARE_TOPICS = ("status", "state/battery", "sensor/ultrasonic/status", "sensor/ultrasonic/distance",
                    "sensor/vision/status", "sensor/gamepad/status", "sensor/speech/status", "voice/status",
@@ -32,6 +38,8 @@ class LiveState:
         self.on_detections = None         # also handed every detection (recorder box track)
         self._dirty = True
         self._last_prune = None
+        self._services = {}               # service name -> last status string
+        self._manual_at = {}              # "gamepad" / remote user -> wall time of the last input
 
     # --- incoming ---
 
@@ -40,6 +48,7 @@ class LiveState:
             return
         if suffix in HARDWARE_TOPICS:
             self.facts[suffix] = (payload, self._wall())
+        self._watch_service(suffix, payload, retain)
         if suffix == "status":
             self._set("body", payload)
         elif suffix == "state/motion":
@@ -75,6 +84,19 @@ class LiveState:
         elif suffix == "sensor/gamepad/state":
             self.snapshot["gamepad"] = payload
             self.push("gamepad", payload)
+            if not retain:
+                self._watch_manual("gamepad", payload, "gamepad took over")
+        elif suffix == "remote/state" and not retain:
+            user = str(payload.get("user") or "?")[:32]
+            self._watch_manual("remote:" + user, payload, "web remote by %s" % user)
+        elif suffix == "arbiter/rejected" and not retain:
+            self._log("rejected", "arbiter: %s" % str(payload.get("reason", ""))[:200], payload.get("ts"))
+        elif suffix == "agent/mission" and not retain:
+            self._log_mission(payload)
+        elif suffix == "mcp/event" and not retain:
+            self._log_mcp(payload)
+        elif suffix == "power/state" and not retain and payload.get("state") == "poweroff":
+            self._log("power", "powering off (button)", payload.get("ts"))
         elif suffix == "sensor/ultrasonic/distance":
             if self.snapshot["distance_cm"] != payload.get("cm"):
                 self.snapshot["distance_cm"] = payload.get("cm")
@@ -89,6 +111,68 @@ class LiveState:
         self.snapshot[key] = payload
         self._dirty = True
 
+    def _log(self, label, detail, ts=None):
+        ts = ts if isinstance(ts, (int, float)) and not isinstance(ts, bool) else self._wall()
+        row_id = self.store.add_event(label, detail, ts)
+        self.push("log", {"id": row_id, "kind": "event", "label": label, "start": ts, "end": None,
+                          "max_score": None, "max_count": None, "mode": None, "detail": detail})
+
+    def _watch_service(self, suffix, payload, retain):
+        """Log a service going on- or offline; retained states at start-up are only noted."""
+        if suffix != "status" and not suffix.endswith("/status"):
+            return
+        name = "body" if suffix == "status" else suffix[:-len("/status")].replace("sensor/", "", 1)
+        state = payload.get("status")
+        if name == "web" or not isinstance(state, str):
+            return
+        before = self._services.get(name)
+        self._services[name] = state
+        if not retain and before != state:
+            self._log("service", "%s %s" % (name, state[:32]), payload.get("ts"))
+
+    def _watch_manual(self, source, payload, text):
+        x, y = payload.get("x", 0), payload.get("y", 0)
+        stick = [abs(v) for v in (x, y) if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        buttons = payload.get("buttons")
+        if not (any(v >= STICK_THRESHOLD for v in stick) or payload.get("action")
+                or (isinstance(buttons, list) and buttons)):
+            return
+        now = self._wall()
+        last = self._manual_at.get(source)
+        self._manual_at[source] = now
+        if last is None or now - last > MANUAL_GAP_S:
+            self._log("manual", text, now)
+
+    def _log_mission(self, payload):
+        if payload.get("event") != "ended":
+            return                        # the start shows as the agent's reply
+        name = str(payload.get("mission", "?"))[:32]
+        if payload.get("label"):
+            name += " (%s)" % str(payload["label"])[:32]
+        detail = "%s: %s" % (name, str(payload.get("status", "?"))[:16])
+        if payload.get("reason"):
+            detail += " – %s" % str(payload["reason"])[:200]
+        steps, seconds = payload.get("steps"), payload.get("seconds")
+        if isinstance(steps, int) and isinstance(seconds, (int, float)):
+            detail += " (%d steps, %.0f s)" % (steps, seconds)
+        self._log("mission", detail, payload.get("ts"))
+
+    def _log_mcp(self, payload):
+        kind, client, tool = payload.get("kind"), str(payload.get("client", "?"))[:32], str(payload.get("tool", "?"))[:32]
+        if kind == "call":
+            args = payload.get("args") if isinstance(payload.get("args"), dict) else {}
+            call = "%s(%s)" % (tool, ", ".join("%s=%s" % (k, v) for k, v in list(args.items())[:4]))
+            detail = "%s: %s → %s" % (client, call[:120], str(payload.get("result", ""))[:200])
+            if payload.get("error"):
+                detail += " [error]"
+        elif kind == "denied":
+            detail = "%s: %s denied (scope %s)" % (client, tool, str(payload.get("scope", "?"))[:16])
+        elif kind == "lockout":
+            detail = "lockout of %s after bad tokens" % str(payload.get("address", "?"))[:64]
+        else:
+            return
+        self._log("mcp", detail, payload.get("ts"))
+
     def _log_event(self, kind, payload):
         if kind == "stop":
             detail = payload.get("reason") or "manual"
@@ -98,10 +182,7 @@ class LiveState:
             detail = "%s: %s" % (payload.get("topic", "?"), payload.get("reason", ""))
         else:
             detail = str(payload.get("message", ""))
-        ts = payload.get("ts") if isinstance(payload.get("ts"), (int, float)) else self._wall()
-        row_id = self.store.add_event(kind, detail, ts)
-        self.push("log", {"id": row_id, "kind": "event", "label": kind, "start": ts, "end": None,
-                          "max_score": None, "max_count": None, "mode": None, "detail": detail})
+        self._log(kind, detail, payload.get("ts"))
 
     def _log_agent(self, payload):
         # Only requests the agent acted on; plain room talk is never stored.

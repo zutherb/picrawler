@@ -55,6 +55,7 @@ mosquitto_acl:
     - {access: write, topic: "agent/goal"}
     - {access: write, topic: "cmd/stop"}
     - {access: write, topic: "mcp/status"}
+    - {access: write, topic: "mcp/event"}
   voice:
     - {access: read, topic: "agent/reply"}
     - {access: write, topic: "voice/#"}

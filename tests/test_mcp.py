@@ -111,6 +111,18 @@ class ProtocolTest(unittest.TestCase):
         self.assertTrue(reply["result"]["isError"])
         self.assertTrue(any("laptop walk" in line for line in self.log))
 
+    def test_events_for_the_log(self):
+        events = []
+        self.server.on_event = events.append
+        call(self.server, "walk", {"direction": "forward", "steps": 2})
+        call(self.server, "walk", {"direction": "forward", "steps": 1}, scope="observe")
+        call(self.server, "turn", {"direction": "left", "steps": 1})
+        self.assertEqual(events[0], {"kind": "call", "client": "laptop", "tool": "walk",
+                                     "args": {"direction": "forward", "steps": 2},
+                                     "result": "Walked forward 2 step(s).", "error": False})
+        self.assertEqual((events[1]["kind"], events[1]["scope"]), ("denied", "observe"))
+        self.assertTrue(events[2]["error"])
+
     def test_a_crashing_tool_is_an_error_result(self):
         reply = call(self.server, "search", {"label": "cat"})
         self.assertTrue(reply["result"]["isError"])
@@ -178,8 +190,10 @@ if AioHTTPTestCase is not None:
             self.calls = []
             self.clock = FakeClock()
             self.server = McpServer(fake_tools(self.calls), "3.0.0", log=lambda line: None)
+            self.events = []
             self.mcp = McpApp(self.server, Clients(CLIENTS), calls_per_minute=3,
-                              lockout=Lockout(limit=3, clock=self.clock), log=lambda line: None)
+                              lockout=Lockout(limit=3, clock=self.clock), log=lambda line: None,
+                              on_event=self.events.append)
             return self.mcp.make_app()
 
         def post(self, body, token=TOKEN_MOVE, **headers):
@@ -206,6 +220,7 @@ if AioHTTPTestCase is not None:
             self.assertEqual((await self.post(ping, token=new_token())).status, 401)
             # third failure locks the address out, even for a valid token
             self.assertEqual((await self.post(ping)).status, 429)
+            self.assertEqual([e["kind"] for e in self.events], ["lockout"])
             self.clock.now += 301
             self.assertEqual((await self.post(ping)).status, 200)
 

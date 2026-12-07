@@ -89,7 +89,7 @@ class StoreAndStateTest(unittest.TestCase):
         for _ in range(3):
             self.detections("cat")
         self.state.on_message("sensor/vision/status", {"status": "offline"})
-        self.assertIsNotNone(self.store.query()[0]["end"])
+        self.assertIsNotNone(self.store.query(kind="sighting")[0]["end"])
 
     def test_events_are_logged(self):
         self.state.on_message("event/stop", {"reason": "obstacle", "sit": False, "ts": 1001.0})
@@ -98,6 +98,55 @@ class StoreAndStateTest(unittest.TestCase):
         rows = self.store.query(kind="event")
         self.assertEqual([(r["label"], r["detail"]) for r in rows],
                          [("rejected", "cmd/action: no heartbeat"), ("stop", "obstacle")])
+
+    def test_event_log_sources(self):
+        store = LogStore(":memory:", clock=self.clock)
+        self.addCleanup(store.close)
+        state = LiveState(store, SightingTracker(), lambda e, d: None, wall=self.clock)
+
+        def events(label):
+            return [r["detail"] for r in reversed(store.query(label=label))]
+
+        # services: retained states at start-up are noted, live changes logged
+        state.on_message("sensor/vision/status", {"status": "online"}, retain=True)
+        state.on_message("agent/status", {"status": "online", "busy": False}, retain=True)
+        state.on_message("agent/status", {"status": "online", "busy": True})       # no change of status
+        state.on_message("sensor/vision/status", {"status": "offline"})
+        state.on_message("sensor/vision/status", {"status": "online"})
+        state.on_message("mcp/status", {"status": "online"})                     # first seen live
+        state.on_message("web/status", {"status": "offline"})                    # that is us
+        self.assertEqual(events("service"), ["vision offline", "vision online", "mcp online"])
+        # takeovers: once per session, a pause of more than 10 s starts a new one
+        for dt in (0, 1, 2):
+            self.clock.t += dt
+            state.on_message("sensor/gamepad/state", {"x": 0.0, "y": -0.9, "buttons": []})
+        state.on_message("sensor/gamepad/state", {"x": 0.1, "y": 0.0, "buttons": []})   # centred, no input
+        self.clock.t += 20
+        state.on_message("sensor/gamepad/state", {"x": 0.0, "y": 0.0, "buttons": ["BTN_SOUTH"]})
+        state.on_message("remote/state", {"x": 0.0, "y": 0.0, "action": "wave", "user": "anna"})
+        self.assertEqual(events("manual"), ["gamepad took over", "gamepad took over", "web remote by anna"])
+        # arbiter refusals, mission ends, MCP, power-off
+        state.on_message("arbiter/rejected", {"id": "g1", "reason": "manual control active"})
+        state.on_message("agent/mission", {"event": "started", "mission": "patrol"})
+        state.on_message("agent/mission", {"event": "ended", "mission": "search_object", "label": "cat",
+                                           "status": "done", "reason": "Ich habe eine Katze gefunden, links.",
+                                           "steps": 5, "seconds": 21.4})
+        state.on_message("mcp/event", {"kind": "call", "client": "laptop", "tool": "walk",
+                                       "args": {"direction": "forward", "steps": 2}, "result": "Walked forward 2 step(s).",
+                                       "error": False})
+        state.on_message("mcp/event", {"kind": "denied", "client": "tablet", "tool": "walk", "scope": "observe"})
+        state.on_message("mcp/event", {"kind": "lockout", "address": "192.168.1.66", "seconds": 300})
+        state.on_message("power/state", {"state": "holding", "remaining_s": 1.0})
+        state.on_message("power/state", {"state": "poweroff"})
+        state.on_message("power/state", {"state": "poweroff"}, retain=True)           # old news after a restart
+        self.assertEqual(events("rejected"), ["arbiter: manual control active"])
+        self.assertEqual(events("mission"),
+                         ["search_object (cat): done – Ich habe eine Katze gefunden, links. (5 steps, 21 s)"])
+        self.assertEqual(events("mcp"), ["laptop: walk(direction=forward, steps=2) → Walked forward 2 step(s).",
+                                         "tablet: walk denied (scope observe)",
+                                         "lockout of 192.168.1.66 after bad tokens"])
+        self.assertEqual(events("power"), ["powering off (button)"])
+        self.assertLessEqual({"service", "manual", "rejected", "mission", "mcp", "power"}, set(store.labels()))
 
     def test_agent_replies_are_logged_room_talk_is_not(self):
         self.state.on_message("sensor/speech/text", {"text": "private chat in the room"})

@@ -68,6 +68,7 @@ class Agent:
         if runner is not None:
             runner.announce = self.announce_mission
             runner.on_change = self.status
+            runner.on_event = self.mission_event
         self.wake_words = [w.lower() for w in cfg.get("wake_words", ["crawler", "krabbler", "roboter"])]
         self.require_wake_word = cfg.get("require_wake_word", True)
         self.messages = MESSAGES.get(cfg.get("language", "de"), MESSAGES["en"])
@@ -235,6 +236,10 @@ class Agent:
             traceback.print_exc()
             self.runner.cancel("internal error")
             return None
+
+    def mission_event(self, event):
+        """Mission started or ended, for the event log (web)."""
+        self.publish("agent/mission", dict(event, ts=self._wall()), 1, False)
 
     def announce_mission(self, text):
         name = self.runner.last_result[0] if self.runner and self.runner.last_result else "mission"

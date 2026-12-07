@@ -73,13 +73,15 @@ def ssl_context(cert, key):
 
 class McpApp:
 
-    def __init__(self, server, clients, allowed_origins=(), calls_per_minute=60, lockout=None, log=print):
+    def __init__(self, server, clients, allowed_origins=(), calls_per_minute=60, lockout=None, log=print,
+                 on_event=None):
         self.server = server
         self.clients = clients
         self.allowed_origins = set(allowed_origins)
         self.calls = RateLimiter(limit=calls_per_minute, window_s=60.0)
         self.lockout = lockout or Lockout()
         self.log = log
+        self.on_event = on_event or (lambda event: None)     # lockouts, for the event log
 
     def make_app(self):
         app = web.Application(client_max_size=MAX_BODY)
@@ -105,6 +107,7 @@ class McpApp:
         if client is None:
             if self.lockout.fail(address):
                 self.log("mcp: locked out %s after repeated bad tokens" % address)
+                self.on_event({"kind": "lockout", "address": address, "seconds": self.lockout.lockout_s})
             return web.Response(status=401, text="unauthorized", headers={"WWW-Authenticate": 'Bearer realm="picrawler"'})
         name, scope = client
         if request.content_type != "application/json":

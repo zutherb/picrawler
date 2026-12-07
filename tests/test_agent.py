@@ -550,6 +550,26 @@ class MissionRunnerTest(unittest.TestCase):
         self.assertEqual((len(sim.stops), sim.spoken), (1, []))
         self.assertFalse(sim.runner.cancel("again"))
 
+    def test_events_for_the_log(self):
+        sim = Sim()
+        events = []
+        sim.runner.on_event = events.append
+        sim.runner.start(SearchObjectMission("cat", "en", max_repositions=0), sim.snapshot(), 0.0)
+        sim.run()
+        sim.t += 1.0
+        sim.runner.start(PatrolMission("en"), sim.snapshot(), sim.t)
+        sim.answer_after = 100.0
+        sim.run(max_s=sim.t + 3.0)
+        sim.runner.cancel("stop")
+        self.assertEqual(events[0], {"event": "started", "mission": "search_object", "label": "cat"})
+        ended = events[1]
+        self.assertEqual((ended["event"], ended["status"], ended["reason"], ended["steps"]),
+                         ("ended", "failed", "Did not find a cat.", 7))
+        self.assertGreater(ended["seconds"], 5)
+        self.assertEqual(events[2], {"event": "started", "mission": "patrol", "label": None})
+        self.assertEqual((events[3]["status"], events[3]["reason"], events[3]["steps"]), ("cancelled", "stop", 1))
+        self.assertAlmostEqual(events[3]["seconds"], 3.0, delta=0.3)       # time of the last tick
+
     def test_low_battery_stops_and_fails(self):
         sim = Sim(PatrolMission("en"))
         sim.answer_after = 1.0
@@ -727,6 +747,15 @@ class MissionAgentTest(unittest.TestCase):
         self.world.on_message("sensor/gamepad/state", {"x": 0.0, "y": -0.9, "buttons": []})
         self.agent.tick_missions()
         self.assertEqual(self.runner.last_result[1], MissionStatus.CANCELLED)
+
+    def test_mission_events_are_published(self):
+        self.say("schau dich um")
+        self.say("brich ab")
+        events = [p for s, p in self.body.sent if s == "agent/mission"]
+        self.assertEqual([(e["event"], e["mission"]) for e in events],
+                         [("started", "scan_surroundings"), ("ended", "scan_surroundings")])
+        self.assertEqual(events[1]["status"], "cancelled")
+        self.assertIn("ts", events[1])
 
     def test_mission_tools_and_schemas(self):
         tools = {fn.__name__: fn for fn in build_tools(self.world, runner=self.runner, language="en")}

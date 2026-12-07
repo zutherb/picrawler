@@ -22,6 +22,7 @@ from .auth import Clients
 from .protocol import McpServer
 
 STATUS_TOPIC = "mcp/status"
+EVENT_TOPIC = "mcp/event"
 SUBSCRIPTIONS = ("status", "arbiter/status", "arbiter/rejected", "state/motion", "event/#",
                  "sensor/vision/detections", "sensor/ultrasonic/distance")
 
@@ -44,9 +45,12 @@ def main():
     def on_busy(busy, client):
         bus.publish(STATUS_TOPIC, {"status": "online", "busy": busy, "client": client, "ts": time.time()}, 1, True)
 
-    server = McpServer(tools, __version__, on_busy=on_busy)
+    def on_event(event):
+        bus.publish(EVENT_TOPIC, dict(event, ts=time.time()), 1, False)
+
+    server = McpServer(tools, __version__, on_busy=on_busy, on_event=on_event)
     mcp = McpApp(server, clients, allowed_origins=http_cfg.get("allowed_origins", []),
-                 calls_per_minute=cfg.get("mcp", {}).get("calls_per_minute", 60))
+                 calls_per_minute=cfg.get("mcp", {}).get("calls_per_minute", 60), on_event=on_event)
     for topic in SUBSCRIPTIONS:
         bus.subscribe(topic, qos=0 if topic.startswith("sensor/") else 1)
     bus.on_message = world.on_message

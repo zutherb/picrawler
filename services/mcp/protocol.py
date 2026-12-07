@@ -82,12 +82,15 @@ class McpServer:
     on a worker thread. Movement is serialized: a second one is refused at
     once instead of queueing, so stop (never locked) is always answered."""
 
-    def __init__(self, functions, server_version, log=print, on_busy=None):
+    def __init__(self, functions, server_version, log=print, on_busy=None, on_event=None):
         self.functions = {f.__name__: f for f in functions}
         self.tools = {name: t for name, t in mcp_tools().items() if name in self.functions}
         self.server_version = server_version
         self.log = log
         self.on_busy = on_busy or (lambda busy, client: None)
+        # fn(dict) per tool call for the event log (mcp/event):
+        # {"kind": "call" | "denied", "client", "tool", "args", "result", "error"}
+        self.on_event = on_event or (lambda event: None)
         self._moving = threading.Lock()
 
     @property
@@ -133,6 +136,7 @@ class McpServer:
             return error(msg_id, INVALID_PARAMS, "unknown tool")
         if name not in SCOPES.get(scope, ()):
             self.log("mcp: %s denied %s (scope %s)" % (client, name, scope))
+            self.on_event({"kind": "denied", "client": client, "tool": name, "args": args, "scope": scope})
             return self._tool_result(msg_id, "Not allowed for this client (scope %s)." % scope, True)
         problem = check_arguments(self.tools[name]["inputSchema"], args)
         if problem:                        # a tool error, so the model can correct itself
@@ -154,11 +158,17 @@ class McpServer:
         except Exception:
             traceback.print_exc()
             self.log("mcp: %s %s %s -> internal error" % (client, name, args))
+            self._event(client, name, args, "internal error", True)
             return self._tool_result(msg_id, "Internal error in the robot tool.", True)
         self.log("mcp: %s %s %s -> %s" % (client, name, args, text))
         failed = text.startswith(("Failed", "The body refused", "Not walking", "Stopped (", "direction must",
-                                  "unknown action"))
-        return self._tool_result(msg_id, text, failed and name != "stop")
+                                  "unknown action")) and name != "stop"
+        self._event(client, name, args, text, failed)
+        return self._tool_result(msg_id, text, failed)
+
+    def _event(self, client, name, args, text, failed):
+        self.on_event({"kind": "call", "client": client, "tool": name, "args": args, "result": text[:200],
+                       "error": failed})
 
     @staticmethod
     def _result(msg_id, result):

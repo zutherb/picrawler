@@ -75,6 +75,13 @@ Users come from `picrawler_web_users` in Ansible; create a password hash with
 python3 -m services.web.hashpw
 ```
 
+The log page also keeps an event log (same database, 7 days): stops,
+refusals by body and arbiter, battery warnings, agent requests the robot
+acted on, mission ends (status, reason, steps, duration), MCP tool calls
+and lockouts, services going on- or offline, takeovers by gamepad or web
+remote (with the user) and power-off by button. Filter by label. Room
+talk, camera frames and raw MQTT traffic are not stored.
+
 Roles: `viewer` sees video and log and may press STOP, `admin` additionally
 gets the admin page. `Esc` on any page also sends a stop.
 
