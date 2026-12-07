@@ -16,6 +16,11 @@ for the display's countdown; on reaching hold_s it sends cmd/stop with
 sit=True (the body sits down, a stop is never rejected) and powers off
 sit_s later. Stale button state (the HAT sensor went quiet while the button
 was held) cancels: the robot never powers off on old information.
+
+A press only counts after the button has been seen released once since
+the service started: a pin that reads "pressed" from boot on (stuck,
+floating, or held while switching on) must not power the Pi off again
+right after every boot.
 """
 import os
 import time
@@ -41,6 +46,8 @@ class PowerNode:
         self._since = None                  # mono time the state began
         self._heard = None                  # mono time of the last button state
         self._pressed = False
+        self._armed = False                 # seen released since start
+        self._warned = False
         self._last_sent = None
 
     # --- incoming ---
@@ -50,6 +57,11 @@ class PowerNode:
             return
         self._heard = self._mono()
         self._pressed = payload.get(self.button) == 1
+        if not self._pressed:
+            self._armed = True
+        elif not self._armed and not self._warned:
+            self._warned = True
+            print("power: %s reads pressed since start, ignored until it is released" % self.button, flush=True)
 
     # --- periodic ---
 
@@ -57,7 +69,7 @@ class PowerNode:
         now = self._mono()
         fresh = self._heard is not None and now - self._heard <= STALE_S
         if self.state == "idle":
-            if self._pressed and fresh:
+            if self._pressed and fresh and self._armed:
                 self._enter("holding", now)
         elif self.state == "holding":
             if not (self._pressed and fresh):

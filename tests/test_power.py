@@ -19,6 +19,7 @@ class PowerTest(unittest.TestCase):
         self.mono = Clock()
         self.node = PowerNode(lambda *m: self.sent.append(m), lambda: self.off.append(self.mono.t),
                               button="rst", hold_s=3.0, sit_s=2.0, mono=self.mono, wall=lambda: 1.0)
+        self.buttons(0)                                 # released once: armed
 
     def buttons(self, rst, usr=0):
         self.node.on_message(BUTTONS_TOPIC, {"usr": usr, "rst": rst, "led": "idle", "ts": 1.0})
@@ -67,6 +68,17 @@ class PowerTest(unittest.TestCase):
         self.run_for(3.0, rst=None)                     # HAT sensor went quiet, button still "held"
         self.assertEqual(self.node.state, "idle")
         self.assertEqual(self.off, [])
+
+    def test_pressed_from_start_never_powers_off(self):
+        self.node = PowerNode(lambda *m: self.sent.append(m), lambda: self.off.append(self.mono.t),
+                              button="rst", hold_s=3.0, sit_s=2.0, mono=self.mono, wall=lambda: 1.0)
+        self.run_for(10.0)                              # reads pressed from boot on
+        self.assertEqual(self.node.state, "idle")
+        self.assertEqual(self.off, [])
+        self.assertNotIn(STOP_TOPIC, [m[0] for m in self.sent])
+        self.run_for(0.4, rst=0)                        # released once: a real hold works again
+        self.run_for(5.5)
+        self.assertEqual(len(self.off), 1)
 
     def test_other_button_and_retained_are_ignored(self):
         self.node.on_message(BUTTONS_TOPIC, {"usr": 1, "rst": 1}, retain=True)
