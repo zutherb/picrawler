@@ -334,6 +334,37 @@ picrawler_vision_blur_faces: true
 picrawler_vision_face_model_url: https://github.com/google-coral/test_data/raw/master/ssd_mobilenet_v2_face_quant_postprocess_edgetpu.tflite
 picrawler_vision_face_threshold: 0.5
 
+# HTTPS certificates for the web UI and the MCP server. With the local CA
+# (default) Ansible keeps a CA on the control machine in picrawler_ca_dir
+# (gitignored, back it up) and signs a server certificate for each service;
+# devices trust ca.crt once (services/README.md, "Certificates"). The CA may
+# only sign names under .local and private addresses. Server certificates
+# are renewed by any Ansible run within picrawler_tls_renew_days of expiry.
+# false: self-signed certificates, pinned by the clients.
+picrawler_tls_ca: true
+picrawler_ca_dir: "{{ playbook_dir }}/credentials/ca"
+# Encrypts the CA key on the control machine; set vault_ca_passphrase.
+picrawler_ca_passphrase: "{{ vault_ca_passphrase | default('') }}"
+picrawler_ca_common_name: PiCrawler local CA
+picrawler_ca_days: 3650
+picrawler_ca_permitted:
+  - DNS:local
+  - IP:10.0.0.0/8
+  - IP:172.16.0.0/12
+  - IP:192.168.0.0/16
+# Apple devices refuse server certificates valid for more than 825 days
+picrawler_tls_days: 397
+picrawler_tls_renew_days: 60
+picrawler_tls_hostnames: ["{{ ansible_facts['hostname'] | default(inventory_hostname) }}.local"]
+# Hotspot address, the current LAN address (give the Pi a fixed DHCP lease)
+# and picrawler_tls_extra_sans, e.g. ["DNS:crawler.local"]
+picrawler_tls_extra_sans: []
+picrawler_tls_sans: >-
+  {{ (picrawler_tls_hostnames | map('regex_replace', '^', 'DNS:') | list
+      + ['IP:10.42.0.1']
+      + (['IP:' ~ ansible_facts['default_ipv4']['address']] if ansible_facts['default_ipv4']['address'] | default('') | length > 0 else [])
+      + picrawler_tls_extra_sans) | unique }}
+
 # MCP server (services/mcp): the agent's robot tools for MCP clients in the
 # LAN, e.g. Claude Code on a laptop. Off by default. Needs at least one
 # client; token and hash: python3 -m services.mcp.token <name>, the hash goes
@@ -357,8 +388,8 @@ picrawler_mcp_services:
 
 # web.toml
 picrawler_web_listen: "0.0.0.0:8080"
-# Self-signed certificate, so passwords never cross the WLAN in clear text.
-# The browser warns once; accept the certificate for this host.
+# HTTPS, so passwords never cross the WLAN in clear text (certificate: see
+# picrawler_tls_ca). /ca.crt serves the CA certificate to install on devices.
 picrawler_web_tls: true
 # Video recordings from the live page (admins only), stored on the web
 # user's state dir (NVMe with the storage role). Recording stops at the time

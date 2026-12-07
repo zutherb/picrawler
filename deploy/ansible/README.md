@@ -70,7 +70,8 @@ sudo systemctl stop picrawler.target
 | `picrawler_sensors` | `[ultrasonic, gamepad]` | sensor instances `picrawler-sensor@<name>` |
 | `picrawler_wander_enabled` | `false` | arbiter demo: walk forward, turn away from obstacles |
 | `picrawler_web_users` | admin (hash from vault) | web logins, `python3 -m services.web.hashpw` |
-| `picrawler_web_tls` | `true` | self-signed HTTPS for the web UI on port 8080 |
+| `picrawler_web_tls` | `true` | HTTPS for the web UI on port 8080 |
+| `picrawler_tls_ca` | `true` | local CA on the control machine (`credentials/ca/`, back it up) signs the web and MCP certificates; `false`: self-signed |
 | `picrawler_mcp_enabled` | `false` | MCP server for Claude Code in the LAN, needs `picrawler_mcp_clients` |
 | `picrawler_manual_buttons` | SOUTH stand, EAST sit, NORTH wave | gamepad button → action; names shown on the admin page |
 | `picrawler_vision_download_models` | `true` | fetch the Coral test model and COCO labels |

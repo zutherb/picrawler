@@ -322,6 +322,8 @@ body.login-page::after {
 .login .prompt .cursor { color: var(--accent-1); animation: blink 1.1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .login form { display: grid; gap: 10px; }
+.login .ca-link { margin-top: 18px; font-size: 0.8rem; }
+.login .ca-link a { color: var(--fg-on-deep-muted); }
 .login input { background: rgba(244, 241, 234, 0.06); border-color: rgba(244, 241, 234, 0.2); color: var(--fg-on-deep); }
 .login input::placeholder { color: var(--fg-on-deep-muted); }
 .login .error { color: #FF8A85; font-family: var(--font-mono); font-size: 0.82rem; margin: 0; }

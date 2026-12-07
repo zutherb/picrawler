@@ -1,0 +1,79 @@
+---
+# Local certificate authority on the control machine (not on the robot):
+# its key never leaves picrawler_ca_dir. Devices trust ca.crt once; the
+# robot's server certificates are then renewed without warnings or new pins.
+#
+# Name constraints: the CA may only sign names under .local and private
+# addresses, so a leaked CA key cannot impersonate other sites on devices
+# that trust it. Changing them means a new CA: delete picrawler_ca_dir and
+# install the new ca.crt on every device.
+
+- name: Create the local CA directory (control machine)
+  ansible.builtin.file:
+    path: "{{ picrawler_ca_dir }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Check for an existing local CA
+  ansible.builtin.stat:
+    path: "{{ picrawler_ca_dir }}/ca.crt"
+  register: picrawler_ca_cert_stat
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Create the local CA key
+  community.crypto.openssl_privatekey:
+    path: "{{ picrawler_ca_dir }}/ca.key"
+    type: ECC
+    curve: secp384r1
+    passphrase: "{{ picrawler_ca_passphrase if picrawler_ca_passphrase | length > 0 else omit }}"
+    cipher: "{{ 'auto' if picrawler_ca_passphrase | length > 0 else omit }}"
+    mode: "0600"
+  no_log: true
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Create the local CA certificate request
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ picrawler_ca_dir }}/ca.key"
+    privatekey_passphrase: "{{ picrawler_ca_passphrase if picrawler_ca_passphrase | length > 0 else omit }}"
+    common_name: "{{ picrawler_ca_common_name }}"
+    use_common_name_for_san: false
+    basic_constraints: ["CA:TRUE", "pathlen:0"]
+    basic_constraints_critical: true
+    key_usage: [keyCertSign, cRLSign]
+    key_usage_critical: true
+    name_constraints_permitted: "{{ picrawler_ca_permitted }}"
+    name_constraints_critical: true
+  register: picrawler_ca_csr
+  when: not picrawler_ca_cert_stat.stat.exists
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Create the local CA certificate
+  community.crypto.x509_certificate:
+    path: "{{ picrawler_ca_dir }}/ca.crt"
+    csr_content: "{{ picrawler_ca_csr.csr }}"
+    privatekey_path: "{{ picrawler_ca_dir }}/ca.key"
+    privatekey_passphrase: "{{ picrawler_ca_passphrase if picrawler_ca_passphrase | length > 0 else omit }}"
+    provider: selfsigned
+    selfsigned_not_after: "+{{ picrawler_ca_days }}d"
+    mode: "0644"
+  when: not picrawler_ca_cert_stat.stat.exists
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Install the CA certificate on the robot (public, for downloads)
+  ansible.builtin.copy:
+    src: "{{ picrawler_ca_dir }}/ca.crt"
+    dest: "{{ picrawler_config_dir }}/ca.crt"
+    owner: root
+    group: root
+    mode: "0644"

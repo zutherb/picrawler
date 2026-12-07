@@ -1,0 +1,79 @@
+---
+# Server certificate from the local CA (ca.yml) for one service.
+#   tls_dir:   directory on the robot (key.pem, cert.pem)
+#   tls_group: group that may read the key (the service's user)
+# The key is made on the robot and never leaves it; only the request goes
+# to the control machine to be signed. Re-issued when the names change, when
+# it was not signed by this CA (e.g. the old self-signed one) or when it
+# expires within picrawler_tls_renew_days.
+
+- name: Create TLS directory {{ tls_dir }}
+  ansible.builtin.file:
+    path: "{{ tls_dir }}"
+    state: directory
+    owner: root
+    group: "{{ tls_group }}"
+    mode: "0750"
+
+- name: Create TLS key in {{ tls_dir }}
+  community.crypto.openssl_privatekey:
+    path: "{{ tls_dir }}/key.pem"
+    type: ECC
+    curve: secp256r1
+    owner: root
+    group: "{{ tls_group }}"
+    mode: "0640"
+  notify: Restart picrawler
+
+- name: Create certificate request for {{ tls_dir }}
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ tls_dir }}/key.pem"
+    common_name: "{{ picrawler_tls_hostnames[0] }}"
+    subject_alt_name: "{{ picrawler_tls_sans }}"
+    basic_constraints: ["CA:FALSE"]
+    key_usage: [digitalSignature]
+    key_usage_critical: true
+    extended_key_usage: [serverAuth]
+  register: picrawler_tls_csr
+  changed_when: false
+
+- name: Read the current certificate in {{ tls_dir }}
+  ansible.builtin.slurp:
+    src: "{{ tls_dir }}/cert.pem"
+  register: picrawler_tls_current
+  failed_when: false
+
+- name: Check the expiry of the certificate in {{ tls_dir }}
+  community.crypto.x509_certificate_info:
+    content: "{{ picrawler_tls_current.content | b64decode }}"
+    valid_at:
+      renew: "+{{ picrawler_tls_renew_days }}d"
+  register: picrawler_tls_info
+  failed_when: false
+  when: picrawler_tls_current.content is defined
+  delegate_to: localhost
+  become: false
+
+- name: Sign with the local CA the certificate for {{ tls_dir }}
+  community.crypto.x509_certificate_pipe:
+    content: "{{ (picrawler_tls_current.content | b64decode) if picrawler_tls_current.content is defined else omit }}"
+    csr_content: "{{ picrawler_tls_csr.csr }}"
+    provider: ownca
+    ownca_path: "{{ picrawler_ca_dir }}/ca.crt"
+    ownca_privatekey_path: "{{ picrawler_ca_dir }}/ca.key"
+    ownca_privatekey_passphrase: "{{ picrawler_ca_passphrase if picrawler_ca_passphrase | length > 0 else omit }}"
+    ownca_not_before: "-1d"
+    ownca_not_after: "+{{ picrawler_tls_days }}d"
+    force: "{{ not (picrawler_tls_info.valid_at.renew | default(true)) }}"
+  register: picrawler_tls_signed
+  delegate_to: localhost
+  become: false
+
+- name: Install the certificate in {{ tls_dir }}
+  ansible.builtin.copy:
+    content: "{{ picrawler_tls_signed.certificate }}"
+    dest: "{{ tls_dir }}/cert.pem"
+    owner: root
+    group: "{{ tls_group }}"
+    mode: "0644"
+  notify: Restart picrawler

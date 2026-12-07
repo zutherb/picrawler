@@ -17,7 +17,7 @@ from .system import SystemActionError
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 SESSION = web.RequestKey("session", dict) if hasattr(web, "RequestKey") else "session"
 COOKIE = "picrawler_session"
-PUBLIC_PATHS = ("/login",)
+PUBLIC_PATHS = ("/login", "/ca.crt")
 VISION_MODES = ("detect", "pose", "imprint", "off")
 BT_ACTIONS = ("pair", "connect", "disconnect", "remove")
 REMOTE_ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look right", "look up", "look down")
@@ -96,6 +96,7 @@ class WebApp:
         app = web.Application(middlewares=[self.security_headers, self.authenticate], client_max_size=64 * 1024)
         r = app.router
         r.add_get("/login", self.login_page)
+        r.add_get("/ca.crt", self.ca_cert)
         r.add_post("/login", self.login)
         r.add_post("/logout", self.logout)
         r.add_get("/", self.page("live.html"))
@@ -180,6 +181,15 @@ class WebApp:
 
     async def login_page(self, request):
         return web.FileResponse(os.path.join(STATIC, "login.html"))
+
+    async def ca_cert(self, request):
+        """The local CA's certificate (public), so phones and laptops can trust
+        the robot: iOS offers it as a profile, macOS opens Keychain Access."""
+        path = self.http_cfg.get("ca_cert")
+        if not path or not os.path.isfile(path):
+            raise web.HTTPNotFound(text="no local CA configured")
+        return web.FileResponse(path, headers={"Content-Type": "application/x-x509-ca-cert",
+                                               "Content-Disposition": 'attachment; filename="picrawler-ca.crt"'})
 
     async def login(self, request):
         if not self.limiter.allow(request.remote or "?"):

@@ -10,6 +10,9 @@ vision_stream = "http://127.0.0.1:8081/stream.mjpg"
 cert = "{{ picrawler_config_dir }}/web-tls/cert.pem"
 key = "{{ picrawler_config_dir }}/web-tls/key.pem"
 {% endif %}
+{% if picrawler_tls_ca | bool %}
+ca_cert = "{{ picrawler_config_dir }}/ca.crt"
+{% endif %}
 
 [log]
 path = "{{ picrawler_web_log_path }}"

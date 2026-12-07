@@ -64,7 +64,8 @@ If everything works, set `picrawler_services_start: true` in Ansible.
 
 ## Web UI
 
-On the Pi: `https://<pi>:8080` (self-signed certificate, accept it once).
+On the Pi: `https://<pi>:8080`. Install the robot's CA once per device (see
+"Certificates" below), then there is no browser warning.
 Away from home the Pi opens its own Wi-Fi `PiCrawler-1` (password from the
 vault); connect your phone and open `https://10.42.0.1:8080`. The OLED shows
 the address.
@@ -209,11 +210,13 @@ picrawler_mcp_clients:
     token_sha256: "{{ vault_mcp_token_sha256_laptop }}"
 ```
 
-Run Ansible, then on the laptop trust the robot's certificate and add the server:
+Run Ansible, then on the laptop trust the robot's CA (see "Certificates";
+Claude Code does not read the macOS keychain, so also point it to the file)
+and add the server:
 
 ```bash
-scp pi@picrawler.local:/etc/picrawler/mcp-tls/cert.pem ~/.config/picrawler-mcp.pem
-export NODE_EXTRA_CA_CERTS=~/.config/picrawler-mcp.pem     # e.g. in ~/.zshrc
+cp deploy/ansible/credentials/ca/ca.crt ~/.config/picrawler-ca.crt
+export NODE_EXTRA_CA_CERTS=~/.config/picrawler-ca.crt      # e.g. in ~/.zshrc
 claude mcp add --transport http --scope user picrawler https://picrawler.local:8090/mcp \
   --header "Authorization: Bearer pcmcp_..."
 ```
@@ -224,7 +227,8 @@ claude mcp add --transport http --scope user picrawler https://picrawler.local:8
 **Security.**
 
 - TLS only: the service refuses to listen beyond loopback without a
-  certificate. It has its own key, separate from the web UI's.
+  certificate. It has its own key, separate from the web UI's, signed by the
+  local CA.
 - Each client has its own random 256-bit token; the robot stores only the
   SHA-256 and compares in constant time. Revoke a client by removing it and
   running Ansible.
@@ -243,6 +247,36 @@ claude mcp add --transport http --scope user picrawler https://picrawler.local:8
 - Every call is logged with the client name: `journalctl -u picrawler-mcp`.
 - Keep the port in the LAN; do not forward it from the router. For access
   from outside use a VPN (WireGuard, Tailscale).
+
+## Certificates
+
+Ansible keeps a small certificate authority on the control machine in
+`deploy/ansible/credentials/ca/` (gitignored) and signs a certificate for the
+web UI and one for the MCP server. Each key is made on the robot and never
+leaves it. Devices trust the CA once; the robot's certificates are then
+renewed by any Ansible run within 60 days of expiry, without warnings.
+
+- **Back up `credentials/ca/`.** Losing it means a new CA, installed again
+  on every device. Set `vault_ca_passphrase` to encrypt the CA key.
+- The CA may only sign names under `.local` and private addresses (name
+  constraints), so even a leaked CA key cannot impersonate other websites on
+  devices that trust it. Delete the directory to start a new CA.
+- Names in the certificate: `<hostname>.local`, `10.42.0.1` (hotspot) and the
+  robot's current LAN address; give the Pi a fixed DHCP lease, or add names
+  with `picrawler_tls_extra_sans`.
+- `picrawler_tls_ca: false` goes back to self-signed certificates.
+
+Install the CA (`ca.crt`, also at `https://<pi>:8080/ca.crt`, linked on the
+login page; check it against the file on the control machine:
+`openssl x509 -noout -fingerprint -sha256 -in ca.crt`):
+
+- **macOS:** `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ca.crt`
+  (Safari, Chrome). Firefox: Settings → Certificates → Import. Node-based
+  tools such as Claude Code: `NODE_EXTRA_CA_CERTS=<path to ca.crt>`.
+- **iPhone/iPad:** open `/ca.crt` in Safari (or AirDrop the file), Settings →
+  "Profile Downloaded" → Install, then Settings → General → About →
+  Certificate Trust Settings → turn on "PiCrawler local CA".
+- **Python clients:** `ssl.create_default_context(cafile="ca.crt")`.
 
 ## On a Mac without a Pi
 

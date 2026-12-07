@@ -35,7 +35,7 @@ services/         # python -m services.<name> --config x.toml [--fake]; needs Py
   sensor_speech/  # mic + VAD + whisper-server client; agent/ (World, tools, brains, functiongemma.py = fast command brain); voice/ (Piper)
   display/        # OLED: sysinfo.py reads /proc+/sys, render.py draws a 128x64 1-bit image (testable, Pillow); screens.py = other modes, modes.py = which screen (mode button, voice, power countdown)
   power/          # hold the HAT's RST button: cmd/stop sit, then systemctl poweroff (logic.py, own user + polkit rule)
-deploy/ansible/   # Pi provisioning; unit names/configs must match services/
+deploy/ansible/   # Pi provisioning; unit names/configs must match services/; TLS certs from a local CA kept on the control machine (credentials/ca/, tasks/ca.yml)
 tests/            # unittest; tests/fake_robot_hat.py stands in for the hardware; aiohttp/numpy tests skip if missing
 examples/         # motion demos, must run on the robot with sudo
 rl_coral/         # sim-to-real RL gait: PyBullet env, PPO -> int8 TFLite, 50 Hz loop on the Coral; bypasses MQTT

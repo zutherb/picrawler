@@ -282,67 +282,31 @@
     - pcie_coral_enabled | default(true) | bool and picrawler_vision_download_models | bool
     - picrawler_tpu_busy.rc | default(1) != 0
 
-- name: Create web TLS directory
+# HTTPS for the web UI and the MCP server: certificates from a local CA on the
+# control machine (picrawler_tls_ca, ca.yml + tls_cert.yml), else self-signed.
+# Each service has its own key, readable only by its user.
+- name: Set up the local CA
+  ansible.builtin.include_tasks: ca.yml
+  when: picrawler_tls_ca | bool and (picrawler_web_tls | bool or picrawler_mcp_enabled | bool)
+
+- name: Remove the CA certificate when the local CA is off
   ansible.builtin.file:
-    path: "{{ picrawler_config_dir }}/web-tls"
-    state: directory
-    owner: root
-    group: "{{ picrawler_web_user }}"
-    mode: "0750"
+    path: "{{ picrawler_config_dir }}/ca.crt"
+    state: absent
+  when: not (picrawler_tls_ca | bool)
+
+- name: Certificate for the web UI
+  ansible.builtin.include_tasks: "{{ 'tls_cert.yml' if picrawler_tls_ca | bool else 'tls_selfsigned.yml' }}"
+  vars:
+    tls_dir: "{{ picrawler_config_dir }}/web-tls"
+    tls_group: "{{ picrawler_web_user }}"
   when: picrawler_web_tls | bool
 
-- name: Create self-signed certificate for the web UI
-  ansible.builtin.command: >-
-    openssl req -x509 -newkey rsa:2048 -nodes -days 3650
-    -subj "/CN={{ inventory_hostname }}"
-    -addext "subjectAltName=DNS:{{ inventory_hostname }},DNS:{{ ansible_facts['hostname'] | default(inventory_hostname) }}.local,IP:10.42.0.1"
-    -keyout {{ picrawler_config_dir }}/web-tls/key.pem
-    -out {{ picrawler_config_dir }}/web-tls/cert.pem
-  args:
-    creates: "{{ picrawler_config_dir }}/web-tls/cert.pem"
-  when: picrawler_web_tls | bool
-  notify: Restart picrawler
-
-- name: Make the TLS key readable for the web user
-  ansible.builtin.file:
-    path: "{{ picrawler_config_dir }}/web-tls/key.pem"
-    owner: root
-    group: "{{ picrawler_web_user }}"
-    mode: "0640"
-  when: picrawler_web_tls | bool
-
-- name: Create MCP TLS directory
-  ansible.builtin.file:
-    path: "{{ picrawler_config_dir }}/mcp-tls"
-    state: directory
-    owner: root
-    group: "{{ picrawler_mcp_user }}"
-    mode: "0750"
-  when: picrawler_mcp_enabled | bool
-
-# Own key, so the MCP user cannot read the web UI's and vice versa. Clients
-# trust this certificate itself (services/README.md, "MCP server").
-- name: Create self-signed certificate for the MCP server
-  ansible.builtin.command: >-
-    openssl req -x509 -newkey rsa:2048 -nodes -days 3650
-    -subj "/CN={{ inventory_hostname }}"
-    -addext "subjectAltName=DNS:{{ inventory_hostname }},DNS:{{ ansible_facts['hostname'] | default(inventory_hostname) }}.local,IP:10.42.0.1"
-    -keyout {{ picrawler_config_dir }}/mcp-tls/key.pem
-    -out {{ picrawler_config_dir }}/mcp-tls/cert.pem
-  args:
-    creates: "{{ picrawler_config_dir }}/mcp-tls/cert.pem"
-  when: picrawler_mcp_enabled | bool
-  notify: Restart picrawler
-
-- name: Set MCP TLS file permissions
-  ansible.builtin.file:
-    path: "{{ picrawler_config_dir }}/mcp-tls/{{ item.name }}"
-    owner: root
-    group: "{{ picrawler_mcp_user }}"
-    mode: "{{ item.mode }}"
-  loop:
-    - { name: key.pem, mode: "0640" }
-    - { name: cert.pem, mode: "0644" }
+- name: Certificate for the MCP server
+  ansible.builtin.include_tasks: "{{ 'tls_cert.yml' if picrawler_tls_ca | bool else 'tls_selfsigned.yml' }}"
+  vars:
+    tls_dir: "{{ picrawler_config_dir }}/mcp-tls"
+    tls_group: "{{ picrawler_mcp_user }}"
   when: picrawler_mcp_enabled | bool
 
 - name: Write MCP server config

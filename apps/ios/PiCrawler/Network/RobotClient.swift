@@ -194,8 +194,10 @@ final class RobotClient: NSObject, URLSessionDataDelegate {
 
     // MARK: trust on first use
 
-    /// The robot uses a self-signed certificate. The first connection pins its
-    /// fingerprint; later connections must present the same certificate.
+    /// A certificate the device trusts (signed by the robot's local CA once its
+    /// ca.crt is installed and fully trusted) is accepted as is, so renewals
+    /// need no new pin. Otherwise (self-signed, CA not installed) the first
+    /// connection pins the fingerprint; later ones must present the same one.
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
@@ -203,6 +205,10 @@ final class RobotClient: NSObject, URLSessionDataDelegate {
               let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
               let leaf = chain.first else {
             completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        if SecTrustEvaluateWithError(trust, nil) {
+            completionHandler(.useCredential, URLCredential(trust: trust))
             return
         }
         let fingerprint = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)

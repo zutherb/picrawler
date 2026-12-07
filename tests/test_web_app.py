@@ -98,6 +98,16 @@ if AioHTTPTestCase is not None:
             self.assertEqual((await self.client.get("/login")).status, 200)
             self.assertEqual((await self.client.get("/static/app.css")).status, 200)
 
+        async def test_ca_certificate_is_public(self):
+            self.assertEqual((await self.client.get("/ca.crt")).status, 404)        # no local CA configured
+            ca = self.rec_dir + "/ca.crt"
+            with open(ca, "w") as f:
+                f.write("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n")
+            self.webapp.http_cfg["ca_cert"] = ca
+            resp = await self.client.get("/ca.crt")
+            self.assertEqual((resp.status, resp.content_type), (200, "application/x-x509-ca-cert"))
+            self.assertIn("BEGIN CERTIFICATE", await resp.text())
+
         async def test_wrong_password_and_rate_limit(self):
             for _ in range(3):
                 resp = await self.client.post("/login", data={"user": "anna", "password": "x"}, allow_redirects=False)

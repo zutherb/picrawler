@@ -29,6 +29,8 @@ base_packages:
   - python3-numpy
   - python3-evdev
   - python3-aiohttp
+  # community.crypto: TLS key and certificate request on the robot
+  - python3-cryptography
   - bluez
   - mosquitto-clients
   # polkit rules let the web user restart units without sudo

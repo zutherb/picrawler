@@ -1,3 +1,4 @@
 ---
 collections:
   - name: ansible.posix  # synchronize (rsync) for deploying the local checkout
+  - name: community.crypto  # local CA and server certificates (roles/picrawler/tasks/ca.yml)

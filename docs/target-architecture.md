@@ -941,7 +941,8 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
   the web Remote page, same HTTP API (login, CSRF, `/api/remote`,
   `/api/stop`, SSE, MJPEG). Finds the robot via Bonjour (`_picrawler._tcp`,
   announced by avahi) or joins its hotspot (`NEHotspotConfiguration`);
-  pins the self-signed certificate on first use.
+  accepts certificates from the robot's local CA once that is installed,
+  else pins the certificate on first use.
 - Open: whether the HatDrive! AI and the Robot HAT fit together
   mechanically, and the extra power draw of the NVMe on battery.
 

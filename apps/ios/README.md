@@ -19,9 +19,13 @@ Side by side on iPad and in landscape, stacked on iPhone in portrait.
 
 - Same login as the browser; the user needs the `admin` role to drive.
   Login is stored in the keychain if you choose "Remember".
-- The robot's certificate is self-signed. The app pins its SHA-256
-  fingerprint on the first connection and refuses a different one later
-  ("Forget this robot" resets it).
+- With the robot's local CA installed and fully trusted on the device
+  (services/README.md, "Certificates"), the app accepts the robot's
+  certificate like any trusted one, also after renewals.
+- Otherwise (self-signed certificate, or the CA not installed) the app pins
+  the SHA-256 fingerprint on the first connection and refuses a different
+  one later ("Forget this robot" resets it). Without the CA every renewal
+  of the robot's certificate needs this reset.
 
 ## Building
 
