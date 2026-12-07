@@ -26,6 +26,7 @@ from .auth import RateLimiter, Sessions, Users
 from .bluetooth import Bluetoothctl, FakeBluetooth
 from .metrics import FakeSampler, MetricsHistory, Sampler
 from .monitor import MqttMonitor
+from .redirect import redirect_app
 from .sightings import SightingTracker
 from .state import LiveState
 from .store import LogStore
@@ -38,14 +39,28 @@ SUBSCRIPTIONS = ("#",)
 TICK_S = 0.2
 
 
+def split_listen(listen):
+    host, _, port = listen.rpartition(":")
+    return host.strip("[]") or "0.0.0.0", int(port)
+
+
 def check_listen(http_cfg):
-    host, _, port = http_cfg.get("listen", "127.0.0.1:8080").rpartition(":")
-    host = host.strip("[]") or "0.0.0.0"
+    host, port = split_listen(http_cfg.get("listen", "127.0.0.1:8080"))
     local = host in ("localhost",) or (host != "0.0.0.0" and ipaddress.ip_address(host).is_loopback)
     if not local and not http_cfg.get("cert") and not http_cfg.get("allow_plaintext", False):
         raise SystemExit("web: refusing to serve passwords over plain HTTP on %s. "
                          "Set http.cert/http.key, or http.allow_plaintext = true to accept it." % host)
-    return host, int(port)
+    return host, port
+
+
+def check_redirect(http_cfg):
+    """(host, port) of the plain-HTTP redirect listener, or None."""
+    listen = http_cfg.get("redirect_listen")
+    if not listen:
+        return None
+    if not http_cfg.get("cert"):
+        raise SystemExit("web: http.redirect_listen needs HTTPS (http.cert and http.key)")
+    return split_listen(listen)
 
 
 class FakeFeed:
@@ -201,6 +216,7 @@ class FakeFeed:
 async def serve(cfg, fake, demo_path=None):
     http_cfg = cfg.get("http", {})
     host, port = check_listen(http_cfg)
+    redirect = check_redirect(http_cfg)
     users = Users(cfg.get("users", {}))
     if not len(users):
         raise SystemExit("web: no users configured ([users.<name>] with role and password_hash)")
@@ -255,6 +271,12 @@ async def serve(cfg, fake, demo_path=None):
         ssl_ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
         ssl_ctx.load_cert_chain(http_cfg["cert"], http_cfg.get("key"))
     await web.TCPSite(runner, host, port, ssl_context=ssl_ctx).start()
+    redirect_runner = None
+    if redirect:
+        redirect_runner = web.AppRunner(redirect_app(port), access_log=None, shutdown_timeout=1.0)
+        await redirect_runner.setup()
+        await web.TCPSite(redirect_runner, *redirect).start()
+        print("web: redirecting http://%s:%d to https" % redirect)
 
     bus.start()
     tasks = [asyncio.ensure_future(feed.run(demo))] if feed else []
@@ -279,6 +301,8 @@ async def serve(cfg, fake, demo_path=None):
     bus.stop()
     await asyncio.sleep(0.1)
     await runner.cleanup()
+    if redirect_runner:
+        await redirect_runner.cleanup()
     store.close()
 
 

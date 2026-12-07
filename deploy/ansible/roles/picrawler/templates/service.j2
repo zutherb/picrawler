@@ -48,6 +48,11 @@ Environment=PYTHONUNBUFFERED=1
 # lgpio creates its notify FIFO in the working directory (root-owned source
 # tree); point it to the private /tmp instead
 Environment=LG_WD=/tmp
+{% if service.bind_low_ports | default(false) %}
+# may listen on ports below 1024 (443, 80), and nothing more
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+{% endif %}
 NoNewPrivileges=true
 ProtectSystem=full
 PrivateTmp=true

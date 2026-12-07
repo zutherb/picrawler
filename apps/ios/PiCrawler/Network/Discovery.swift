@@ -22,7 +22,7 @@ struct Robot: Identifiable, Hashable {
 
     /// The robot's own hotspot: the Pi is always at 10.42.0.1.
     static func hotspot(id: String = "1") -> Robot {
-        Robot(id: "hotspot-\(id)", name: "PiCrawler \(id) (hotspot)", host: "10.42.0.1", port: 8080, tls: true)
+        Robot(id: "hotspot-\(id)", name: "PiCrawler \(id) (hotspot)", host: "10.42.0.1", port: 443, tls: true)
     }
 }
 
@@ -142,6 +142,6 @@ final class Discovery: ObservableObject {
 
     private func portHint(_ endpoint: NWEndpoint) -> String {
         if case .hostPort(_, let port) = endpoint { return "\(port)" }
-        return "8080"
+        return "443"
     }
 }

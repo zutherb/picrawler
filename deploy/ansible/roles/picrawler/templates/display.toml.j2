@@ -17,7 +17,9 @@ nvme_path = "{{ storage_mount | default('/mnt/picrawler-data') }}"
 mode_button = "{{ picrawler_display_mode_button }}"
 modes = {{ picrawler_display_modes | to_json }}
 # QR code in the network mode; {ip} is the robot's current address
-web_url = "{{ 'https' if picrawler_web_tls | bool else 'http' }}://{ip}:{{ picrawler_web_listen.split(':')[-1] }}/"
+{% set web_port = picrawler_web_listen.split(':')[-1] %}
+{% set web_scheme = 'https' if picrawler_web_tls | bool else 'http' %}
+web_url = "{{ web_scheme }}://{ip}{{ '' if web_port == ('443' if web_scheme == 'https' else '80') else ':' + web_port }}/"
 
 # [warning, critical] per value; battery is remaining charge (low is bad).
 # Shown as icons: none = ok, outlined triangle = warning, flashing = critical.

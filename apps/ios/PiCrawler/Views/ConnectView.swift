@@ -25,12 +25,19 @@ struct ConnectView: View {
             .frame(maxWidth: .infinity)
         }
         .alert("Robot address", isPresented: $showManual) {
-            TextField("e.g. 192.168.178.42", text: $manualHost)
+            TextField("e.g. 192.168.178.42 or host:8080", text: $manualHost)
                 .plainInput()
             Button("Connect") {
-                let host = manualHost.trimmingCharacters(in: .whitespaces)
+                let entry = manualHost.trimmingCharacters(in: .whitespaces)
+                // "host" or "host:port" (older setups listen on 8080); IPv6 addresses need no port
+                var host = entry, port: UInt16 = 443
+                if let colon = entry.lastIndex(of: ":"), entry.filter({ $0 == ":" }).count == 1,
+                   let given = UInt16(entry[entry.index(after: colon)...]), given > 0 {
+                    host = String(entry[..<colon])
+                    port = given
+                }
                 guard !host.isEmpty else { return }
-                model.choose(Robot(id: "manual-\(host)", name: host, host: host, port: 8080, tls: true))
+                model.choose(Robot(id: "manual-\(entry)", name: entry, host: host, port: port, tls: true))
             }
             Button("Cancel", role: .cancel) {}
         }

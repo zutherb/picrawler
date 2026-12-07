@@ -527,7 +527,7 @@ stream generation and detection keep running, and vice versa.
 ### 8.1 Structure
 
 ```
-Browser ──HTTP──► web-service :8080 ─┬─ /stream.mjpg ──► vision-service 127.0.0.1:8081 (Proxy)
+Browser ──HTTPS─► web-service :443 ──┬─ /stream.mjpg ──► vision-service 127.0.0.1:8081 (Proxy)
    ▲                                 ├─ MQTT (user ui): sensor/#, state/#, status, event/#
    └──── Server-Sent Events ─────────┤                cmd/stop, remote/state, map/scan, vision/mode
                                      └─ bluetoothctl   ──► Bluetooth controller
@@ -648,7 +648,8 @@ another machine that scrapes it.
 
 ```toml
 [http]
-listen = "0.0.0.0:8080"
+listen = "0.0.0.0:443"
+redirect_listen = "0.0.0.0:80"  # plain HTTP: 308 to HTTPS only (needs cert/key)
 allow_plaintext = true          # confirm explicitly when running without HTTPS
 vision_stream = "http://127.0.0.1:8081/stream.mjpg"
 
@@ -934,7 +935,7 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
   losing it), `picrawler-netwatch` brings up the NetworkManager profile
   `picrawler-hotspot`: SSID `PiCrawler-<robot_id>`, WPA2 with
   `vault_hotspot_psk`, 2.4 GHz channel 6, shared IPv4 with DHCP, the Pi at
-  **10.42.0.1** (web UI `https://10.42.0.1:8080`). While nobody is
+  **10.42.0.1** (web UI `https://10.42.0.1`). While nobody is
   connected, every 10 minutes it takes the hotspot down and lets
   NetworkManager try the known networks for 40 s; with a phone connected it
   never switches. State in `/run/picrawler/network.json`: the OLED shows a

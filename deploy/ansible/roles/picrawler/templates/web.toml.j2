@@ -5,6 +5,9 @@
 [http]
 listen = "{{ picrawler_web_listen }}"
 allow_plaintext = {{ picrawler_web_allow_plaintext | bool | lower }}
+{% if picrawler_web_redirect_listen and picrawler_web_tls | bool %}
+redirect_listen = "{{ picrawler_web_redirect_listen }}"
+{% endif %}
 vision_stream = "http://127.0.0.1:8081/stream.mjpg"
 {% if picrawler_web_tls | bool %}
 cert = "{{ picrawler_config_dir }}/web-tls/cert.pem"

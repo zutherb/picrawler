@@ -70,7 +70,9 @@ sudo systemctl stop picrawler.target
 | `picrawler_sensors` | `[ultrasonic, gamepad]` | sensor instances `picrawler-sensor@<name>` |
 | `picrawler_wander_enabled` | `false` | arbiter demo: walk forward, turn away from obstacles |
 | `picrawler_web_users` | admin (hash from vault) | web logins, `python3 -m services.web.hashpw` |
-| `picrawler_web_tls` | `true` | HTTPS for the web UI on port 8080 |
+| `picrawler_web_tls` | `true` | HTTPS for the web UI |
+| `picrawler_web_listen` | `0.0.0.0:443` | web UI address; ports below 1024 are allowed by `CAP_NET_BIND_SERVICE` in the unit |
+| `picrawler_web_redirect_listen` | `0.0.0.0:80` (with TLS) | plain-HTTP listener that only redirects to HTTPS; `""` turns it off |
 | `picrawler_tls_ca` | `true` | local CA on the control machine (`credentials/ca/`, back it up) signs the web and MCP certificates; `false`: self-signed |
 | `picrawler_mcp_enabled` | `false` | MCP server for Claude Code in the LAN, needs `picrawler_mcp_clients` |
 | `picrawler_manual_buttons` | SOUTH stand, EAST sit, NORTH wave | gamepad button → action; names shown on the admin page |

@@ -64,10 +64,13 @@ If everything works, set `picrawler_services_start: true` in Ansible.
 
 ## Web UI
 
-On the Pi: `https://<pi>:8080`. Install the robot's CA once per device (see
-"Certificates" below), then there is no browser warning.
+On the Pi: `https://<pi>/` (port 443; `http://<pi>/` on port 80 only
+redirects there, nothing is served over plain HTTP). The unit may bind
+these two ports via `CAP_NET_BIND_SERVICE` and gets no other privilege.
+Install the robot's CA once per device (see "Certificates" below), then
+there is no browser warning.
 Away from home the Pi opens its own Wi-Fi `PiCrawler-1` (password from the
-vault); connect your phone and open `https://10.42.0.1:8080`. The OLED shows
+vault); connect your phone and open `https://10.42.0.1`. The OLED shows
 the address.
 Users come from `picrawler_web_users` in Ansible; create a password hash with
 
@@ -291,7 +294,7 @@ renewed by any Ansible run within 60 days of expiry, without warnings.
   with `picrawler_tls_extra_sans`.
 - `picrawler_tls_ca: false` goes back to self-signed certificates.
 
-Install the CA (`ca.crt`, also at `https://<pi>:8080/ca.crt`, linked on the
+Install the CA (`ca.crt`, also at `https://<pi>/ca.crt`, linked on the
 login page; check it against the file on the control machine:
 `openssl x509 -noout -fingerprint -sha256 -in ca.crt`):
 
