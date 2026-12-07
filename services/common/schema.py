@@ -5,7 +5,11 @@ reason that the body reports on event/rejected.
 """
 import math
 
-DEFAULT_ACTIONS = ("stand", "sit", "forward", "backward", "turn left", "turn right", "wave")
+# Every gait the agent, MCP, web/iOS remote and gamepad offer; the body
+# refuses anything else. Keep picrawler_allowed_actions (Ansible) in step:
+# tests/test_actions.py checks both against the offers and against MoveList.
+DEFAULT_ACTIONS = ("stand", "sit", "forward", "backward", "turn left", "turn right", "wave", "push up", "dance",
+                   "look left", "look right", "look up", "look down", "nod", "shake head", "excited")
 DEFAULT_BOUNDS = {"x": (0, 120), "y": (-120, 150), "z": (-100, 130)}
 PRIORITIES = ("goal", "reflex")
 MAX_AGE_S = 2.0

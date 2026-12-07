@@ -191,6 +191,8 @@ picrawler_steps_max: 10
 # 2S Li-ion pack: warn below low_v, sit down and refuse motion below critical_v
 picrawler_battery_low_v: 7.0
 picrawler_battery_critical_v: 6.6
+# Gaits the body accepts; must cover everything agent, MCP, remote and
+# gamepad offer (tests/test_actions.py), else they are refused.
 picrawler_allowed_actions:
   - stand
   - sit
@@ -199,6 +201,12 @@ picrawler_allowed_actions:
   - turn left
   - turn right
   - wave
+  - push up
+  - dance
+  - look left
+  - look right
+  - look up
+  - look down
   - nod
   - shake head
   - excited

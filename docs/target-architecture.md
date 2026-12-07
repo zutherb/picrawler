@@ -287,7 +287,8 @@ and reports them via `event/rejected`.
 Messages that violate one of the following rules are discarded and reported
 with a reason via `event/rejected`. Nothing is executed in that case.
 
-- `name` ∈ fixed configured list (default: all built-in gaits).
+- `name` ∈ fixed configured list (default `schema.DEFAULT_ACTIONS`: every gait
+  that agent, MCP, remotes and gamepad offer).
 - `steps` ∈ 1–10, `speed` ∈ 1–100.
 - `frame`: exactly 4 × 3 numbers, each coordinate in the range x 0–120,
   y −120–150, z −100–130 mm (configurable).
@@ -825,7 +826,8 @@ hold_s = 20.0        # a level must hold this long before it changes
 
 [limits]
 steps_max = 10
-actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wave"]
+actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wave", "push up", "dance",
+           "look left", "look right", "look up", "look down", "nod", "shake head", "excited"]
 ```
 
 ## 10. Tests
