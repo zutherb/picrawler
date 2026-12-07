@@ -1,10 +1,11 @@
 import unittest
 
 from picrawler import MoveList
+from picrawler.kinematics import clamp_coord, leg_servo_angles, limit_angle
 
 GAITS = ["stand", "sit", "forward", "backward", "turn left", "turn right",
          "turn left angle", "turn right angle", "wave", "push up", "dance",
-         "look left", "look right", "look up", "look down"]
+         "look left", "look right", "look up", "look down", "nod", "shake head", "excited"]
 
 
 class GaitsTest(unittest.TestCase):
@@ -33,6 +34,22 @@ class GaitsTest(unittest.TestCase):
         moves.stand_position = 1
         swapped = moves["forward"]
         self.assertEqual([[f[1], f[0], f[3], f[2]] for f in first], swapped)
+
+    def test_reactions_are_reachable_and_end_standing(self):
+        for position in (0, 1):
+            moves = MoveList()
+            moves["stand"]
+            moves.stand_position = position
+            stand = moves["stand"][-1]
+            for name in ("nod", "shake head", "excited"):
+                frames = moves[name]
+                self.assertEqual(frames[-1], stand, name)
+                for frame in frames:
+                    for coord in frame:
+                        self.assertEqual([round(v, 6) for v in clamp_coord(coord)], coord, (name, coord))
+                        limited, _ = limit_angle(leg_servo_angles(coord))
+                        self.assertFalse(limited, (name, coord))
+                self.assertTrue(moves.is_stand(), name)
 
     def test_lookup_rejects_non_gait_names(self):
         moves = MoveList()

@@ -242,6 +242,9 @@ PATTERNS = [
     (r"\b(wink|wave)\w*", "do_action", {"name": "wave"}),
     (r"\b(tanz|dance)\w*", "do_action", {"name": "dance"}),
     (r"\b(liegestütz|push ?up)\w*", "do_action", {"name": "push up"}),
+    (r"\b(nick\w*|nod\w*)\b", "do_action", {"name": "nod"}),
+    (r"\b(schüttel\w*|shake)\b", "do_action", {"name": "shake head"}),
+    (r"\b(freu dich|aufgeregt|excited)\b", "do_action", {"name": "excited"}),
     (r"\b(was siehst du|siehst du|what do you see|look)\b", "look", {}),
     (r"\b(abstand|entfernung|distance)\b", "distance", {}),
 ]

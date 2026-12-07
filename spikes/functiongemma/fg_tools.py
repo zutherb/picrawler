@@ -26,7 +26,8 @@ SHORT_DOCS = {
     "do_action": '''Body action.
 
         Args:
-            name: stand, sit, wave, push up, dance, look left, look right, look up, look down.
+            name: stand, sit, wave, push up, dance, look left, look right, look up, look down,
+                nod, shake head, excited.
         ''',
     "stop": "Stop all motion.",
     "look": "Describe what the camera sees.",

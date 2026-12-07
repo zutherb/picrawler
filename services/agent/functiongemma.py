@@ -63,7 +63,7 @@ TURN = {"left": "Ich habe mich nach links gedreht.", "right": "Ich habe mich nac
 ACTION = {"stand": "Ich stehe.", "sit": "Ich sitze.", "wave": "Hallo!", "push up": "Liegestütze erledigt.",
           "dance": "Das war mein Tanz.", "look left": "Ich schaue nach links.",
           "look right": "Ich schaue nach rechts.", "look up": "Ich schaue nach oben.",
-          "look down": "Ich schaue nach unten."}
+          "look down": "Ich schaue nach unten.", "nod": "Ja!", "shake head": "Nein.", "excited": "Juhu!"}
 DONE_PREFIXES = ("Walked ", "Turned ", "Did ", "Stopped.")
 MOVES = ("walk", "turn", "do_action")
 NOT_SURE = "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders."

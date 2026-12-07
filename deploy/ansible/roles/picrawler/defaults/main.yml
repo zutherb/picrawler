@@ -198,6 +198,9 @@ picrawler_allowed_actions:
   - turn left
   - turn right
   - wave
+  - nod
+  - shake head
+  - excited
 
 # arbiter.toml
 picrawler_obstacle_stop_cm: 15

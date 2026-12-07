@@ -138,7 +138,8 @@ class KeywordBrainTest(unittest.TestCase):
     def test_commands(self):
         cases = [("geh zwei Schritte vorwärts", ("forward", 2)), ("dreh dich nach links", ("turn left", 1)),
                  ("3 Schritte zurück", ("backward", 3)), ("setz dich", ("sit", 1)), ("wink mal", ("wave", 1)),
-                 ("turn right", ("turn right", 1)), ("dreh dich zweimal nach rechts", ("turn right", 2))]
+                 ("turn right", ("turn right", 1)), ("dreh dich zweimal nach rechts", ("turn right", 2)),
+                 ("nick mal", ("nod", 1)), ("schüttel den Kopf", ("shake head", 1)), ("freu dich", ("excited", 1))]
         for text, expected in cases:
             self.body.sent.clear()
             self.brain.ask(text)

@@ -20,7 +20,8 @@ COOKIE = "picrawler_session"
 PUBLIC_PATHS = ("/login", "/ca.crt")
 VISION_MODES = ("detect", "pose", "imprint", "off")
 BT_ACTIONS = ("pair", "connect", "disconnect", "remove")
-REMOTE_ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look right", "look up", "look down")
+REMOTE_ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
+                  "nod", "shake head", "excited")
 SIT_BEFORE_POWEROFF_S = 3.0
 SSE_KEEPALIVE_S = 15.0
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "

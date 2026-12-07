@@ -359,6 +359,54 @@ class MoveList(dict):
         ]
         
     
+    # Reactions, from SunFounder's examples/14_preset_actions.py (nod,
+    # shake_head, excited) as gaits, so they run through do_action and the
+    # executor can stop between frames. Written for stand_position 0; mode 0
+    # mirrors left and right, which keeps a nod a nod. All end standing.
+
+    @property
+    @check_stand
+    @normal_action(0)
+    def nod(self):
+        # SunFounder's heights pulled in a little to stay inside SERVO_LIMITS
+        down = [[45, 45, -76], [45, 0, -50], [45, 0, -30], [45, 45, -30]]
+        up = [[45, 45, -22], [45, 0, -36], [45, 20, -52], [40, 20, -68]]
+        return [down, up, down, up, down,
+                [[45, 45, -76], [45, 0, -50], [45, 0, -40], [45, 45, -40]],
+                [[45, 45, -60], [45, 0, -50], [45, 0, -40], [45, 45, -40]],
+                self._stand_frame()]
+
+    @property
+    @check_stand
+    @normal_action(0)
+    def shake_head(self):
+        return [
+            # move the left legs out, one at a time
+            [[45, 45, -50], [45, 0, -50], [45, 20, -50], [45, 45, -50]],
+            [[45, 45, -50], [45, 20, -30], [45, 20, -50], [45, 45, -50]],
+            [[45, 45, -50], [45, 45, -50], [45, 20, -50], [45, 45, -50]],
+            # twist the body left and right, then a smaller twist
+            [[55, 7, -50], [19, 48, -50], [77, 12, -50], [36, 63, -50]],
+            [[19, 48, -50], [55, 7, -50], [36, 63, -50], [77, 12, -50]],
+            [[51, 15, -50], [27, 43, -50], [72, 22, -50], [45, 56, -50]],
+            [[27, 43, -50], [51, 15, -50], [45, 56, -50], [72, 22, -50]],
+            [[45, 45, -50], [45, 45, -50], [45, 45, -50], [45, 45, -50]],
+            # back to the stand
+            [[45, 45, -50], [45, 20, -30], [45, 0, -50], [45, 45, -50]],
+            self._stand_frame(),
+        ]
+
+    @property
+    @check_stand
+    @normal_action(0)
+    def excited(self):
+        high, low = self._stand_frame(-30), self._stand_frame(-68)    # SunFounder: -80, beyond the knee limit
+        return [high, low, high, low, high, low, self._stand_frame()]
+
+    def _stand_frame(self, z=Z_DEFAULT):
+        return [[self.X_DEFAULT, self.Y_DEFAULT, z], [self.X_DEFAULT, self.Y_START, z],
+                [self.X_DEFAULT, self.Y_START, z], [self.X_DEFAULT, self.Y_DEFAULT, z]]
+
     @property
     @check_stand
     @normal_action(0)

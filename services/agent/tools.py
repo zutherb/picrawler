@@ -12,7 +12,8 @@ With a MissionRunner, four macro tools start or cancel missions
 from .missions import FollowMission, PatrolMission, ScanSurroundingsMission, SearchObjectMission, texts
 
 MAX_STEPS = 5
-ACTIONS = ("stand", "sit", "wave", "push up", "dance", "look left", "look right", "look up", "look down")
+ACTIONS = ("stand", "sit", "wave", "push up", "dance", "look left", "look right", "look up", "look down",
+           "nod", "shake head", "excited")
 SEARCH_TURNS = 8
 
 
@@ -80,7 +81,8 @@ def build_tools(world, speed=60, log=None, runner=None, language="de"):
         """Perform a body action.
 
         Args:
-            name: One of stand, sit, wave, push up, dance, look left, look right, look up, look down.
+            name: One of stand, sit, wave, push up, dance, look left, look right, look up, look down,
+                nod (yes), shake head (no), excited.
         """
         if name not in ACTIONS:
             return note("unknown action, use one of: " + ", ".join(ACTIONS))

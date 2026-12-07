@@ -13,7 +13,8 @@ struct RemoteView: View {
     let robot: Robot
     @State private var speed = 70.0
 
-    private let actions = ["stand", "sit", "wave", "dance", "push up", "look left", "look right", "look up"]
+    private let actions = ["stand", "sit", "wave", "dance", "push up", "nod", "shake head", "excited",
+                           "look left", "look right", "look up"]
 
     var body: some View {
         VStack(spacing: 0) {
