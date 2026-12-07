@@ -3,6 +3,7 @@ import asyncio
 import functools
 import json
 import os
+import secrets
 import time
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, web
@@ -17,6 +18,8 @@ from .system import SystemActionError
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 SESSION = web.RequestKey("session", dict) if hasattr(web, "RequestKey") else "session"
 COOKIE = "picrawler_session"
+LOGIN_CSRF_COOKIE = "picrawler_login_csrf"
+LOGIN_CSRF_MAX_AGE_S = 300
 PUBLIC_PATHS = ("/login", "/ca.crt")
 VISION_MODES = ("detect", "pose", "imprint", "off")
 BT_ACTIONS = ("pair", "connect", "disconnect", "remove")
@@ -161,6 +164,12 @@ class WebApp:
             response.headers.setdefault("X-Content-Type-Options", "nosniff")
             response.headers.setdefault("Referrer-Policy", "no-referrer")
             response.headers.setdefault("X-Frame-Options", "DENY")
+            response.headers.setdefault(
+                "Permissions-Policy",
+                "camera=(), microphone=(), geolocation=(), usb=(), serial=()")
+            if request.scheme == "https" or request.headers.get("X-Forwarded-Proto") == "https":
+                response.headers.setdefault(
+                    "Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         if isinstance(response, web.HTTPException):
             raise response
         return response
@@ -183,7 +192,13 @@ class WebApp:
     # --- login ---
 
     async def login_page(self, request):
-        return web.FileResponse(os.path.join(STATIC, "login.html"))
+        with open(os.path.join(STATIC, "login.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        token = secrets.token_urlsafe(24)
+        response = web.Response(text=html.replace("{{LOGIN_CSRF}}", token), content_type="text/html")
+        response.set_cookie(LOGIN_CSRF_COOKIE, token, httponly=True, samesite="Strict",
+                             secure=self.secure_cookie, max_age=LOGIN_CSRF_MAX_AGE_S, path="/login")
+        return response
 
     async def ca_cert(self, request):
         """The local CA's certificate (public), so phones and laptops can trust
@@ -196,8 +211,13 @@ class WebApp:
 
     async def login(self, request):
         if not self.limiter.allow(request.remote or "?"):
-            raise web.HTTPFound("/login?error=rate")
+            response = web.HTTPFound("/login?error=rate")
+            response.headers["Retry-After"] = str(self.limiter.retry_after(request.remote or "?") or 60)
+            raise response
         form = await request.post()
+        login_csrf_cookie = request.cookies.get(LOGIN_CSRF_COOKIE)
+        if not login_csrf_cookie or str(form.get("csrf", "")) != login_csrf_cookie:
+            raise web.HTTPFound("/login?error=1")
         user, password = str(form.get("user", "")).strip().lower(), str(form.get("password", ""))
         role = await asyncio.get_running_loop().run_in_executor(None, self.users.check, user, password)
         if role is None:
@@ -205,6 +225,7 @@ class WebApp:
         token = self.sessions.create(user, role)
         response = web.HTTPFound("/")
         response.set_cookie(COOKIE, token, httponly=True, samesite="Strict", secure=self.secure_cookie, path="/")
+        response.del_cookie(LOGIN_CSRF_COOKIE, path="/login")
         raise response
 
     async def logout(self, request):

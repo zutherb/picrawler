@@ -58,6 +58,18 @@ class AuthTest(unittest.TestCase):
         clock.t = 61
         self.assertTrue(limiter.allow("ip"))
 
+    def test_rate_limiter_retry_after(self):
+        clock = Clock(0.0)
+        limiter = auth.RateLimiter(limit=2, window_s=60, clock=clock)
+        self.assertEqual(limiter.retry_after("ip"), 0)        # not limited yet
+        limiter.allow("ip")
+        limiter.allow("ip")
+        self.assertFalse(limiter.allow("ip"))
+        clock.t = 20
+        self.assertEqual(limiter.retry_after("ip"), 40)       # 60 - (20 - 0)
+        clock.t = 61
+        self.assertEqual(limiter.retry_after("ip"), 0)        # window has rolled over
+
 
 class StoreAndStateTest(unittest.TestCase):
 

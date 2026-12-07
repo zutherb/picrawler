@@ -101,3 +101,13 @@ class RateLimiter:
         hits.append(now)
         self._hits[key] = hits
         return True
+
+    def retry_after(self, key):
+        """Seconds until the oldest hit in the current window expires, so a
+        client (or the login page) knows how long to back off. 0 if the key
+        is not currently rate-limited."""
+        now = self._clock()
+        hits = [t for t in self._hits.get(key, []) if now - t < self.window_s]
+        if len(hits) < self.limit:
+            return 0
+        return max(1, round(self.window_s - (now - min(hits))))

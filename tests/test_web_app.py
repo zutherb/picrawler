@@ -66,7 +66,10 @@ if AioHTTPTestCase is not None:
 
         async def login(self, user):
             self.client.session.cookie_jar.clear()
-            resp = await self.client.post("/login", data={"user": user, "password": PASSWORDS[user]},
+            login_page = await self.client.get("/login")
+            html = await login_page.text()
+            token = html.split('name="csrf" value="', 1)[1].split('"', 1)[0]
+            resp = await self.client.post("/login", data={"user": user, "password": PASSWORDS[user], "csrf": token},
                                           allow_redirects=False)
             self.assertEqual(resp.status, 302)
             self.assertEqual(resp.headers["Location"], "/")
@@ -109,11 +112,16 @@ if AioHTTPTestCase is not None:
             self.assertIn("BEGIN CERTIFICATE", await resp.text())
 
         async def test_wrong_password_and_rate_limit(self):
+            async def attempt(password):
+                login_page = await self.client.get("/login")
+                html = await login_page.text()
+                token = html.split('name="csrf" value="', 1)[1].split('"', 1)[0]
+                return await self.client.post("/login", data={"user": "anna", "password": password, "csrf": token},
+                                               allow_redirects=False)
             for _ in range(3):
-                resp = await self.client.post("/login", data={"user": "anna", "password": "x"}, allow_redirects=False)
+                resp = await attempt("x")
                 self.assertEqual(resp.headers["Location"], "/login?error=1")
-            resp = await self.client.post("/login", data={"user": "anna", "password": PASSWORDS["anna"]},
-                                          allow_redirects=False)
+            resp = await attempt(PASSWORDS["anna"])
             self.assertEqual(resp.headers["Location"], "/login?error=rate")
 
         async def test_viewer_can_stop_but_not_admin(self):
@@ -234,6 +242,35 @@ if AioHTTPTestCase is not None:
             self.assertIn("script-src 'self'", page.headers["Content-Security-Policy"])
             self.assertEqual((await self.client.get("/static/app.js")).headers["Cache-Control"], "no-cache")
             self.assertEqual(page.headers["X-Frame-Options"], "DENY")
+            self.assertEqual(page.headers["Permissions-Policy"],
+                              "camera=(), microphone=(), geolocation=(), usb=(), serial=()")
+
+        async def test_login_requires_matching_csrf_cookie(self):
+            login_page = await self.client.get("/login")
+            html = await login_page.text()
+            token = html.split('name="csrf" value="', 1)[1].split('"', 1)[0]
+            # right password, but no matching login-csrf cookie/field -> rejected, not logged in
+            resp = await self.client.post("/login", data={"user": "anna", "password": PASSWORDS["anna"],
+                                                           "csrf": "not-the-real-token"}, allow_redirects=False)
+            self.assertEqual(resp.headers["Location"], "/login?error=1")
+            self.assertEqual((await self.client.get("/api/me")).status, 401)
+            # correct token from the page we actually fetched -> accepted
+            resp = await self.client.post("/login", data={"user": "anna", "password": PASSWORDS["anna"],
+                                                           "csrf": token}, allow_redirects=False)
+            self.assertEqual(resp.headers["Location"], "/")
+
+        async def test_rate_limited_login_sends_retry_after(self):
+            async def attempt():
+                login_page = await self.client.get("/login")
+                html = await login_page.text()
+                token = html.split('name="csrf" value="', 1)[1].split('"', 1)[0]
+                return await self.client.post("/login", data={"user": "anna", "password": "x", "csrf": token},
+                                               allow_redirects=False)
+            for _ in range(5):
+                await attempt()
+            resp = await attempt()
+            self.assertEqual(resp.headers["Location"], "/login?error=rate")
+            self.assertTrue(0 < int(resp.headers["Retry-After"]) <= 60)
 
         async def test_display_mirror_api(self):
             await self.login("gus")              # viewers see it on the live page
