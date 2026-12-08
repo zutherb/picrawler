@@ -28,6 +28,9 @@ picrawler_robot_hat_install_overlays: true
 
 picrawler_pip_packages:
   - smbus2
+  # newer than Debian trixie's python3-aiohttp (3.11.16, open multipart CVEs
+  # CVE-2026-111066 and CVE-2026-34516); the venv copy shadows the apt package
+  - aiohttp==3.14.5
   - paho-mqtt>=2,<3
 # LiteRT interpreter for the vision service on the Coral (with libedgetpu
 # from the pcie role; 2.4.1 tested with libedgetpu 16.0tf2.19.1, ~6 ms/frame)

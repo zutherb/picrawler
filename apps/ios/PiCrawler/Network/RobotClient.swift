@@ -42,12 +42,29 @@ final class RobotClient: NSObject, URLSessionDataDelegate {
 
     // MARK: login
 
+    /// The token of the login page's `picrawler_login_csrf` cookie.
+    private func loginToken() async throws -> String {
+        let (_, response) = try await session.data(from: robot.baseURL.appending(path: "login"))
+        guard let http = response as? HTTPURLResponse,
+              let header = http.value(forHTTPHeaderField: "Set-Cookie"),
+              let pair = header.components(separatedBy: ";").first?.trimmingCharacters(in: .whitespaces),
+              pair.hasPrefix("picrawler_login_csrf=") else {
+            throw ClientError.loginFailed
+        }
+        return String(pair.dropFirst("picrawler_login_csrf=".count))
+    }
+
     func login(user: String, password: String) async throws {
+        // login CSRF: the login page sets a short-lived token cookie; the POST
+        // must carry the same token as cookie and as form field
+        let csrf = try await loginToken()
         var request = URLRequest(url: robot.baseURL.appending(path: "login"))
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("picrawler_login_csrf=\(csrf)", forHTTPHeaderField: "Cookie")
         var form = URLComponents()
-        form.queryItems = [URLQueryItem(name: "user", value: user), URLQueryItem(name: "password", value: password)]
+        form.queryItems = [URLQueryItem(name: "user", value: user), URLQueryItem(name: "password", value: password),
+                           URLQueryItem(name: "csrf", value: csrf)]
         request.httpBody = form.percentEncodedQuery?.data(using: .utf8)
         let (_, response) = try await session.data(for: request)     // redirects are not followed
         // the server answers 302: to "/" with a session cookie, or to "/login?error=…"

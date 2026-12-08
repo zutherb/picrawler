@@ -215,6 +215,13 @@ class WebApp:
             response = web.HTTPFound("/login?error=rate")
             response.headers["Retry-After"] = str(self.limiter.retry_after(request.remote or "?") or 60)
             raise response
+        # Only plain form posts (browser form, iOS app). Multipart is refused before
+        # aiohttp parses it: its multipart handling had pre-auth DoS bugs
+        # (CVE-2026-111066, CVE-2026-34516), and a login has no files to upload.
+        if request.content_type != "application/x-www-form-urlencoded":
+            self.store.add_event("login", "refused %s body, ip=%s" % (request.content_type[:60],
+                                                                     request.remote or "?"), time.time())
+            raise web.HTTPUnsupportedMediaType(text="login expects application/x-www-form-urlencoded")
         form = await request.post()
         login_csrf_cookie = request.cookies.get(LOGIN_CSRF_COOKIE)
         if not login_csrf_cookie or str(form.get("csrf", "")) != login_csrf_cookie:
@@ -223,7 +230,7 @@ class WebApp:
         user, password = str(form.get("user", "")).strip().lower(), str(form.get("password", ""))
         role = await asyncio.get_running_loop().run_in_executor(None, self.users.check, user, password)
         if role is None:
-            self.store.add_event("login", "failed for user=%s, ip=%s" % (user, request.remote or "?"), time.time())
+            self.store.add_event("login", "failed for user=%r, ip=%s" % (user[:64], request.remote or "?"), time.time())
             raise web.HTTPFound("/login?error=1")
         self.store.add_event("login", "ok for user=%s role=%s" % (user, role), time.time())
         token = self.sessions.create(user, role)

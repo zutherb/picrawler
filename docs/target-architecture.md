@@ -644,6 +644,14 @@ another machine that scrapes it.
     `services/common/topics.py`.
 - Failed logins are rate-limited (e.g. 5 attempts per minute
   per IP).
+- The login itself has a CSRF token (double submit: cookie
+  `picrawler_login_csrf` from the login page plus a form field; the iOS app
+  fetches the page first) and only accepts
+  `application/x-www-form-urlencoded`: multipart is refused with 415 before
+  aiohttp parses it (pre-auth multipart DoS, CVE-2026-111066 and
+  CVE-2026-34516). aiohttp is pinned in the venv (`picrawler_pip_packages`),
+  not taken from Debian's older `python3-aiohttp`. Every login outcome goes
+  to the event log.
 
 ### 8.6 Configuration (`web.toml`)
 

@@ -284,9 +284,28 @@ if AioHTTPTestCase is not None:
             await attempt("anna", PASSWORDS["anna"])
             rows = self.webapp.store.query(label="login")
             details = [r["detail"] for r in rows]
-            self.assertTrue(any("failed for user=anna" in d for d in details))
+            self.assertTrue(any("failed for user='anna'" in d for d in details))
             self.assertTrue(any("CSRF mismatch" in d for d in details))
             self.assertTrue(any("ok for user=anna role=admin" in d for d in details))
+
+        async def test_login_refuses_multipart(self):
+            import aiohttp
+            login_page = await self.client.get("/login")
+            token = (await login_page.text()).split('name="csrf" value="', 1)[1].split('"', 1)[0]
+            form = aiohttp.FormData()
+            form.add_field("user", "anna")
+            form.add_field("password", PASSWORDS["anna"])
+            form.add_field("csrf", token)
+            form.add_field("file", b"x" * 100, filename="x.bin", content_type="application/octet-stream")
+            resp = await self.client.post("/login", data=form, allow_redirects=False)
+            self.assertEqual(resp.status, 415)
+            self.assertNotIn("picrawler_session", resp.cookies)
+            self.assertTrue(any("refused multipart/form-data" in r["detail"]
+                                for r in self.webapp.store.query(label="login")))
+            # the plain form still works (also what the iOS app sends)
+            resp = await self.client.post("/login", data={"user": "anna", "password": PASSWORDS["anna"],
+                                                          "csrf": token}, allow_redirects=False)
+            self.assertEqual(resp.headers["Location"], "/")
 
         async def test_display_mirror_api(self):
             await self.login("gus")              # viewers see it on the live page
