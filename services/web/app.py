@@ -211,17 +211,21 @@ class WebApp:
 
     async def login(self, request):
         if not self.limiter.allow(request.remote or "?"):
+            self.store.add_event("login", "rate limited, ip=%s" % (request.remote or "?"), time.time())
             response = web.HTTPFound("/login?error=rate")
             response.headers["Retry-After"] = str(self.limiter.retry_after(request.remote or "?") or 60)
             raise response
         form = await request.post()
         login_csrf_cookie = request.cookies.get(LOGIN_CSRF_COOKIE)
         if not login_csrf_cookie or str(form.get("csrf", "")) != login_csrf_cookie:
+            self.store.add_event("login", "CSRF mismatch, ip=%s" % (request.remote or "?"), time.time())
             raise web.HTTPFound("/login?error=1")
         user, password = str(form.get("user", "")).strip().lower(), str(form.get("password", ""))
         role = await asyncio.get_running_loop().run_in_executor(None, self.users.check, user, password)
         if role is None:
+            self.store.add_event("login", "failed for user=%s, ip=%s" % (user, request.remote or "?"), time.time())
             raise web.HTTPFound("/login?error=1")
+        self.store.add_event("login", "ok for user=%s role=%s" % (user, role), time.time())
         token = self.sessions.create(user, role)
         response = web.HTTPFound("/")
         response.set_cookie(COOKIE, token, httponly=True, samesite="Strict", secure=self.secure_cookie, path="/")

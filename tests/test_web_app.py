@@ -233,7 +233,7 @@ if AioHTTPTestCase is not None:
         async def test_log_api_and_security_headers(self):
             await self.login("gus")
             self.webapp.store.add_event("stop", "obstacle", 1000.0)
-            rows = await (await self.client.get("/api/log?kind=event")).json()
+            rows = await (await self.client.get("/api/log?kind=event&label=stop")).json()
             self.assertEqual(rows[0]["detail"], "obstacle")
             self.assertEqual((await self.client.get("/api/log?since=abc")).status, 400)
             resp = await self.client.get("/api/log.csv")
@@ -271,6 +271,22 @@ if AioHTTPTestCase is not None:
             resp = await attempt()
             self.assertEqual(resp.headers["Location"], "/login?error=rate")
             self.assertTrue(0 < int(resp.headers["Retry-After"]) <= 60)
+
+        async def test_login_attempts_are_logged(self):
+            async def attempt(user, password, csrf=None):
+                login_page = await self.client.get("/login")
+                html = await login_page.text()
+                token = csrf if csrf is not None else html.split('name="csrf" value="', 1)[1].split('"', 1)[0]
+                return await self.client.post("/login", data={"user": user, "password": password, "csrf": token},
+                                               allow_redirects=False)
+            await attempt("anna", "wrong-password")
+            await attempt("anna", PASSWORDS["anna"], csrf="not-the-real-token")
+            await attempt("anna", PASSWORDS["anna"])
+            rows = self.webapp.store.query(label="login")
+            details = [r["detail"] for r in rows]
+            self.assertTrue(any("failed for user=anna" in d for d in details))
+            self.assertTrue(any("CSRF mismatch" in d for d in details))
+            self.assertTrue(any("ok for user=anna role=admin" in d for d in details))
 
         async def test_display_mirror_api(self):
             await self.login("gus")              # viewers see it on the live page
