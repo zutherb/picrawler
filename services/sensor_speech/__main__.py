@@ -2,11 +2,19 @@
 
     python -m services.sensor_speech --config /etc/picrawler/sensor-speech.toml [--fake]
 
-Publishes sensor/speech/text {"text", "language", "duration_s", "asr_s", "ts"}
-and a retained sensor/speech/status. Every utterance is transcribed; the
-agent decides whether it was meant for the robot (wake word). While the
-robot's own voice is playing (voice/speaking), the microphone is ignored.
+Publishes sensor/speech/text {"text", "language", "duration_s", "asr_s", "ts"},
+sensor/speech/level once a second {"rms_db", "peak_db", "noise_db",
+"threshold_db", "speaking", "muted", "frames", "ts"} and a retained
+sensor/speech/status. Every utterance is transcribed; the agent decides
+whether it was meant for the robot (wake word). While the robot's own voice
+is playing (voice/speaking), the microphone is ignored.
+
+If the microphone delivers nothing for stall_s seconds the service exits
+with code 3 and systemd restarts it, which reopens the USB device.
+With record_dir set, every transcribed utterance is kept as WAV + JSON
+(monitor.UtteranceArchive).
 """
+import os
 import signal
 import threading
 import time
@@ -15,10 +23,13 @@ from services.common import config
 from services.common.mqtt import make_bus
 
 from .asr import AsrError, FakeAsr, VoskAsr, WhisperServer, load_words
-from .audio import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, downsample, to_wav
+from .audio import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, downsample, rms, to_wav
+from .monitor import LevelMeter, StallWatchdog, UtteranceArchive, dbfs
 
 TEXT_TOPIC = "sensor/speech/text"
+LEVEL_TOPIC = "sensor/speech/level"
 STATUS_TOPIC = "sensor/speech/status"
+STALL_EXIT_CODE = 3
 
 
 class Microphone:
@@ -109,11 +120,16 @@ def main():
     asr = FakeAsr() if args.fake else make_asr(s)
     detector = UtteranceDetector(ratio=s.get("vad_ratio", 3.0), min_level=s.get("vad_min_level", 300.0),
                                  end_ms=s.get("end_ms", 700))
+    meter = LevelMeter(s.get("level_period_s", 1.0))
+    archive = UtteranceArchive(s["record_dir"], s.get("record_keep_days", 30), s.get("record_max_mb", 2048)) \
+        if s.get("record_dir") else None
+    record_empty = bool(s.get("record_empty", False))
     muted_until = [0.0]
     state = {"error": None}
 
     def status():
-        bus.publish_status("online", microphone=mic.name, asr=asr.name, error=state["error"])
+        bus.publish_status("online", microphone=mic.name, asr=asr.name, error=state["error"],
+                           recording=archive is not None)
 
     def on_message(suffix, payload, retain):
         # Ignore our own voice while the speaker talks (plus a short echo tail).
@@ -123,6 +139,17 @@ def main():
             else:
                 muted_until[0] = time.monotonic() + 0.5
 
+    def on_stall(waited_s):
+        # A blocked PyAudio read cannot be interrupted and closing a stuck
+        # ALSA stream may hang too: report, then leave it to systemd.
+        state["error"] = "microphone delivered no audio for %.0f s, restarting" % waited_s
+        print("sensor-speech: %s" % state["error"], flush=True)
+        try:
+            status()
+            bus.stop()
+        finally:
+            os._exit(STALL_EXIT_CODE)
+
     bus.subscribe("voice/speaking", qos=0)
     bus.on_message = on_message
     bus.on_connect = status
@@ -131,31 +158,49 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
 
+    watchdog = StallWatchdog(s.get("stall_s", 5.0), on_stall)
+    threading.Thread(target=watchdog.run, args=(stopping,), name="mic-watchdog", daemon=True).start()
+
     bus.start()
-    print("sensor-speech: listening on %s, asr %s" % (mic.name, asr.name))
+    print("sensor-speech: listening on %s, asr %s%s" % (mic.name, asr.name,
+                                                         ", archive %s" % archive.root if archive else ""))
     while not stopping.is_set():
-        frame = mic.read()
-        if time.monotonic() < muted_until[0]:
+        with watchdog.reading():
+            frame = mic.read()
+        muted = time.monotonic() < muted_until[0]
+        if muted:
+            # keep the meter going so the level shows the microphone is alive
+            level = meter.feed(rms(frame), detector.noise, detector.threshold(), False, True)
+            if level:
+                bus.publish(LEVEL_TOPIC, dict(level, ts=time.time()), 0)
             continue
         pcm = detector.feed(frame)
+        level = meter.feed(detector.level, detector.noise, detector.threshold(), detector.speaking)
+        if level:
+            bus.publish(LEVEL_TOPIC, dict(level, ts=time.time()), 0)
         if pcm is None:
             continue
         started = time.monotonic()
+        wav = to_wav(pcm)
         try:
-            text = asr.transcribe(to_wav(pcm))
+            text = asr.transcribe(wav)
             state["error"] = None
         except AsrError as e:
             state["error"] = str(e)
             print("sensor-speech: %s" % e)
             status()
             continue
+        meta = {"text": text, "language": s.get("language", "de"),
+                "duration_s": round(len(pcm) / 2 / SAMPLE_RATE, 2),
+                "asr_s": round(time.monotonic() - started, 2), "ts": time.time()}
         if text:
-            bus.publish(TEXT_TOPIC, {"text": text, "language": s.get("language", "de"),
-                                     "duration_s": round(len(pcm) / 2 / SAMPLE_RATE, 2),
-                                     "asr_s": round(time.monotonic() - started, 2), "ts": time.time()}, 1)
+            bus.publish(TEXT_TOPIC, meta, 1)
+        if archive and (text or record_empty):
+            archive.save(wav, dict(meta, asr=asr.name, noise_db=dbfs(detector.noise or 0),
+                                   peak_db=dbfs(max(rms(pcm[i:i + FRAME_BYTES])
+                                                    for i in range(0, len(pcm), FRAME_BYTES)))))
     mic.close()
     bus.stop()
-
 
 if __name__ == "__main__":
     main()

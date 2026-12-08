@@ -228,6 +228,13 @@ async def serve(cfg, fake, demo_path=None):
     hub = Hub()
     debug_hub = Hub()
     state = LiveState(store, tracker, hub.push)
+    if fake and not cfg.get("speech", {}).get("archive_dir"):
+        import tempfile
+        from .utterances import make_demo
+        demo_dir = tempfile.mkdtemp(prefix="picrawler-speech-")
+        make_demo(demo_dir)
+        cfg = dict(cfg, speech={"archive_dir": demo_dir})
+        print("web: demo speech archive in %s" % demo_dir)
     monitor = MqttMonitor(lambda message: debug_hub.push("mqtt", message))
     units = cfg.get("system", {}).get("units", [])
 
@@ -256,8 +263,10 @@ async def serve(cfg, fake, demo_path=None):
         webapp.demo = demo
     metrics_cfg = cfg.get("metrics", {})
     facts = lambda: state.snapshot      # noqa: E731
-    sampler = FakeSampler(facts) if fake else Sampler(run_command, facts)
-    webapp.metrics = MetricsHistory(sampler, period_s=metrics_cfg.get("period_s", 5.0),
+    period_s = metrics_cfg.get("period_s", 5.0)
+    sampler = FakeSampler(facts) if fake else Sampler(run_command, facts, mic=state.recent_mic,
+                                                      mic_window_s=max(period_s, 2.5))
+    webapp.metrics = MetricsHistory(sampler, period_s=period_s,
                                     keep_s=metrics_cfg.get("keep_minutes", 60) * 60,
                                     on_sample=lambda s: hub.push("metrics", s))
     for rec_id in webapp.recorder.recover():

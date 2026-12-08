@@ -8,6 +8,7 @@ except ImportError:  # pragma: no cover
 
 if AioHTTPTestCase is not None:
     import asyncio
+    import json
     import shutil
     import tempfile
 
@@ -92,6 +93,48 @@ if AioHTTPTestCase is not None:
             self.assertEqual(len(later["samples"]), 2)
             self.assertEqual((await self.client.get("/api/metrics?since=x")).status, 400)
             self.assertEqual((await self.client.get("/system")).status, 200)
+
+        async def test_speech_archive_listen_label_export_delete(self):
+            import io
+            import zipfile
+            from services.web.utterances import UtteranceStore, make_demo
+            make_demo(self.rec_dir)
+            self.webapp.utterances = UtteranceStore(self.rec_dir)
+            self.webapp.state.on_message("sensor/speech/status", {"status": "online", "recording": True})
+            csrf = await self.login("gus")
+            self.assertEqual((await self.client.get("/api/utterances")).status, 403)       # admins only
+            self.assertEqual((await self.client.get("/speech", allow_redirects=False)).status, 302)
+            csrf = await self.login("anna")
+            self.assertEqual((await self.client.get("/speech")).status, 200)
+            data = await (await self.client.get("/api/utterances?filter=unlabeled")).json()
+            self.assertEqual((data["total"], data["labeled"], data["matching"]), (6, 2, 4))
+            self.assertEqual((data["sensor"], data["recording"]), ("online", True))
+            first = data["items"][0]
+            self.assertIsNone(first["label"])
+            wav = await self.client.get("/utterances/%s.wav" % first["id"])
+            self.assertEqual((wav.status, wav.content_type), (200, "audio/wav"))
+            self.assertEqual((await wav.read())[:4], b"RIFF")
+            day, name = first["id"].split("/")
+            self.assertEqual((await self.client.get("/utterances/..%%2F%s/%s.wav" % (day, name))).status, 404)
+            label_url = "/api/utterances/%s/label" % first["id"]
+            self.assertEqual((await self.post(label_url, {"verdict": "fixed", "text": "x"}, None)).status, 403)
+            self.assertEqual((await self.post(label_url, {"verdict": "great"}, csrf)).status, 400)
+            resp = await self.post(label_url, {"verdict": "fixed", "text": "  krabbler  sitz "}, csrf)
+            self.assertEqual((await resp.json())["label"]["text"], "krabbler sitz")
+            data = await (await self.client.get("/api/utterances?filter=labeled")).json()
+            self.assertEqual(data["matching"], 3)
+            export = await self.client.get("/api/utterances/export.zip")
+            self.assertEqual((export.status, export.headers["X-Utterances"]), (200, "3"))
+            with zipfile.ZipFile(io.BytesIO(await export.read())) as zf:
+                manifest = [json.loads(line) for line in zf.read("manifest.jsonl").decode().splitlines()]
+                self.assertEqual(len([n for n in zf.namelist() if n.endswith(".wav")]), 3)
+            self.assertIn({"text": "krabbler sitz", "verdict": "fixed"},
+                          [{"text": m["text"], "verdict": m["verdict"]} for m in manifest])
+            resp = await self.post("/api/utterances/%s/delete" % first["id"], {}, csrf)
+            self.assertEqual(resp.status, 200)
+            self.assertEqual((await self.client.get("/utterances/%s.wav" % first["id"])).status, 404)
+            data = await (await self.client.get("/api/utterances")).json()
+            self.assertEqual((data["total"], data["labeled"]), (5, 2))
 
         async def test_requires_login(self):
             resp = await self.client.get("/", allow_redirects=False)

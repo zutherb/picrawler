@@ -36,6 +36,13 @@ crf = {{ picrawler_web_recording_crf }}
 preset = "veryfast"
 
 {% endif %}
+{% if picrawler_speech_enabled | bool %}
+# Speech page: utterances the speech sensor archived (picrawler_speech_record),
+# read and labelled through the web user's membership in the service group
+[speech]
+archive_dir = "{{ picrawler_speech_dir }}/utterances"
+
+{% endif %}
 [system]
 units = {{ (picrawler_services | map(attribute='name') | map('regex_replace', '^(.*)$', 'picrawler-\\1.service') | list
             + picrawler_sensors | map('regex_replace', '^(.*)$', 'picrawler-sensor@\\1.service') | list) | to_json }}

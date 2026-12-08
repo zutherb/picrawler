@@ -17,6 +17,7 @@ from unittest import mock
 from services.sensor_speech.__main__ import make_asr
 from services.sensor_speech.asr import AsrError, VoskAsr, WhisperServer, clean, load_words, pad_wav
 from services.sensor_speech.audio import FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, downsample, rms, to_wav
+from services.sensor_speech.monitor import LevelMeter, StallWatchdog, UtteranceArchive, dbfs
 
 
 def frame(level):
@@ -209,3 +210,107 @@ class VoskTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Clock:
+    def __init__(self, t=0.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+class LevelMeterTest(unittest.TestCase):
+
+    def test_dbfs(self):
+        self.assertEqual(dbfs(32768), 0.0)
+        self.assertEqual(dbfs(3276.8), -20.0)
+        self.assertEqual(dbfs(0), -96.0)
+        self.assertEqual(dbfs(0.001), -96.0)
+
+    def test_one_summary_per_period(self):
+        clock = Clock()
+        meter = LevelMeter(1.0, clock)
+        out = []
+        for i, level in enumerate([327.68] * 30 + [3276.8]):
+            clock.t = i / 30
+            out.append(meter.feed(level, noise=100.0, threshold=300.0, speaking=True))
+        out = [o for o in out if o]
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]["peak_db"], -20.0)
+        self.assertAlmostEqual(out[0]["rms_db"], -33.8, delta=0.1)    # energy mean of 30 x -40 and 1 x -20 dB
+        self.assertEqual((out[0]["noise_db"], out[0]["threshold_db"], out[0]["speaking"], out[0]["frames"]),
+                         (dbfs(100.0), dbfs(300.0), True, 31))
+        self.assertIsNone(meter.feed(1.0))     # a new window started
+
+    def test_detector_keeps_last_level(self):
+        detector = UtteranceDetector()
+        detector.feed(VOICE)
+        self.assertAlmostEqual(detector.level, rms(VOICE))
+
+
+class StallWatchdogTest(unittest.TestCase):
+
+    def test_only_a_read_that_waits_too_long_fires_once(self):
+        clock, fired = Clock(), []
+        dog = StallWatchdog(5.0, fired.append, clock)
+        clock.t = 100                 # long recognition between reads does not count
+        self.assertFalse(dog.check())
+        with dog.reading():
+            clock.t += 4
+            self.assertFalse(dog.check())
+        clock.t += 10
+        self.assertFalse(dog.check())
+        with dog.reading():
+            clock.t += 6
+            self.assertTrue(dog.check())
+            clock.t += 1
+            self.assertFalse(dog.check())
+        self.assertEqual(fired, [6])
+
+
+class UtteranceArchiveTest(unittest.TestCase):
+
+    def setUp(self):
+        self.root = os.path.join(tempfile.mkdtemp(), "utterances")
+        self.addCleanup(__import__("shutil").rmtree, os.path.dirname(self.root), True)
+        self.wall = Clock(time_of(2026, 12, 8, 19, 30))
+
+    def test_wav_and_json_side_by_side(self):
+        archive = UtteranceArchive(self.root, wall=self.wall)
+        wav = to_wav(VOICE * 20)
+        path = archive.save(wav, {"text": "krabbler steh auf", "ts": self.wall.t + 0.25})
+        self.assertTrue(path.endswith(os.path.join("2026-12-08", "193000-250.wav")))
+        with open(path, "rb") as fh:
+            self.assertEqual(fh.read(), wav)
+        with open(path[:-4] + ".json", encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["text"], "krabbler steh auf")
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o660)          # the web UI labels and deletes
+        self.assertEqual(os.stat(os.path.dirname(path)).st_mode & 0o7777, 0o2770)
+        self.assertEqual(os.stat(self.root).st_mode & 0o7777, 0o2770)
+
+    def test_prune_by_age_then_size(self):
+        archive = UtteranceArchive(self.root, keep_days=2, max_mb=0.01, wall=self.wall)
+        old = self.wall.t - 5 * 86400
+        archive.save(b"x" * 100, {"ts": old})
+        for i in range(4):
+            archive.save(b"y" * 3000, {"ts": self.wall.t + i})
+        archive.prune()
+        self.assertEqual(os.listdir(self.root), ["2026-12-08"])
+        left = sorted(os.listdir(os.path.join(self.root, "2026-12-08")))
+        total = sum(os.path.getsize(os.path.join(self.root, "2026-12-08", f)) for f in left)
+        self.assertLessEqual(total, 0.01 * 1024 * 1024)
+        self.assertIn("193003-000.wav", left)    # newest kept, oldest dropped
+        self.assertNotIn("193000-000.wav", left)
+
+    def test_write_error_is_swallowed(self):
+        blocker = os.path.join(os.path.dirname(self.root), "file")
+        open(blocker, "w").close()
+        archive = UtteranceArchive(os.path.join(blocker, "sub"), wall=self.wall)
+        with mock.patch("builtins.print"):
+            self.assertIsNone(archive.save(b"x", {"ts": self.wall.t}))
+
+
+def time_of(*parts):
+    import time
+    return time.mktime(parts + (0, 0, 0, -1))

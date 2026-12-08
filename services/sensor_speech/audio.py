@@ -66,6 +66,7 @@ class UtteranceDetector:
         self.max_frames = max(1, max_ms // FRAME_MS)
         self.pre_roll = max(0, pre_roll_ms // FRAME_MS)
         self.noise = None
+        self.level = 0.0          # RMS of the last frame
         self._history = []        # recent frames before speech (pre-roll)
         self._voiced_run = 0
         self._silent_run = 0
@@ -80,7 +81,7 @@ class UtteranceDetector:
         return max(self.min_level, (self.noise or self.min_level) * self.ratio)
 
     def feed(self, frame):
-        level = rms(frame)
+        level = self.level = rms(frame)
         voiced = level > self.threshold()
         if self._speech is None:
             # learn the noise floor while nobody speaks; voiced frames only

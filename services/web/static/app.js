@@ -83,6 +83,7 @@ const PC = {
         <a href="/log" data-page="log">Log</a>
         <a href="/remote" data-page="remote" class="admin-only">Remote</a>
         <a href="/videos" data-page="videos" class="admin-only">Videos</a>
+        <a href="/speech" data-page="speech" class="admin-only">Speech</a>
         <a href="/system" data-page="system" class="admin-only">System</a>
         <a href="/admin" data-page="admin" class="admin-only">Admin</a>
         <a href="/mqtt" data-page="mqtt" class="admin-only">MQTT</a>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PiCrawler speech</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+  <link rel="icon" href="/static/logo-mark.svg" type="image/svg+xml">
+</head>
+<body>
+  <main>
+    <section class="panel">
+      <div class="row">
+        <h2>Speech</h2>
+        <span class="muted" id="counts"></span>
+        <span class="row speech-filters" id="filters">
+          <button data-filter="unlabeled" class="selected">Unlabeled</button>
+          <button data-filter="labeled">Labeled</button>
+          <button data-filter="all">All</button>
+        </span>
+        <a class="button" id="export" href="/api/utterances/export.zip" title="ZIP of all labeled utterances: WAV files plus manifest.jsonl">Export labeled</a>
+      </div>
+      <p class="muted hidden" id="notice"></p>
+      <p class="muted small speech-help">
+        Listen, fix the transcript if needed, then <kbd>Enter</kbd> saves and opens the next one.
+        <kbd>Alt</kbd>+<kbd>P</kbd> plays again, <kbd>Alt</kbd>+<kbd>N</kbd> marks noise (no speech or the robot's own voice),
+        <kbd>Alt</kbd>+<kbd>U</kbd> unclear.
+      </p>
+      <audio id="audio" preload="none"></audio>
+      <p class="muted hidden" id="empty"></p>
+      <div class="utterances" id="list"></div>
+      <div class="row"><button class="hidden" id="more">Load more</button></div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+  <script src="/static/speech.js"></script>
+</body>
+</html>

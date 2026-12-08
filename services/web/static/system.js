@@ -35,6 +35,8 @@ const CHARTS = [
   { title: "Battery", unit: " V", series: [["battery", "battery_v", "s1"]], digits: 2, pad: 0.1 },
   { title: "TPU busy", unit: "%", min: 0, max: 100, series: [["busy", "tpu_busy", "s1"]], digits: 0 },
   { title: "Vision inference", unit: " ms", min: 0, series: [["inference", "inference_ms", "s1"]], digits: 1 },
+  { title: "Microphone level", unit: " dBFS", min: -90, max: 0, digits: 0,
+    series: [["level", "mic_db", "s1"], ["peak", "mic_peak_db", "s2"], ["speech threshold", "mic_threshold_db", "s3"]] },
   { title: "Wi-Fi signal", unit: " dBm", series: [["signal", "wifi_dbm", "s1"]], digits: 0, pad: 3 },
   { title: "I2C timeouts (Robot HAT)", unit: "", min: 0, series: [["timeouts", "i2c_errors", "s1"]], digits: 0, minMax: 5 },
 ];
@@ -67,9 +69,19 @@ function tileSpecs(s) {
      s.disk_nvme == null ? "warn" : level(s.disk_nvme, 80, 95), disk(s, "nvme")],
     ["Network", `↓ ${rate(s.net_rx)} ↑ ${rate(s.net_tx)}`, "", null],
     ["Wi-Fi", fmt(s.wifi_dbm, 0, " dBm"), level(s.wifi_dbm, -70, -80, true), null],
+    microphoneTile(s),
     ["Vision", s.vision_fps == null ? "offline" : `${fmt(s.vision_fps, 0)} fps`, s.vision_fps == null ? "warn" : "ok",
      s.inference_ms == null ? null : `${s.inference_ms} ms per frame`],
   ];
+}
+
+// sensor-speech publishes a level every second; none while it is online means the USB microphone hangs
+function microphoneTile(s) {
+  if (s.mic_stalled) return ["Microphone", "no audio", "bad", "speech sensor online, but the microphone delivers nothing"];
+  if (s.mic_db == null) return ["Microphone", "offline", "warn", null];
+  const parts = [`peak ${fmt(s.mic_peak_db, 0)}`, s.mic_noise_db == null ? "" : `noise ${fmt(s.mic_noise_db, 0)}`,
+    s.mic_threshold_db == null ? "" : `speech above ${fmt(s.mic_threshold_db, 0)} dBFS`];
+  return ["Microphone", fmt(s.mic_db, 0, " dBFS"), "ok", parts.filter(Boolean).join(" · ")];
 }
 
 const tiles = new Map();      // label -> {dot, text, detail}
@@ -268,7 +280,7 @@ const COLS = [["time", (s) => new Date(s.ts * 1000).toLocaleTimeString()], ["CPU
   ["NVMe °C", (s) => fmt(s.nvme_temp, 1)], ["TPU %", (s) => fmt(s.tpu_busy)],
   ["RAM %", (s) => fmt(s.mem)], ["SD %", (s) => fmt(s.disk_sd)], ["NVMe %", (s) => fmt(s.disk_nvme)],
   ["down", (s) => rate(s.net_rx)], ["up", (s) => rate(s.net_tx)], ["battery V", (s) => fmt(s.battery_v, 2)],
-  ["inference ms", (s) => fmt(s.inference_ms, 1)], ["Wi-Fi dBm", (s) => fmt(s.wifi_dbm)],
+  ["inference ms", (s) => fmt(s.inference_ms, 1)], ["mic dBFS", (s) => (s.mic_stalled ? "no audio" : fmt(s.mic_db))], ["Wi-Fi dBm", (s) => fmt(s.wifi_dbm)],
   ["I2C", (s) => fmt(s.i2c_errors)], ["power", (s) => (s.under_voltage ? "under-voltage" : s.under_voltage == null ? "–" : "ok")]];
 let tableBody = null;
 

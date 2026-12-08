@@ -4,6 +4,7 @@ import functools
 import json
 import os
 import secrets
+import tempfile
 import time
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, web
@@ -14,6 +15,7 @@ from .bluetooth import BluetoothError
 from .hardware import assess
 from .recorder import MjpegParser, Recorder, RecorderError
 from .system import SystemActionError
+from .utterances import UtteranceError, UtteranceStore
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 SESSION = web.RequestKey("session", dict) if hasattr(web, "RequestKey") else "session"
@@ -94,6 +96,7 @@ class WebApp:
         rec_cfg = cfg.get("recording", {})
         self.recorder = Recorder(rec_cfg.get("dir", "/var/lib/picrawler-web/recordings"), self.camera_frames,
                                  rec_cfg, on_change=lambda status: self.hub.push("recording", status))
+        self.utterances = UtteranceStore(cfg.get("speech", {}).get("archive_dir", ""))
         state.on_detections = lambda payload: self.recorder.add_detections(payload)
         state.on_map = lambda payload: self.recorder.add_map(payload)
 
@@ -111,6 +114,12 @@ class WebApp:
         r.add_get("/remote", self.page("remote.html", admin=True))
         r.add_get("/videos", self.page("videos.html", admin=True))
         r.add_get("/system", self.page("system.html", admin=True))
+        r.add_get("/speech", self.page("speech.html", admin=True))
+        r.add_get("/api/utterances", self.utterance_list)
+        r.add_get("/api/utterances/export.zip", self.utterance_export)
+        r.add_get("/utterances/{day}/{name}.wav", self.utterance_wav)
+        r.add_post("/api/utterances/{day}/{name}/label", self.utterance_label)
+        r.add_post("/api/utterances/{day}/{name}/delete", self.utterance_delete)
         r.add_get("/api/metrics", self.metrics_json)
         r.add_get("/recordings/{name}", self.recording_file)
         r.add_get("/api/recordings", self.recordings)
@@ -405,6 +414,82 @@ class WebApp:
         if ext == "mp4" and request.query.get("download"):
             headers["Content-Disposition"] = 'attachment; filename="picrawler-%s.mp4"' % rec_id
         return web.FileResponse(path, headers=headers)
+
+    # --- speech archive (services/web/utterances.py) ---
+
+    @staticmethod
+    def _utt_id(request):
+        return "%s/%s" % (request.match_info["day"], request.match_info["name"])
+
+    @requires_admin
+    async def utterance_list(self, request):
+        q = request.query
+        try:
+            offset, limit = int(q.get("offset", 0)), int(q.get("limit", 50))
+        except ValueError:
+            return json_error(400, "offset and limit must be numbers")
+        speech = self.state.snapshot["sensors"].get("speech") or {}
+        try:
+            data = self.utterances.list(q.get("filter", "all"), offset, limit)
+        except UtteranceError as e:
+            return json_error(e.status, str(e))
+        data.update(enabled=self.utterances.enabled, recording=speech.get("recording"),
+                    sensor=speech.get("status"))
+        return web.json_response(data)
+
+    @requires_admin
+    async def utterance_wav(self, request):
+        try:
+            path = self.utterances.wav_path(self._utt_id(request))
+        except UtteranceError as e:
+            return json_error(e.status, str(e))
+        headers = {"Cache-Control": "private, max-age=3600", "Content-Type": "audio/wav"}
+        if request.query.get("download"):
+            headers["Content-Disposition"] = 'attachment; filename="utterance-%s.wav"' % (
+                self._utt_id(request).replace("/", "_"))
+        return web.FileResponse(path, headers=headers)
+
+    @requires_admin
+    async def utterance_label(self, request):
+        body = await read_json(request)
+        try:
+            label = self.utterances.set_label(self._utt_id(request), body.get("verdict"), body.get("text"),
+                                              request[SESSION]["user"])
+        except UtteranceError as e:
+            return json_error(e.status, str(e))
+        return web.json_response({"label": label})
+
+    @requires_admin
+    async def utterance_delete(self, request):
+        try:
+            self.utterances.delete(self._utt_id(request))
+        except UtteranceError as e:
+            return json_error(e.status, str(e))
+        return web.json_response({"ok": True})
+
+    @requires_admin
+    async def utterance_export(self, request):
+        if not self.utterances.enabled:
+            return json_error(404, "the speech archive is off")
+        tmp = tempfile.TemporaryFile()
+        try:
+            count = await asyncio.get_running_loop().run_in_executor(None, self.utterances.export, tmp)
+            size = tmp.tell()
+            tmp.seek(0)
+            response = web.StreamResponse(headers={
+                "Content-Type": "application/zip", "Content-Length": str(size),
+                "Content-Disposition": 'attachment; filename="picrawler-speech-%s.zip"' % time.strftime("%Y%m%d"),
+                "X-Utterances": str(count)})
+            await response.prepare(request)
+            while True:
+                chunk = tmp.read(256 * 1024)
+                if not chunk:
+                    break
+                await response.write(chunk)
+            await response.write_eof()
+            return response
+        finally:
+            tmp.close()
 
     # --- log ---
 

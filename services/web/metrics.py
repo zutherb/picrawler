@@ -5,12 +5,18 @@ MQTT facts (battery, vision), kept in memory for `keep_s`. Nothing is
 written to disk: after a restart the history starts empty. Pushed to the
 browser as SSE event "metrics".
 
+The microphone level comes from sensor/speech/level (1 Hz): the energy
+average and the loudest frame of the last period. When the speech sensor
+is online but no level arrived, mic_stalled is true (the USB microphone
+stopped delivering audio).
+
 Kernel I2C timeouts (Robot HAT not answering, usually low battery) are
 counted from the journal every `i2c_every_s`, which is cheaper than
 running journalctl on every sample.
 """
 import asyncio
 import collections
+import math
 import os
 import re
 import shutil
@@ -74,12 +80,29 @@ def number(value):
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+def mic_summary(levels):
+    """sensor/speech/level payloads -> {mic_db, mic_peak_db, mic_noise_db, mic_threshold_db}.
+
+    mic_db averages the energy (not the dB values), mic_peak_db is the
+    loudest frame; noise and threshold are the latest. All None without levels.
+    """
+    rms = [v for v in (number(p.get("rms_db")) for p in levels) if v is not None]
+    peaks = [v for v in (number(p.get("peak_db")) for p in levels) if v is not None]
+    last = levels[-1] if levels else {}
+    return {"mic_db": round(10 * math.log10(sum(10 ** (v / 10) for v in rms) / len(rms)), 1) if rms else None,
+            "mic_peak_db": max(peaks) if peaks else None,
+            "mic_noise_db": number(last.get("noise_db")), "mic_threshold_db": number(last.get("threshold_db"))}
+
+
 class Sampler:
     """One sample of everything; `run` is an injected async subprocess call."""
 
-    def __init__(self, run, facts=lambda: {}, nvme=NVME, clock=time.monotonic):
+    def __init__(self, run, facts=lambda: {}, nvme=NVME, clock=time.monotonic, mic=lambda seconds: [],
+                 mic_window_s=5.0):
         self.run = run
         self.facts = facts
+        self.mic = mic                   # seconds -> recent sensor/speech/level payloads
+        self.mic_window_s = mic_window_s
         self.nvme = nvme
         self.clock = clock
         self.cpu = CpuSampler()
@@ -138,10 +161,19 @@ class Sampler:
         s["inference_ms"] = number(vision.get("inference_ms")) if online else None
         s["tpu_busy"] = number(vision.get("tpu_busy")) if online else None
         s["inferences_hz"] = number(vision.get("inferences_hz")) if online else None
+        levels = self.mic(self.mic_window_s) or []
+        s.update(mic_summary(levels))
+        speech = (facts.get("sensors") or {}).get("speech") or {}
+        s["mic_stalled"] = speech.get("status") == "online" and not levels
         return s
 
     async def i2c_errors(self, since_s):
-        """Kernel I2C timeouts in the last `since_s` seconds, None if unknown."""
+        """The microphone level comes from sensor/speech/level (1 Hz): the energy
+average and the loudest frame of the last period. When the speech sensor
+is online but no level arrived, mic_stalled is true (the USB microphone
+stopped delivering audio).
+
+Kernel I2C timeouts in the last `since_s` seconds, None if unknown."""
         try:
             code, out = await self.run("journalctl", "-k", "--since", "-%ds" % int(since_s), "-q", "--no-pager",
                                        "-g", I2C_TIMEOUT, timeout=10)
@@ -211,7 +243,11 @@ class FakeSampler:
                 "wifi_dbm": -52 - int(4 * r.random()), "under_voltage": self.t % 60 > 55, "throttled": False,
                 "battery_v": round(7.9 - self.t * 0.0005, 2), "vision_fps": 15.0,
                 "inference_ms": round(22 + r.random(), 1), "tpu_busy": round(48 + 8 * wave + r.random() * 4, 1),
-                "inferences_hz": round(30 + r.random() * 2, 1)}
+                "inferences_hz": round(30 + r.random() * 2, 1),
+                "mic_db": round(-58 + 4 * r.random() + (14 if self.t % 9 == 0 else 0), 1),
+                "mic_peak_db": round(-50 + 6 * r.random() + (30 if self.t % 9 == 0 else 0), 1),
+                "mic_noise_db": round(-60 + r.random(), 1), "mic_threshold_db": round(-50.5 + r.random(), 1),
+                "mic_stalled": False}
 
     async def i2c_errors(self, since_s):
         return 0

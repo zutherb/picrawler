@@ -4,6 +4,7 @@ Transport-agnostic: on_message() takes MQTT messages, tick() runs
 periodically, push(event, data) sends to all browsers (SSE). Everything
 runs on the web server's event loop thread.
 """
+import collections
 import time
 
 LOGGED_EVENTS = ("event/stop", "event/watchdog", "event/rejected", "event/battery")
@@ -18,6 +19,7 @@ HARDWARE_TOPICS = ("status", "state/battery", "sensor/ultrasonic/status", "senso
                    "sensor/vision/status", "sensor/gamepad/status", "sensor/speech/status", "voice/status",
                    "display/status", "display/frame")
 PRUNE_EVERY_S = 3600.0
+MIC_KEEP = 120                    # sensor/speech/level messages kept (about 2 min at 1 Hz)
 
 
 class LiveState:
@@ -35,6 +37,7 @@ class LiveState:
         self.display_frame = None         # latest OLED picture (display/frame)
         self.local_map = None             # latest scan (map/local)
         self.facts = {}                   # suffix -> (payload, received), HARDWARE_TOPICS only
+        self.mic_levels = collections.deque(maxlen=MIC_KEEP)   # (received, sensor/speech/level)
         self.on_detections = None         # also handed every detection (recorder box track)
         self.on_map = None                # also handed every map/local (recorder map track)
         self._dirty = True
@@ -100,6 +103,9 @@ class LiveState:
             self._log_mcp(payload)
         elif suffix == "power/state" and not retain and payload.get("state") == "poweroff":
             self._log("power", "powering off (button)", payload.get("ts"))
+        elif suffix == "sensor/speech/level":
+            if not retain:
+                self.mic_levels.append((self._wall(), payload))
         elif suffix == "sensor/ultrasonic/distance":
             if self.snapshot["distance_cm"] != payload.get("cm"):
                 self.snapshot["distance_cm"] = payload.get("cm")
@@ -113,6 +119,11 @@ class LiveState:
     def _set(self, key, payload):
         self.snapshot[key] = payload
         self._dirty = True
+
+    def recent_mic(self, seconds):
+        """sensor/speech/level payloads received in the last `seconds`."""
+        since = self._wall() - seconds
+        return [payload for received, payload in self.mic_levels if received > since]
 
     def _log(self, label, detail, ts=None):
         ts = ts if isinstance(ts, (int, float)) and not isinstance(ts, bool) else self._wall()

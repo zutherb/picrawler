@@ -79,6 +79,23 @@ class SamplerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(s["vision_fps"])
         self.assertIsNone(s["battery_v"])
 
+    async def test_microphone_level_and_stall(self):
+        levels = [{"rms_db": -60.0, "peak_db": -50.0, "noise_db": -62.0, "threshold_db": -52.5},
+                  {"rms_db": -40.0, "peak_db": -20.0, "noise_db": -61.0, "threshold_db": -51.5}]
+        asked = []
+        facts = {"sensors": {"speech": {"status": "online"}}}
+        s = await Sampler(FakeRun(), lambda: facts, mic=lambda sec: asked.append(sec) or levels,
+                          mic_window_s=5.0).sample()
+        self.assertEqual(asked, [5.0])
+        self.assertEqual(s["mic_db"], -43.0)          # energy average, dominated by the loud second
+        self.assertEqual((s["mic_peak_db"], s["mic_noise_db"], s["mic_threshold_db"]), (-20.0, -61.0, -51.5))
+        self.assertFalse(s["mic_stalled"])
+        s = await Sampler(FakeRun(), lambda: facts, mic=lambda sec: []).sample()
+        self.assertTrue(s["mic_stalled"])             # online, but no level: microphone hangs
+        self.assertIsNone(s["mic_db"])
+        s = await Sampler(FakeRun(), lambda: {}, mic=lambda sec: []).sample()
+        self.assertFalse(s["mic_stalled"])            # speech sensor not running
+
     async def test_i2c_errors_from_the_kernel_log(self):
         line = "Dec 04 17:15:31 picrawler kernel: i2c_designware 1f00074000.i2c: controller timed out\n"
         run = FakeRun(journal=line * 3)

@@ -97,6 +97,15 @@ class StoreAndStateTest(unittest.TestCase):
         self.assertEqual([e for e, _ in self.pushed].count("log"), 2)
         self.assertEqual([e for e, _ in self.pushed].count("detections"), 3)
 
+    def test_microphone_levels_are_kept_not_pushed(self):
+        self.state.on_message("sensor/speech/level", {"rms_db": -70.0}, retain=True)    # stale, ignored
+        self.state.on_message("sensor/speech/level", {"rms_db": -60.0})
+        self.clock.t += 4
+        self.state.on_message("sensor/speech/level", {"rms_db": -50.0})
+        self.assertEqual([p["rms_db"] for p in self.state.recent_mic(10)], [-60.0, -50.0])
+        self.assertEqual([p["rms_db"] for p in self.state.recent_mic(2)], [-50.0])
+        self.assertEqual(self.pushed, [])
+
     def test_vision_offline_closes_sightings(self):
         for _ in range(3):
             self.detections("cat")

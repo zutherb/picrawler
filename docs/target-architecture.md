@@ -770,7 +770,9 @@ Decisions:
   replies come from a table (`[agent] language = "de"`).
 
 Topics: `sensor/speech/text` `{"text", "language", "duration_s", "asr_s"}`,
-`sensor/speech/status`, `agent/ask` `{"text", "user"}` (web UI, admin),
+`sensor/speech/level` (1 Hz, dBFS: `{"rms_db", "peak_db", "noise_db",
+"threshold_db", "speaking", "muted"}`, for the System tab and to tell a hung
+microphone from silence), `sensor/speech/status`, `agent/ask` `{"text", "user"}` (web UI, admin),
 `agent/reply` `{"text", "request", "source", "brain", "seconds"}`,
 `agent/status` (retained, `busy`, `mission`), `agent/mission` (mission
 start and end, for the event log), `voice/speaking` `{"speaking"}`,

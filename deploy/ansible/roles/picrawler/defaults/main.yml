@@ -270,6 +270,13 @@ picrawler_sensor_settings:
     whisper_prompt: "Krabbler, PiCrawler, Roboter."
     vad_ratio: 3.0
     end_ms: 700
+    # no audio for this long (USB microphone hung): exit, systemd restarts
+    stall_s: 5.0
+    # keep every transcribed utterance as WAV + JSON for tuning/training
+    record_dir: "{{ (picrawler_speech_dir ~ '/utterances') if picrawler_speech_record | bool else '' }}"
+    record_keep_days: 30
+    record_max_mb: 2048
+    record_empty: false    # also keep utterances the recognizer heard nothing in (misses)
 
 # Speech (Vosk or whisper.cpp) and voice (Piper)
 picrawler_speech_language: de
@@ -280,6 +287,11 @@ picrawler_speech_asr: vosk
 picrawler_vosk_model_url: https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip
 picrawler_vosk_model_sha256: b7e53c90b1f0a38456f4cd62b366ecd58803cd97cd42b06438e2c131713d5e43
 picrawler_speech_dir: "{{ picrawler_state_dir }}/speech"
+# Utterance archive (picrawler_speech_dir/utterances/<day>/, mode 0700):
+# the 16 kHz WAV the recognizer got plus text and levels as JSON. Off by
+# default: it records everyone who talks near the robot, not only commands.
+# Retention: record_keep_days / record_max_mb in picrawler_sensor_settings.speech.
+picrawler_speech_record: false
 picrawler_whisper_repo: https://github.com/ggml-org/whisper.cpp.git
 picrawler_whisper_version: v1.7.4
 # base: fast; small: better German, about 3x slower
