@@ -42,6 +42,7 @@ mosquitto_acl:
     - {access: read, topic: "event/#"}
     - {access: read, topic: "sensor/#"}
     - {access: read, topic: "agent/ask"}
+    - {access: read, topic: "map/frontier"}
     - {access: write, topic: "cmd/stop"}
     - {access: write, topic: "agent/#"}
   mcp:
@@ -90,7 +91,11 @@ mosquitto_acl:
     - {access: read, topic: "state/motion"}
     - {access: read, topic: "cmd/action"}
     - {access: read, topic: "event/stop"}
+    - {access: read, topic: "sensor/vision/detections"}
+    - {access: read, topic: "agent/mission"}
     - {access: write, topic: "map/world"}
+    - {access: write, topic: "map/frontier"}
+    - {access: write, topic: "map/room"}
     - {access: write, topic: "mapper/status"}
 mosquitto_acl_sensor:
   vision:

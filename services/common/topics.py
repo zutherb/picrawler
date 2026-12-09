@@ -63,6 +63,7 @@ ACL = {
         (READ, "event/#"),
         (READ, "sensor/#"),
         (READ, "agent/ask"),
+        (READ, "map/frontier"),          # explore_room: where to go next
         (WRITE, "cmd/stop"),
         (WRITE, "agent/#"),
     ],
@@ -124,7 +125,11 @@ ACL = {
         (READ, "state/motion"),
         (READ, "cmd/action"),
         (READ, "event/stop"),
+        (READ, "sensor/vision/detections"),   # recognized objects: obstacles and named landmarks
+        (READ, "agent/mission"),              # explore_room started / ended
         (WRITE, "map/world"),
+        (WRITE, "map/frontier"),              # where to go next while exploring
+        (WRITE, "map/room"),                  # the explored room, retained
         (WRITE, "mapper/status"),
     ],
 }

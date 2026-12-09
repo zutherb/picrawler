@@ -51,6 +51,8 @@ class World:
         self.motion = {}
         self.battery = {}                 # last state/battery payload
         self.manual_at = None             # mono time of the last gamepad input
+        self.frontier = None              # map/frontier from the mapper (explore_room)
+        self.frontier_at = None
 
     # --- incoming (network thread) ---
 
@@ -85,6 +87,8 @@ class World:
             stick = [v for v in (x, y) if isinstance(v, (int, float)) and not isinstance(v, bool)]
             if any(abs(v) >= STICK_THRESHOLD for v in stick) or (isinstance(buttons, list) and buttons):
                 self.manual_at = self._mono()
+        elif suffix == "map/frontier" and not retain:
+            self.frontier, self.frontier_at = payload, self._mono()
         elif suffix == "sensor/ultrasonic/distance" and not retain:
             cm = payload.get("cm")
             if isinstance(cm, (int, float)) and not isinstance(cm, bool):
@@ -167,6 +171,8 @@ class World:
             battery_percent=percent if isinstance(percent, (int, float)) and not isinstance(percent, bool) else None,
             battery_level=battery.get("level"),
             manual_active=self.manual_at is not None and now - self.manual_at <= MANUAL_HOLD_S,
+            frontier=self.frontier if self.frontier_at is not None and now - self.frontier_at <= STALE_S else None,
+            frontier_at=self.frontier_at,
         )
 
     def fresh_detections(self):

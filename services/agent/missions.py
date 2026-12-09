@@ -65,6 +65,8 @@ class WorldSnapshot:
     battery_level: typing.Optional[str] = None  # ok | low | critical
     manual_active: bool = False                 # gamepad in use
     last_outcome: typing.Optional[tuple] = None  # (outcome, detail) of the mission's previous action
+    frontier: typing.Optional[dict] = None       # fresh map/frontier from the mapper (explore_room)
+    frontier_at: typing.Optional[float] = None
 
 
 class Mission(typing.Protocol):
@@ -84,6 +86,10 @@ TEXTS = {
         "follow_started_person": "Ich folge dir.",
         "come_here_started": "Ich komme.",
         "calibrate_step_started": "Ich messe meine Schrittlänge. Bitte nicht stören.",
+        "explore_room_started": "Ich erkunde den Raum.",
+        "explore_no_map": "Ich habe keine Karte, dafür brauche ich den Lagesensor.",
+        "explore_done": "Der Raum ist erkundet, etwa %(m2)s Quadratmeter.",
+        "explore_stuck": "Ich komme nicht weiter. Erkundet sind etwa %(m2)s Quadratmeter.",
         "calibrate_needs_wall": "Stell mich 50 bis 150 Zentimeter vor eine Wand, dann kann ich messen.",
         "calibrate_unsteady": "Die Messung war zu unruhig, ich habe nichts geändert.",
         "calibrate_done": "Ich mache etwa %(cm)s Zentimeter pro Schritt.",
@@ -121,6 +127,10 @@ TEXTS = {
         "follow_started_person": "Started mission follow for person.",
         "come_here_started": "Started mission come_here.",
         "calibrate_step_started": "Started mission calibrate_step: walking to and from the wall ahead.",
+        "explore_room_started": "Started mission explore_room: mapping the room.",
+        "explore_no_map": "No map: exploring needs the IMU and the mapper.",
+        "explore_done": "Room explored, about %(m2)s square metres.",
+        "explore_stuck": "Could not get further. Explored about %(m2)s square metres.",
         "calibrate_needs_wall": "Needs a wall 50 to 150 cm ahead to measure.",
         "calibrate_unsteady": "The measurement was too unsteady, nothing changed.",
         "calibrate_done": "About %(cm)s cm per step.",
@@ -535,6 +545,97 @@ class CalibrateStepMission:
     def _act(self, name):
         self._last_action = {"name": name, "steps": self.steps}
         return running(self._last_action)
+
+
+class ExploreRoomMission:
+    """Map a room by itself: look around, ask the mapper where the nearest
+    edge between known free floor and unknown floor is (map/frontier,
+    services/mapper/explore.py), turn toward it, walk there, look around
+    again every few legs. Done when the mapper finds no reachable frontier;
+    gives up when the free area stops growing.
+
+    The mapper does the planning (it has the map); this only drives, with
+    the ultrasonic reading as the last word on how far it may walk."""
+
+    name = "explore_room"
+    max_duration_s = 600.0                    # the runner's limit still applies
+    max_steps = 150
+
+    def __init__(self, language="de", look_turns=5, look_steps=3, look_every=3, max_walk_steps=4, clear_cm=30.0,
+                 center_deg=15.0, deg_per_step=DEG_PER_STEP, settle_s=SETTLE_S, plan_wait_s=5.0, patience=8):
+        self.language = language
+        self.t = texts(language)
+        self.look_turns, self.look_steps, self.look_every = look_turns, look_steps, look_every
+        self.max_walk_steps = max_walk_steps
+        self.clear_cm = clear_cm
+        self.center_deg = center_deg
+        self.deg_per_step = deg_per_step
+        self.settle_s = settle_s
+        self.plan_wait_s = plan_wait_s
+        self.patience = patience
+        self.looking = look_turns                 # turns left in the current look-around
+        self.legs = 0
+        self.best_m2 = 0.0
+        self.no_gain = 0
+        self.free_m2 = 0.0
+        self._settled_at = None
+        self._last_action = None
+
+    def _act(self, name, steps):
+        self._last_action = {"name": name, "steps": steps}
+        self._settled_at = None
+        return running(self._last_action)
+
+    def _area(self):
+        m2 = "%.1f" % self.free_m2
+        return m2.replace(".", ",") if self.language == "de" else m2
+
+    def tick(self, world, now):
+        if world.last_outcome is not None and world.last_outcome[0] != "done" and self._last_action:
+            if self._last_action["name"] == "forward":   # blocked: turn away, the map learns the obstacle
+                return self._act("turn left", self.look_steps)
+            return running(self._last_action)
+        if self._settled_at is None:
+            self._settled_at = now
+        if now - self._settled_at < self.settle_s:
+            return running()                          # let sonar and camera draw this view
+        if self.looking > 0:
+            self.looking -= 1
+            return self._act("turn left", self.look_steps)
+        f = world.frontier
+        if f is None or world.frontier_at is None or world.frontier_at < self._settled_at + self.settle_s * 0.5:
+            no_plan = f is None or f.get("status") == "no_map"
+            if no_plan and now - self._settled_at > self.settle_s + self.plan_wait_s:
+                return MissionResult(MissionStatus.FAILED, reason=self.t["explore_no_map"])
+            return running()                          # wait for a plan made after this view
+        if f.get("status") == "no_map":
+            return MissionResult(MissionStatus.FAILED, reason=self.t["explore_no_map"])
+        if isinstance(f.get("free_m2"), (int, float)):
+            self.free_m2 = float(f["free_m2"])
+        if f.get("status") == "done":
+            return MissionResult(MissionStatus.DONE, reason=self.t["explore_done"] % {"m2": self._area()})
+        if self.free_m2 > self.best_m2 + 0.05:
+            self.best_m2, self.no_gain = self.free_m2, 0
+        else:
+            self.no_gain += 1
+            if self.no_gain > self.patience:
+                return MissionResult(MissionStatus.DONE, reason=self.t["explore_stuck"] % {"m2": self._area()})
+        bearing, distance = f.get("bearing_deg"), f.get("distance_cm")
+        if not isinstance(bearing, (int, float)) or not isinstance(distance, (int, float)):
+            return running()
+        if abs(bearing) > self.center_deg:
+            steps = max(1, min(4, int(round(abs(bearing) / self.deg_per_step))))
+            return self._act("turn left" if bearing > 0 else "turn right", steps)
+        ahead = world.distance_cm
+        room = distance if ahead is None else min(distance, ahead - self.clear_cm)
+        if room < 5.0:
+            self.looking = self.look_turns            # something close ahead: look around, replan
+            return self._act("turn left", self.look_steps)
+        step_cm = f.get("step_cm") if isinstance(f.get("step_cm"), (int, float)) and f["step_cm"] > 0 else 4.5
+        self.legs += 1
+        if self.legs % self.look_every == 0:
+            self.looking = self.look_turns
+        return self._act("forward", max(1, min(self.max_walk_steps, int(room // step_cm))))
 
 
 def _is_box(box):

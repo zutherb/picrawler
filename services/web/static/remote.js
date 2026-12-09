@@ -228,6 +228,22 @@ PC.on("depth", (d) => {
 });
 setInterval(() => { if (lastDepth && performance.now() - depthAt > 5000) depthPanel.hidden = true; }, 1000);
 
+// --- explored room (map/room, retained) ---
+const roomPanel = document.getElementById("room-panel");
+const roomCanvas = document.getElementById("room");
+let lastRoom = null;
+PC.on("room", (m) => {
+  lastRoom = m;
+  roomPanel.hidden = !(m && m.grid && m.grid.length);
+  if (roomPanel.hidden) return;
+  PC.drawMap(roomCanvas, m);
+  const when = m.ts ? new Date(m.ts * 1000).toLocaleString() : "";
+  document.getElementById("room-status").textContent = `${String(m.free_m2).replace(".", ",")} m² free · ${when}`;
+  const labels = [...new Set((m.objects || []).map((o) => o.label))];
+  document.getElementById("room-info").textContent = (labels.length ? `Seen: ${labels.join(", ")}. ` : "") +
+    "The centre is where exploring started, up is where the crawler faced when the map started.";
+});
+
 // --- live map (map/world from the mapper, only with an IMU) ---
 const worldPanel = document.getElementById("world-panel");
 const worldCanvas = document.getElementById("world");
@@ -241,7 +257,7 @@ PC.on("world", (m) => {
   PC.drawMap(worldCanvas, m);
   const minutes = m.since ? Math.round((m.ts - m.since) / 60) : 0;
   document.getElementById("world-status").textContent =
-    `${Math.round(m.distance_cm / 10) / 10} m walked · ${minutes} min`;
+    `${Math.round(m.distance_cm / 10) / 10} m walked · ${minutes} min` + (m.exploring ? " · exploring" : "");
   const c = m.corrections || {};
   const fixes = (c.ultrasonic || 0) + (c.flow || 0) + (c.scan || 0);
   document.getElementById("world-info").textContent =
@@ -255,4 +271,5 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   drawMap(lastMap);
   if (lastWorld && lastWorld.status === "mapping") PC.drawMap(worldCanvas, lastWorld);
   if (lastDepth && lastDepth.status === "ok") PC.drawDepth(depthCanvas, lastDepth);
+  if (lastRoom && !roomPanel.hidden) PC.drawMap(roomCanvas, lastRoom);
 });

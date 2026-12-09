@@ -276,6 +276,8 @@ class WebApp:
             initial.append(("map", self.state.local_map))
         if self.state.world_map is not None:
             initial.append(("world", self.state.world_map))
+        if self.state.room_map is not None:
+            initial.append(("room", self.state.room_map))
         return await self.sse(request, self.hub, initial)
 
     async def sse(self, request, hub, initial=(), queue_size=200):

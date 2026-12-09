@@ -93,6 +93,16 @@
           sensor: brighter = nearer, red outline = something standing closer than the floor would be.</p>
       </section>
 
+      <section class="panel map-panel" id="room-panel" hidden>
+        <div class="row">
+          <h2>Room map</h2>
+          <span class="tag" id="room-status"></span>
+        </div>
+        <canvas id="room" class="local-map" width="480" height="480" aria-label="Map of the explored room"></canvas>
+        <p class="muted small" id="room-info">Explored by the crawler ("erkunde den Raum"). The centre is where
+          exploring started, up is where it faced when the map started.</p>
+      </section>
+
       <section class="panel map-panel" id="world-panel" hidden>
         <div class="row">
           <h2>Live map</h2>

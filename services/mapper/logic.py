@@ -32,6 +32,17 @@ best step length measurement there is; step_cm follows it (CAL_GAIN).
 Needs a flat surface 20-150 cm ahead and nothing more; the calibrate_step
 mission (services/agent) does exactly such walks on request.
 
+Recognized objects (sensor/vision/detections with bearing and floor
+distance): things that stay put (not people, animals, balls) are drawn as
+obstacles where their foot meets the floor and kept as named landmarks
+(merged within OBJECT_MERGE_CM); map/world, map/room and the store carry
+them, so the map says where the sofa or the table is.
+
+Exploring a room (the explore_room mission, agent/mission started/ended):
+the grid stops fading, map/frontier says once a second where to go next
+(explore.py), and when the mission ends the explored area is kept as the
+room map (map/room, retained, and in the store).
+
 Kept across restarts (store.py, on the NVMe): step_cm, the map and the
 places the camera saw (places.py). After a restart the pose starts at zero;
 once the camera recognizes a saved place, the new session is moved into
@@ -62,6 +73,7 @@ import collections
 import math
 import statistics
 
+from . import explore
 from .places import Places, Recognizer, rigid_transform, valid_descriptor
 
 WALKS = {"forward": 1.0, "backward": -1.0}
@@ -89,6 +101,11 @@ CAL_RANGE_CM = (20.0, 150.0)
 CAL_MAX_TURN_DEG = 5.0
 CAL_PLAUSIBLE = (0.5, 2.0)    # measured step / current step_cm
 CAL_GAIN = 0.5
+MOVING_LABELS = {"person", "cat", "dog", "bird", "horse", "sports ball", "frisbee", "kite"}
+OBJECT_MIN_SCORE = 0.5
+OBJECT_MERGE_CM = 30.0
+OBJECT_BEAM_DEG = 4.0
+MAX_OBJECTS = 60
 WIFI_FRESH_S = 120.0          # older Wi-Fi fingerprints are not stored with a place
 
 
@@ -293,6 +310,11 @@ class WorldMapper:
     ACTION_TOPIC = "cmd/action"
     STOP_TOPIC = "event/stop"
     PLACE_TOPIC = "sensor/vision/place"
+    MISSION_TOPIC = "agent/mission"
+    DETECTIONS_TOPIC = "sensor/vision/detections"
+    FRONTIER_TOPIC = "map/frontier"
+    ROOM_TOPIC = "map/room"
+    EXPLORE_MISSION = "explore_room"
     # ultrasonic walk check
     RANGE_MIN_READINGS = 4
     RANGE_MAX_CM = 150.0
@@ -333,6 +355,13 @@ class WorldMapper:
         self.depth_every_s = float(cfg.get("depth_every_s", 0.5))
         self.trail_len = int(cfg.get("trail", 60))
         self.save_s = float(cfg.get("save_s", 60.0))
+        self.explore_bound_cm = float(cfg.get("explore_bound_cm", 400.0))
+        self.robot_cm = float(cfg.get("robot_cm", 15.0))
+        self.exploring = None                 # {"origin": (x, y), "since"} while the mission runs
+        self.objects_every_s = float(cfg.get("objects_every_s", 0.5))
+        self.room = None                      # the last explored room (map/room payload)
+        self._room_sent = False
+        self._last_frontier = None
         self.forget_after_s = float(cfg.get("forget_after_s", 1800.0))
         self.calibrations = 0
         self._echoes = collections.deque(maxlen=64)   # (t, cm) of recent echoes, for the quiet calibration
@@ -359,8 +388,11 @@ class WorldMapper:
             self._archive()
         self.grid = Grid(self.cell_cm)
         self.places = Places()
+        self.objects = []                      # landmarks: {"label", "x", "y", "score", "n"}
+        self._last_objects = None
         self.recognizer = Recognizer(self._saved["places"]) if self._saved else None
         self.mapping_since = None              # monotonic start of this session's mapping
+        self.exploring = None
         self.joined = False                    # this session continues the saved map
         self.pose = DeadReckoning(self.step_cm, self.step_s)
         self.trail = collections.deque(maxlen=self.trail_len)
@@ -394,6 +426,12 @@ class WorldMapper:
                 self._echoes.append((now, float(cm)))
         if suffix == self.PLACE_TOPIC and not retain:
             self._on_place(payload.get("desc"), now)
+            return
+        if suffix == self.DETECTIONS_TOPIC and not retain:
+            self._on_detections(payload.get("objects"), now)
+            return
+        if suffix == self.MISSION_TOPIC and not retain:
+            self._on_mission(payload, now)
             return
         if suffix == self.IMU_STATUS_TOPIC:
             online = payload.get("status") == "online"
@@ -605,12 +643,104 @@ class WorldMapper:
         self.places = merged
         self.trail = collections.deque(((round(f(x, y)[0], 1), round(f(x, y)[1], 1)) for x, y in self.trail),
                                        maxlen=self.trail_len)
+        moved = []
+        for obj in self.objects:
+            x, y, _ = f(obj["x"], obj["y"])
+            moved.append(dict(obj, x=round(x, 1), y=round(y, 1)))
+        self.objects = list(self._saved.get("objects", []))
+        for obj in moved:
+            self._remember(obj["label"], obj["x"], obj["y"], obj["score"])
         p.x, p.y, p.heading = place["x"], place["y"], place["h"]
         if self._scan is not None:
             self._scan = None                 # its old-map snapshot is in the other frame
         self._saved, self.recognizer = None, None
         self.joined = True
         self.relocalized += 1
+        self._dirty = True
+
+    # --- recognized objects ---
+
+    def _on_detections(self, objects, now):
+        if not isinstance(objects, list) or not self._usable(now):
+            return
+        if self.motion_status == "running" and self.pose.walk is None:
+            return                            # turning: bearings smear
+        if self._last_objects is not None and now - self._last_objects < self.objects_every_s:
+            return
+        self._last_objects = now
+        self.pose.advance(now)
+        p = self.pose
+        for o in objects:
+            if not isinstance(o, dict) or o.get("label") in MOVING_LABELS or not isinstance(o.get("label"), str):
+                continue
+            score, bearing, cm = o.get("score"), o.get("bearing_deg"), o.get("floor_cm")
+            if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (score, bearing, cm)):
+                continue
+            if score < OBJECT_MIN_SCORE or not 5.0 < cm <= self.floor_max_cm:
+                continue
+            self.grid.cone(p.x, p.y, p.heading + bearing, float(cm), OBJECT_BEAM_DEG, self.floor_max_cm)
+            dx, dy = direction(p.heading + bearing)
+            self._remember(o["label"], p.x + dx * cm, p.y + dy * cm, float(score))
+
+    def _remember(self, label, x, y, score):
+        for obj in self.objects:
+            if obj["label"] == label and math.hypot(obj["x"] - x, obj["y"] - y) <= OBJECT_MERGE_CM:
+                n = min(obj["n"], 20)             # keeps following a slowly drifting pose
+                obj["x"] = round((obj["x"] * n + x) / (n + 1), 1)
+                obj["y"] = round((obj["y"] * n + y) / (n + 1), 1)
+                obj["score"] = round(max(obj["score"], score), 2)
+                obj["n"] += 1
+                return
+        self.objects.append({"label": label, "x": round(x, 1), "y": round(y, 1), "score": round(score, 2), "n": 1})
+        if len(self.objects) > MAX_OBJECTS:
+            self.objects.remove(min(self.objects, key=lambda obj: obj["n"]))
+        self._dirty = True
+
+    def _objects_around(self, x, y, radius_cm, min_n=2):
+        """Landmarks seen at least min_n times, as heading/cm from (x, y) (map up = heading 0)."""
+        out = []
+        for obj in self.objects:
+            dx, dy = obj["x"] - x, obj["y"] - y
+            cm = math.hypot(dx, dy)
+            if obj["n"] >= min_n and cm <= radius_cm:
+                out.append({"label": obj["label"], "heading_deg": round(math.degrees(math.atan2(-dx, dy)), 1),
+                            "cm": round(cm, 1), "score": obj["score"]})
+        return out
+
+    # --- exploring a room ---
+
+    def _on_mission(self, payload, now):
+        if payload.get("mission") != self.EXPLORE_MISSION:
+            return
+        if payload.get("event") == "started":
+            self.exploring = {"origin": (self.pose.x, self.pose.y), "since": now}
+            self._last_frontier = None
+        elif payload.get("event") == "ended" and self.exploring is not None:
+            self._finish_room()
+
+    def _frontier(self, now):
+        if self._last_frontier is not None and now - self._last_frontier < 1.0:
+            return
+        self._last_frontier = now
+        if not self.mapping:
+            self.publish(self.FRONTIER_TOPIC, {"status": "no_map", "ts": self._wall()}, 0, False)
+            return
+        p = self.pose
+        result = explore.plan(self.grid.cells, self.cell_cm, (p.x, p.y, p.heading), self.exploring["origin"],
+                              bound_cm=self.explore_bound_cm, robot_cm=self.robot_cm)
+        self.publish(self.FRONTIER_TOPIC, dict(result, step_cm=round(p.step_cm, 2), ts=self._wall()), 0, False)
+
+    def _finish_room(self):
+        ox, oy = self.exploring["origin"]
+        self.exploring = None
+        free = sum(1 for v in self.grid.cells.values() if v < -SHOW)
+        self.room = {"status": "room", "x_cm": round(ox, 1), "y_cm": round(oy, 1), "cell_cm": self.cell_cm,
+                     "radius_cm": self.explore_bound_cm, "heading_deg": 0.0,
+                     "grid": self.grid.window(ox, oy, self.explore_bound_cm),
+                     "free_m2": round(free * self.cell_cm ** 2 / 10000.0, 2),
+                     "objects": self._objects_around(ox, oy, self.explore_bound_cm), "ts": self._wall()}
+        self.publish(self.ROOM_TOPIC, self.room, 0, True)
+        self._room_sent = True
         self._dirty = True
 
     # --- persistence ---
@@ -620,6 +750,8 @@ class WorldMapper:
         step = data.get("step_cm")
         if isinstance(step, (int, float)) and STEP_RANGE_CM[0] <= step <= STEP_RANGE_CM[1]:
             self.step_cm = float(step)
+        if isinstance(data.get("room"), dict) and isinstance(data["room"].get("grid"), list):
+            self.room = data["room"]
         if isinstance(data.get("calibrations"), int):
             self.calibrations = data["calibrations"]
         if data.get("cell_cm") == self.cell_cm and isinstance(data.get("cells"), list):
@@ -628,13 +760,16 @@ class WorldMapper:
                 if isinstance(c, list) and len(c) == 3 and all(isinstance(v, (int, float)) for v in c):
                     cells[(int(c[0]), int(c[1]))] = max(-LIMIT, min(LIMIT, float(c[2])))
             places = Places(data.get("places"))
+            objects = [o for o in data.get("objects") or [] if isinstance(o, dict) and isinstance(o.get("label"), str)
+                       and all(isinstance(o.get(k), (int, float)) for k in ("x", "y", "score", "n"))]
             if cells or places.items:
-                self._saved = {"cells": cells, "places": places}
+                self._saved = {"cells": cells, "places": places, "objects": objects[:MAX_OBJECTS]}
 
     def _archive(self):
         """The session ends (IMU restart): what it mapped becomes the map to recognize next."""
         if self._session_is_the_map() and (self.grid.cells or self.places.items):
-            self._saved = {"cells": dict(self.grid.cells), "places": Places(self.places.items)}
+            self._saved = {"cells": dict(self.grid.cells), "places": Places(self.places.items),
+                           "objects": [dict(o) for o in self.objects]}
 
     def _session_is_the_map(self):
         """Saved from this session (else the saved map is kept untouched)."""
@@ -651,11 +786,14 @@ class WorldMapper:
         data = {"step_cm": round(self.step_cm, 3), "calibrations": self.calibrations, "cell_cm": self.cell_cm,
                 "saved_at": self._wall()}
         if self._session_is_the_map():
-            cells, places = self.grid.cells, self.places
+            cells, places, objects = self.grid.cells, self.places, self.objects
         else:
-            cells, places = self._saved["cells"], self._saved["places"]
+            cells, places, objects = self._saved["cells"], self._saved["places"], self._saved.get("objects", [])
         data["cells"] = [[i, j, round(v, 2)] for (i, j), v in cells.items() if abs(v) >= 0.3]
         data["places"] = places.items
+        data["objects"] = objects
+        if self.room:
+            data["room"] = self.room
         ok = self.store.save(data)
         if ok:
             self._dirty = False
@@ -724,6 +862,11 @@ class WorldMapper:
     def tick(self):
         now = self._mono()
         self._calibrate(now)
+        if self.room and not self._room_sent:
+            self._room_sent = True
+            self.publish(self.ROOM_TOPIC, self.room, 0, True)
+        if self.exploring is not None:
+            self._frontier(now)
         if self._dirty and (self._last_save is None or now - self._last_save >= self.save_s):
             self._last_save = now
             self.save()
@@ -739,7 +882,8 @@ class WorldMapper:
         if self._last_decay is None:
             self._last_decay = now
         elif now - self._last_decay >= 1.0:
-            self.grid.decay(self.decay_per_s ** (now - self._last_decay))
+            if self.exploring is None:        # a room being explored does not fade
+                self.grid.decay(self.decay_per_s ** (now - self._last_decay))
             self._last_decay = now
         if self._last_publish is not None and now - self._last_publish < self.publish_s:
             return
@@ -759,6 +903,7 @@ class WorldMapper:
             "cell_cm": self.cell_cm,
             "radius_cm": self.radius_cm,
             "trail": [[round(x - p.x, 1), round(y - p.y, 1)] for x, y in self.trail],
+            "objects": self._objects_around(p.x, p.y, self.radius_cm),
             "distance_cm": round(p.distance, 1),
             "step_cm": round(p.step_cm, 2),
             "yaw_bias_deg_s": round(p.bias, 3),
@@ -769,6 +914,7 @@ class WorldMapper:
             "wifi_vetoes": self.recognizer.vetoed if self.recognizer else 0,
             "saved_map": "joined" if self.joined else "looking" if self._saved else "none",
             "store_error": self.store.error if self.store else None,
+            "exploring": self.exploring is not None,
             "since": self.since,
             "ts": self._wall(),
         }

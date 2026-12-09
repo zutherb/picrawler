@@ -373,7 +373,7 @@ picrawler_claude_code: true
 picrawler_agent_wake_words: [crawler, krabbler, roboter]
 # Missions (scan, search, patrol): aborted below this charge or after this long
 picrawler_agent_mission_min_battery_percent: 20
-picrawler_agent_mission_max_duration_s: 300
+picrawler_agent_mission_max_duration_s: 600   # explore_room may use it all; the others stop earlier
 
 # vision.toml
 picrawler_vision_mode: detect

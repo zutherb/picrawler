@@ -29,7 +29,7 @@ from .world import World
 
 SUBSCRIPTIONS = ("status", "arbiter/status", "state/motion", "state/battery", "event/rejected", "arbiter/rejected",
                  "event/stop", "sensor/vision/detections", "sensor/ultrasonic/distance", "sensor/gamepad/state",
-                 "sensor/speech/text", "agent/ask")
+                 "sensor/speech/text", "agent/ask", "map/frontier")
 
 
 def make_brains(cfg, tools, fake, language="de"):
