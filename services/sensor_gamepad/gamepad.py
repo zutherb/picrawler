@@ -24,6 +24,22 @@ BUTTON_NAMES = {
 }
 
 
+# (vendor, product) -> axes (x, y, rx, ry) that report up/left as positive.
+# SteelSeries Nimbus: pushing the left stick forward walked backward.
+INVERTED_AXES = {
+    (0x0111, 0x1420): {"y"},
+}
+
+
+def inverted_axes(vendor, product, cfg):
+    """Axes to flip: the table above, overridden by invert_<axis> = true/false in the config."""
+    axes = set(INVERTED_AXES.get((vendor, product), ()))
+    for name in ("x", "y", "rx", "ry"):
+        if "invert_" + name in cfg:
+            (axes.add if cfg["invert_" + name] else axes.discard)(name)
+    return axes
+
+
 def normalize(value, lo, hi, deadzone):
     """Map a raw axis value to -1..1 with a dead zone around the center."""
     if hi <= lo:
@@ -59,7 +75,9 @@ class PadState:
     Up is negative everywhere, as in evdev.
     """
 
-    def __init__(self, axis_x, axis_y, deadzone=0.15, axis_rx=None, axis_ry=None, hat_x=None, hat_y=None):
+    def __init__(self, axis_x, axis_y, deadzone=0.15, axis_rx=None, axis_ry=None, hat_x=None, hat_y=None,
+                 invert=()):
+        self.invert = set(invert)   # axis names whose sign is flipped (see INVERTED_AXES)
         self.axis_x = axis_x
         self.axis_y = axis_y
         self.axis_rx = axis_rx
@@ -88,6 +106,8 @@ class PadState:
         v = normalize(value, *self.ranges[code], self.deadzone)
         for name, axis in (("x", self.axis_x), ("y", self.axis_y), ("rx", self.axis_rx), ("ry", self.axis_ry)):
             if code == axis:
+                if name in self.invert and v:
+                    v = -v
                 changed = v != getattr(self, name)
                 setattr(self, name, v)
                 return changed

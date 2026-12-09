@@ -19,7 +19,7 @@ import time
 from services.common import config
 from services.common.mqtt import make_bus
 
-from .gamepad import BUTTON_NAMES, RAW_DPAD, FakePad, PadState, dpad_from_report
+from .gamepad import BUTTON_NAMES, RAW_DPAD, FakePad, PadState, dpad_from_report, inverted_axes
 
 STATE_TOPIC = "sensor/gamepad/state"
 STATUS_TOPIC = "sensor/gamepad/status"
@@ -127,9 +127,12 @@ def run_real(bus, pub, cfg, stopping):
             rx, ry = ecodes.ABS_Z, ecodes.ABS_RZ
         raw_fd, layout = open_raw_dpad(dev)
         hats = (None, None) if raw_fd is not None else (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y)
+        invert = inverted_axes(dev.info.vendor, dev.info.product, cfg)
         pad = PadState(axis_x, axis_y, cfg.get("deadzone", 0.15),
                        axis_rx=rx if rx in axes else None, axis_ry=ry if ry in axes else None,
-                       hat_x=hats[0], hat_y=hats[1])
+                       hat_x=hats[0], hat_y=hats[1], invert=invert)
+        if invert:
+            print("gamepad: inverting %s" % ", ".join(sorted(invert)))
         for code in (axis_x, axis_y, pad.axis_rx, pad.axis_ry):
             if code is not None:
                 info = dev.absinfo(code)

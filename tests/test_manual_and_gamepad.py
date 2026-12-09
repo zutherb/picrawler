@@ -35,6 +35,20 @@ class NormalizeTest(unittest.TestCase):
         payload = pad.payload()
         self.assertEqual((payload["x"], payload["y"], payload["buttons"]), (0.0, -1.0, ["BTN_SOUTH"]))
 
+    def test_inverted_axis_for_the_nimbus(self):
+        from services.sensor_gamepad.gamepad import inverted_axes
+        self.assertEqual(inverted_axes(0x0111, 0x1420, {}), {"y"})               # SteelSeries Nimbus
+        self.assertEqual(inverted_axes(0x045e, 0x02e0, {}), set())               # any other pad
+        self.assertEqual(inverted_axes(0x0111, 0x1420, {"invert_y": False}), set())
+        self.assertEqual(inverted_axes(0x045e, 0x02e0, {"invert_ry": True}), {"ry"})
+        pad = PadState(axis_x=0, axis_y=1, invert={"y"})
+        pad.set_range(0, 0, 255)
+        pad.set_range(1, 0, 255)
+        pad.on_axis(1, 255)                  # the Nimbus reports forward as positive
+        self.assertEqual(pad.payload()["y"], -1.0)
+        pad.on_axis(1, 128)
+        self.assertEqual(pad.payload()["y"], 0.0)    # no -0.0 in the dead zone
+
     def test_right_stick_and_dpad(self):
         pad = PadState(axis_x=0, axis_y=1, axis_rx=2, axis_ry=5, hat_x=16, hat_y=17)
         for code in (0, 1, 2, 5):
