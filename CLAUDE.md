@@ -44,6 +44,7 @@ rl_coral/         # sim-to-real RL gait: PyBullet env, PPO -> int8 TFLite, 50 Hz
 spikes/coral/     # Coral TPU environment check + benchmark (spike M-V0)
 spikes/gpu/       # LiteRT on the Pi 5 GPU (spike M-V1): Dawn falls back to llvmpipe, GPU unusable
 spikes/agent/     # Gemma/tool calls/whisper/Piper measured on the Pi (spike M-A1b), robot does not move
+spikes/depth/     # MiDaS depth on the Coral/CPU as a ToF stand-in (M-V2): floor-fitted cm, 8x8 grid; Pi results pending
 spikes/functiongemma/ # FunctionGemma 270M fine-tuned on our tools (Mac), converted to .litertlm, benched on the Pi
 ```
 
