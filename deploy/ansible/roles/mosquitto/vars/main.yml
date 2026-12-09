@@ -78,6 +78,16 @@ mosquitto_acl:
     - {access: read, topic: "sensor/hat/buttons"}
     - {access: write, topic: "cmd/stop"}
     - {access: write, topic: "power/#"}
+  mapper:
+    - {access: read, topic: "sensor/imu/attitude"}
+    - {access: read, topic: "sensor/imu/status"}
+    - {access: read, topic: "sensor/ultrasonic/distance"}
+    - {access: read, topic: "sensor/vision/floor"}
+    - {access: read, topic: "state/motion"}
+    - {access: read, topic: "cmd/action"}
+    - {access: read, topic: "event/stop"}
+    - {access: write, topic: "map/world"}
+    - {access: write, topic: "mapper/status"}
 mosquitto_acl_sensor:
   vision:
     - {access: read, topic: "vision/mode"}

@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+{% set mqtt_user = 'mapper' %}
+{% include '_mqtt.toml.j2' %}
+
+[mapper]
+step_cm = {{ picrawler_mapper_step_cm }}
+step_s = {{ picrawler_mapper_step_s }}
+decay_per_s = {{ picrawler_mapper_decay_per_s }}
+cell_cm = 5.0
+radius_cm = 150.0

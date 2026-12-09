@@ -369,6 +369,12 @@ class Scan(Behavior):
     objects from frames taken after settling (if the vision service sends
     them). Manual control, a rejected turn or a lost body or ultrasonic
     sensor aborts it; agent goals and wander wait meanwhile.
+
+    Headings: legged turns slip, so `turn_deg` per step is only a guess.
+    While the IMU (sensor/imu/attitude) sends yaw, every step's real turn
+    is measured instead, and the sweep ends after a measured full circle
+    (at most 2 x `turns` steps). A step without a fresh yaw falls back to
+    `turn_deg`.
     """
 
     request_topic = "map/scan"
@@ -378,6 +384,8 @@ class Scan(Behavior):
     DETECTIONS_TOPIC = "sensor/vision/detections"
     VISION_ALIVE_S = 5.0              # wait for a floor frame only if one came lately
     CENTER_DEG = 8.0                  # object this close to straight ahead: ultrasonic gives its distance
+    IMU_TOPIC = "sensor/imu/attitude"
+    IMU_FRESH_S = 1.0                 # a yaw older than this is not used
 
     def __init__(self, arbiter, cfg):
         super().__init__(arbiter)
@@ -402,6 +410,12 @@ class Scan(Behavior):
         self.floor_frame = None           # newest floor/detections since settling
         self.seen_objects = None
         self.floor_seen_at = None
+        self.yaw = None                   # newest IMU yaw (degrees, left positive) and when it came
+        self.yaw_at = None
+        self.prev_yaw = None              # yaw at the previous stop
+        self.rotation = 0.0               # turned so far, unwrapped (left positive)
+        self.imu_steps = []               # measured turn per step
+        self.guessed_steps = 0            # steps without a fresh yaw
 
     def active(self):
         return self.phase is not None
@@ -422,6 +436,7 @@ class Scan(Behavior):
             self._publish("refused", "no ultrasonic readings")
             return
         self.samples, self.floor_points, self.objects = [], [], []
+        self.prev_yaw, self.rotation, self.imu_steps, self.guessed_steps = None, 0.0, [], 0
         self._measure()
         self._publish("scanning")
 
@@ -438,6 +453,11 @@ class Scan(Behavior):
         now = self.arbiter._mono()
         if suffix == self.FLOOR_TOPIC:
             self.floor_seen_at = now
+        if suffix == self.IMU_TOPIC:
+            yaw = payload.get("yaw")
+            if isinstance(yaw, (int, float)) and not isinstance(yaw, bool):
+                self.yaw, self.yaw_at = float(yaw), now
+            return
         settled = self.phase == "measure" and now >= self.measure_from
         if not settled:
             return
@@ -499,16 +519,49 @@ class Scan(Behavior):
             cm = None                     # sensor alive but no echo: nothing in range
         else:
             return
-        heading = round(len(self.samples) * self.turn_deg, 1)
+        heading = self._heading(now)
         self.samples.append((heading, None if cm is None else round(cm, 1)))
         self._add_vision(heading, cm)
-        if len(self.samples) >= self.turns:
+        if self._sweep_done():
             self.phase = None
             self._publish("done")
             return
         self._publish("scanning")
         self.phase = "turn"
         self.sent = False
+
+    def _imu_yaw(self, now):
+        """The settled yaw at this stop, or None without a fresh one."""
+        if self.yaw_at is None or now - self.yaw_at > self.IMU_FRESH_S or self.yaw_at < self.measure_from:
+            return None
+        return self.yaw
+
+    def _heading(self, now):
+        """Heading of this stop: measured turn since the last stop, else turn_deg."""
+        yaw = self._imu_yaw(now)
+        if self.samples:
+            if yaw is not None and self.prev_yaw is not None:
+                step = (yaw - self.prev_yaw + 180.0) % 360.0 - 180.0
+                self.imu_steps.append(step)
+            else:
+                step = -self.turn_deg if "right" in self.turn else self.turn_deg
+                self.guessed_steps += 1
+            self.rotation += step
+        self.prev_yaw = yaw
+        return round(self.rotation % 360.0, 1)
+
+    @property
+    def heading_source(self):
+        if not self.imu_steps:
+            return "steps"
+        return "imu" if not self.guessed_steps else "mixed"
+
+    def _sweep_done(self):
+        n = len(self.samples)
+        if self.heading_source == "imu":
+            # a measured full circle, minus half a step so the start is not measured twice
+            return abs(self.rotation) >= 360.0 - self.turn_deg / 2.0 or n >= 2 * self.turns
+        return n >= self.turns
 
     def _add_vision(self, heading, ultrasonic_cm):
         """Camera facts from this stop, turned into the scan's headings."""
@@ -531,9 +584,14 @@ class Scan(Behavior):
                                  "score": o.get("score", 0)})
 
     def _publish(self, status, message=None):
-        payload = localmap.map_payload(self.samples, status, self.turns, self.turn_deg, self.arbiter._wall(),
+        total = self.turns
+        if status == "scanning" and len(self.samples) >= total:
+            total = len(self.samples) + 1         # measured turns came up short: more steps
+        measured = (round(statistics.mean(abs(d) for d in self.imu_steps), 1) if self.imu_steps else None)
+        payload = localmap.map_payload(self.samples, status, total, self.turn_deg, self.arbiter._wall(),
                                        message=message, user=self.requested_by, floor=self.floor_points,
-                                       objects=self.objects, **self.grid_cfg)
+                                       objects=self.objects, heading_source=self.heading_source,
+                                       turn_deg_measured=measured, **self.grid_cfg)
         self.arbiter.publish(self.map_topic, payload, 1, True)
 
 

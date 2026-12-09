@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from services.sensor_imu.__main__ import FakeImu
+from services.sensor_imu.__main__ import FakeImu, candidates, find_imu
 from services.sensor_imu.attitude import Attitude, axis_angle, euler_deg, multiply, tilt_deg, wrap180
 
 
@@ -87,3 +87,22 @@ class AttitudeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DetectionTest(unittest.TestCase):
+
+    def test_candidates(self):
+        self.assertEqual(candidates({}), [(1, 0x4A), (1, 0x4B)])
+        self.assertEqual(candidates({"bus": [1, 3], "address": "0x4B"}), [(1, 0x4B), (3, 0x4B)])
+        self.assertEqual(candidates({"bus": 3, "address": "AUTO"}), [(3, 0x4A), (3, 0x4B)])
+
+    def test_find_first_that_answers(self):
+        seen = []
+
+        def probe(bus, address):
+            seen.append((bus, address))
+            return address == 0x4B
+        self.assertEqual(find_imu({}, probe), (1, 0x4B))
+        self.assertEqual(seen, [(1, 0x4A), (1, 0x4B)])
+        self.assertIsNone(find_imu({}, lambda bus, address: None))    # no bus at all
+        self.assertIsNone(find_imu({}, lambda bus, address: False))

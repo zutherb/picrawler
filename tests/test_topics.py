@@ -19,6 +19,7 @@ SERVICES = {
     "voice": ("voice", None),
     "display": ("display", None),
     "power": ("power", None),
+    "mapper": ("mapper", None),
     "vision": ("sensor", "vision"),
     "sensor_speech": ("sensor", "speech"),
     "sensor_gamepad": ("sensor", "gamepad"),

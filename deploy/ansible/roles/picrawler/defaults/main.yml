@@ -53,6 +53,7 @@ picrawler_services: >-
      + (picrawler_speech_services if picrawler_speech_enabled | bool else [])
      + (picrawler_display_services if picrawler_display_enabled | bool else [])
      + (picrawler_power_services if picrawler_hat_enabled | bool else [])
+     + (picrawler_mapper_services if picrawler_mapper_enabled | bool else [])
      + (picrawler_mcp_services if picrawler_mcp_enabled | bool else []) }}
 
 picrawler_core_services:
@@ -110,8 +111,10 @@ picrawler_display_pip_packages:
   - luma.oled
   - segno           # QR code to the web UI in the network mode
 
-# BNO085 9-DOF IMU on I2C (sensor-imu). Off until the module is wired.
-picrawler_imu_enabled: false
+# BNO085 9-DOF IMU on I2C (sensor-imu). Installed by default: the service
+# looks for the module itself (0x4A/0x4B) and reports "absent" until one is
+# wired, so plugging it in needs no deploy. false: not installed at all.
+picrawler_imu_enabled: true
 
 # Robot HAT buttons and LED (sensor-hat). Needs vault_mqtt_password_sensor_hat.
 picrawler_hat_enabled: false
@@ -142,6 +145,23 @@ picrawler_display_services:
     mqtt_user: display          # only for the battery from the body service
     groups: [i2c]
     conflicts: [picrawler-splash.service]   # starting it ends the boot animation
+    nice: 10
+    restart: on-failure
+    stop_timeout: 5
+
+# Live map while moving (services.mapper). Idle until the IMU sends yaw,
+# so it follows the IMU switch. step_cm: body travel per walking step
+# (gait: 4.5 cm without slip); measure a 10-step walk and put the real
+# value here. step_s: seconds per step at speed 100.
+picrawler_mapper_enabled: "{{ picrawler_imu_enabled }}"
+picrawler_mapper_step_cm: 4.5
+picrawler_mapper_step_s: 0.5
+picrawler_mapper_decay_per_s: 0.99      # how fast old cells fade (drift)
+picrawler_mapper_services:
+  - name: mapper
+    module: services.mapper
+    description: PiCrawler live map (IMU, ultrasonic, camera floor edge)
+    mqtt_user: mapper
     nice: 10
     restart: on-failure
     stop_timeout: 5
@@ -247,7 +267,7 @@ picrawler_sensor_settings:
   imu:
     rate_hz: 20
     bus: 1                 # 3 with the i2c-gpio overlay on D0/D1, see services/README.md
-    address: "0x4A"        # 0x4B if the module's DI/ADR pad is bridged
+    address: auto          # tries 0x4A and 0x4B (DI/ADR pad bridged); or one of them
     mount_yaw_deg: 0       # board x arrow turned this far left of forward (0/90/180/-90)
     upside_down: false     # chip facing the floor
     roll_offset_deg: 0     # readings while standing on a level floor

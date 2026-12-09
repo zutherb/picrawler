@@ -11,7 +11,8 @@ The crawler turns step by step and measures after each step:
 - detected objects: label, heading and distance, shown as markers.
 
 The map is robot-centric and only valid where the scan was made: legged
-steps slip, so there is no position to merge several scans.
+steps slip, so there is no position to merge several scans. Headings come
+from the IMU's yaw when it runs, else from the step count (see Scan).
 
 Headings are degrees counter-clockwise from the direction the crawler
 faced when the scan started (turning left is positive).
@@ -82,7 +83,7 @@ def angle_between(a, b):
 
 
 def map_payload(samples, status, turns, turn_deg, ts, message=None, user=None, floor=(), objects=(),
-                **grid_cfg):
+                heading_source="steps", turn_deg_measured=None, **grid_cfg):
     """The map/local message: readings, grid and a short summary."""
     floor = list(floor)
     return {
@@ -90,6 +91,8 @@ def map_payload(samples, status, turns, turn_deg, ts, message=None, user=None, f
         "message": message,
         "progress": [len(samples), turns],
         "turn_deg": turn_deg,
+        "heading_source": heading_source,         # imu | mixed | steps (turn_deg per step, a guess)
+        "turn_deg_measured": turn_deg_measured,   # mean real turn per step (IMU), to calibrate turn_deg
         "samples": [{"heading_deg": h, "cm": cm} for h, cm in samples],
         "floor": [{"heading_deg": h, "cm": cm} for h, cm in floor],
         "objects": merge_objects(list(objects)),

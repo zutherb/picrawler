@@ -111,6 +111,18 @@ ACL = {
         (WRITE, "cmd/stop"),
         (WRITE, "power/#"),
     ],
+    # live map while moving: reads the IMU, distance, floor edge and what the body does
+    "mapper": [
+        (READ, "sensor/imu/attitude"),
+        (READ, "sensor/imu/status"),
+        (READ, "sensor/ultrasonic/distance"),
+        (READ, "sensor/vision/floor"),
+        (READ, "state/motion"),
+        (READ, "cmd/action"),
+        (READ, "event/stop"),
+        (WRITE, "map/world"),
+        (WRITE, "mapper/status"),
+    ],
 }
 
 # Extra rights for single sensors, on top of their own subtree.

@@ -181,6 +181,21 @@ def assess(local, facts, now):
     else:
         out.append(component("Gamepad", "unknown", "gamepad service offline"))
 
+    imu = _fact(facts, "sensor/imu/status", now)[0]
+    if imu is not None:                 # no status at all: the IMU service is not deployed
+        attitude = _fact(facts, "sensor/imu/attitude", now)
+        if imu.get("status") == "online" and attitude[0] is not None and attitude[1] is not None \
+                and attitude[1] <= 5.0:
+            out.append(component("IMU (BNO085)", "ok", "tilt %s°" % attitude[0].get("tilt", "?")))
+        elif imu.get("status") == "online":
+            out.append(component("IMU (BNO085)", "warn", "service online, no recent readings"))
+        elif imu.get("status") == "absent":
+            out.append(component("IMU (BNO085)", "unknown", "not connected (looked at I2C 0x4A/0x4B)"))
+        elif imu.get("status") == "error":
+            out.append(component("IMU (BNO085)", "warn", "found, but reads fail: %s" % imu.get("reason", "?")))
+        else:
+            out.append(component("IMU (BNO085)", "unknown", "IMU service offline"))
+
     audio = local.get("audio")
     for kind, name, service, label in (("capture", "Microphone", "sensor/speech/status", "speech"),
                                        ("playback", "Speaker", "voice/status", "voice")):

@@ -326,6 +326,17 @@ class HardwareTest(unittest.TestCase):
         self.assertEqual(set(result.values()), {"ok"}, result)
         self.assertEqual(len(result), 10)
 
+    def test_imu_states(self):
+        self.assertNotIn("IMU (BNO085)", self.status(self.LOCAL, self.facts()))     # not deployed
+        cases = [({"status": "online"}, {"tilt": 1.2, "ts": 999.0}, "ok"),
+                 ({"status": "online"}, {"tilt": 1.2, "ts": 900.0}, "warn"),
+                 ({"status": "absent", "reason": "no BNO08x on I2C"}, None, "unknown"),
+                 ({"status": "error", "reason": "I2C timeout"}, None, "warn"),
+                 ({"status": "offline"}, None, "unknown")]
+        for status, attitude, expected in cases:
+            facts = self.facts(**{"sensor/imu/status": status, "sensor/imu/attitude": attitude})
+            self.assertEqual(self.status(self.LOCAL, facts)["IMU (BNO085)"], expected, status)
+
     def test_problems(self):
         local = dict(self.LOCAL, cameras=[], tpu_devices=[], audio={"playback": [], "capture": ["USB Mic"]})
         facts = self.facts(**{"state/battery": {"present": True, "voltage": 6.9, "level": "low", "ts": 999.0},

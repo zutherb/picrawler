@@ -162,6 +162,16 @@
   when: picrawler_display_enabled | bool
   notify: Restart picrawler
 
+- name: Write mapper config
+  ansible.builtin.template:
+    src: mapper.toml.j2
+    dest: "{{ picrawler_config_dir }}/mapper.toml"
+    owner: root
+    group: "{{ picrawler_user }}"
+    mode: "0640"
+  when: picrawler_mapper_enabled | bool
+  notify: Restart picrawler
+
 - name: Write power button config
   ansible.builtin.template:
     src: power.toml.j2

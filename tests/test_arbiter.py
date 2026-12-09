@@ -297,6 +297,51 @@ class ScanTest(ArbiterTestBase):
         self.assertEqual(len(result["grid"]), 60)
         self.assertEqual(self.topics("map/local")[-1][2:], (1, True))   # retained
 
+    def measure_with_yaw(self, cm, yaw):
+        self.mono.t += 0.5                            # settled
+        if yaw is not None:
+            self.arbiter.on_message("sensor/imu/attitude", {"roll": 0, "pitch": 0, "yaw": yaw, "tilt": 0})
+        for _ in range(3):
+            self.distance(cm)
+        self.arbiter.tick()
+
+    def test_imu_measures_short_turns_and_completes_the_circle(self):
+        self.arbiter.on_message("map/scan", {"id": "s1", "user": "admin", "ts": NOW})
+        # each step turns only 80 instead of 90 degrees; yaw wraps from +150 to -130
+        yaws = [150, -130, -50, 30, 110]
+        for i, yaw in enumerate(yaws):
+            self.measure_with_yaw(100, yaw)
+            if i < len(yaws) - 1:
+                self.assertEqual(self.maps()[-1]["status"], "scanning")
+                self.finish_turn()
+        result = self.maps()[-1]
+        self.assertEqual(result["status"], "done")
+        self.assertEqual([s["heading_deg"] for s in result["samples"]], [0, 80, 160, 240, 320])
+        self.assertEqual((result["heading_source"], result["turn_deg_measured"]), ("imu", 80))
+        self.assertEqual([t["name"] for t in self.turns()].count("turn left"), 4)
+        progress = [m["progress"] for m in self.maps() if m["status"] == "scanning"]
+        self.assertEqual(progress[-1], [4, 5])        # a fifth stop was needed
+
+    def test_imu_lost_mid_scan_falls_back_to_turn_deg(self):
+        self.arbiter.on_message("map/scan", {"id": "s1", "user": "admin", "ts": NOW})
+        for i, yaw in enumerate((0, 85, None, None)):
+            self.measure_with_yaw(100, yaw)
+            if i < 3:
+                self.finish_turn()
+        result = self.maps()[-1]
+        self.assertEqual(result["status"], "done")
+        self.assertEqual([s["heading_deg"] for s in result["samples"]], [0, 85, 175, 265])
+        self.assertEqual(result["heading_source"], "mixed")
+
+    def test_without_imu_headings_are_steps(self):
+        self.arbiter.on_message("map/scan", {"id": "s1", "user": "admin", "ts": NOW})
+        for i in range(4):
+            self.measure(100)
+            if i < 3:
+                self.finish_turn()
+        result = self.maps()[-1]
+        self.assertEqual((result["heading_source"], result["turn_deg_measured"]), ("steps", None))
+
     def test_waits_for_the_body_to_settle(self):
         self.arbiter.on_message("map/scan", {"id": "s1"})
         for _ in range(3):

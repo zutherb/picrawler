@@ -197,6 +197,8 @@ function showMap(m) {
     if (m.clearest_deg != null) parts.push(`most room at ${Math.round(m.clearest_deg)}°`);
     if (m.objects && m.objects.length) parts.push(`seen: ${[...new Set(m.objects.map((o) => o.label))].join(", ")}`);
     if (!(m.floor && m.floor.length)) parts.push("ultrasonic only (no camera floor data)");
+    if (m.heading_source === "imu") parts.push(`headings from the IMU (${m.turn_deg_measured}° per step)`);
+    else if (m.heading_source === "mixed") parts.push("headings partly from the IMU, partly guessed");
     info.textContent = parts.join(" · ") + ". Only valid where it was scanned.";
   } else if (scanning) {
     info.textContent = "Turning and measuring…";
@@ -211,5 +213,24 @@ document.getElementById("map-scan").addEventListener("click", async () => {
     PC.toast("Scan: " + err.message, true);
   }
 });
+// --- live map (map/world from the mapper, only with an IMU) ---
+const worldPanel = document.getElementById("world-panel");
+const worldCanvas = document.getElementById("world");
+let lastWorld = null;
+
+PC.on("world", (m) => {
+  lastWorld = m;
+  const mapping = m.status === "mapping";
+  worldPanel.hidden = !mapping;
+  if (!mapping) return;
+  PC.drawMap(worldCanvas, m);
+  const minutes = m.since ? Math.round((m.ts - m.since) / 60) : 0;
+  document.getElementById("world-status").textContent =
+    `${Math.round(m.distance_cm / 10) / 10} m walked · ${minutes} min`;
+});
+
 drawMap(null);
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => drawMap(lastMap));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  drawMap(lastMap);
+  if (lastWorld && lastWorld.status === "mapping") PC.drawMap(worldCanvas, lastWorld);
+});

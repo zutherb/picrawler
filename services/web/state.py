@@ -17,7 +17,7 @@ STICK_THRESHOLD = 0.5
 # Latest payload and receipt time of these, for the hardware check (services/web/hardware.py).
 HARDWARE_TOPICS = ("status", "state/battery", "sensor/ultrasonic/status", "sensor/ultrasonic/distance",
                    "sensor/vision/status", "sensor/gamepad/status", "sensor/speech/status", "voice/status",
-                   "display/status", "display/frame")
+                   "display/status", "display/frame", "sensor/imu/status", "sensor/imu/attitude")
 PRUNE_EVERY_S = 3600.0
 MIC_KEEP = 120                    # sensor/speech/level messages kept (about 2 min at 1 Hz)
 
@@ -36,6 +36,7 @@ class LiveState:
         self.vision_mode = "detect"
         self.display_frame = None         # latest OLED picture (display/frame)
         self.local_map = None             # latest scan (map/local)
+        self.world_map = None             # live map while moving (map/world)
         self.facts = {}                   # suffix -> (payload, received), HARDWARE_TOPICS only
         self.mic_levels = collections.deque(maxlen=MIC_KEEP)   # (received, sensor/speech/level)
         self.on_detections = None         # also handed every detection (recorder box track)
@@ -68,6 +69,9 @@ class LiveState:
         elif suffix == "display/frame":
             self.display_frame = payload
             self.push("display", payload)
+        elif suffix == "map/world":
+            self.world_map = payload
+            self.push("world", payload)
         elif suffix == "map/local":
             self.local_map = payload
             self.push("map", payload)

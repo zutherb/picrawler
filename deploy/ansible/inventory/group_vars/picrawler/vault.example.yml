@@ -11,8 +11,10 @@ vault_mqtt_password_sensor_speech: "CHANGE_ME_min_16_chars"
 vault_mqtt_password_agent: "CHANGE_ME_min_16_chars"
 vault_mqtt_password_voice: "CHANGE_ME_min_16_chars"
 vault_mqtt_password_display: "CHANGE_ME_min_16_chars"
-# only with picrawler_imu_enabled: true
-vault_mqtt_password_sensor_imu: "CHANGE_ME_min_16_chars"
+# optional: without it Ansible generates one in credentials/mqtt-mapper
+# vault_mqtt_password_mapper: "CHANGE_ME_min_16_chars"
+# optional: without it Ansible generates one in credentials/mqtt-sensor-imu
+# vault_mqtt_password_sensor_imu: "CHANGE_ME_min_16_chars"
 # optional: without it Ansible generates one in credentials/mqtt-sensor-hat
 # vault_mqtt_password_sensor_hat: "CHANGE_ME_min_16_chars"
 # optional, same for the power button service (credentials/mqtt-power)

@@ -82,6 +82,17 @@
           <span>rings every 50 cm</span>
         </div>
       </section>
+
+      <section class="panel map-panel" id="world-panel" hidden>
+        <div class="row">
+          <h2>Live map</h2>
+          <span class="tag" id="world-status">waiting</span>
+        </div>
+        <canvas id="world" class="local-map" width="480" height="480" aria-label="Live map while the crawler moves"></canvas>
+        <p class="muted small" id="world-info">Drawn while the crawler moves: heading from the IMU, distance
+          from the walking steps. Legs slip, so the position drifts and old parts fade. Up is where it faced
+          when the map started; the dashed line is its path.</p>
+      </section>
     </div>
   </main>
   <script src="/static/app.js"></script>

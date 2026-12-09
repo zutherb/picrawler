@@ -35,6 +35,7 @@ services/         # python -m services.<name> --config x.toml [--fake]; needs Py
   mcp/            # MCP server (Streamable HTTP, aiohttp): agent tools for Claude Code in the LAN; protocol.py (no networking, scopes), auth.py (SHA-256 bearer tokens), app.py (TLS, origin, lockout)
   sensor_speech/  # mic + VAD + whisper-server client; agent/ (World, tools, brains, functiongemma.py = fast command brain, missions.py = pure mission state machines + MissionRunner guardrails, ticked at 5 Hz); voice/ (Piper)
   display/        # OLED: sysinfo.py reads /proc+/sys, render.py draws a 128x64 1-bit image (testable, Pillow); screens.py = other modes, modes.py = which screen (mode button, voice, power countdown)
+  mapper/         # live map while moving (map/world): IMU yaw + walking steps dead reckoning, fading grid; idle without IMU
   power/          # hold the HAT's RST button: cmd/stop sit, then systemctl poweroff (logic.py, own user + polkit rule)
 deploy/ansible/   # Pi provisioning; unit names/configs must match services/; TLS certs from a local CA kept on the control machine (credentials/ca/, tasks/ca.yml)
 tests/            # unittest; tests/fake_robot_hat.py stands in for the hardware; aiohttp/numpy tests skip if missing

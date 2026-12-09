@@ -274,6 +274,8 @@ class WebApp:
         initial = [("status", self.state.snapshot), ("history", recent), ("recording", self.recorder.status)]
         if self.state.local_map is not None:
             initial.append(("map", self.state.local_map))
+        if self.state.world_map is not None:
+            initial.append(("world", self.state.world_map))
         return await self.sse(request, self.hub, initial)
 
     async def sse(self, request, hub, initial=(), queue_size=200):

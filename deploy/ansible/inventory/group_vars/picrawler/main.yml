@@ -10,11 +10,11 @@ picrawler_services_start: true
 picrawler_sensors: >-
   {{ ['ultrasonic', 'gamepad']
      + (['speech'] if picrawler_speech_enabled | default(true) | bool else [])
-     + (['imu'] if picrawler_imu_enabled | default(false) | bool else [])
+     + (['imu'] if picrawler_imu_enabled | default(true) | bool else [])
      + (['hat'] if picrawler_hat_enabled | default(false) | bool else []) }}
 
-# BNO085 IMU (sensor-imu), off until the module is wired; see services/README.md.
-# picrawler_imu_enabled: true
+# BNO085 IMU (sensor-imu): on by default, the service detects the module itself;
+# false keeps it off entirely. See services/README.md.
 
 # Robot HAT buttons and LED (sensor-hat): USR stops, the LED shows the state;
 # with it picrawler-power: hold RST 3 s to sit down and power off, a short
@@ -43,11 +43,17 @@ picrawler_bluetooth_speaker: "00:E0:4C:5B:0C:4F"
 # MQTT accounts. Passwords come from vault.yml (see vault.example.yml).
 mosquitto_users: >-
   {{ picrawler_mqtt_users
-     + (picrawler_mqtt_users_imu if picrawler_imu_enabled | default(false) | bool else [])
+     + (picrawler_mqtt_users_imu if picrawler_imu_enabled | default(true) | bool else [])
      + (picrawler_mqtt_users_hat if picrawler_hat_enabled | default(false) | bool else [])
      + (picrawler_mqtt_users_power if picrawler_hat_enabled | default(false) | bool else [])
      + (picrawler_mqtt_users_mcp if picrawler_mcp_enabled | default(false) | bool else [])
-     + (picrawler_mqtt_users_cli if picrawler_cli_enabled | default(true) | bool else []) }}
+     + (picrawler_mqtt_users_cli if picrawler_cli_enabled | default(true) | bool else [])
+     + (picrawler_mqtt_users_mapper if picrawler_mapper_enabled | default(true) | bool else []) }}
+picrawler_mqtt_users_mapper:
+  - name: mapper
+    role: mapper
+    password: "{{ vault_mqtt_password_mapper | default(lookup('ansible.builtin.password',
+      playbook_dir ~ '/credentials/mqtt-mapper', length=32, chars=['ascii_letters', 'digits'])) }}"
 picrawler_mqtt_users_cli:
   - name: cli
     role: cli
@@ -64,7 +70,9 @@ picrawler_mqtt_users_imu:
   - name: sensor-imu
     role: sensor
     sensor: imu
-    password: "{{ vault_mqtt_password_sensor_imu }}"
+    # vault value if set, else generated once on the control machine (credentials/)
+    password: "{{ vault_mqtt_password_sensor_imu | default(lookup('ansible.builtin.password',
+      playbook_dir ~ '/credentials/mqtt-sensor-imu', length=32, chars=['ascii_letters', 'digits'])) }}"
 picrawler_mqtt_users_hat:
   - name: sensor-hat
     role: sensor

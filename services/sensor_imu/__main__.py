@@ -14,8 +14,16 @@ The chip's game rotation vector is used: gyro + accelerometer, no
 magnetometer, because the servo motors next to it would bend a compass
 heading. Roll and pitch are absolute (gravity), yaw is relative to the
 start of the service and drifts slowly.
+
+Hardware detection: the service runs whether or not a module is wired.
+It looks for a BNO08x on the configured I2C bus(es) at 0x4A and 0x4B
+(address = "auto", the default) and, while none answers, publishes the
+status "absent" and looks again every PROBE_EVERY_S, so plugging one in
+needs no deploy, only a few seconds.
 """
+import fcntl
 import math
+import os
 import signal
 import threading
 import time
@@ -28,6 +36,42 @@ from .attitude import Attitude, axis_angle, multiply
 TOPIC = "sensor/imu/attitude"
 REINIT_AFTER = 5            # consecutive read errors before resetting the chip
 REINIT_WAIT_S = 1.0
+PROBE_EVERY_S = 30.0
+BNO08X_ADDRESSES = (0x4A, 0x4B)     # 0x4B with the DI/ADR pad bridged
+I2C_SLAVE = 0x0703                  # linux/i2c-dev.h
+
+
+def i2c_probe(bus, address):
+    """True if a device acknowledges a one-byte read, False if not, None without the bus."""
+    try:
+        fd = os.open("/dev/i2c-%d" % bus, os.O_RDWR)
+    except OSError:
+        return None
+    try:
+        fcntl.ioctl(fd, I2C_SLAVE, address)
+        os.read(fd, 1)
+        return True
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def candidates(sensor_cfg):
+    """[(bus, address)] to look at, from [sensor] bus (int or list) and address ("auto" or one)."""
+    buses = sensor_cfg.get("bus", 1)
+    buses = buses if isinstance(buses, list) else [buses]
+    address = sensor_cfg.get("address", "auto")
+    addresses = BNO08X_ADDRESSES if str(address).lower() == "auto" else (int(str(address), 0),)
+    return [(int(b), a) for b in buses for a in addresses]
+
+
+def find_imu(sensor_cfg, probe=i2c_probe):
+    """(bus, address) of the first device that answers, or None."""
+    for bus, address in candidates(sensor_cfg):
+        if probe(bus, address):
+            return bus, address
+    return None
 
 
 class RealImu:
@@ -72,10 +116,10 @@ class FakeImu:
         pass
 
 
-def open_imu(sensor_cfg, fake):
+def open_imu(found, fake):
     if fake:
         return FakeImu()
-    return RealImu(sensor_cfg.get("bus", 1), int(str(sensor_cfg.get("address", "0x4A")), 0))
+    return RealImu(*found)
 
 
 def main():
@@ -91,7 +135,10 @@ def main():
     )
 
     bus = Bus(cfg, client_id="picrawler-sensor-imu", status_topic="sensor/imu/status")
-    bus.on_connect = lambda: bus.publish_status("online")
+    state = {"absent": False}
+    # after a broker restart too: say what is true, not just "online"
+    bus.on_connect = lambda: (bus.publish_status("absent", reason="no BNO08x on I2C") if state["absent"]
+                              else bus.publish_status("online"))
 
     stopping = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
@@ -99,13 +146,27 @@ def main():
 
     bus.start()
     imu, errors, healthy = None, 0, True
+    found = None
     print("sensor-imu: publishing at %s Hz%s" % (rate_hz, " (fake)" if args.fake else ""))
     period = 1.0 / rate_hz
     while not stopping.is_set():
         started = time.monotonic()
         try:
             if imu is None:
-                imu = open_imu(sensor_cfg, args.fake)
+                found = (0, 0) if args.fake else find_imu(sensor_cfg)
+                if found is None:
+                    if not state["absent"]:
+                        state["absent"] = True
+                        where = ", ".join("i2c-%d 0x%02x" % c for c in candidates(sensor_cfg))
+                        print("sensor-imu: no BNO08x found (%s), looking again every %.0f s"
+                              % (where, PROBE_EVERY_S), flush=True)
+                        bus.publish_status("absent", reason="no BNO08x on I2C")
+                    stopping.wait(PROBE_EVERY_S)
+                    continue
+                if not args.fake:
+                    print("sensor-imu: BNO08x on i2c-%d at 0x%02x" % found, flush=True)
+                state["absent"], healthy = False, False     # "online" once the first reading is in
+                imu = open_imu(found, args.fake)
             quat, gyro, accel = imu.read()
             msg = attitude.message(quat, gyro, accel)
         except Exception as e:

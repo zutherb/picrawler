@@ -197,7 +197,9 @@ def render_status(facts, services, info, components, interfaces, now=None, color
         level = "ok" if active == "active" else "warn" if active in ("activating", "reloading") else "bad"
         mqtt = statuses.get(name)
         note = ""
-        if mqtt and mqtt.get("status") not in (None, "online", "running"):
+        if mqtt and mqtt.get("status") == "absent":
+            note = "  " + paint("no hardware connected", "dim", color)
+        elif mqtt and mqtt.get("status") not in (None, "online", "running"):
             note = "  mqtt: %s" % mqtt.get("status")
         if mqtt and mqtt.get("error"):
             note += "  " + paint(str(mqtt["error"])[:80], "warn", color)

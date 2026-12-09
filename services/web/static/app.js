@@ -32,7 +32,7 @@ const PC = {
 
   connect() {
     const source = new EventSource("/events");
-    for (const event of ["status", "history", "detections", "log", "gamepad", "bluetooth", "agent", "display", "map",
+    for (const event of ["status", "history", "detections", "log", "gamepad", "bluetooth", "agent", "display", "map", "world",
                          "recording", "metrics"]) {
       source.addEventListener(event, (e) => {
         const data = JSON.parse(e.data);
@@ -253,14 +253,32 @@ const PC = {
       ctx.fillText(label, x + 8, y + 4);
       ctx.lineWidth = 1;
     }
-    // the crawler, facing where it faced when the scan started
+    // live map (map/world): where the crawler walked, relative to it (x right, y ahead)
+    const trail = (m && m.trail) || [];
+    if (trail.length > 1) {
+      ctx.strokeStyle = "rgba(255, 197, 85, 0.5)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      trail.forEach(([dx, dy], i) => {
+        const x = center + dx * scale, y = center - dy * scale;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      });
+      ctx.lineTo(center, center);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // the crawler: facing where it faced when the scan started, or its heading on the live map
+    ctx.save();
+    ctx.translate(center, center);
+    ctx.rotate(-((m && m.heading_deg) || 0) * Math.PI / 180);
     ctx.fillStyle = css.getPropertyValue("--accent-1");
     ctx.beginPath();
-    ctx.moveTo(center, center - 11);
-    ctx.lineTo(center - 8, center + 8);
-    ctx.lineTo(center + 8, center + 8);
+    ctx.moveTo(0, -11);
+    ctx.lineTo(-8, 8);
+    ctx.lineTo(8, 8);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
   },
 
   // OLED mirror: 1-bit frame (8 px per byte, MSB = leftmost, 1 = lit).
