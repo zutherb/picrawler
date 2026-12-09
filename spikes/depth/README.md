@@ -52,6 +52,28 @@ Both take 256 x 256 RGB scaled to 0..1 (`--scaling unit`, the default).
 - CPU on an M-series Mac: int8 17 ms, fp16 50 ms. Not the Pi's numbers.
 - The pipeline runs end to end (`bench_depth.py` on NXP's sample image).
 
+## Edge TPU compiler (done on the Mac with podman)
+
+Edge TPU Compiler 14.1 on the unpatched int8 model: 109 of 138 operations
+on the TPU (79 %, below the 90 % target). All five RESIZE_BILINEAR fail
+with "Operation version not supported" (version 3, half_pixel_centers),
+the first one splits the graph and the decoder behind it runs on the CPU
+(13 CONV_2D, 6 ADD, 3 RELU at the high resolutions). Parameters: 7.03 MiB
+cached on the chip, 9.03 MiB streamed from the host per frame.
+
+`patch_resize.py` rewrites the resizes to version 1 (half_pixel_centers
+off). Cost on NXP's sample image: correlation with the fp16 model 0.991
+instead of 0.996. Compiled again: **136 of 138 operations on the TPU
+(98.6 %)**, one subgraph; only QUANTIZE (in) and DEQUANTIZE (out) stay on
+the CPU. Acceptance for the compiler met. Open: 6.97 MiB of parameters
+fit on the chip, 10.78 MiB are streamed over PCIe for every frame, which
+will cost time; the Pi measurement shows how much.
+
+```bash
+python3 -m spikes.depth.patch_resize midas_v2_1_small_quant.tflite midas_v2_1_small_quant_hpc0.tflite
+spikes/depth/compile.sh midas_v2_1_small_quant_hpc0.tflite
+```
+
 ## On the Pi
 
 0. Models: download the two files above to `/var/lib/picrawler/depth/`

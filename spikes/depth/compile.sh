@@ -21,6 +21,11 @@ FILES="LICENSES NOTICE edgetpu_compiler ld-linux-x86-64.so.2 libc++.so.1 libc++a
        libm.so.6 libpthread.so.0 libresolv.so.2 librt.so.1"
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/picrawler/edgetpu-compiler-$COMMIT
 
+sha256() {  # sha256sum (Linux, coreutils), else openssl: a stray shasum can be a broken perl script
+  if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1
+  else openssl dgst -sha256 -r "$1" | cut -d' ' -f1; fi
+}
+
 model=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 dir=$(dirname "$model")
 engine=$(command -v docker || command -v podman || { echo "needs docker or podman" >&2; exit 1; })
@@ -31,8 +36,9 @@ if [ ! -x "$cache/edgetpu_compiler" ]; then
     curl -fsSL -o "$cache.tmp/$f" \
       "https://raw.githubusercontent.com/google-coral/edgetpu/$COMMIT/compiler/x86_64/edgetpu_compiler_bin/$f"
   done
-  echo "$SHA256  $cache.tmp/edgetpu_compiler" | shasum -a 256 -c - >/dev/null \
-    || { echo "edgetpu_compiler checksum mismatch" >&2; rm -rf "$cache.tmp"; exit 1; }
+  got=$(sha256 "$cache.tmp/edgetpu_compiler")
+  [ "$got" = "$SHA256" ] \
+    || { echo "edgetpu_compiler checksum mismatch: $got" >&2; rm -rf "$cache.tmp"; exit 1; }
   chmod +x "$cache.tmp"/*
   mv "$cache.tmp" "$cache"
 fi
