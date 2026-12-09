@@ -68,6 +68,19 @@
   when: network_country.stdout | trim != network_wifi_country
   changed_when: true
 
+- name: Leave roaming to NetworkManager, not the Wi-Fi firmware
+  # In a mesh (several access points with one SSID) the brcmfmac firmware
+  # roamed on its own and hit authentication timeouts; applies at the next
+  # boot or driver reload
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/picrawler-brcmfmac.conf
+    content: |
+      # Managed by Ansible (network role)
+      options brcmfmac roamoff={{ 1 if network_firmware_roaming_off | bool else 0 }}
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Look for the hotspot profile
   ansible.builtin.command: nmcli -t -f NAME connection show
   register: network_profiles
@@ -114,6 +127,32 @@
   when: item.ssid not in network_profiles.stdout_lines
   changed_when: true
   no_log: true
+
+- name: List the Wi-Fi client profiles (also those from Raspberry Pi Imager)
+  ansible.builtin.shell: >-
+    set -o pipefail;
+    nmcli -t -f NAME,TYPE connection show | awk -F: '$2 == "802-11-wireless" {print $1}'
+    | grep -vxF '{{ network_hotspot_profile }}' || true
+  args:
+    executable: /bin/bash
+  register: network_client_profiles
+  changed_when: false
+
+- name: Read the band of the Wi-Fi client profiles
+  ansible.builtin.command: nmcli -g 802-11-wireless.band connection show "{{ item }}"
+  loop: "{{ network_client_profiles.stdout_lines }}"
+  register: network_client_bands
+  changed_when: false
+
+- name: Pin the Wi-Fi client profiles to a band
+  # bg: the Pi's BCM43455 timed out on most 5 GHz logins to a WPA2/WPA3
+  # FRITZ!Box mesh (28-75 s per connect), 2.4 GHz took 3-4 s
+  ansible.builtin.command: nmcli connection modify "{{ item.item }}" 802-11-wireless.band "{{ network_client_band }}"
+  loop: "{{ network_client_bands.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stdout | trim != network_client_band
+  changed_when: true
 
 - name: Create the script directory
   ansible.builtin.file:

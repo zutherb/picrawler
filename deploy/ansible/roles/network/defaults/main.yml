@@ -14,6 +14,12 @@ network_retry_s: 600          # idle hotspot: look for known networks this often
 network_stuck_s: 60           # connected, but the gateway silent this long: reset the radio
 network_status_file: /run/picrawler/network.json
 network_script_dir: /usr/local/lib/picrawler
+# Band of every Wi-Fi client profile: "bg" (2.4 GHz), "a" (5 GHz) or "" (any).
+# 2.4 GHz because 5 GHz logins kept timing out on the Pi's Wi-Fi chip.
+network_client_band: bg
+# brcmfmac roamoff=1: NetworkManager picks the access point, not the chip
+# firmware (it roamed into authentication timeouts in a mesh)
+network_firmware_roaming_off: true
 # Optional client networks to add, e.g. [{ssid: Home, psk: "{{ vault_wifi_home }}", priority: 10}].
 # Networks set up with Raspberry Pi Imager are kept as they are.
 network_wifi_networks: []
