@@ -150,9 +150,11 @@ picrawler_display_services:
     stop_timeout: 5
 
 # Live map while moving (services.mapper). Idle until the IMU sends yaw,
-# so it follows the IMU switch. step_cm: body travel per walking step
-# (gait: 4.5 cm without slip); measure a 10-step walk and put the real
-# value here. step_s: seconds per step at speed 100.
+# so it follows the IMU switch. step_cm: body travel per walking step to
+# start with (gait: 4.5 cm without slip); the mapper learns the real value
+# from walks toward a wall and from the camera's floor motion, shown on the
+# Remote page (put it here so a restart starts from it). step_s: seconds
+# per step at speed 100.
 picrawler_mapper_enabled: "{{ picrawler_imu_enabled }}"
 picrawler_mapper_step_cm: 4.5
 picrawler_mapper_step_s: 0.5

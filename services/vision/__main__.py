@@ -5,7 +5,8 @@
 Streams MJPEG on 127.0.0.1 (the web service proxies it with login) and
 publishes facts under sensor/vision/*: detections (with bearing and floor
 distance per object) and, independent of the mode, the free floor ahead
-(sensor/vision/floor). Modes: detect, off. pose and imprint are planned
+(sensor/vision/floor) and how far the floor moved between frames
+(sensor/vision/flow, flow.py: odometry for the mapper). Modes: detect, off. pose and imprint are planned
 (docs/target-architecture.md, section 7).
 
 Faces are blurred in the stream before encoding, in every mode, while
@@ -63,6 +64,11 @@ class Vision:
         self.floor_bins = floor_cfg.get("bins", 24)
         self.floor_max_cm = floor_cfg.get("max_cm", 150.0)
         self._floor_at = 0.0
+        # floor motion between frames (flow.py), the mapper's odometry; needs numpy only
+        self.flow_enabled = floor_cfg.get("flow", True)
+        self.flow_every_s = 1.0 / floor_cfg.get("flow_rate_hz", 5.0)
+        self._flow = None
+        self._flow_at = 0.0
         self._geometry_cfg = geometry_cfg or {}
         self._geometry = None             # built for the first frame's size
         privacy_cfg = privacy_cfg or {}
@@ -216,6 +222,18 @@ class Vision:
             "near_cm": round(geometry.nearest_floor_cm() or 0, 1),
             "bands": [{"bearing_deg": b, "cm": cm} for b, cm in bands]})
 
+    def publish_flow(self, rgb):
+        now = time.monotonic()
+        if not self.flow_enabled or rgb is None or now - self._flow_at < self.flow_every_s:
+            return
+        self._flow_at = now
+        if self._flow is None:
+            from .flow import FloorFlow
+            self._flow = FloorFlow()
+        moved = self._flow.feed(rgb, self.geometry(rgb), now)
+        if moved is not None:
+            self.bus.publish("sensor/vision/flow", dict(moved, frame_ts=time.time()))
+
     def run_inference(self, stopping):
         while not stopping.is_set():
             rgb = self.camera.capture_lores()
@@ -223,6 +241,10 @@ class Vision:
                 self.publish_floor(rgb)
             except Exception as e:      # a bad frame must not stop detection
                 self.error = "floor estimate failed: %s" % e
+            try:
+                self.publish_flow(rgb)
+            except Exception as e:
+                self.error = "floor flow failed: %s" % e
             self.detect_faces(rgb)
             with self._lock:
                 detector = self.detector if self.mode == "detect" else None

@@ -227,6 +227,12 @@ PC.on("world", (m) => {
   const minutes = m.since ? Math.round((m.ts - m.since) / 60) : 0;
   document.getElementById("world-status").textContent =
     `${Math.round(m.distance_cm / 10) / 10} m walked · ${minutes} min`;
+  const c = m.corrections || {};
+  const fixes = (c.ultrasonic || 0) + (c.flow || 0) + (c.scan || 0);
+  document.getElementById("world-info").textContent =
+    `Step ${m.step_cm} cm (learned) · ${fixes} position fixes (wall ${c.ultrasonic || 0}, floor ${c.flow || 0}, ` +
+    `scan ${c.scan || 0}) · IMU drift ${m.yaw_bias_deg_s}°/s. Up is where it faced when the map started; ` +
+    "the dashed line is its path.";
 });
 
 drawMap(null);

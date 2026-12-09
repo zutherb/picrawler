@@ -1,4 +1,5 @@
 """Live map: dead reckoning from IMU yaw and walking commands, fading grid."""
+import math
 import unittest
 
 from services.mapper.logic import DeadReckoning, Grid, WorldMapper
@@ -139,7 +140,7 @@ class WorldMapperTest(unittest.TestCase):
         self.mapper.on_message("sensor/imu/status", {"status": "offline"})
         self.mapper.on_message("sensor/imu/status", {"status": "online"})
         self.assertEqual(self.mapper.grid.cells, {})
-        self.assertIsNone(self.mapper.pose.yaw0)
+        self.assertIsNone(self.mapper.pose.last_yaw)
 
     def test_imu_lost_pauses(self):
         self.yaw(0.0)
@@ -147,6 +148,103 @@ class WorldMapperTest(unittest.TestCase):
         self.mono.t += 6
         self.mapper.tick()
         self.assertEqual([m["status"] for m in self.maps()], ["mapping", "waiting_imu"])
+
+
+class CorrectionTest(unittest.TestCase):
+
+    def setUp(self):
+        self.sent = []
+        self.mono = Clock(100.0)
+        self.mapper = WorldMapper(lambda *m: self.sent.append(m), {"step_cm": 4.5, "step_s": 0.5},
+                                  mono=self.mono, wall=Clock(1_762_900_000.0))
+        self.yaw(0.0)
+
+    def yaw(self, yaw):
+        self.mapper.on_message("sensor/imu/attitude", {"yaw": yaw, "tilt": 0.0})
+
+    def walk(self, during, steps=10, name="forward", cmd_id="w"):
+        """Walk for 1 s; during(t) is called every 0.1 s and may send readings."""
+        m = self.mapper
+        m.on_message("cmd/action", {"id": cmd_id, "name": name, "steps": steps, "speed": 100})
+        m.on_message("state/motion", {"status": "running", "command_id": cmd_id})
+        for k in range(11):
+            during(k / 10.0)
+            if k < 10:
+                self.mono.t += 0.1
+                self.yaw(0.0)
+        m.on_message("state/motion", {"status": "idle", "command_id": cmd_id})
+
+    def test_echo_toward_a_wall_measures_the_walk_and_learns_the_step(self):
+        # counted 45 cm, but the wall came only 30 cm closer: the legs slipped
+        self.walk(lambda t: self.mapper.on_message("sensor/ultrasonic/distance", {"cm": 120.0 - 30.0 * t}))
+        p = self.mapper.pose
+        self.assertAlmostEqual(p.y, 30.0, places=3)
+        self.assertAlmostEqual(p.step_cm, 4.5 + 0.3 * (3.0 - 4.5), places=3)
+        self.assertEqual(self.mapper.corrections["ultrasonic"], 1)
+
+    def test_backward_away_from_a_wall(self):
+        self.walk(lambda t: self.mapper.on_message("sensor/ultrasonic/distance", {"cm": 60.0 + 36.0 * t}),
+                  name="backward")
+        self.assertAlmostEqual(self.mapper.pose.y, -36.0, places=3)
+
+    def test_floor_flow_when_there_is_no_wall(self):
+        def during(t):
+            self.mapper.on_message("sensor/ultrasonic/distance", {"cm": None})
+            if t > 0:
+                self.mapper.on_message("sensor/vision/flow", {"ahead_cm": 3.6, "right_cm": 0.1,
+                                                              "quality": 0.5, "dt_s": 0.1})
+        self.walk(during)
+        self.assertAlmostEqual(self.mapper.pose.y, 36.0, places=3)
+        self.assertEqual(self.mapper.corrections["flow"], 1)
+
+    def test_weak_flow_and_wobbly_echoes_change_nothing(self):
+        def during(t):
+            self.mapper.on_message("sensor/ultrasonic/distance", {"cm": 100.0 + (8 if int(t * 10) % 2 else -8)})
+            self.mapper.on_message("sensor/vision/flow", {"ahead_cm": 9.0, "quality": 0.05, "dt_s": 0.1})
+        self.walk(during)
+        self.assertAlmostEqual(self.mapper.pose.y, 45.0, places=3)
+        self.assertEqual(self.mapper.pose.step_cm, 4.5)
+
+    def test_implausible_measurement_is_rejected(self):
+        self.walk(lambda t: self.mapper.on_message("sensor/ultrasonic/distance", {"cm": 120.0 - 100.0 * t}))
+        self.assertAlmostEqual(self.mapper.pose.y, 45.0, places=3)
+        self.assertEqual(self.mapper.corrections["rejected"], 1)
+
+    def test_drift_learned_while_standing_still(self):
+        m = self.mapper
+        m.on_message("state/motion", {"status": "idle", "command_id": None})
+        self.mono.t += 2.0
+        for _ in range(200):                  # standing: the IMU creeps 0.2 deg/s
+            self.mono.t += 0.1
+            self.yaw(m.pose.last_yaw + 0.02)
+        self.assertEqual(m.pose.heading, 0.0)                     # held while still
+        self.assertAlmostEqual(m.pose.bias, 0.2, places=2)
+        m.on_message("cmd/action", {"id": "t", "name": "turn left", "steps": 1})
+        m.on_message("state/motion", {"status": "running", "command_id": "t"})
+        start = m.pose.last_yaw
+        for _ in range(10):                   # a real 30 degree turn in 1 s, plus the same creep
+            self.mono.t += 0.1
+            self.yaw(m.pose.last_yaw + 3.02)
+        self.assertAlmostEqual(m.pose.last_yaw - start, 30.2, places=3)
+        self.assertAlmostEqual(m.pose.heading, 30.0, delta=0.1)   # the creep is taken out
+
+    def test_scan_fitted_against_the_old_map(self):
+        m = self.mapper
+        for i in range(-12, 12):              # a wall known from before: cells 102.5 cm ahead
+            m.grid.cells[(i, 20)] = 2.0
+        # the crawler believes it is at (0, 0) but walked 10 cm further: the wall is 92.5 cm away
+        m.on_message("map/local", {"status": "scanning", "samples": []})
+        samples = [{"heading_deg": h, "cm": 92.5 / math.cos(math.radians(h))} for h in range(-30, 31, 5)]
+        m.on_message("map/local", {"status": "done", "samples": samples, "floor": []})
+        self.assertAlmostEqual(m.pose.y, 10.0)
+        self.assertAlmostEqual(m.pose.x, 0.0)
+        self.assertEqual(m.corrections["scan"], 1)
+
+    def test_first_scan_has_nothing_to_fit(self):
+        m = self.mapper
+        m.on_message("map/local", {"status": "scanning", "samples": []})
+        m.on_message("map/local", {"status": "done", "samples": [{"heading_deg": 0, "cm": 50.0}] * 10})
+        self.assertEqual((m.pose.x, m.pose.y, m.corrections["scan"]), (0.0, 0.0, 0))
 
 
 if __name__ == "__main__":

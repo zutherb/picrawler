@@ -18,6 +18,9 @@ enabled = {{ picrawler_vision_floor | to_json }}
 rate_hz = 2
 bins = 24
 max_cm = 150
+# floor motion between frames (sensor/vision/flow), the mapper's odometry
+flow = {{ picrawler_mapper_enabled | bool | to_json }}
+flow_rate_hz = 5
 
 # Camera mounting, see services/vision/geometry.py for how to calibrate.
 [geometry]

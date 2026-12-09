@@ -117,6 +117,8 @@ ACL = {
         (READ, "sensor/imu/status"),
         (READ, "sensor/ultrasonic/distance"),
         (READ, "sensor/vision/floor"),
+        (READ, "sensor/vision/flow"),         # floor motion: walked distance
+        (READ, "map/local"),                  # look-around scans, fitted against the map
         (READ, "state/motion"),
         (READ, "cmd/action"),
         (READ, "event/stop"),

@@ -44,6 +44,15 @@ class CameraGeometry:
         gx, gz = scale * x, scale * forward
         return math.hypot(gx, gz), math.degrees(math.atan2(-gx, gz))
 
+    def pixel(self, right_cm, ahead_cm):
+        """(u, v) of the floor point right_cm to the right and ahead_cm ahead of the camera, or None
+        when it is behind the camera. Inverse of ground()."""
+        zc = self.height_cm * math.sin(self.tilt) + ahead_cm * math.cos(self.tilt)
+        if zc <= 1e-6:
+            return None
+        yc = self.height_cm * math.cos(self.tilt) - ahead_cm * math.sin(self.tilt)
+        return self.cx + self.fx * right_cm / zc, self.cy + self.fy * yc / zc
+
     def nearest_floor_cm(self):
         """Closest floor point visible (bottom row, image center)."""
         hit = self.ground(self.cx, self.height - 0.5)
