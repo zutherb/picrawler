@@ -175,6 +175,22 @@ const PC = {
     }
   },
 
+  // A depth panel that follows sensor/vision/depth: shown while grids arrive, hidden 5 s after they stop.
+  bindDepth(panel, canvas, status) {
+    let last = null, at = 0;
+    const redraw = () => PC.drawDepth(canvas, last && last.status === "ok" ? last : null);
+    PC.on("depth", (d) => {
+      last = d;
+      at = performance.now();
+      panel.hidden = false;
+      redraw();
+      if (status) status.textContent = d.status === "ok"
+        ? `${d.ms} ms · fit ${Math.round(d.fit_rms * 100)} %` : "no floor in view";
+    });
+    setInterval(() => { if (last && performance.now() - at > 5000) panel.hidden = true; }, 1000);
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (last) redraw(); });
+  },
+
   // Camera depth grid (sensor/vision/depth) like a ToF sensor's image: rows x cols cells over the
   // camera's field of view, brighter amber = nearer, red outline = obstacle, cm in each cell.
   drawDepth(canvas, d) {

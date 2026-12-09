@@ -393,8 +393,11 @@ pre.payload.compact { max-height: none; }
   filter: drop-shadow(0 0 6px rgba(160, 220, 255, 0.35));
 }
 
+/* the hidden attribute wins over display rules like .map-panel's grid */
+[hidden] { display: none !important; }
+
 /* --- remote page --- */
-.remote { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
+.remote { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
 @media (max-width: 900px) { .remote { grid-template-columns: 1fr; } }
 .remote-controls { display: grid; gap: 18px; justify-items: center; }
 .remote-controls > .row { justify-self: stretch; }

@@ -29,6 +29,20 @@
         </div>
       </section>
       <div class="side">
+        <section class="panel map-panel">
+          <div class="row">
+            <h2>Map</h2>
+            <span class="tag" id="map-source">no map yet</span>
+          </div>
+          <canvas id="map" class="local-map" width="480" height="480" aria-label="Map around the crawler"></canvas>
+        </section>
+        <section class="panel map-panel" id="depth-panel" hidden>
+          <div class="row">
+            <h2>Depth (camera)</h2>
+            <span class="tag" id="depth-status">waiting</span>
+          </div>
+          <canvas id="depth" class="depth-grid" width="480" height="270" aria-label="Distance grid from the camera"></canvas>
+        </section>
         <section class="panel" id="oled-panel">
           <div class="row">
             <h2>Display</h2>

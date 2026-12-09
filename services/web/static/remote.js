@@ -213,20 +213,9 @@ document.getElementById("map-scan").addEventListener("click", async () => {
     PC.toast("Scan: " + err.message, true);
   }
 });
-// --- depth grid (sensor/vision/depth): a live image, hidden when the vision service sends none ---
-const depthPanel = document.getElementById("depth-panel");
-const depthCanvas = document.getElementById("depth");
-let lastDepth = null, depthAt = 0;
-PC.on("depth", (d) => {
-  lastDepth = d;
-  depthAt = performance.now();
-  depthPanel.hidden = false;
-  const ok = d.status === "ok";
-  PC.drawDepth(depthCanvas, ok ? d : null);
-  document.getElementById("depth-status").textContent = ok
-    ? `${d.ms} ms · fit ${Math.round(d.fit_rms * 100)} %` : "no floor in view";
-});
-setInterval(() => { if (lastDepth && performance.now() - depthAt > 5000) depthPanel.hidden = true; }, 1000);
+// --- depth grid (sensor/vision/depth) ---
+PC.bindDepth(document.getElementById("depth-panel"), document.getElementById("depth"),
+             document.getElementById("depth-status"));
 
 // --- explored room (map/room, retained) ---
 const roomPanel = document.getElementById("room-panel");
@@ -270,6 +259,5 @@ drawMap(null);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   drawMap(lastMap);
   if (lastWorld && lastWorld.status === "mapping") PC.drawMap(worldCanvas, lastWorld);
-  if (lastDepth && lastDepth.status === "ok") PC.drawDepth(depthCanvas, lastDepth);
   if (lastRoom && !roomPanel.hidden) PC.drawMap(roomCanvas, lastRoom);
 });

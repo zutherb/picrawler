@@ -34,6 +34,22 @@ PC.on("detections", (d) => {
   document.getElementById("objects").textContent = labels.length ? labels.join(", ") : "";
 });
 
+// --- map and depth next to the camera ---
+// The live map while the mapper maps (IMU), else the last look-around scan.
+const mapCanvas = document.getElementById("map");
+let worldMap = null, scanMap = null;
+function drawSideMap() {
+  const live = worldMap && worldMap.status === "mapping";
+  PC.drawMap(mapCanvas, live ? worldMap : scanMap);
+  document.getElementById("map-source").textContent = live ? "live" : scanMap ? "last scan" : "no map yet";
+}
+PC.on("world", (m) => { worldMap = m; drawSideMap(); });
+PC.on("map", (m) => { scanMap = m; drawSideMap(); });
+drawSideMap();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawSideMap);
+PC.bindDepth(document.getElementById("depth-panel"), document.getElementById("depth"),
+             document.getElementById("depth-status"));
+
 // --- face blurring (done in the vision service, before the stream leaves the robot) ---
 
 const blur = document.getElementById("blur");
