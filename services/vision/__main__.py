@@ -6,8 +6,10 @@ Streams MJPEG on 127.0.0.1 (the web service proxies it with login) and
 publishes facts under sensor/vision/*: detections (with bearing and floor
 distance per object) and, independent of the mode, the free floor ahead
 (sensor/vision/floor) and how far the floor moved between frames
-(sensor/vision/flow, flow.py: odometry for the mapper). Modes: detect, off. pose and imprint are planned
-(docs/target-architecture.md, section 7).
+(sensor/vision/flow, flow.py: odometry for the mapper). With [depth] on, a
+depth network on the Edge TPU adds an 8 x 8 ToF-like grid
+(sensor/vision/depth, depth.py). Modes: detect, off. pose and imprint are
+planned (docs/target-architecture.md, section 7).
 
 Faces are blurred in the stream before encoding, in every mode, while
 [privacy] blur_faces is on (default); vision/privacy switches it at run
@@ -31,11 +33,12 @@ MODES = ("detect", "off")
 PLANNED_MODES = ("pose", "imprint")
 STATUS_TOPIC = "sensor/vision/status"
 STATUS_EVERY_S = 2.0
+DEPTH_TOPIC = "sensor/vision/depth"      # depth.TOPIC; depth.py needs numpy, imported on demand
 
 
 class Vision:
     def __init__(self, bus, camera, buffer, detector_factory, cfg, floor_cfg=None, geometry_cfg=None,
-                 face_factory=None, privacy_cfg=None, aspect=16 / 9):
+                 face_factory=None, privacy_cfg=None, aspect=16 / 9, depth_factory=None, depth_cfg=None):
         self.bus = bus
         self.camera = camera
         self.buffer = buffer
@@ -71,6 +74,14 @@ class Vision:
         self._flow_at = 0.0
         self._geometry_cfg = geometry_cfg or {}
         self._geometry = None             # built for the first frame's size
+        # depth grid (depth.py): shares the TPU with the detectors, so at a low rate
+        depth_cfg = depth_cfg or {}
+        self.depth_factory = depth_factory
+        self.depth = None
+        self.depth_error = None
+        self.depth_ms = None
+        self.depth_every_s = 1.0 / depth_cfg.get("rate_hz", 2.0)
+        self._depth_at = 0.0
         privacy_cfg = privacy_cfg or {}
         self.face_factory = face_factory
         self.face_detector = None
@@ -131,6 +142,32 @@ class Vision:
             self.face_detector = None
             self.face_error = "no face detector, stream blanked: %s" % e
             print("vision: %s" % self.face_error)
+
+    def load_depth(self):
+        if self.depth_factory is None:
+            return
+        try:
+            self.depth = self.depth_factory()
+            self.depth_error = None
+            print("vision: depth ready (%s)" % self.depth.backend)
+        except (DetectorUnavailable, OSError, ValueError) as e:
+            self.depth = None
+            self.depth_error = "no depth model: %s" % e
+            print("vision: %s" % self.depth_error)
+
+    def publish_depth(self, rgb):
+        now = time.monotonic()
+        if self.depth is None or now - self._depth_at < self.depth_every_s:
+            return
+        if rgb is None and getattr(self.depth, "needs_frames", True):
+            return
+        self._depth_at = now
+        payload = self.depth.estimate(rgb, lambda w, h: CameraGeometry.from_config(self._geometry_cfg, w, h), now)
+        self.depth_ms = payload.get("ms")
+        if self.depth_ms:
+            self.count_inference(self.depth_ms)
+        self.depth_error = None
+        self.bus.publish(DEPTH_TOPIC, payload)
 
     def filter_frame(self, img):
         """Camera thread, every stream frame before encoding."""
@@ -194,12 +231,13 @@ class Vision:
             self.fps = round((frames - self._fps_frames) / (now - self._fps_t), 1)
             self._fps_frames, self._fps_t = frames, now
         self.tpu_load(now)
-        errors = [e for e in (self.error, self.face_error if self.blur.enabled else None) if e]
+        errors = [e for e in (self.error, self.face_error if self.blur.enabled else None, self.depth_error) if e]
         self.bus.publish_status(
             "online", mode=self.mode, tpu=bool(self.detector and self.detector.tpu),
             fps=self.fps, inference_ms=self.inference_ms, face_ms=self.face_ms if self.blur.enabled else None,
             tpu_busy=self.tpu_busy, inferences_hz=self.inferences_hz, error="; ".join(errors) or None,
             blur_faces=self.blur.enabled, faces=self.blur.faces if self.blur.enabled else None,
+            depth=self.depth is not None, depth_ms=self.depth_ms,
         )
 
     # --- inference loop ---
@@ -246,6 +284,10 @@ class Vision:
             except Exception as e:
                 self.error = "floor flow failed: %s" % e
             self.detect_faces(rgb)
+            try:
+                self.publish_depth(rgb)
+            except Exception as e:
+                self.depth_error = "depth failed: %s" % e
             with self._lock:
                 detector = self.detector if self.mode == "detect" else None
             if detector is None:
@@ -277,6 +319,7 @@ def main():
     det_cfg = cfg.get("detect", {})
     stream_cfg = cfg.get("stream", {})
     privacy_cfg = cfg.get("privacy", {})
+    depth_cfg = cfg.get("depth", {})
     size = cam_cfg.get("size", [960, 540])
 
     buffer = FrameBuffer()
@@ -296,9 +339,23 @@ def main():
             def face_factory():
                 return TpuDetector(privacy_cfg["model"], None, privacy_cfg.get("threshold", 0.5), max_objects=20)
 
+    depth_factory = None
+    if depth_cfg.get("enabled", False):
+        grid_cfg = {k: depth_cfg[k] for k in ("rows", "cols", "max_cm") if k in depth_cfg}
+        if args.fake:
+            def depth_factory():
+                from .depth import FakeDepth
+                return FakeDepth(**grid_cfg)
+        elif depth_cfg.get("model"):
+            def depth_factory():
+                from .depth import DepthEstimator, TpuDepth
+                return DepthEstimator(TpuDepth(depth_cfg["model"]), clearance_cm=depth_cfg.get("clearance_cm", 25.0),
+                                      hold_s=depth_cfg.get("hold_s", 2.0), **grid_cfg)
+
     bus = make_bus(cfg, "picrawler-vision", STATUS_TOPIC, fake=args.fake)
     vision = Vision(bus, camera, buffer, factory, cfg.get("vision", {}), cfg.get("floor", {}), cfg.get("geometry", {}),
-                    face_factory=face_factory, privacy_cfg=privacy_cfg, aspect=size[0] / size[1])
+                    face_factory=face_factory, privacy_cfg=privacy_cfg, aspect=size[0] / size[1],
+                    depth_factory=depth_factory, depth_cfg=depth_cfg)
     camera.set_filter(vision.filter_frame)
     bus.subscribe("vision/mode")
     bus.subscribe("vision/privacy")
@@ -314,6 +371,7 @@ def main():
     camera.start()
     server.start()
     vision.set_mode(vision.mode)
+    vision.load_depth()
     bus.start()
     worker = threading.Thread(target=vision.run_inference, args=(stopping,), daemon=True)
     worker.start()

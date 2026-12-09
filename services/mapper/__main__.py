@@ -15,7 +15,7 @@ from .logic import WorldMapper
 
 TICK_S = 0.1
 SUBSCRIPTIONS = ("sensor/imu/attitude", "sensor/imu/status", "sensor/ultrasonic/distance", "sensor/vision/floor",
-                 "sensor/vision/flow", "map/local", "state/motion", "cmd/action", "event/stop")
+                 "sensor/vision/flow", "sensor/vision/depth", "map/local", "state/motion", "cmd/action", "event/stop")
 
 
 def main():

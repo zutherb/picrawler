@@ -49,3 +49,14 @@ hold_s = 0.5     # keep blurring a face this long after it was last seen
 stale_s = 1.0    # blank the stream when face detection stalls this long
 block = 16       # pixel block size
 blur_people = true  # also blur the head end of "person" detections (faces the face model misses)
+
+# Depth grid from the camera (services/vision/depth.py, spike M-V2): MiDaS on
+# the Edge TPU, published as sensor/vision/depth. On when the depth spike's
+# Edge TPU model was built on the control machine (spikes/depth/prepare.sh).
+[depth]
+enabled = {{ picrawler_vision_depth | bool | to_json }}
+model = "{{ picrawler_depth_dir }}/{{ picrawler_depth_edgetpu_src | basename }}"
+rate_hz = {{ picrawler_vision_depth_rate_hz }}
+max_cm = 150.0
+clearance_cm = {{ picrawler_vision_depth_clearance_cm }}  # obstacles higher than this do not block the crawler
+hold_s = 2.0       # keep the last floor fit this long when no floor is in view

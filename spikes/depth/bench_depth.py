@@ -28,7 +28,7 @@ import numpy as np
 from services.vision.floor import floor_mask
 from services.vision.geometry import CameraGeometry
 
-from .depthgrid import camera_rays, fit_scale, forward_cm, grid, metric_depth
+from services.vision.depth import camera_rays, fit_scale, forward_cm, grid, metric_depth
 
 EDGETPU_LIB = "libedgetpu.so.1"
 SNAPSHOT = "http://127.0.0.1:8081/snapshot.jpg"
@@ -165,7 +165,8 @@ def main(argv=None):
     p.add_argument("--model", action="append", default=[], help="TFLite model (repeatable)")
     p.add_argument("--tpu", action="store_true", help="run on the Edge TPU (model must be *_edgetpu.tflite)")
     p.add_argument("--images", nargs="*", default=[])
-    p.add_argument("--rgb", action="store_true", help="feed RGB instead of BGR (NXP's MiDaS expects BGR)")
+    p.add_argument("--channels", choices=("auto", "rgb", "bgr"), default="auto",
+                   help="colour order fed to the model; auto: BGR for NXP's midas_v2_1 files, else RGB")
     p.add_argument("--scaling", choices=("unit", "raw"), default="unit", help="input /255 (unit) or 0..255")
     p.add_argument("--runs", type=int, default=30)
     p.add_argument("--truth-cm", type=float, help="measured distance to what is straight ahead")
@@ -184,7 +185,8 @@ def main(argv=None):
     for path in args.model:
         line = {"model": os.path.basename(path), "device": "edgetpu" if args.tpu else "cpu"}
         try:
-            model = DepthModel(path, args.tpu, bgr=not args.rgb, scaling=args.scaling)
+            bgr = args.channels == "bgr" or (args.channels == "auto" and "midas_v2_1" in os.path.basename(path))
+            model = DepthModel(path, args.tpu, bgr=bgr, scaling=args.scaling)
         except Exception as e:
             print(json.dumps(dict(line, error=str(e))), flush=True)
             continue

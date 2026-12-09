@@ -258,6 +258,41 @@
     - "{{ picrawler_vision_face_model_url }}"
   when: picrawler_vision_download_models | bool
 
+- name: Create the depth spike directory
+  ansible.builtin.file:
+    path: "{{ picrawler_depth_dir }}"
+    state: "{{ 'directory' if picrawler_depth_spike | bool else 'absent' }}"
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0755"
+
+- name: Download the depth spike's CPU models (MiDaS small int8 and fp16)
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "{{ picrawler_depth_dir }}/{{ item.url | basename }}"
+    checksum: "sha256:{{ item.sha256 }}"
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0644"
+  loop: "{{ picrawler_depth_models }}"
+  when: picrawler_depth_spike | bool
+
+- name: Copy the depth spike's Edge TPU model from the control machine
+  ansible.builtin.copy:
+    src: "{{ picrawler_depth_edgetpu_src }}"
+    dest: "{{ picrawler_depth_dir }}/{{ picrawler_depth_edgetpu_src | basename }}"
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0644"
+  when: picrawler_depth_spike | bool and picrawler_depth_edgetpu_src is file
+
+- name: Note that the Edge TPU model for the depth spike is missing
+  ansible.builtin.debug:
+    msg: >-
+      No {{ picrawler_depth_edgetpu_src }}: run spikes/depth/prepare.sh on this
+      machine, then ansible again (scene.sh skips the TPU until then).
+  when: picrawler_depth_spike | bool and picrawler_depth_edgetpu_src is not file
+
 # The web object log lives in {{ picrawler_state_dir }}/web (code default of
 # [log] path in services/web), owned by the web user. The web user is in the
 # picrawler group and only needs to traverse the state directory.

@@ -83,6 +83,16 @@
         </div>
       </section>
 
+      <section class="panel map-panel" id="depth-panel" hidden>
+        <div class="row">
+          <h2>Depth (camera)</h2>
+          <span class="tag" id="depth-status">waiting</span>
+        </div>
+        <canvas id="depth" class="depth-grid" width="480" height="270" aria-label="Distance grid from the camera"></canvas>
+        <p class="muted small" id="depth-info">Distances in cm estimated from the camera image, like a ToF
+          sensor: brighter = nearer, red outline = something standing closer than the floor would be.</p>
+      </section>
+
       <section class="panel map-panel" id="world-panel" hidden>
         <div class="row">
           <h2>Live map</h2>

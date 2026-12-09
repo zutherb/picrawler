@@ -84,6 +84,9 @@ class LiveState:
             self.vision_mode = payload.get("mode", self.vision_mode)
             if payload.get("status") != "online" or payload.get("mode") != "detect":
                 self._handle(self.tracker.close_all())
+        elif suffix == "sensor/vision/depth":
+            if not retain:
+                self.push("depth", payload)
         elif suffix == "sensor/vision/detections":
             if retain:
                 return

@@ -97,6 +97,11 @@ class StoreAndStateTest(unittest.TestCase):
         self.assertEqual([e for e, _ in self.pushed].count("log"), 2)
         self.assertEqual([e for e, _ in self.pushed].count("detections"), 3)
 
+    def test_depth_grid_is_pushed_live_only(self):
+        self.state.on_message("sensor/vision/depth", {"status": "ok", "cm": [[50.0]]})
+        self.state.on_message("sensor/vision/depth", {"status": "ok", "cm": [[60.0]]}, retain=True)
+        self.assertEqual([d for e, d in self.pushed if e == "depth"], [{"status": "ok", "cm": [[50.0]]}])
+
     def test_microphone_levels_are_kept_not_pushed(self):
         self.state.on_message("sensor/speech/level", {"rms_db": -70.0}, retain=True)    # stale, ignored
         self.state.on_message("sensor/speech/level", {"rms_db": -60.0})

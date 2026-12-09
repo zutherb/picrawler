@@ -12,3 +12,4 @@ __pycache__/
 apps/ios/*.xcodeproj/
 apps/ios/build/
 rl_coral/models/
+spikes/depth/results/

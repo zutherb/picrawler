@@ -395,6 +395,26 @@ picrawler_vision_blur_faces: true
 picrawler_vision_face_model_url: https://github.com/google-coral/test_data/raw/master/ssd_mobilenet_v2_face_quant_postprocess_edgetpu.tflite
 picrawler_vision_face_threshold: 0.5
 
+# Spike M-V2 (spikes/depth): MiDaS depth models for the measurement with
+# spikes/depth/scene.sh. CPU models are downloaded on the Pi; the Edge TPU
+# model is built on the control machine (spikes/depth/prepare.sh) and copied
+# when it exists there. false: nothing is installed, the directory is removed.
+picrawler_depth_spike: true
+picrawler_depth_dir: "{{ picrawler_state_dir }}/depth"
+picrawler_depth_models:
+  - url: https://huggingface.co/nxp/midas-v2-imx/resolve/main/assets/quantized_tflite_model/midas_v2_1_small_quant.tflite
+    sha256: a8e71bf6201e5f4af9ef236282672dcb3fc3dd4e4c3d3c22f3786fb919f00a27
+  - url: https://huggingface.co/litert-community/MiDaS-small/resolve/main/midas_small_256_fp16.tflite
+    sha256: bec9bce704789e504ec306196fcb0aabe90fd25c2b9d7db382339741950890ca
+picrawler_depth_edgetpu_src: "{{ lookup('env', 'HOME') }}/.cache/picrawler/depth/midas_v2_1_small_quant_hpc0_edgetpu.tflite"
+# Depth grid in the vision service (sensor/vision/depth, shown on the
+# remote page, drawn into the live map): on when the Edge TPU model exists.
+# It shares the TPU with object detection and face blurring; raise the rate
+# only after checking the detector's frame rate on the System page.
+picrawler_vision_depth: "{{ picrawler_depth_spike | bool and picrawler_depth_edgetpu_src is file }}"
+picrawler_vision_depth_rate_hz: 2.0
+picrawler_vision_depth_clearance_cm: 25.0
+
 # HTTPS certificates for the web UI and the MCP server. With the local CA
 # (default) Ansible keeps a CA on the control machine in picrawler_ca_dir
 # (gitignored, back it up) and signs a server certificate for each service;

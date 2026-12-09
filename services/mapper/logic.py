@@ -25,7 +25,8 @@ Corrections, each only when its own checks pass:
   map from before the scan; a clearly better fit moves the pose.
 
 Grid: world-fixed cells of cell_cm, scores between -LIMIT and +LIMIT.
-Each ultrasonic reading and each camera floor band is drawn from the
+Each ultrasonic reading, each camera floor band and each obstacle column
+of the camera depth grid (sensor/vision/depth) is drawn from the
 current pose as a cone: cells before the echo get freer, the arc at the
 echo gets more occupied. Coordinates: heading 0 = where the crawler faced
 when mapping started, counter-clockwise positive; x to the right of that,
@@ -248,6 +249,7 @@ class WorldMapper:
     DISTANCE_TOPIC = "sensor/ultrasonic/distance"
     FLOOR_TOPIC = "sensor/vision/floor"
     FLOW_TOPIC = "sensor/vision/flow"
+    DEPTH_TOPIC = "sensor/vision/depth"
     SCAN_TOPIC = "map/local"
     MOTION_TOPIC = "state/motion"
     ACTION_TOPIC = "cmd/action"
@@ -286,6 +288,9 @@ class WorldMapper:
         self.tilt_max_deg = float(cfg.get("tilt_max_deg", 25.0))
         self.distance_every_s = float(cfg.get("distance_every_s", 0.2))
         self.floor_every_s = float(cfg.get("floor_every_s", 0.5))
+        # depth grid columns: only obstacles are drawn (the floor bands already clear the floor)
+        self.depth_beam_deg = float(cfg.get("depth_beam_deg", 6.0))
+        self.depth_every_s = float(cfg.get("depth_every_s", 0.5))
         self.trail_len = int(cfg.get("trail", 60))
         self._reset()
         self.yaw_at = None
@@ -302,7 +307,7 @@ class WorldMapper:
         self.pose = DeadReckoning(self.step_cm, self.step_s)
         self.trail = collections.deque(maxlen=self.trail_len)
         self.since = None
-        self._last_distance = self._last_floor = None
+        self._last_distance = self._last_floor = self._last_depth = None
         self._last_range = None               # (t, cm) of the newest echo
         self._walk_ranges = []                # echoes during the running walk
         self._walk_flow = []                  # (dt, ahead_cm) of good flow frames during it
@@ -375,6 +380,20 @@ class WorldMapper:
                 self._walk_flow.append((float(dt), float(ahead)))
         elif suffix == self.SCAN_TOPIC:
             self._on_scan(payload)
+        elif suffix == self.DEPTH_TOPIC and self._usable(now) and payload.get("status") == "ok" \
+                and isinstance(payload.get("columns"), list):
+            if self._last_depth is not None and now - self._last_depth < self.depth_every_s:
+                return
+            self._last_depth = now
+            self.pose.advance(now)
+            for col in payload["columns"]:
+                if not isinstance(col, dict):
+                    continue
+                bearing, cm = col.get("bearing_deg"), col.get("cm")
+                if isinstance(bearing, (int, float)) and isinstance(cm, (int, float)) and not isinstance(cm, bool) \
+                        and 0 < cm <= self.floor_max_cm:
+                    self.grid.cone(self.pose.x, self.pose.y, self.pose.heading + bearing, float(cm),
+                                   self.depth_beam_deg, self.floor_max_cm)
         elif suffix == self.FLOOR_TOPIC and self._usable(now) and isinstance(payload.get("bands"), list):
             if self._last_floor is not None and now - self._last_floor < self.floor_every_s:
                 return

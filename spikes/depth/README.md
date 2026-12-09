@@ -7,7 +7,7 @@ overhangs). The result decides whether `services/vision` gets a depth
 output for the mapper and the body's interlock, or whether a ToF sensor
 is needed after all.
 
-How it works (`depthgrid.py`): MiDaS predicts relative inverse depth, right
+How it works (`services/vision/depth.py`): MiDaS predicts relative inverse depth, right
 up to an unknown scale and offset. The floor fixes both: for floor pixels
 (`services/vision/floor.floor_mask`) the camera geometry
 (`services/vision/geometry.py`) knows the true depth, so a least-squares fit
@@ -76,52 +76,49 @@ spikes/depth/compile.sh midas_v2_1_small_quant_hpc0.tflite
 
 ## On the Pi
 
-0. Models: download the two files above to `/var/lib/picrawler/depth/`
-   (or anywhere). Compile the int8 one on a machine with docker or podman
-   (Google's Coral apt repository is gone; the script fetches the last
-   compiler bundle from GitHub, pinned and checksummed):
+1. On the Mac (once, needs docker or podman and a Python with
+   `ai-edge-litert` and `flatbuffers`): build the Edge TPU model into
+   `~/.cache/picrawler/depth/`.
 
    ```bash
-   spikes/depth/compile.sh midas_v2_1_small_quant.tflite
-   # podman with a dedicated machine:
-   CONTAINER_CONNECTION=picrawler-build spikes/depth/compile.sh midas_v2_1_small_quant.tflite
+   CONTAINER_CONNECTION=picrawler-build PYTHON=/path/to/venv/bin/python spikes/depth/prepare.sh
    ```
 
-   Note the operation summary from `midas_v2_1_small_quant_edgetpu.log`
-   and copy `midas_v2_1_small_quant_edgetpu.tflite` to the Pi.
+2. Ansible (`picrawler_depth_spike: true`, the default for now) downloads
+   the two CPU models to `/var/lib/picrawler/depth/` (pinned sha256) and
+   copies the Edge TPU model from the Mac when step 1 has run.
 
-1. Frames, with the vision service running (it keeps the camera; frames
-   come from its snapshot URL, faces blurred). Put the crawler in front of
-   each scene and measure the distance straight ahead with a tape:
+3. Calibrate the camera geometry first (`picrawler_camera_*`, tape at 30
+   and 60 cm on the floor, see `services/vision/geometry.py`): the floor
+   fit depends on it.
+
+4. Per scene: put the crawler in front of it, measure the distance to what
+   is straight ahead with a tape, then
 
    ```bash
-   cd /opt/picrawler/src
-   sudo -u picrawler /opt/picrawler/venv/bin/python -m spikes.depth.bench_depth --capture 3 \
-       --out /tmp/depth/wall-50
+   sudo /opt/picrawler/src/spikes/depth/scene.sh wall-50 50
+   sudo /opt/picrawler/src/spikes/depth/scene.sh wall-100 100
+   sudo /opt/picrawler/src/spikes/depth/scene.sh chair 60
+   sudo /opt/picrawler/src/spikes/depth/scene.sh table-edge 40
    ```
 
-2. Measure, with the vision service stopped (the Edge TPU serves one
-   process at a time):
+   It takes 3 frames from the running vision service (faces blurred),
+   stops it (the Edge TPU serves one process), runs the Edge TPU model and
+   both CPU models as the service user, and starts vision again, also on
+   error. Results in `/var/lib/picrawler/depth/results/<scene>/`:
+   `results.jsonl` (one line per model: latency, fit, centre cell against
+   the tape) and PNGs (camera frame, depth map amber = near, grid with red
+   obstacle cells).
+
+5. Fetch them for the write-up:
 
    ```bash
-   sudo systemctl stop picrawler-vision
-   PY=/opt/picrawler/venv/bin/python
-   $PY -m spikes.depth.bench_depth --tpu --model midas_v2_1_small_quant_edgetpu.tflite \
-       --images '/tmp/depth/wall-50/*.jpg' --truth-cm 50 --out /tmp/depth/results
-   $PY -m spikes.depth.bench_depth --model midas_small_256_fp16.tflite --model midas_v2_1_small_quant.tflite \
-       --images '/tmp/depth/wall-50/*.jpg' --truth-cm 50 --out /tmp/depth/results
-   sudo systemctl start picrawler-vision
+   rsync -a picrawler:/var/lib/picrawler/depth/results/ spikes/depth/results/
    ```
 
-   Each model prints one JSON line; the PNGs show the camera frame, the
-   depth map (amber = near) and the grid (red = obstacle). Put the JSON
-   lines and a sentence per scene under "Results".
-
-The paths above assume the Ansible layout (`picrawler_src_dir`,
-`picrawler_venv`); check `deploy/ansible/roles/picrawler/defaults/main.yml`
-if yours differ. The camera geometry comes from `/etc/picrawler/vision.toml`;
-calibrate it first (see `services/vision/geometry.py`), the floor fit
-depends on it.
+   Put the JSON lines and a sentence per scene under "Results". When the
+   spike is done, set `picrawler_depth_spike: false`; the next run removes
+   the models.
 
 ## Results
 

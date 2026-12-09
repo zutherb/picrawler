@@ -33,7 +33,7 @@ const PC = {
   connect() {
     const source = new EventSource("/events");
     for (const event of ["status", "history", "detections", "log", "gamepad", "bluetooth", "agent", "display", "map", "world",
-                         "recording", "metrics"]) {
+                         "depth", "recording", "metrics"]) {
       source.addEventListener(event, (e) => {
         const data = JSON.parse(e.data);
         for (const fn of PC.handlers[event] || []) fn(data);
@@ -172,6 +172,40 @@ const PC = {
       ctx.fillRect(x, y, tw, 18);
       ctx.fillStyle = "#000";
       ctx.fillText(text, x + 4, y + 13);
+    }
+  },
+
+  // Camera depth grid (sensor/vision/depth) like a ToF sensor's image: rows x cols cells over the
+  // camera's field of view, brighter amber = nearer, red outline = obstacle, cm in each cell.
+  drawDepth(canvas, d) {
+    const ctx = canvas.getContext("2d");
+    const css = getComputedStyle(document.documentElement);
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = css.getPropertyValue("--bg-deep-2");
+    ctx.fillRect(0, 0, w, h);
+    if (!d || !d.cm) return;
+    const rows = d.rows || d.cm.length, cols = d.cols || (d.cm[0] || []).length;
+    const cw = w / cols, ch = h / rows, max = d.max_cm || 150;
+    ctx.font = "12px " + css.getPropertyValue("--font-mono");
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cm = d.cm[r][c];
+        const x = c * cw, y = r * ch;
+        if (cm != null) {
+          const near = Math.max(0, Math.min(1, 1 - cm / max));
+          ctx.fillStyle = `rgba(255, 176, 32, ${0.08 + 0.85 * near})`;      // --accent-1 #FFB020
+          ctx.fillRect(x + 1, y + 1, cw - 2, ch - 2);
+          ctx.fillStyle = near > 0.55 ? "#14161D" : "#C9CCD6";
+          ctx.fillText(String(Math.round(cm)), x + cw / 2, y + ch / 2);
+        }
+        if (d.obstacle && d.obstacle[r][c]) {
+          ctx.strokeStyle = css.getPropertyValue("--bad");
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 2, y + 2, cw - 4, ch - 4);
+        }
+      }
     }
   },
 

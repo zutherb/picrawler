@@ -127,6 +127,18 @@ class WorldMapperTest(unittest.TestCase):
         self.assertEqual(m["grid"][25][30], "#")
         self.assertEqual(self.sent[-1][2:], (0, True))                # retained
 
+    def test_depth_obstacles_are_drawn_free_columns_are_not(self):
+        self.yaw(0.0)
+        self.mapper.on_message("sensor/vision/depth", {
+            "status": "ok", "columns": [{"bearing_deg": 0.0, "cm": 52.0}, {"bearing_deg": 20.0, "cm": None}]})
+        occupied = sorted(k for k, v in self.mapper.grid.cells.items() if v > 0)
+        self.assertIn((0, 10), occupied)                               # 50-55 cm straight ahead
+        self.assertEqual({y for _, y in occupied}, {10})               # nothing from the free column
+        self.mapper.on_message("sensor/vision/depth", {"status": "no_floor", "columns": [{"bearing_deg": 0, "cm": 30}]})
+        self.mono.t += 1
+        self.mapper.on_message("sensor/vision/depth", {"status": "no_floor", "columns": [{"bearing_deg": 0, "cm": 30}]})
+        self.assertEqual(sorted(k for k, v in self.mapper.grid.cells.items() if v > 0), occupied)
+
     def test_tipped_over_draws_nothing(self):
         self.yaw(0.0, tilt=60.0)
         self.mapper.on_message("sensor/ultrasonic/distance", {"cm": 40.0})

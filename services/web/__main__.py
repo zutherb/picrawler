@@ -168,6 +168,18 @@ class FakeFeed:
                                              "inference_ms": 9.1, "error": error,
                                              "blur_faces": self.blur_faces, "faces": 1 if self.blur_faces else None})
 
+    def fake_depth(self):
+        """The vision service's fake depth grid (needs numpy, skipped without)."""
+        if getattr(self, "_depth", None) is None:
+            try:
+                from services.vision.depth import FakeDepth
+            except ImportError:
+                self._depth = False
+                return
+            self._depth = FakeDepth()
+        if self._depth:
+            self.inject("sensor/vision/depth", self._depth.estimate(None, None, time.monotonic()))
+
     def display_frame(self, t):
         try:
             from services.display.render import frame_payload, render
@@ -210,6 +222,7 @@ class FakeFeed:
             if t % 5 == 0:
                 if demo is None:
                     self.inject("sensor/ultrasonic/distance", {"cm": round(40 + 25 * random.random(), 1)})
+                    self.fake_depth()
                 self.inject("sensor/gamepad/state", {"x": 0.0, "y": 0.0, "buttons": []})
 
 

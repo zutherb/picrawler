@@ -29,7 +29,7 @@ services/         # python -m services.<name> --config x.toml [--fake]; needs Py
   body/           # BodyAdapter: MQTT <-> executor, watchdog
   arbiter/        # Arbiter: rules, heartbeat, Manual > Scan (scan.py, local map) > AgentGoals > Wander
   sensor_ultrasonic/, sensor_gamepad/, sensor_imu/ (BNO085, attitude.py = pure quaternion math), sensor_hat/ (HAT buttons + status LED, logic.py)
-  vision/         # camera, MJPEG on 127.0.0.1:8081, Edge TPU detector; geometry.py + floor.py (floor edge for the map); privacy.py blurs faces before encoding, fail-closed
+  vision/         # camera, MJPEG on 127.0.0.1:8081, Edge TPU detector; geometry.py + floor.py (floor edge for the map); depth.py (MiDaS on the TPU -> 8x8 ToF-like grid, sensor/vision/depth); privacy.py blurs faces before encoding, fail-closed
   web/            # aiohttp UI: login, SSE, object log, admin (+ hardware.py check), recorder.py (stream -> ffmpeg -> MP4 + box and map track, Videos tab), metrics.py (in-memory history for the System tab), utterances.py (speech archive: listen, label, ZIP export; Speech tab); static/ has no inline JS (CSP); --fake --demo replays rl_coral/demo_kitchen.py
   cli/            # `picrawler` command on the Pi (SSH): status, logs, drive, chat; logic.py is pure, MQTT user "cli"
   mcp/            # MCP server (Streamable HTTP, aiohttp): agent tools for Claude Code in the LAN; protocol.py (no networking, scopes), auth.py (SHA-256 bearer tokens), app.py (TLS, origin, lockout)

@@ -399,6 +399,7 @@ pre.payload.compact { max-height: none; }
 .remote-controls { display: grid; gap: 18px; justify-items: center; }
 .remote-controls > .row { justify-self: stretch; }
 .map-panel { display: grid; gap: 12px; }
+.depth-grid { width: 100%; max-width: 480px; aspect-ratio: 16 / 9; border-radius: 8px; }
 .local-map {
   width: 100%; max-width: 480px; aspect-ratio: 1; justify-self: center;
   border-radius: 12px; border: 1px solid var(--border); background: var(--bg-deep-2);
