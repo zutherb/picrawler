@@ -170,6 +170,7 @@ class Recorder:
         self._encoder = None
         self._current = None          # metadata of the running recording
         self._latest = None
+        self._finished_total = 0      # size of the finished recordings when the running one started
         self._last_frame_at = 0.0
         self._first_frame = None
         self._stop_reason = None
@@ -235,12 +236,14 @@ class Recorder:
 
     def usage(self):
         total = sum(m["size"] for m in self.list())
+        return {"total": total, "free": self._free(), "max_total": int(self.max_total)}
+
+    def _free(self):
         try:
-            free = shutil.disk_usage(self.directory if os.path.isdir(self.directory)
+            return shutil.disk_usage(self.directory if os.path.isdir(self.directory)
                                      else os.path.dirname(self.directory.rstrip("/")) or "/").free
         except OSError:
-            free = None
-        return {"total": total, "free": free, "max_total": int(self.max_total)}
+            return None
 
     def delete(self, rec_id):
         if self.path(rec_id, "mp4") is None:
@@ -249,6 +252,8 @@ class Recorder:
             raise RecorderError(409, "recording is still running")
         if not os.path.exists(self.path(rec_id, "mp4")):
             raise RecorderError(404, "no such recording")
+        if self._current:
+            self._finished_total = max(0, self._finished_total - os.path.getsize(self.path(rec_id, "mp4")))
         for ext in EXTENSIONS:
             try:
                 os.remove(self.path(rec_id, ext))
@@ -335,11 +340,14 @@ class Recorder:
         except (OSError, TypeError, ValueError) as e:
             print("recorder: map track write failed: %s" % e)
 
-    def _storage_problem(self, extra=0):
-        usage = self.usage()
-        if usage["free"] is not None and usage["free"] < self.min_free:
+    def _storage_problem(self, extra=0, total=None):
+        """total: size of the finished recordings if known (saves listing them every second)."""
+        free = self._free()
+        if total is None:
+            total = self.usage()["total"]
+        if free is not None and free < self.min_free:
             return "less than %d MB free" % (self.min_free // MB)
-        if usage["total"] + extra >= self.max_total:
+        if total + extra >= self.max_total:
             return "recordings use their %d MB limit, delete old videos" % (self.max_total // MB)
         return None
 
@@ -378,7 +386,8 @@ class Recorder:
         if self._check_ffmpeg and shutil.which(self.ffmpeg) is None:
             raise RecorderError(503, "ffmpeg is not installed")
         os.makedirs(self.directory, exist_ok=True)
-        problem = self._storage_problem()
+        finished = self.usage()["total"]    # does not change while recording (delete refuses the running one)
+        problem = self._storage_problem(total=finished)
         if problem:
             raise RecorderError(507, "cannot record: %s" % problem)
         rec_id = self._new_id()
@@ -405,6 +414,7 @@ class Recorder:
         self._stop_reason = None
         self._current = {"id": rec_id, "user": user, "started": self.clock(), "frames": 0, "fps": self.fps,
                          "blur_faces": blur_faces, "boxes": 0, "maps": 0}
+        self._finished_total = finished
         self._boxes = open(self.path(rec_id, "boxes"), "w")
         self._boxes_empty = True
         self._map = open(self.path(rec_id, "map"), "w")
@@ -454,7 +464,7 @@ class Recorder:
                     break
                 if now >= next_check:
                     next_check = now + 1.0
-                    problem = self._storage_problem(extra=self.status["size"])
+                    problem = self._storage_problem(extra=self.status["size"], total=self._finished_total)
                     if problem:
                         reason = "storage: %s" % problem
                         break

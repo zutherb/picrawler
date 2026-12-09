@@ -242,6 +242,41 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
             await rec.start("anna")
         self.assertIn("free", str(cm.exception))
 
+    async def test_storage_limit_while_recording_without_listing(self):
+        class GrowingEncoder(FakeEncoder):
+            async def write(self, jpeg):
+                with open(self.path, "ab") as f:
+                    f.write(b"x" * 40)          # 50 fps: 2000 bytes a second
+
+        def make():
+            rec = self.make(max_total_mb=3 / 1024)      # 3 KB
+            rec.encoder_factory = GrowingEncoder
+            return rec
+
+        old = os.path.join(self.dir, "rec", "20260101-000000.mp4")
+        os.makedirs(os.path.dirname(old))
+        with open(old, "wb") as f:
+            f.write(b"x" * 2048)
+        rec = make()
+        await rec.start("anna")
+        calls = []
+        listing = rec.list
+        rec.list = lambda: calls.append(1) or listing()
+        await asyncio.sleep(1.4)                        # 2048 + ~2000 bytes > 3 KB at the check after 1 s
+        self.assertFalse(rec.active)
+        self.assertTrue(rec.last["reason"].startswith("storage"))
+        self.assertEqual(calls, [])
+
+        for name in os.listdir(rec.directory):          # only the old one stays
+            if not name.startswith("20260101-000000"):
+                os.remove(os.path.join(rec.directory, name))
+        rec = make()
+        await rec.start("anna")
+        rec.delete("20260101-000000")                   # frees its 2 KB for the running recording
+        await asyncio.sleep(1.4)
+        self.assertTrue(rec.active)
+        await rec.stop()
+
     async def test_recover_after_crash(self):
         rec = self.make()
         os.makedirs(rec.directory)

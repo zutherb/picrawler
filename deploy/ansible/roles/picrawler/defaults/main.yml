@@ -442,6 +442,9 @@ picrawler_web_recording_max_total_mb: 4096
 picrawler_web_recording_min_free_mb: 1024
 picrawler_web_recording_fps: 15
 picrawler_web_recording_crf: 26          # x264 quality, lower = better and larger
+# x264 speed: superfast/ultrafast need less CPU (the Pi 5 has no H.264
+# encoder) for somewhat larger files
+picrawler_web_recording_preset: veryfast
 picrawler_web_allow_plaintext: false
 # [{name, role: admin|viewer, password_hash}], hash: python -m services.web.hashpw
 picrawler_web_users: []
