@@ -4,7 +4,28 @@ No Prometheus on the Pi: it would cost RAM and SD card writes for one robot.
 For history, run node_exporter here and Prometheus/Grafana elsewhere.
 """
 import os
+import re
 import shutil
+
+
+def parse_throttled(text):
+    """vcgencmd get_throttled -> flags (bits per Raspberry Pi docs), None if unreadable.
+
+    under_voltage: the supply is below about 4.63 V right now (bit 0);
+    throttled: the CPU is throttled now (bit 2); *_since_boot: it happened
+    at least once since the Pi started (bits 16 and 18).
+    """
+    m = re.search(r"throttled=(0x[0-9a-fA-F]+)", text or "")
+    if not m:
+        return None
+    value = int(m.group(1), 16)
+    return {
+        "raw": m.group(1),
+        "under_voltage": bool(value & 0x1),
+        "throttled": bool(value & 0x4),
+        "under_voltage_since_boot": bool(value & 0x10000),
+        "throttled_since_boot": bool(value & 0x40000),
+    }
 
 
 def parse_meminfo(text):

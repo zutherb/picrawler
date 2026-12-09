@@ -163,6 +163,9 @@ def render_status(facts, services, info, components, interfaces, now=None, color
         head += "   " + paint("UNDER-VOLTAGE", "bad", color)
     elif throttled.get("under_voltage_since_boot"):
         head += "   " + paint("under-voltage since boot", "warn", color)
+    power = facts.get("state/power") or {}
+    if power.get("events"):
+        head += "   " + paint("%d supply dips" % power["events"], "warn", color)
     out.append(paint(head, "bold", color))
     out.append("")
     rows = [("Battery", battery_line(facts, color)), ("Motion", motion_line(facts, color))]

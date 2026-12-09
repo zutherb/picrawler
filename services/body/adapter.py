@@ -5,15 +5,18 @@ calls tick() periodically; outgoing messages go through publish().
 See docs/target-architecture.md, sections 4 and 5.
 """
 import collections
+import dataclasses
 import statistics
 import time
 
 from picrawler.executor import Command, Priority
 from services.body.battery import BatteryMonitor
+from services.body.power import PowerWatch
 from services.common import schema
 
 PRIORITY = {"goal": Priority.GOAL, "reflex": Priority.REFLEX}
 COMMAND_TOPICS = ("cmd/action", "cmd/frame", "cmd/stop", "cmd/heartbeat")
+LOW_BLOCKED_ACTIONS = ("dance", "push up", "excited")
 
 
 class Interlock:
@@ -78,8 +81,13 @@ class BodyAdapter:
         self._sat_after_disconnect = False
         battery = cfg.get("battery", {})
         self._battery_present = None
-        self.battery = BatteryMonitor(low_v=battery.get("low_v", 7.0), critical_v=battery.get("critical_v", 6.6),
-                                      hold_s=battery.get("hold_s", 20.0))
+        self.battery = BatteryMonitor(low_v=battery.get("low_v", 7.3), critical_v=battery.get("critical_v", 7.0),
+                                      hold_s=battery.get("hold_s", 20.0), absent_s=battery.get("absent_s", 30.0))
+        # a low battery sags further under fast or heavy moves, until the Pi resets:
+        # cap the speed and refuse the heaviest actions until it is charged
+        self.low_speed_max = battery.get("low_speed_max", 60)
+        self.low_blocked = set(battery.get("low_blocked_actions", LOW_BLOCKED_ACTIONS))
+        self.power = PowerWatch(cfg.get("power", {}).get("repeat_s", 60.0))
         self.interlock = Interlock(cfg.get("interlock", {}), mono)
         self._interlock_stopped = None
 
@@ -140,6 +148,12 @@ class BodyAdapter:
         if self.battery.level == "critical":
             self._reject(suffix, payload, "battery critical, charge first")
             return
+        if self.battery.level == "low":
+            if cmd.kind == "action" and cmd.name in self.low_blocked:
+                self._reject(suffix, payload, "battery low, %s needs too much current" % cmd.name)
+                return
+            if cmd.speed > self.low_speed_max:
+                cmd = dataclasses.replace(cmd, speed=self.low_speed_max)
         if cmd.kind == "action":
             cm = self.interlock.blocks(cmd.name)
             if cm is not None:
@@ -200,6 +214,15 @@ class BodyAdapter:
         if changed == "critical":
             # Sit down before the cells cut out and the robot collapses.
             self.executor.stop(Priority.SAFETY, sit=True)
+
+    def on_power(self, flags):
+        """vcgencmd get_throttled flags (from the power thread)."""
+        state, messages = self.power.feed(flags, self._mono())
+        if state is not None:
+            self.publish("state/power", dict(state, ts=self._wall()), 1, True)
+        for message in messages:
+            print("body: %s" % message, flush=True)
+            self._event("power", message)
 
     # --- outgoing ---
 

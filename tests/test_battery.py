@@ -1,6 +1,9 @@
 import threading
 import unittest
 
+from services.body.power import PowerWatch
+from services.common.metrics import parse_throttled
+
 from services.body.battery import BatteryMonitor, adc_to_volts, percent
 
 
@@ -60,10 +63,16 @@ class BodyBatteryTest(unittest.TestCase):
     def test_battery_gone_replaces_the_stale_state_once(self):
         self.body.on_battery(6.5)
         self.assertTrue(self.sent[-1][1]["present"])
+        start = self.mono.t
         self.body.on_battery(0.0)                               # one odd reading: nothing yet
         self.body.on_battery(6.5)
         self.assertTrue(self.sent[-1][1]["present"])
-        for _ in range(3):
+        for i in range(5):                                      # 0..20 s of zeros: a brown-out, not gone
+            self.mono.t = start + 100 + 5 * i
+            self.body.on_battery(0.0)
+        self.assertFalse([m for m in self.sent if m[0] == "state/battery" and not m[1]["present"]])
+        for i in range(3):                                      # 30 s and more: gone
+            self.mono.t = start + 125 + 5 * i
             self.body.on_battery(0.0)
         gone = [m for m in self.sent if m[0] == "state/battery" and not m[1]["present"]]
         self.assertEqual(len(gone), 1)                          # once, retained
@@ -116,3 +125,82 @@ class ExecutorIoLockTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LowBatteryLimitsTest(unittest.TestCase):
+
+    def setUp(self):
+        from tests.test_body_adapter import Clock, FakeExecutor
+        from services.body.adapter import BodyAdapter
+        self.ex = FakeExecutor()
+        self.sent = []
+        self.mono = Clock(0.0)
+        self.body = BodyAdapter(self.ex, lambda *m: self.sent.append(m), {"battery": {"hold_s": 10}},
+                                wall=Clock(1_762_900_000.0), mono=self.mono)
+        self.body.battery._readings = __import__("collections").deque(maxlen=1)
+
+    def action(self, name, speed):
+        self.n = getattr(self, "n", 0) + 1
+        self.body.on_message("cmd/action", {"id": "c%d" % self.n, "name": name, "speed": speed,
+                                            "ts": 1_762_900_000.0, "priority": "reflex"})
+
+    def test_defaults_raised(self):
+        self.assertEqual((self.body.battery.low_v, self.body.battery.critical_v), (7.3, 7.0))
+
+    def test_low_battery_caps_speed_and_refuses_heavy_actions(self):
+        self.action("forward", 90)
+        self.assertEqual(self.ex.submitted[-1].speed, 90)       # level ok: untouched
+        self.body.on_battery(7.2)
+        self.mono.t = 11
+        self.body.on_battery(7.2)
+        self.assertEqual(self.body.battery.level, "low")
+        self.action("forward", 90)
+        self.assertEqual(self.ex.submitted[-1].speed, 60)
+        self.action("dance", 50)
+        self.assertEqual(self.ex.submitted[-1].name, "forward")
+        reasons = [m[1]["reason"] for m in self.sent if m[0] == "event/rejected"]
+        self.assertEqual(reasons, ["battery low, dance needs too much current"])
+
+    def test_power_flags_become_state_and_events(self):
+        self.body.on_power(parse_throttled("throttled=0x0"))
+        self.body.on_power(parse_throttled("throttled=0x10001"))
+        topics = [m[0] for m in self.sent]
+        self.assertEqual(topics, ["state/power", "state/power", "event/power"])
+        self.assertTrue(self.sent[1][3])                        # retained
+        self.assertEqual(self.sent[1][1]["events"], 1)
+
+
+class PowerWatchTest(unittest.TestCase):
+
+    def flags(self, now=False, boot=False, throttled=False):
+        return {"under_voltage": now, "throttled": throttled,
+                "under_voltage_since_boot": boot or now, "throttled_since_boot": throttled}
+
+    def test_first_reading_reports_state_and_earlier_dips(self):
+        w = PowerWatch()
+        state, messages = w.feed(self.flags(boot=True), 0)
+        self.assertEqual(state["under_voltage_since_boot"], True)
+        self.assertEqual(len(messages), 1)
+        self.assertIn("since boot", messages[0])
+        self.assertEqual(w.feed(self.flags(boot=True), 2), (None, []))
+
+    def test_edges_counted_and_rate_limited(self):
+        w = PowerWatch(repeat_s=60)
+        w.feed(self.flags(), 0)
+        state, messages = w.feed(self.flags(now=True), 2)
+        self.assertEqual((state["events"], len(messages)), (1, 1))
+        _, messages = w.feed(self.flags(boot=True), 4)          # recovered, but too soon to say so
+        self.assertEqual(messages, [])
+        state, messages = w.feed(self.flags(now=True), 6)       # second dip: counted, not repeated
+        self.assertEqual((state["events"], messages), (2, []))
+        w.feed(self.flags(boot=True), 8)
+        _, messages = w.feed(self.flags(now=True), 70)
+        self.assertEqual(messages, ["under-voltage: supply below 4.63 V (3 times so far)"])
+
+    def test_unreadable_is_ignored(self):
+        self.assertEqual(PowerWatch().feed(None, 0), (None, []))
+
+    def test_parse(self):
+        flags = parse_throttled("throttled=0x50005")
+        self.assertTrue(flags["under_voltage"] and flags["throttled"] and flags["under_voltage_since_boot"])
+        self.assertIsNone(parse_throttled("vcgencmd: not found"))

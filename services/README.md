@@ -386,7 +386,11 @@ they run alone. Requires `paho-mqtt>=2`, plus `aiohttp` for the web UI.
   content. Afterwards, lower priorities are locked out for 1 s.
 - Connection to the broker lost → stop, sit down after 5 s.
 - `SIGTERM`/`Ctrl+C` → sit down, `status` = `offline`.
-- Battery below 6.6 V for 20 s → sit down, motion refused until charged.
+- Battery below 7.3 V for 20 s (low) → speed capped at 60, `dance`, `push up`
+  and `excited` refused; below 7.0 V (critical) → sit down, motion refused until
+  charged. A missing battery reading counts as "no battery" only after 30 s.
+- Pi supply: the body reads `vcgencmd get_throttled` every 2 s and reports
+  under-voltage edges on `event/power` (event log, `picrawler status`).
 - The obstacle stop only fires while walking forward (`when_motion`), so the
   crawler can turn or back away from a wall. The body has its own interlock
   for the same case (`[interlock]` in body.toml), so this also holds when

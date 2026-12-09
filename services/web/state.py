@@ -7,7 +7,7 @@ runs on the web server's event loop thread.
 import collections
 import time
 
-LOGGED_EVENTS = ("event/stop", "event/watchdog", "event/rejected", "event/battery")
+LOGGED_EVENTS = ("event/stop", "event/watchdog", "event/rejected", "event/battery", "event/power")
 # Also in the event log (label in brackets): arbiter refusals [rejected], mission
 # ends [mission], MCP calls and lockouts [mcp], services going on- or offline
 # [service], someone taking over by gamepad or web remote [manual], power-off

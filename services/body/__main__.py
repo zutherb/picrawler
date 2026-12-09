@@ -13,6 +13,7 @@ from .adapter import BodyAdapter
 
 TICK_S = 0.1
 BATTERY_EVERY_S = 5.0
+POWER_EVERY_S = 2.0               # vcgencmd get_throttled, a few ms
 
 
 def make_crawler(fake):
@@ -31,6 +32,7 @@ def main():
     from picrawler.executor import MotionExecutor
 
     from .battery import FakeBattery, HatBattery
+    from .power import FakeSupply, Vcgencmd
 
     bus = Bus(cfg, client_id="picrawler-body")
     adapter = None
@@ -68,6 +70,16 @@ def main():
             adapter.on_battery(volts)
 
     threading.Thread(target=watch_battery, name="battery", daemon=True).start()
+
+    supply = FakeSupply() if args.fake else Vcgencmd()
+
+    def watch_power():
+        while True:
+            adapter.on_power(supply.read())
+            if stopping.wait(POWER_EVERY_S):
+                return
+
+    threading.Thread(target=watch_power, name="power", daemon=True).start()
     executor.start()
     bus.start()
     print("body: running, waiting for commands (no movement at start)")

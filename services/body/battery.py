@@ -36,28 +36,30 @@ class BatteryMonitor:
     for `hold_s` before it changes, so a sag while walking does not count.
     """
 
-    def __init__(self, low_v=7.0, critical_v=6.6, hold_s=20.0, window=12, present_min_v=3.0, absent_after=3):
+    def __init__(self, low_v=7.3, critical_v=7.0, hold_s=20.0, window=12, present_min_v=3.0, absent_s=30.0):
         self.low_v = low_v
-        self.absent_after = absent_after    # readings below present_min_v in a row = battery gone
+        # readings below present_min_v for this long = battery gone; shorter
+        # dips (the HAT browning out under servo load, an I2C glitch) keep the last state
+        self.absent_s = absent_s
         self.critical_v = critical_v
         self.hold_s = hold_s
         self.present_min_v = present_min_v
         self._readings = collections.deque(maxlen=window)
         self.level = "ok"
         self._candidate = None      # (level, since)
-        self._absent = 0
+        self._absent_since = None
 
     def feed(self, volts, now):
         """Returns the new level when it changed, else None."""
         if volts is None or volts < self.present_min_v:
-            # no battery on A4 (empty, switched off, or powered by USB only);
-            # a single odd reading keeps the last state
-            self._absent += 1
-            if self._absent >= self.absent_after:
+            # no battery on A4 (empty, switched off, or powered by USB only)
+            if self._absent_since is None:
+                self._absent_since = now
+            if now - self._absent_since >= self.absent_s:
                 self._readings.clear()
                 self._candidate = None
             return None
-        self._absent = 0
+        self._absent_since = None
         self._readings.append(volts)
         raw_level = self._raw_level(self.voltage)
         if raw_level == self.level:

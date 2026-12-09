@@ -9,7 +9,7 @@ import random
 import re
 import time
 
-from services.common.metrics import CpuSampler, read_metrics
+from services.common.metrics import CpuSampler, parse_throttled, read_metrics  # noqa: F401 (tests use system.parse_throttled)
 from services.display.sysinfo import network_status
 
 from .hardware import probe_local
@@ -43,21 +43,6 @@ def parse_show(text):
         if sep:
             values[key] = value
     return values
-
-
-def parse_throttled(text):
-    """vcgencmd get_throttled -> flags (bits per Raspberry Pi docs)."""
-    m = re.search(r"throttled=(0x[0-9a-fA-F]+)", text)
-    if not m:
-        return None
-    value = int(m.group(1), 16)
-    return {
-        "raw": m.group(1),
-        "under_voltage": bool(value & 0x1),
-        "throttled": bool(value & 0x4),
-        "under_voltage_since_boot": bool(value & 0x10000),
-        "throttled_since_boot": bool(value & 0x40000),
-    }
 
 
 class System:
