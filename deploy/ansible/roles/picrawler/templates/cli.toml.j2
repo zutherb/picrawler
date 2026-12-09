@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+# picrawler command line tool (services/cli), run by {{ picrawler_cli_user }} over SSH
+{% set mqtt_user = 'cli' %}
+{% include '_mqtt.toml.j2' %}
+
+[system]
+units = {{ (picrawler_services | map(attribute='name') | map('regex_replace', '^(.*)$', 'picrawler-\\1.service') | list
+            + picrawler_sensors | map('regex_replace', '^(.*)$', 'picrawler-sensor@\\1.service') | list
+            + (['picrawler-netwatch.service'] if network_hotspot_enabled | default(false) | bool else [])) | to_json }}

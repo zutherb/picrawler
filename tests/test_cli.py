@@ -1,0 +1,136 @@
+import io
+import unittest
+from contextlib import redirect_stdout
+from unittest import mock
+
+from services.cli import logic
+from services.cli.__main__ import main, parser
+
+
+def facts(**topics):
+    f = logic.Facts(wall=lambda: 1000.0)
+    for suffix, payload in topics.items():
+        f.on_message(suffix.replace("__", "/"), payload)
+    return f
+
+
+class UnitTest(unittest.TestCase):
+
+    def test_service_names(self):
+        units = ["picrawler-body.service", "picrawler-sensor@hat.service"]
+        self.assertEqual(logic.unit_for("body", units), "picrawler-body.service")
+        self.assertEqual(logic.unit_for("hat", units), "picrawler-sensor@hat.service")
+        self.assertEqual(logic.unit_for("speech"), "picrawler-sensor@speech.service")
+        self.assertEqual(logic.unit_for("web"), "picrawler-web.service")
+        self.assertEqual(logic.unit_for("x.service"), "x.service")
+        self.assertEqual(logic.short_unit("picrawler-sensor@hat.service"), "hat")
+
+
+class StatusTest(unittest.TestCase):
+
+    def render(self, f, services=(), components=(), interfaces=(("wlan0", "192.168.178.58", "-40 dBm"),)):
+        info = {"uptime_s": 3700, "cpu_temp_c": 52.0, "cpu_percent": 12.0,
+                "throttled": {"under_voltage": False, "under_voltage_since_boot": True}}
+        return "\n".join(logic.render_status(f, list(services), info, list(components), list(interfaces),
+                                             now=1000.0, color=False))
+
+    def test_overview(self):
+        f = facts(status={"status": "online"},
+                  state__motion={"status": "running", "name": "forward", "priority": "goal", "queue_len": 0},
+                  state__battery={"present": True, "voltage": 7.31, "percent": 31, "level": "ok"},
+                  sensor__ultrasonic__distance={"cm": 42.0},
+                  sensor__speech__status={"status": "online", "recording": True, "error": "stalled"},
+                  sensor__speech__level={"rms_db": -57.0, "threshold_db": -50.0, "ts": 999.0},
+                  agent__status={"status": "online", "busy": True})
+        text = self.render(f, services=[{"unit": "picrawler-body.service", "active": "active"},
+                                        {"unit": "picrawler-sensor@speech.service", "active": "failed"}],
+                           components=[{"name": "Battery", "status": "ok", "detail": "7.31 V"}])
+        self.assertIn("up 1h01", text)
+        self.assertIn("under-voltage since boot", text)
+        self.assertIn("7.31 V  31 %", text)
+        self.assertIn("running forward (goal)", text)
+        self.assertIn("42 cm", text)
+        self.assertIn("busy", text)
+        self.assertIn("-57 dBFS · speech above -50 · archiving", text)
+        self.assertIn("wlan0  192.168.178.58  -40 dBm", text)
+        self.assertIn("speech       failed", text)
+        self.assertIn("stalled", text)            # the service's own error from its MQTT status
+        self.assertIn("✓ Battery", text)
+
+    def test_missing_battery_and_silent_microphone(self):
+        f = facts(state__battery={"present": False},
+                  sensor__speech__status={"status": "online"},
+                  sensor__speech__level={"rms_db": -60.0, "ts": 900.0})       # 100 s old
+        text = self.render(f, interfaces=())
+        self.assertIn("not detected", text)
+        self.assertIn("no audio from the microphone", text)
+        self.assertIn("body offline", text)
+        self.assertIn("no network interface", text)
+
+    def test_statuses_by_service_name(self):
+        f = facts(status={"status": "online"}, sensor__hat__status={"status": "offline"},
+                  agent__status={"status": "online"})
+        self.assertEqual(sorted(f.statuses()), ["agent", "body", "hat"])
+        self.assertEqual(f.age("status", now=1010.0), 10.0)
+
+
+class DriveTest(unittest.TestCase):
+
+    def test_keys(self):
+        d = logic.Drive(speed=70)
+        self.assertEqual(d.key("w"), ("move", None))
+        self.assertEqual(d.direction, "forward")
+        self.assertEqual(d.payload("cli:me", wall=lambda: 5.0),
+                         {"x": 0.0, "y": -1.0, "speed": 70, "user": "cli:me", "ts": 5.0})   # up is negative
+        d.key("left")
+        self.assertEqual(d.direction, "turn left")
+        self.assertEqual(d.key("+"), ("speed", 80))
+        self.assertEqual(d.key(" "), ("stop", None))
+        self.assertEqual(d.stick, (0.0, 0.0))
+        self.assertEqual(d.key("3"), ("action", "wave"))
+        self.assertEqual(d.payload("cli:me", wall=lambda: 5.0, action="wave")["action"], "wave")
+        self.assertEqual(d.key("?"), (None, None))
+        d.key("d")
+        self.assertEqual(d.key("q"), ("quit", None))
+        self.assertEqual(d.stick, (0.0, 0.0))     # quitting centers the stick
+        for _ in range(12):
+            d.key("-")
+        self.assertEqual(d.speed, 10)
+
+    def test_action_keys_are_arbiter_actions(self):
+        self.assertTrue(set(logic.Drive.ACTION_KEYS.values()) <= set(logic.ACTIONS))
+        from services.arbiter.arbiter import Manual
+        self.assertEqual(logic.ACTIONS, Manual.REMOTE_ACTIONS)
+
+    def test_replies_are_matched_by_source(self):
+        self.assertTrue(logic.reply_for({"source": "cli:me", "text": "ok"}, "cli:me"))
+        self.assertFalse(logic.reply_for({"source": "speech"}, "cli:me"))
+        self.assertFalse(logic.reply_for(None, "cli:me"))
+        with mock.patch.dict("os.environ", {"USER": "picrawler"}, clear=True):
+            self.assertEqual(logic.cli_user(), "cli:picrawler")
+
+
+class CommandTest(unittest.TestCase):
+    """End to end with --fake (NullBus): no broker, no hardware."""
+
+    def run_cli(self, *argv):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            main(["--fake", "--config", "/nonexistent.toml", *argv])
+        return out.getvalue()
+
+    def test_status_ask_do_stop(self):
+        self.assertIn("7.62 V", self.run_cli("status", "--no-hardware"))
+        self.assertIn("(fake) Okay: wie spät ist es", self.run_cli("ask", "wie", "spät", "ist", "es"))
+        self.assertIn("look left sent", self.run_cli("do", "look", "left"))
+        self.assertIn("stop sent (sit down)", self.run_cli("stop", "--sit"))
+        with self.assertRaises(SystemExit):
+            self.run_cli("do", "fly")
+
+    def test_status_is_the_default(self):
+        args = parser().parse_args([])
+        self.assertIsNone(args.command)
+
+
+if __name__ == "__main__":
+    unittest.main()

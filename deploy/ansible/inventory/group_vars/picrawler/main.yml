@@ -46,7 +46,14 @@ mosquitto_users: >-
      + (picrawler_mqtt_users_imu if picrawler_imu_enabled | default(false) | bool else [])
      + (picrawler_mqtt_users_hat if picrawler_hat_enabled | default(false) | bool else [])
      + (picrawler_mqtt_users_power if picrawler_hat_enabled | default(false) | bool else [])
-     + (picrawler_mqtt_users_mcp if picrawler_mcp_enabled | default(false) | bool else []) }}
+     + (picrawler_mqtt_users_mcp if picrawler_mcp_enabled | default(false) | bool else [])
+     + (picrawler_mqtt_users_cli if picrawler_cli_enabled | default(true) | bool else []) }}
+picrawler_mqtt_users_cli:
+  - name: cli
+    role: cli
+    owner: "{{ picrawler_cli_user | default(ansible_user) }}"
+    password: "{{ vault_mqtt_password_cli | default(lookup('ansible.builtin.password',
+      playbook_dir ~ '/credentials/mqtt-cli', length=32, chars=['ascii_letters', 'digits'])) }}"
 picrawler_mqtt_users_mcp:
   - name: mcp
     role: mcp

@@ -134,6 +134,24 @@
     label: "{{ item.dest }}"
   notify: Restart picrawler
 
+- name: Write the command line tool's config
+  ansible.builtin.template:
+    src: cli.toml.j2
+    dest: "{{ picrawler_config_dir }}/cli.toml"
+    owner: root
+    group: "{{ picrawler_cli_user }}"
+    mode: "0640"
+  when: picrawler_cli_enabled | bool
+
+- name: Install the picrawler command
+  ansible.builtin.template:
+    src: picrawler-cli.sh.j2
+    dest: /usr/local/bin/picrawler
+    owner: root
+    group: root
+    mode: "0755"
+  when: picrawler_cli_enabled | bool
+
 - name: Write display config
   ansible.builtin.template:
     src: display.toml.j2

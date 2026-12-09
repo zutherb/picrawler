@@ -20,6 +20,7 @@ this (units from `deploy/ansible`). Background: `docs/target-architecture.md`.
 | `services.voice` | speaks the agent's replies with Piper, on a Bluetooth speaker (BlueALSA) while connected, else the Robot HAT speaker | `voice` |
 | `services.display` | 128x64 I2C OLED with modes switched by a short press of the HAT's RST button: status (Wi-Fi, IP/temperature, Bluetooth, bars for battery, CPU, RAM, SD, NVMe), network (QR code to the web UI), voice (last heard and answered), temperatures, off; the robot with a microphone while the agent listens or thinks; the power-off countdown | `display` (battery, agent, speech, buttons, power state) |
 | `services.power` | hold the HAT's RST button 3 s: stop and sit down, then power the Pi off (its own user, the only one besides the web UI that polkit lets power off) | `power` |
+| `services.cli` | `picrawler` on the Pi for SSH sessions: status (services, hardware, battery, network, microphone), logs, restart, stop, single actions, keyboard driving, chat with the agent, live MQTT; not a service, run by the login user | `cli` |
 | `services.common` | config, MQTT connection, message validation, broker ACL (`topics.py`) | – |
 
 The logic of each service lives in a class without networking
@@ -214,6 +215,30 @@ in the inventory and pair it once (web admin page, Bluetooth). Ansible then
 installs BlueALSA (A2DP source only, no login session needed, PipeWire kept
 away from Bluetooth); the voice plays to `bluealsa:DEV=<mac>` while the
 speaker is connected and falls back to the Robot HAT speaker otherwise.
+
+## Command line tool (on the Pi)
+
+`picrawler` is installed by Ansible for the login user (config
+`/etc/picrawler/cli.toml`, MQTT user `cli`). Over SSH:
+
+```bash
+picrawler                 # status: services, hardware check, battery, network, mic
+picrawler watch           # the same, refreshed every 2 s
+picrawler logs speech -f  # journal of a service (body, arbiter, agent, hat, gamepad, ...)
+picrawler restart speech  # restart a service (sudo)
+picrawler stop --sit      # emergency stop, then sit down
+picrawler do wave         # one action (stand, sit, wave, dance, nod, look left, ...)
+picrawler drive           # WASD/arrows walk (latched), x stand still, space STOP, 1-0 actions, q quit
+picrawler chat            # talk to the agent; --all also shows voice commands
+picrawler ask "was siehst du?"
+picrawler mqtt 'sensor/#' # live messages
+```
+
+Driving uses `remote/state` like the web remote: the arbiter's manual
+mode, the safety stop and the body's obstacle interlock apply, and when
+the tool stops sending (quit, SSH dropped) the arbiter centers the stick
+after 1 s. On the Mac use the MCP server instead. Without a Pi:
+`python3 -m services.cli --fake status`.
 
 ## MCP server
 

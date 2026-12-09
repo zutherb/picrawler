@@ -81,6 +81,16 @@ ACL = {
         (WRITE, "mcp/status"),
         (WRITE, "mcp/event"),            # tool calls and lockouts, for the event log
     ],
+    # picrawler command line tool on the Pi (services/cli, login user over SSH):
+    # reads everything like the web UI, drives like the web remote, may stop
+    # and ask the agent; no cmd/action (that stays with the arbiter)
+    "cli": [
+        (READ, "#"),
+        (WRITE, "cmd/stop"),
+        (WRITE, "remote/state"),
+        (WRITE, "agent/ask"),
+        (WRITE, "cli/status"),
+    ],
     "voice": [
         (READ, "agent/reply"),
         (WRITE, "voice/#"),

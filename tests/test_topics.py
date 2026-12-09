@@ -15,6 +15,7 @@ SERVICES = {
     "agent": ("agent", None),
     "mcp": ("mcp", None),
     "web": ("ui", None),
+    "cli": ("cli", None),
     "voice": ("voice", None),
     "display": ("display", None),
     "power": ("power", None),
@@ -28,7 +29,8 @@ SERVICES = {
 
 
 # Subscriptions built at run time, checked by a dedicated test instead.
-DYNAMIC = {("body", "__main__.py")}         # adapter.topics, see test_body_subscriptions
+DYNAMIC = {("body", "__main__.py"),         # adapter.topics, see test_body_subscriptions
+           ("cli", "__main__.py")}          # Session.publish/start wrap the bus; the callers use constants
 
 
 def constants(tree):

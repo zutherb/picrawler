@@ -183,6 +183,10 @@ picrawler_sensors: []
 
 picrawler_mqtt_host: "127.0.0.1"
 picrawler_mqtt_port: "{{ mosquitto_port | default(1883) }}"
+# `picrawler` on the Pi (services/cli): status, logs, drive, chat over SSH.
+# Its config and MQTT password are readable by this login user only.
+picrawler_cli_enabled: true
+picrawler_cli_user: "{{ ansible_user | default('pi') }}"
 picrawler_mqtt_secret_dir: "{{ mosquitto_client_secret_dir | default('/etc/picrawler/mqtt') }}"
 
 # body.toml (see docs/target-architecture.md, section 9)

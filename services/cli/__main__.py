@@ -1,0 +1,413 @@
+"""picrawler: check and control the robot from a shell on the Pi (e.g. over SSH).
+
+    picrawler [status]          services, hardware, battery, network at a glance
+    picrawler watch             status, refreshed every 2 s
+    picrawler logs body [-f]    journal of a service (body, arbiter, hat, speech, ...)
+    picrawler restart speech    restart a service (sudo)
+    picrawler stop [--sit]      emergency stop
+    picrawler do wave           one action (stand, sit, wave, dance, look left, ...)
+    picrawler drive             drive with the keyboard (WASD/arrows, space = stop)
+    picrawler chat              talk to the robot's agent (LLM)
+    picrawler ask "text"        one question, prints the answer
+    picrawler mqtt [topic ...]  live MQTT messages (all, or matching filters)
+
+Talks to the local broker as MQTT user "cli" (/etc/picrawler/cli.toml).
+Movement goes the same way as the web remote (remote/state to the arbiter),
+so the safety stop and the body's obstacle interlock still apply. For the
+Mac there is the MCP server (services/mcp).
+"""
+import argparse
+import asyncio
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+
+from services.common import config
+from services.common.mqtt import encode, make_bus
+
+from . import logic
+
+DEFAULT_CONFIG = "/etc/picrawler/cli.toml"
+STATUS_TOPIC = "cli/status"
+STOP_TOPIC = "cmd/stop"
+REMOTE_TOPIC = "remote/state"
+ASK_TOPIC = "agent/ask"
+REPLY_TOPIC = "agent/reply"
+SPEECH_TOPIC = "sensor/speech/text"
+ALL_TOPICS = "#"
+DRIVE_TICK_S = 0.2
+DEFAULT_UNITS = ["picrawler-body.service", "picrawler-arbiter.service", "picrawler-agent.service",
+                 "picrawler-vision.service", "picrawler-voice.service", "picrawler-web.service",
+                 "picrawler-display.service", "picrawler-power.service", "picrawler-netwatch.service",
+                 "picrawler-whisper.service", "picrawler-sensor@ultrasonic.service",
+                 "picrawler-sensor@gamepad.service", "picrawler-sensor@hat.service",
+                 "picrawler-sensor@speech.service"]
+
+
+class Session:
+    """Broker connection plus collected facts."""
+
+    def __init__(self, cfg, fake=False):
+        self.cfg = cfg
+        self.fake = fake
+        self.facts = logic.Facts()
+        self.handlers = []
+        self.connected = threading.Event()
+        self.bus = make_bus(cfg, "picrawler-cli-%d" % os.getpid(), STATUS_TOPIC, fake=fake)
+        self.bus.on_message = self._on_message
+        self.bus.on_connect = self.connected.set
+
+    def _on_message(self, suffix, payload, retain):
+        self.facts.on_message(suffix, payload, retain)
+        for handler in list(self.handlers):
+            handler(suffix, payload, retain)
+
+    def start(self, subscribe=(ALL_TOPICS,), timeout=3.0):
+        for topic in subscribe:
+            self.bus.subscribe(topic, qos=0)
+        self.bus.start()
+        if not self.connected.wait(timeout):
+            raise SystemExit("picrawler: MQTT broker not reachable (is mosquitto running?)")
+        if self.fake:
+            demo(self.bus)
+
+    def publish(self, suffix, payload, qos=1):
+        self.bus.publish(suffix, payload, qos, False)
+
+    def close(self):
+        try:
+            self.bus.stop()
+        except Exception:      # noqa: BLE001 - leaving anyway
+            pass
+
+
+def demo(bus):
+    """Plausible facts for --fake on a laptop."""
+    now = time.time()
+    for suffix, payload in (
+            ("status", {"status": "online", "ts": now}),
+            ("state/motion", {"status": "idle", "name": None, "priority": None, "queue_len": 0, "error": None}),
+            ("state/battery", {"present": True, "voltage": 7.62, "percent": 52, "level": "ok", "ts": now}),
+            ("sensor/ultrasonic/status", {"status": "online", "ts": now}),
+            ("sensor/ultrasonic/distance", {"cm": 48.0, "ts": now}),
+            ("sensor/speech/status", {"status": "online", "recording": True, "ts": now}),
+            ("sensor/speech/level", {"rms_db": -58.0, "threshold_db": -50.0, "muted": False, "ts": now}),
+            ("agent/status", {"status": "online", "busy": False, "ts": now})):
+        bus.inject(suffix, payload, retain=True)
+
+
+def load_config(path, fake):
+    if fake and not os.path.exists(path):
+        return {}
+    try:
+        return config.load(path)
+    except PermissionError:
+        raise SystemExit("picrawler: cannot read %s (run as the login user that Ansible set up)" % path)
+    except FileNotFoundError:
+        raise SystemExit("picrawler: %s missing (deploy with Ansible, or try --fake)" % path)
+
+
+def units_of(cfg):
+    return cfg.get("system", {}).get("units") or DEFAULT_UNITS
+
+
+def interfaces():
+    """[(name, ipv4, extra)] for eth0/wlan0 from `ip -br -4 addr` and /proc/net/wireless."""
+    from services.display.sysinfo import network_status, parse_wireless
+    try:
+        out = subprocess.run(["ip", "-br", "-4", "addr"], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    try:
+        with open("/proc/net/wireless") as f:
+            wifi = parse_wireless(f.read())
+    except OSError:
+        wifi = None
+    watcher = network_status() or {}
+    found = []
+    for line in out.splitlines():
+        parts = line.split()
+        if not parts or parts[0] == "lo":
+            continue
+        addr = next((p.split("/")[0] for p in parts[2:] if re.match(r"\d+\.\d+\.\d+\.\d+/", p)), None)
+        extra = []
+        if parts[0] == (wifi[0] if wifi else None):
+            extra.append("%s dBm" % wifi[2])
+        if parts[0] == watcher.get("interface") and watcher.get("mode"):
+            extra.append(str(watcher["mode"]))
+        found.append((parts[0], addr, " · ".join(extra) or None))
+    return found
+
+
+async def gather_system(units, fake, hardware=True):
+    from services.web.hardware import probe_local
+    from services.web.system import FakeSystem, System, _run
+    system = FakeSystem(units) if fake else System(units)
+    services, info = await asyncio.gather(system.services(), system.info())
+    local = await probe_local(_run) if hardware and not fake else {}
+    return services, info, local
+
+
+def status_lines(session, units, color, hardware=True):
+    from services.web.hardware import assess
+    services, info, local = asyncio.run(gather_system(units, session.fake, hardware))
+    components = assess(local, session.facts.latest, time.time()) if hardware else []
+    return logic.render_status(session.facts, services, info, components, [] if session.fake else interfaces(),
+                               color=color, prefix=session.bus.prefix)
+
+
+# --- commands ---
+
+def cmd_status(args, cfg):
+    session = Session(cfg, args.fake)
+    session.start()
+    time.sleep(1.2)            # retained facts arrive at once, the mic level once a second
+    try:
+        print("\n".join(status_lines(session, units_of(cfg), sys.stdout.isatty(), not args.no_hardware)))
+    finally:
+        session.close()
+
+
+def cmd_watch(args, cfg):
+    session = Session(cfg, args.fake)
+    session.start()
+    time.sleep(1.2)
+    try:
+        while True:
+            lines = status_lines(session, units_of(cfg), True, hardware=False)
+            sys.stdout.write("\033[H\033[2J" + "\n".join(lines) + "\n\n(Ctrl-C to quit)\n")
+            sys.stdout.flush()
+            time.sleep(args.interval)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        session.close()
+
+
+def cmd_logs(args, cfg):
+    unit = logic.unit_for(args.service, units_of(cfg))
+    cmd = ["journalctl", "-u", unit, "-n", str(args.lines), "--no-pager", "-o", "short-iso"]
+    if args.follow:
+        cmd.append("-f")
+    os.execvp(cmd[0], cmd)
+
+
+def cmd_restart(args, cfg):
+    unit = logic.unit_for(args.service, units_of(cfg))
+    if unit not in units_of(cfg):
+        raise SystemExit("picrawler: %s is not one of the robot's services" % unit)
+    print("restarting %s ..." % unit)
+    sys.exit(subprocess.call(["sudo", "systemctl", "restart", unit]))
+
+
+def send_stop(session, sit, user):
+    session.publish(STOP_TOPIC, {"id": os.urandom(8).hex(), "sit": sit, "reason": user[:64], "ts": time.time()})
+
+
+def cmd_stop(args, cfg):
+    session = Session(cfg, args.fake)
+    session.start(subscribe=())
+    send_stop(session, args.sit, logic.cli_user())
+    time.sleep(0.3)
+    session.close()
+    print("stop sent%s" % (" (sit down)" if args.sit else ""))
+
+
+def cmd_do(args, cfg):
+    action = " ".join(args.action)
+    if action not in logic.ACTIONS:
+        raise SystemExit("picrawler: unknown action %r; one of: %s" % (action, ", ".join(logic.ACTIONS)))
+    session = Session(cfg, args.fake)
+    session.start(subscribe=())
+    drive = logic.Drive(args.speed)
+    session.publish(REMOTE_TOPIC, drive.payload(logic.cli_user(), action=action), 0)
+    time.sleep(0.3)
+    session.close()
+    print("%s sent to the arbiter" % action)
+
+
+def drive_line(session, drive):
+    battery = session.facts.get("state/battery") or {}
+    distance = (session.facts.get("sensor/ultrasonic/distance") or {}).get("cm")
+    parts = ["%-10s" % drive.direction, "speed %3d" % drive.speed, "body: %s" % logic.motion_line(session.facts, False)]
+    if battery.get("present"):
+        parts.append("battery %s%%" % battery.get("percent", "?"))
+    if isinstance(distance, (int, float)):
+        parts.append("%3.0f cm" % distance)
+    return "  ".join(parts)
+
+
+def cmd_drive(args, cfg):
+    from .term import RawKeys
+    if not sys.stdin.isatty():
+        raise SystemExit("picrawler: drive needs a terminal")
+    session = Session(cfg, args.fake)
+    session.start(subscribe=("status", "state/#", "sensor/ultrasonic/distance"))
+    user = logic.cli_user()
+    drive = logic.Drive(args.speed)
+    print("WASD/arrows: walk (keeps going)   x: stand still   space: STOP   +/-: speed\n"
+          "1 stand 2 sit 3 wave 4 dance 5 nod 6 shake head 7/8 look left/right 9/0 look up/down   q: quit\n")
+    try:
+        with RawKeys() as keys:
+            while True:
+                key = keys.read_key(DRIVE_TICK_S)
+                event, value = drive.key(key) if key else (None, None)
+                if event == "quit":
+                    break
+                if event == "stop":
+                    send_stop(session, False, user)
+                session.publish(REMOTE_TOPIC, drive.payload(user, action=value if event == "action" else None), 0)
+                sys.stdout.write("\r\033[K" + drive_line(session, drive))
+                sys.stdout.flush()
+    finally:
+        drive.stick = (0.0, 0.0)
+        session.publish(REMOTE_TOPIC, drive.payload(user), 0)
+        time.sleep(0.2)
+        session.close()
+        print()
+
+
+def cmd_chat(args, cfg):
+    session = Session(cfg, args.fake)
+    session.start(subscribe=(REPLY_TOPIC, SPEECH_TOPIC))
+    user = logic.cli_user()
+    waiting = threading.Event()
+    clear = "\r\033[K" if sys.stdout.isatty() else ""
+
+    def show(suffix, payload, retain):
+        if retain:
+            return
+        if suffix == REPLY_TOPIC and (args.all or logic.reply_for(payload, user)):
+            mine = logic.reply_for(payload, user)
+            tag = "robot" if mine else "robot (%s)" % payload.get("source", "?")
+            extra = " [%s, %ss]" % (payload.get("brain", "?"), payload.get("seconds", "?")) if args.verbose else ""
+            sys.stdout.write("%s%s: %s%s\n> " % (clear, tag, payload.get("text", ""), extra))
+            sys.stdout.flush()
+            if mine:
+                waiting.set()
+        elif suffix == SPEECH_TOPIC and args.all:
+            sys.stdout.write("%s(heard) %s\n> " % (clear, payload.get("text", "")))
+            sys.stdout.flush()
+
+    session.handlers.append(show)
+    print("Chat with the robot's agent. Commands like \"walk forward\" move it. Empty line or Ctrl-D quits.")
+    try:
+        while True:
+            try:
+                text = input("> ").strip()
+            except EOFError:
+                break
+            if not text:
+                break
+            waiting.clear()
+            session.publish(ASK_TOPIC, {"id": os.urandom(8).hex(), "text": text[:500], "user": user, "ts": time.time()})
+            if args.fake:
+                session.bus.inject(REPLY_TOPIC, {"text": "(fake) Okay: %s" % text, "request": text, "source": user,
+                                                 "brain": "fake", "ts": time.time()})
+            if not waiting.wait(args.timeout):
+                print("(no answer within %ds; is the agent running? picrawler logs agent)" % args.timeout)
+    except KeyboardInterrupt:
+        print()
+    finally:
+        session.close()
+
+
+def cmd_ask(args, cfg):
+    session = Session(cfg, args.fake)
+    session.start(subscribe=(REPLY_TOPIC,))
+    user = logic.cli_user()
+    answer = []
+    done = threading.Event()
+
+    def on_reply(suffix, payload, retain):
+        if suffix == REPLY_TOPIC and not retain and logic.reply_for(payload, user):
+            answer.append(payload)
+            done.set()
+
+    session.handlers.append(on_reply)
+    text = " ".join(args.text)
+    session.publish(ASK_TOPIC, {"id": os.urandom(8).hex(), "text": text[:500], "user": user, "ts": time.time()})
+    if args.fake:
+        session.bus.inject(REPLY_TOPIC, {"text": "(fake) Okay: %s" % text, "source": user, "ts": time.time()})
+    ok = done.wait(args.timeout)
+    session.close()
+    if not ok:
+        raise SystemExit("picrawler: no answer within %ds (picrawler logs agent)" % args.timeout)
+    print(answer[0].get("text", ""))
+
+
+def cmd_mqtt(args, cfg):
+    session = Session(cfg, args.fake)
+    color = sys.stdout.isatty()
+
+    def show(suffix, payload, retain):
+        stamp = time.strftime("%H:%M:%S")
+        flag = " (retained)" if retain else ""
+        print("%s %s%s %s" % (stamp, logic.paint(suffix, "bold", color), flag, encode(payload)[:args.width]),
+              flush=True)
+
+    session.handlers.append(show)
+    session.start(subscribe=args.topics or (ALL_TOPICS,))
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        session.close()
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="picrawler", description="Check and control the PiCrawler from a shell.",
+                                formatter_class=argparse.RawDescriptionHelpFormatter,
+                                epilog="Without a command: status.")
+    p.add_argument("--config", default=DEFAULT_CONFIG, help="default: %(default)s")
+    p.add_argument("--fake", action="store_true", help="no broker (demo facts, for development)")
+    sub = p.add_subparsers(dest="command")
+    s = sub.add_parser("status", help="services, hardware, battery, network")
+    s.add_argument("--no-hardware", action="store_true", help="skip the slower local probes (camera list)")
+    s = sub.add_parser("watch", help="status, refreshed")
+    s.add_argument("-n", "--interval", type=float, default=2.0)
+    s = sub.add_parser("logs", help="journal of a service")
+    s.add_argument("service", help="body, arbiter, agent, vision, web, hat, speech, gamepad, ...")
+    s.add_argument("-f", "--follow", action="store_true")
+    s.add_argument("-n", "--lines", type=int, default=50)
+    s = sub.add_parser("restart", help="restart a service (sudo)")
+    s.add_argument("service")
+    s = sub.add_parser("stop", help="emergency stop")
+    s.add_argument("--sit", action="store_true", help="also sit down")
+    s = sub.add_parser("do", help="one action: %s" % ", ".join(logic.ACTIONS))
+    s.add_argument("action", nargs="+")
+    s.add_argument("--speed", type=int, default=70)
+    s = sub.add_parser("drive", help="drive with the keyboard")
+    s.add_argument("--speed", type=int, default=70)
+    s = sub.add_parser("chat", help="talk to the agent")
+    s.add_argument("--all", action="store_true", help="also show voice commands and their answers")
+    s.add_argument("-v", "--verbose", action="store_true", help="show which brain answered and how long it took")
+    s.add_argument("--timeout", type=int, default=60)
+    s = sub.add_parser("ask", help="one question to the agent")
+    s.add_argument("text", nargs="+")
+    s.add_argument("--timeout", type=int, default=60)
+    s = sub.add_parser("mqtt", help="live MQTT messages")
+    s.add_argument("topics", nargs="*", help="filters relative to crawler/<id>/, e.g. 'sensor/#'")
+    s.add_argument("--width", type=int, default=200, help="cut payloads after this many characters")
+    return p
+
+
+COMMANDS = {"status": cmd_status, "watch": cmd_watch, "logs": cmd_logs, "restart": cmd_restart, "stop": cmd_stop,
+            "do": cmd_do, "drive": cmd_drive, "chat": cmd_chat, "ask": cmd_ask, "mqtt": cmd_mqtt}
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    if args.command is None:
+        args.command, args.no_hardware = "status", False
+    cfg = load_config(args.config, args.fake)
+    COMMANDS[args.command](args, cfg)
+
+
+if __name__ == "__main__":
+    main()

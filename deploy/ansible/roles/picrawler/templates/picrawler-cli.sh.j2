@@ -1,0 +1,4 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# picrawler command line tool: status, logs, drive, chat (services/cli)
+cd {{ picrawler_src_dir }} && exec {{ picrawler_venv }}/bin/python -m services.cli --config {{ picrawler_config_dir }}/cli.toml "$@"
