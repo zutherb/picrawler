@@ -9,7 +9,8 @@ decides what to do, the code does the repetitive part.
 With a MissionRunner, four macro tools start or cancel missions
 (missions.py) and return at once; the agent's tick loop runs them.
 """
-from .missions import FollowMission, PatrolMission, ScanSurroundingsMission, SearchObjectMission, texts
+from .missions import (CalibrateStepMission, FollowMission, PatrolMission, ScanSurroundingsMission, SearchObjectMission,
+                       texts)
 
 MAX_STEPS = 5
 ACTIONS = ("stand", "sit", "wave", "push up", "dance", "look left", "look right", "look up", "look down",
@@ -164,11 +165,15 @@ def build_tools(world, speed=60, log=None, runner=None, language="de"):
         """Walk to the person in view and stop in front of them."""
         return start(FollowMission("person", language, stay=False), "come_here_started")
 
+    def calibrate_step() -> str:
+        """Measure the step length by walking to and from the wall ahead (needs a wall 50 to 150 cm ahead)."""
+        return start(CalibrateStepMission(language), "calibrate_step_started")
+
     def cancel_mission() -> str:
         """Cancel the running mission (scan, search, patrol, follow)."""
         return note(english["cancelled"] if runner.cancel("cancel_mission") else english["no_mission"])
 
-    return tools + [scan_surroundings, search_object, patrol, follow, come_here, cancel_mission]
+    return tools + [scan_surroundings, search_object, patrol, follow, come_here, calibrate_step, cancel_mission]
 
 
 def _string(description, enum=None):
@@ -212,6 +217,8 @@ MISSION_SCHEMAS = [
                     "Runs on its own; returns at once.",
           {"label": _string("Object class to follow, usually person; or cat, dog, ball.")}),
     _tool("come_here", "Walk to the person in view and stop in front of them. Runs on its own; returns at once."),
+    _tool("calibrate_step", "Measure the step length by walking to and from the wall ahead "
+                            "(needs a wall 50 to 150 cm ahead). Runs on its own; returns at once."),
     _tool("cancel_mission", "Cancel the running mission (scan, search, patrol, follow)."),
 ]
 ALL_SCHEMAS = TOOL_SCHEMAS + MISSION_SCHEMAS

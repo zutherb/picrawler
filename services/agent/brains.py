@@ -256,6 +256,7 @@ MISSION_PATTERNS = [
     (re.compile(r"\b(patrouill\w*|dreh eine runde|mach eine runde|lauf eine runde|patrol)\b", re.I), "patrol"),
     (re.compile(r"\b(folge? mir|komm mit|lauf mir nach|geh mir nach|follow me)\b", re.I), "follow"),
     (re.compile(r"\b(komm (?:her|zu mir|mal her)|come here)\b", re.I), "come_here"),
+    (re.compile(r"\b(kalibrier\w*|calibrat\w*)\b", re.I), "calibrate_step"),
 ]
 COMPOUND = re.compile(r"\b(und|dann|danach|anschließend|and|then)\b")
 # "folge dem Ball", "lauf der Katze nach": follow a known object

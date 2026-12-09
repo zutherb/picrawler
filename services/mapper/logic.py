@@ -24,6 +24,21 @@ Corrections, each only when its own checks pass:
   and floor edges are shifted (+-30 cm) and turned (+-10 deg) against the
   map from before the scan; a clearly better fit moves the pose.
 
+Quiet step calibration: around every straight walk of at least
+CAL_MIN_STEPS the echo is averaged while the body stands still, before the
+walk and after it has settled. Standing echoes are far steadier than the
+ones taken while walking, so their difference over the step count is the
+best step length measurement there is; step_cm follows it (CAL_GAIN).
+Needs a flat surface 20-150 cm ahead and nothing more; the calibrate_step
+mission (services/agent) does exactly such walks on request.
+
+Kept across restarts (store.py, on the NVMe): step_cm, the map and the
+places the camera saw (places.py). After a restart the pose starts at zero;
+once the camera recognizes a saved place, the new session is moved into
+the saved map's frame and continues it. Until then the saved map stays as
+it is (replaced only after forget_after_s of mapping without recognition:
+probably a different place).
+
 Grid: world-fixed cells of cell_cm, scores between -LIMIT and +LIMIT.
 Each ultrasonic reading, each camera floor band and each obstacle column
 of the camera depth grid (sensor/vision/depth) is drawn from the
@@ -45,6 +60,9 @@ trail points are relative to the crawler. Without IMU: {"status":
 """
 import collections
 import math
+import statistics
+
+from .places import Places, Recognizer, rigid_transform, valid_descriptor
 
 WALKS = {"forward": 1.0, "backward": -1.0}
 LIMIT = 3.0
@@ -60,6 +78,26 @@ MAX_BIAS_DEG_S = 0.5
 STEP_GAIN = 0.3               # how fast step_cm follows a measured walk
 STEP_RANGE_CM = (1.5, 8.0)
 FLOW_MIN_QUALITY = 0.15       # services/vision/flow.MIN_QUALITY
+# quiet step calibration from standing echoes
+CAL_STILL_S = 1.0             # standing at least this long before the walk
+CAL_SETTLE_S = 0.5            # after the walk: let the body settle
+CAL_WINDOW_S = 1.0            # echoes averaged before and after
+CAL_MIN_READINGS = 3
+CAL_SPREAD_CM = 2.0           # standing echoes further apart than this: not a flat, steady target
+CAL_MIN_STEPS = 3
+CAL_RANGE_CM = (20.0, 150.0)
+CAL_MAX_TURN_DEG = 5.0
+CAL_PLAUSIBLE = (0.5, 2.0)    # measured step / current step_cm
+CAL_GAIN = 0.5
+WIFI_FRESH_S = 120.0          # older Wi-Fi fingerprints are not stored with a place
+
+
+def still_echo(echoes, t0, t1):
+    """Median of the echoes in [t0, t1] if there are enough and they agree, else None."""
+    values = [cm for t, cm in echoes if t0 <= t <= t1]
+    if len(values) < CAL_MIN_READINGS or max(values) - min(values) > CAL_SPREAD_CM:
+        return None
+    return statistics.median(values)
 
 
 def direction(heading_deg):
@@ -254,6 +292,7 @@ class WorldMapper:
     MOTION_TOPIC = "state/motion"
     ACTION_TOPIC = "cmd/action"
     STOP_TOPIC = "event/stop"
+    PLACE_TOPIC = "sensor/vision/place"
     # ultrasonic walk check
     RANGE_MIN_READINGS = 4
     RANGE_MAX_CM = 150.0
@@ -267,9 +306,10 @@ class WorldMapper:
     SCAN_MAX_POINTS = 120
     SCAN_MIN_KNOWN = 8                # occupied cells around the scan in the old map
 
-    def __init__(self, publish, cfg=None, mono=None, wall=None):
+    def __init__(self, publish, cfg=None, mono=None, wall=None, store=None):
         import time
         cfg = cfg or {}
+        self.store = store
         self.publish = publish
         self._mono = mono or time.monotonic
         self._wall = wall or time.time
@@ -292,6 +332,18 @@ class WorldMapper:
         self.depth_beam_deg = float(cfg.get("depth_beam_deg", 6.0))
         self.depth_every_s = float(cfg.get("depth_every_s", 0.5))
         self.trail_len = int(cfg.get("trail", 60))
+        self.save_s = float(cfg.get("save_s", 60.0))
+        self.forget_after_s = float(cfg.get("forget_after_s", 1800.0))
+        self.calibrations = 0
+        self._echoes = collections.deque(maxlen=64)   # (t, cm) of recent echoes, for the quiet calibration
+        self._cal_before = None                # (walk id, standing echo) taken when a walk started
+        self._cal_pending = None               # a finished walk waiting for its standing echo after
+        self._saved = None                     # {"cells", "places"}: the map from before, not yet recognized
+        self._dirty = False
+        self._last_save = None
+        self.relocalized = 0
+        self.wifi, self.wifi_at = None, None
+        self._load()
         self._reset()
         self.yaw_at = None
         self.tilt = 0.0
@@ -303,7 +355,13 @@ class WorldMapper:
         self._waiting_sent = False
 
     def _reset(self):
+        if getattr(self, "grid", None) is not None:
+            self._archive()
         self.grid = Grid(self.cell_cm)
+        self.places = Places()
+        self.recognizer = Recognizer(self._saved["places"]) if self._saved else None
+        self.mapping_since = None              # monotonic start of this session's mapping
+        self.joined = False                    # this session continues the saved map
         self.pose = DeadReckoning(self.step_cm, self.step_s)
         self.trail = collections.deque(maxlen=self.trail_len)
         self.since = None
@@ -330,6 +388,13 @@ class WorldMapper:
         if not isinstance(payload, dict):
             return
         now = self._mono()
+        if suffix == self.DISTANCE_TOPIC and not retain:
+            cm = payload.get("cm")
+            if isinstance(cm, (int, float)) and not isinstance(cm, bool) and cm > 0:
+                self._echoes.append((now, float(cm)))
+        if suffix == self.PLACE_TOPIC and not retain:
+            self._on_place(payload.get("desc"), now)
+            return
         if suffix == self.IMU_STATUS_TOPIC:
             online = payload.get("status") == "online"
             if online and self.imu_online is False:
@@ -413,18 +478,26 @@ class WorldMapper:
 
     def _on_motion(self, payload, now):
         status = payload.get("status")
+        was_still_s = now - self.idle_since if self.motion_status == "idle" and self.idle_since is not None else 0.0
         if status != self.motion_status:
             self.idle_since = now if status == "idle" else None
         self.motion_status = status
         walking = self.pose.walk is not None
         self.pose.on_motion(payload, now)
         if not walking and self.pose.walk is not None:          # a walk started
+            self._cal_pending = None
+            before = still_echo(self._echoes, now - CAL_WINDOW_S, now) if was_still_s >= CAL_STILL_S else None
+            self._cal_before = (self.pose.walk["id"], before) if before is not None else None
             self._walk_ranges = []
             if self._last_range is not None and now - self._last_range[0] <= 0.5:
                 self._walk_ranges.append(self._last_range)
             self._walk_flow = []
         if self.pose.finished is not None:
             walk, self.pose.finished = self.pose.finished, None
+            if self._cal_before and self._cal_before[0] == walk["id"] and walk["clean"] \
+                    and walk["steps"] >= CAL_MIN_STEPS:
+                self._cal_pending = dict(walk, before=self._cal_before[1])
+            self._cal_before = None
             self._correct(walk)
 
     def _correct(self, w):
@@ -469,6 +542,124 @@ class WorldMapper:
             return None
         travel = w["sign"] * sum(ahead for _, ahead in self._walk_flow) * min(1.0, duration / covered)
         return travel if travel > 0 else None
+
+    # --- quiet step calibration ---
+
+    def _calibrate(self, now):
+        w = self._cal_pending
+        if w is None or now < w["t1"] + CAL_SETTLE_S + CAL_WINDOW_S:
+            return
+        self._cal_pending = None
+        if self.pose.walk is not None or self.motion_status != "idle":
+            return                            # moved again before the echo settled
+        after = still_echo(self._echoes, w["t1"] + CAL_SETTLE_S, w["t1"] + CAL_SETTLE_S + CAL_WINDOW_S)
+        lo, hi = CAL_RANGE_CM
+        if after is None or not (lo <= w["before"] <= hi and lo <= after <= hi):
+            return
+        if self.yaw_at is not None and abs(wrap180(w["heading1"] - w["heading0"])) > CAL_MAX_TURN_DEG:
+            return
+        step = w["sign"] * (w["before"] - after) / w["steps"]
+        if not CAL_PLAUSIBLE[0] * self.pose.step_cm <= step <= CAL_PLAUSIBLE[1] * self.pose.step_cm:
+            self.corrections["rejected"] += 1
+            return
+        lo, hi = STEP_RANGE_CM
+        self.pose.step_cm = max(lo, min(hi, self.pose.step_cm + CAL_GAIN * (step - self.pose.step_cm)))
+        self.step_cm = self.pose.step_cm          # a new session starts from it, too
+        self.calibrations += 1
+        self.corrections["calibration"] = self.corrections.get("calibration", 0) + 1
+        self._dirty = True
+
+    # --- places: recognize the saved map, remember new views ---
+
+    def on_wifi(self, fingerprint):
+        """The current Wi-Fi fingerprint (wifi.read), from the service's reader thread."""
+        if isinstance(fingerprint, dict):
+            self.wifi, self.wifi_at = fingerprint, self._mono()
+
+    def _on_place(self, desc, now):
+        if not valid_descriptor(desc) or not self.mapping or not self._still(now) or not self._usable(now):
+            return
+        fingerprint = self.wifi if self.wifi_at is not None and now - self.wifi_at <= WIFI_FRESH_S else None
+        if self.recognizer is not None:
+            place = self.recognizer.feed(desc, fingerprint)
+            if place is not None:
+                self._join(place)
+                return
+        if self.places.add(self.pose.x, self.pose.y, self.pose.heading, desc, fingerprint):
+            self._dirty = True
+
+    def _join(self, place):
+        """Move this session into the saved map's frame: the crawler stands where the place was seen."""
+        p = self.pose
+        f = rigid_transform((p.x, p.y, p.heading), (place["x"], place["y"], place["h"]))
+        cells = dict(self._saved["cells"])
+        cell = self.cell_cm
+        for (i, j), v in self.grid.cells.items():
+            x, y, _ = f((i + 0.5) * cell, (j + 0.5) * cell)
+            key = self.grid.key(x, y)
+            cells[key] = max(-LIMIT, min(LIMIT, cells.get(key, 0.0) + v))
+        self.grid.cells = cells
+        merged = Places(self._saved["places"].items)
+        for q in self.places.transformed(f).items:
+            merged.add(q["x"], q["y"], q["h"], q["d"], q.get("w"))
+        self.places = merged
+        self.trail = collections.deque(((round(f(x, y)[0], 1), round(f(x, y)[1], 1)) for x, y in self.trail),
+                                       maxlen=self.trail_len)
+        p.x, p.y, p.heading = place["x"], place["y"], place["h"]
+        if self._scan is not None:
+            self._scan = None                 # its old-map snapshot is in the other frame
+        self._saved, self.recognizer = None, None
+        self.joined = True
+        self.relocalized += 1
+        self._dirty = True
+
+    # --- persistence ---
+
+    def _load(self):
+        data = self.store.load() if self.store else {}
+        step = data.get("step_cm")
+        if isinstance(step, (int, float)) and STEP_RANGE_CM[0] <= step <= STEP_RANGE_CM[1]:
+            self.step_cm = float(step)
+        if isinstance(data.get("calibrations"), int):
+            self.calibrations = data["calibrations"]
+        if data.get("cell_cm") == self.cell_cm and isinstance(data.get("cells"), list):
+            cells = {}
+            for c in data["cells"]:
+                if isinstance(c, list) and len(c) == 3 and all(isinstance(v, (int, float)) for v in c):
+                    cells[(int(c[0]), int(c[1]))] = max(-LIMIT, min(LIMIT, float(c[2])))
+            places = Places(data.get("places"))
+            if cells or places.items:
+                self._saved = {"cells": cells, "places": places}
+
+    def _archive(self):
+        """The session ends (IMU restart): what it mapped becomes the map to recognize next."""
+        if self._session_is_the_map() and (self.grid.cells or self.places.items):
+            self._saved = {"cells": dict(self.grid.cells), "places": Places(self.places.items)}
+
+    def _session_is_the_map(self):
+        """Saved from this session (else the saved map is kept untouched)."""
+        if self._saved is None or self.joined:
+            return True
+        if self.mapping_since is not None and self._mono() - self.mapping_since >= self.forget_after_s:
+            self._saved, self.recognizer = None, None     # never recognized: a different place
+            return True
+        return False
+
+    def save(self):
+        if not self.store:
+            return False
+        data = {"step_cm": round(self.step_cm, 3), "calibrations": self.calibrations, "cell_cm": self.cell_cm,
+                "saved_at": self._wall()}
+        if self._session_is_the_map():
+            cells, places = self.grid.cells, self.places
+        else:
+            cells, places = self._saved["cells"], self._saved["places"]
+        data["cells"] = [[i, j, round(v, 2)] for (i, j), v in cells.items() if abs(v) >= 0.3]
+        data["places"] = places.items
+        ok = self.store.save(data)
+        if ok:
+            self._dirty = False
+        return ok
 
     # --- scans: fit the look-around against the map from before ---
 
@@ -532,12 +723,18 @@ class WorldMapper:
 
     def tick(self):
         now = self._mono()
+        self._calibrate(now)
+        if self._dirty and (self._last_save is None or now - self._last_save >= self.save_s):
+            self._last_save = now
+            self.save()
         if not self.mapping:
             if not self._waiting_sent:
                 self._waiting_sent = True
                 self.publish(self.MAP_TOPIC, {"status": "waiting_imu", "ts": self._wall()}, 0, True)
             return
         self._waiting_sent = False
+        if self.mapping_since is None:
+            self.mapping_since = now
         self.pose.advance(now)
         if self._last_decay is None:
             self._last_decay = now
@@ -566,6 +763,12 @@ class WorldMapper:
             "step_cm": round(p.step_cm, 2),
             "yaw_bias_deg_s": round(p.bias, 3),
             "corrections": dict(self.corrections),
+            "calibrations": self.calibrations,
+            "places": len(self.places.items),
+            "wifi_aps": len(self.wifi) if self.wifi else 0,
+            "wifi_vetoes": self.recognizer.vetoed if self.recognizer else 0,
+            "saved_map": "joined" if self.joined else "looking" if self._saved else "none",
+            "store_error": self.store.error if self.store else None,
             "since": self.since,
             "ts": self._wall(),
         }

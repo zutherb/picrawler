@@ -21,6 +21,9 @@ max_cm = 150
 # floor motion between frames (sensor/vision/flow), the mapper's odometry
 flow = {{ picrawler_mapper_enabled | bool | to_json }}
 flow_rate_hz = 5
+# coarse place descriptor (sensor/vision/place): the mapper recognizes where it is after a restart
+place = {{ picrawler_mapper_store | bool | to_json }}
+place_rate_hz = 1
 
 # Camera mounting, see services/vision/geometry.py for how to calibrate.
 [geometry]

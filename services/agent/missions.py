@@ -83,6 +83,10 @@ TEXTS = {
         "follow_started": "Ich behalte %(label)s im Blick und laufe hinterher.",
         "follow_started_person": "Ich folge dir.",
         "come_here_started": "Ich komme.",
+        "calibrate_step_started": "Ich messe meine Schrittlänge. Bitte nicht stören.",
+        "calibrate_needs_wall": "Stell mich 50 bis 150 Zentimeter vor eine Wand, dann kann ich messen.",
+        "calibrate_unsteady": "Die Messung war zu unruhig, ich habe nichts geändert.",
+        "calibrate_done": "Ich mache etwa %(cm)s Zentimeter pro Schritt.",
         "cancelled": "Mission abgebrochen.",
         "no_mission": "Es läuft gerade keine Mission.",
         "refused_battery": "Mein Akku ist zu schwach dafür.",
@@ -116,6 +120,10 @@ TEXTS = {
         "follow_started": "Started mission follow for %(label)s.",
         "follow_started_person": "Started mission follow for person.",
         "come_here_started": "Started mission come_here.",
+        "calibrate_step_started": "Started mission calibrate_step: walking to and from the wall ahead.",
+        "calibrate_needs_wall": "Needs a wall 50 to 150 cm ahead to measure.",
+        "calibrate_unsteady": "The measurement was too unsteady, nothing changed.",
+        "calibrate_done": "About %(cm)s cm per step.",
         "cancelled": "Mission cancelled.",
         "no_mission": "No mission is running.",
         "refused_battery": "Not started: battery too low.",
@@ -459,6 +467,74 @@ class FollowMission(LookingMission):
         self.search_turns += 1
         left = self.last_bearing is None or self.last_bearing >= 0
         return self.act("turn left" if left else "turn right", self.turn_steps)
+
+
+class CalibrateStepMission:
+    """Measure the step length at a wall: average the echo while standing, walk
+    `steps` forward, average again, walk back, average again. The mapper learns
+    step_cm from the same walks by itself (services/mapper, quiet calibration);
+    this mission makes such walks on request and says the result.
+
+    Each standing phase waits settle_s, then collects echoes for collect_s;
+    they must agree within spread_cm. Forward and backward must agree within
+    `agree` (relative), else the floor slipped or something moved."""
+
+    name = "calibrate_step"
+    max_duration_s = 90.0
+    max_steps = 4
+
+    def __init__(self, language="de", steps=6, settle_s=0.7, collect_s=1.5, spread_cm=2.0, min_cm=50.0,
+                 max_cm=150.0, agree=0.3, step_range=(1.5, 8.0)):
+        self.language = language
+        self.t = texts(language)
+        self.steps = steps
+        self.settle_s, self.collect_s, self.spread_cm = settle_s, collect_s, spread_cm
+        self.min_cm, self.max_cm = min_cm, max_cm
+        self.agree = agree
+        self.step_range = step_range
+        self.standing = []                    # averaged echoes: before, after forward, after backward
+        self._phase_at = None
+        self._samples = []
+        self._last_action = None
+        self.result_cm = None
+
+    def tick(self, world, now):
+        if world.last_outcome is not None and world.last_outcome[0] != "done" and self._last_action:
+            return running(self._last_action)              # refused: the runner limits retries
+        if self._phase_at is None:
+            self._phase_at, self._samples = now, []
+        if now - self._phase_at < self.settle_s:
+            return running()
+        if world.distance_cm is not None:
+            self._samples.append(world.distance_cm)
+        if now - self._phase_at < self.settle_s + self.collect_s:
+            return running()
+        samples, self._samples, self._phase_at = self._samples, [], None
+        if len(samples) < 3 or max(samples) - min(samples) > self.spread_cm:
+            if not self.standing:
+                return MissionResult(MissionStatus.FAILED, reason=self.t["calibrate_needs_wall"])
+            return MissionResult(MissionStatus.FAILED, reason=self.t["calibrate_unsteady"])
+        samples.sort()
+        self.standing.append(samples[len(samples) // 2])
+        if len(self.standing) == 1:
+            if not self.min_cm <= self.standing[0] <= self.max_cm:
+                return MissionResult(MissionStatus.FAILED, reason=self.t["calibrate_needs_wall"])
+            return self._act("forward")
+        if len(self.standing) == 2:
+            return self._act("backward")
+        before, near, back = self.standing
+        forward, backward = (before - near) / self.steps, (back - near) / self.steps
+        mean = (forward + backward) / 2.0
+        lo, hi = self.step_range
+        if not (lo <= forward <= hi and lo <= backward <= hi) or abs(forward - backward) > self.agree * mean:
+            return MissionResult(MissionStatus.FAILED, reason=self.t["calibrate_unsteady"])
+        self.result_cm = round(mean, 1)
+        cm = ("%.1f" % mean).replace(".", ",") if self.language == "de" else "%.1f" % mean
+        return MissionResult(MissionStatus.DONE, reason=self.t["calibrate_done"] % {"cm": cm})
+
+    def _act(self, name):
+        self._last_action = {"name": name, "steps": self.steps}
+        return running(self._last_action)
 
 
 def _is_box(box):

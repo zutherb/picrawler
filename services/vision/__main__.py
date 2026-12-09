@@ -8,7 +8,9 @@ distance per object) and, independent of the mode, the free floor ahead
 (sensor/vision/floor) and how far the floor moved between frames
 (sensor/vision/flow, flow.py: odometry for the mapper). With [depth] on, a
 depth network on the Edge TPU adds an 8 x 8 ToF-like grid
-(sensor/vision/depth, depth.py). Modes: detect, off. pose and imprint are
+(sensor/vision/depth, depth.py), and a coarse place descriptor lets the
+mapper recognize where it is after a restart (sensor/vision/place,
+place.py). Modes: detect, off. pose and imprint are
 planned (docs/target-architecture.md, section 7).
 
 Faces are blurred in the stream before encoding, in every mode, while
@@ -72,6 +74,10 @@ class Vision:
         self.flow_every_s = 1.0 / floor_cfg.get("flow_rate_hz", 5.0)
         self._flow = None
         self._flow_at = 0.0
+        # place descriptor for the mapper's recognition (place.py), needs numpy only
+        self.place_enabled = floor_cfg.get("place", True)
+        self.place_every_s = 1.0 / floor_cfg.get("place_rate_hz", 1.0)
+        self._place_at = 0.0
         self._geometry_cfg = geometry_cfg or {}
         self._geometry = None             # built for the first frame's size
         # depth grid (depth.py): shares the TPU with the detectors, so at a low rate
@@ -272,6 +278,14 @@ class Vision:
         if moved is not None:
             self.bus.publish("sensor/vision/flow", dict(moved, frame_ts=time.time()))
 
+    def publish_place(self, rgb):
+        now = time.monotonic()
+        if not self.place_enabled or rgb is None or now - self._place_at < self.place_every_s:
+            return
+        self._place_at = now
+        from .place import descriptor
+        self.bus.publish("sensor/vision/place", {"frame_ts": time.time(), "desc": descriptor(rgb)})
+
     def run_inference(self, stopping):
         while not stopping.is_set():
             rgb = self.camera.capture_lores()
@@ -283,6 +297,10 @@ class Vision:
                 self.publish_flow(rgb)
             except Exception as e:
                 self.error = "floor flow failed: %s" % e
+            try:
+                self.publish_place(rgb)
+            except Exception as e:
+                self.error = "place descriptor failed: %s" % e
             self.detect_faces(rgb)
             try:
                 self.publish_depth(rgb)

@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 
 from services.agent.agent import STOP_WORDS, Agent
 from services.agent.brains import BrainUnavailable, ClaudeBrain, KeywordBrain, OpenAiBrain, claude_tools
-from services.agent.missions import (FollowMission, MissionRunner, MissionStatus, PatrolMission,
+from services.agent.missions import (CalibrateStepMission, FollowMission, MissionRunner, MissionStatus, PatrolMission,
                                      ScanSurroundingsMission, SearchObjectMission, WorldSnapshot)
 from services.agent.tools import MISSION_SCHEMAS, TOOL_SCHEMAS, build_tools, schemas_for
 from services.agent.world import World
@@ -144,6 +144,11 @@ class KeywordBrainTest(unittest.TestCase):
             self.body.sent.clear()
             self.brain.ask(text)
             self.assertEqual(self.body.actions(), [expected], text)
+
+    def test_calibrate_starts_the_mission(self):
+        from services.agent.brains import MISSION_PATTERNS
+        names = [tool for pattern, tool in MISSION_PATTERNS if pattern.search("kalibrier dich bitte")]
+        self.assertEqual(names, ["calibrate_step"])
 
     def test_movement_is_confirmed_briefly(self):
         self.assertEqual(self.brain.ask("geh vorwärts"), "Okay.")
@@ -436,6 +441,36 @@ class PatrolTest(unittest.TestCase):
         self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "No distance reading, not walking blind."))
         self.assertEqual(sim.sent, [])
 
+
+
+class CalibrateStepTest(unittest.TestCase):
+
+    def wall(self, sim, step_cm, back_cm=None):
+        """The body really walks step_cm (back_cm backwards); the echo follows."""
+        def respond(action):
+            name, steps = action
+            cm = step_cm if name == "forward" else -(back_cm if back_cm is not None else step_cm)
+            sim.fields["distance_cm"] = round(sim.fields["distance_cm"] - cm * steps, 1)
+            return ("done", None)
+        sim.respond = respond
+
+    def test_measures_forward_and_back(self):
+        sim = Sim(CalibrateStepMission("de"), language="de")
+        self.wall(sim, 4.8)
+        name, status, reason = sim.run()
+        self.assertEqual(sim.sent, [("forward", 6), ("backward", 6)])
+        self.assertEqual((status, reason), (MissionStatus.DONE, "Ich mache etwa 4,8 Zentimeter pro Schritt."))
+
+    def test_needs_a_wall_in_range(self):
+        sim = Sim(CalibrateStepMission("en"))
+        sim.fields["distance_cm"] = 200.0
+        self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "Needs a wall 50 to 150 cm ahead to measure."))
+        self.assertEqual(sim.sent, [])
+
+    def test_slipping_backwards_is_unsteady(self):
+        sim = Sim(CalibrateStepMission("en"))
+        self.wall(sim, 4.8, back_cm=2.5)
+        self.assertEqual(sim.run()[1:], (MissionStatus.FAILED, "The measurement was too unsteady, nothing changed."))
 
 
 class Target:

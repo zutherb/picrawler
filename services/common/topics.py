@@ -119,6 +119,7 @@ ACL = {
         (READ, "sensor/vision/floor"),
         (READ, "sensor/vision/flow"),         # floor motion: walked distance
         (READ, "sensor/vision/depth"),        # camera depth grid: obstacles the floor edge misses
+        (READ, "sensor/vision/place"),        # place descriptors: recognize a saved map after a restart
         (READ, "map/local"),                  # look-around scans, fitted against the map
         (READ, "state/motion"),
         (READ, "cmd/action"),

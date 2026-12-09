@@ -8,3 +8,16 @@ step_s = {{ picrawler_mapper_step_s }}
 decay_per_s = {{ picrawler_mapper_decay_per_s }}
 cell_cm = 5.0
 radius_cm = 150.0
+# Wi-Fi fingerprints from NetworkManager's cached scan list, as a second
+# opinion when the camera recognizes a saved place (services/mapper/wifi.py)
+wifi = {{ picrawler_mapper_wifi | bool | to_json }}
+save_s = 60.0              # write the state at most this often
+forget_after_s = {{ picrawler_mapper_forget_after_s }}  # mapping this long without recognizing the saved map: replace it
+
+# Learned step length, map and camera places across restarts
+# (services/mapper/store.py). Only written while require_mount is mounted:
+# the NVMe, so nothing lands on the SD card when it is missing.
+[store]
+enabled = {{ picrawler_mapper_store | bool | to_json }}
+path = "{{ picrawler_state_dir }}/mapper/state.json"
+require_mount = "{{ picrawler_state_dir if (storage_enabled | default(false) | bool) else '' }}"

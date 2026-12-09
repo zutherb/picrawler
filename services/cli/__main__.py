@@ -35,6 +35,7 @@ STATUS_TOPIC = "cli/status"
 STOP_TOPIC = "cmd/stop"
 REMOTE_TOPIC = "remote/state"
 ASK_TOPIC = "agent/ask"
+MISSION_TOPIC = "agent/mission"
 REPLY_TOPIC = "agent/reply"
 SPEECH_TOPIC = "sensor/speech/text"
 ALL_TOPICS = "#"
@@ -339,6 +340,38 @@ def cmd_ask(args, cfg):
     print(answer[0].get("text", ""))
 
 
+def cmd_calibrate(args, cfg):
+    """Start the calibrate_step mission and wait for its result (agent/mission ended)."""
+    session = Session(cfg, args.fake)
+    session.start(subscribe=(REPLY_TOPIC, MISSION_TOPIC))
+    user = logic.cli_user()
+    started, ended = [], threading.Event()
+    result = {}
+
+    def on_message(suffix, payload, retain):
+        if retain:
+            return
+        if suffix == REPLY_TOPIC and logic.reply_for(payload, user) and not started:
+            started.append(payload.get("text", ""))
+            print(started[0], flush=True)
+        elif suffix == MISSION_TOPIC and payload.get("event") == "ended" and payload.get("mission") == "calibrate_step":
+            result.update(payload)
+            ended.set()
+
+    session.handlers.append(on_message)
+    session.publish(ASK_TOPIC, {"id": os.urandom(8).hex(), "text": "kalibrieren", "user": user, "ts": time.time()})
+    if args.fake:
+        session.bus.inject(MISSION_TOPIC, {"event": "ended", "mission": "calibrate_step", "status": "done",
+                                           "reason": "(fake) Ich mache etwa 4,6 Zentimeter pro Schritt."})
+    ok = ended.wait(args.timeout)
+    session.close()
+    if not ok:
+        raise SystemExit("picrawler: calibration did not finish within %ds (picrawler logs agent)" % args.timeout)
+    print(result.get("reason") or result.get("status", ""))
+    if result.get("status") != "done":
+        raise SystemExit(1)
+
+
 def cmd_mqtt(args, cfg):
     session = Session(cfg, args.fake)
     color = sys.stdout.isatty()
@@ -391,6 +424,8 @@ def parser():
     s = sub.add_parser("ask", help="one question to the agent")
     s.add_argument("text", nargs="+")
     s.add_argument("--timeout", type=int, default=60)
+    s = sub.add_parser("calibrate", help="measure the step length at a wall 50-150 cm ahead")
+    s.add_argument("--timeout", type=int, default=120)
     s = sub.add_parser("mqtt", help="live MQTT messages")
     s.add_argument("topics", nargs="*", help="filters relative to crawler/<id>/, e.g. 'sensor/#'")
     s.add_argument("--width", type=int, default=200, help="cut payloads after this many characters")
@@ -398,7 +433,8 @@ def parser():
 
 
 COMMANDS = {"status": cmd_status, "watch": cmd_watch, "logs": cmd_logs, "restart": cmd_restart, "stop": cmd_stop,
-            "do": cmd_do, "drive": cmd_drive, "chat": cmd_chat, "ask": cmd_ask, "mqtt": cmd_mqtt}
+            "do": cmd_do, "drive": cmd_drive, "chat": cmd_chat, "ask": cmd_ask, "calibrate": cmd_calibrate,
+            "mqtt": cmd_mqtt}
 
 
 def main(argv=None):

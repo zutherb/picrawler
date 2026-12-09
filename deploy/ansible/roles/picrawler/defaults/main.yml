@@ -159,6 +159,11 @@ picrawler_mapper_enabled: "{{ picrawler_imu_enabled }}"
 picrawler_mapper_step_cm: 4.5
 picrawler_mapper_step_s: 0.5
 picrawler_mapper_decay_per_s: 0.99      # how fast old cells fade (drift)
+# Keep the learned step length, the map and camera places on the NVMe and
+# continue the map after a restart once the camera recognizes a place
+picrawler_mapper_store: true
+picrawler_mapper_wifi: true
+picrawler_mapper_forget_after_s: 1800
 picrawler_mapper_services:
   - name: mapper
     module: services.mapper
