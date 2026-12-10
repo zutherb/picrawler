@@ -5,6 +5,7 @@ from services.agent.agent import Agent
 from services.agent.brains import BrainUnavailable, KeywordBrain
 from services.agent.functiongemma import (NOT_SURE, FunctionGemmaBrain, confirmation, declaration, parse, prefix,
                                           response_turn, user_turn)
+from services.agent.missions import MissionRunner
 from services.agent.tools import build_tools
 from tests.test_agent import make_world
 
@@ -141,6 +142,30 @@ class FunctionGemmaBrainTest(unittest.TestCase):
         self.engine.score = -0.69
         brain.ask("Verabschiede dich.")
         self.assertEqual(self.body.actions(), [("backward", 1)])
+
+    def test_mission_tools_with_a_round_5_model(self):
+        """missions=True puts the mission declarations into the prompt; a started
+        mission gets its German text without a second pass."""
+        runner = MissionRunner(self.world.send_goal, self.world.take_outcome, self.world.stop, language="de")
+        self.world.on_message("sensor/ultrasonic/distance", {"cm": 120})
+        self.tools = build_tools(self.world, runner=runner, language="de")
+        self.world.on_message("map/rooms", {"rooms": [{"name": "Küche"}], "usable": True})
+        brain = self.brain([("model\n", call("go_to_room", name="küche"))], missions=True)
+        self.assertEqual(brain.ask("Ab in die Küche."), "Ich mache mich auf den Weg: Küche.")
+        self.assertEqual(runner.name, "go_to_room")
+        self.assertEqual(len(self.engine.decoded), 1)
+        self.assertTrue(self.engine.decoded[0].startswith(prefix(missions=True)))
+        self.assertEqual(len(self.engine.scored), 1)                 # missions move: scored like movements
+        brain = self.brain([("model\n", call("search_object", label="cat"))], missions=True)
+        self.assertEqual(brain.ask("Such überall nach der Katze."), "Ich suche eine Katze.")
+        self.assertIn("declaration:go_to_room{", prefix(missions=True))
+        self.assertNotIn("go_to_room", prefix())
+
+    def test_optional_parameters_are_not_required(self):
+        self.assertEqual(declaration("explore_room", "Map this room.", [("name", "Room name.", "STRING", True)]),
+                         "<start_function_declaration>declaration:explore_room{description:<escape>Map this room."
+                         "<escape>,parameters:{properties:{name:{description:<escape>Room name.<escape>,type:"
+                         "<escape>STRING<escape>}},type:<escape>OBJECT<escape>}}<end_function_declaration>")
 
     def test_only_movements_are_scored(self):
         brain = self.brain([("model\n", call("stop"))])

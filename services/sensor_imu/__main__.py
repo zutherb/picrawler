@@ -5,11 +5,14 @@
 Publishes sensor/imu/attitude
 
     {"roll": 1.2, "pitch": -0.4, "yaw": 37.0, "tilt": 1.3,
-     "gyro": [x, y, z], "accel": [x, y, z],
+     "gyro": [x, y, z], "accel": [x, y, z], "bump_ms2": 0.0,
      "mag": {"heading_deg", "north_deg", "field_ut", "dip_deg", "accuracy"}, "ts": ...}
 
 (degrees, deg/s and m/s^2 in body axes: x forward, y left, z up) and a
 retained sensor/imu/status (LWT offline). Never publishes commands.
+bump_ms2 is a jolt against the forward direction beyond the gait's own
+shaking (attitude.BumpDetector): running into something the ultrasonic
+missed. The mapper marks an obstacle; an arbiter rule can stop on it.
 
 The chip's game rotation vector is used: gyro + accelerometer, no
 magnetometer, because the servo motors next to it would bend a compass

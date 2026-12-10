@@ -35,6 +35,18 @@ priority = "safety"
 cooldown_s = 1.0
 median_of = 3
 when_motion = ["forward"]
+{% if picrawler_bump_stop_ms2 | float > 0 %}
+
+# A jolt while walking forward: it ran into something (sensor_imu BumpDetector).
+[[rule]]
+name = "bump_stop"
+when = "sensor/imu/attitude"
+condition = "bump_ms2 > {{ picrawler_bump_stop_ms2 }}"
+then = { kind = "stop", reason = "bump" }
+priority = "safety"
+cooldown_s = 1.0
+when_motion = ["forward"]
+{% endif %}
 {% endif %}
 {% if picrawler_vision_depth | bool %}
 

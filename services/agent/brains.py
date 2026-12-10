@@ -280,6 +280,15 @@ def roomish(word):
     return word in ROOM_WORDS or word.endswith(("zimmer", "raum", "küche", "room"))
 
 
+def say_result(result, language):
+    """An English tool result (TEXTS["en"]) in `language`, or None if it has no entry."""
+    english, spoken = texts("en"), texts(language)
+    for key, value in english.items():
+        if isinstance(value, str) and "%" not in value and result == value and key in spoken:
+            return spoken[key]
+    return translate(result, language)
+
+
 def translate(result, language):
     """An English tool result as the spoken text of the same TEXTS entry, or None."""
     english, spoken = texts("en"), texts(language)
@@ -294,6 +303,8 @@ def translate(result, language):
             values = m.groupdict()
             if "rooms" in values:
                 values["rooms"] = values["rooms"].replace(" and ", " %s " % spoken["and"])
+            if "label" in values and language == "de":
+                values["label"] = spoken_label(values["label"], language)   # "cat" -> "eine Katze"
             try:
                 return spoken[key] % values
             except (KeyError, TypeError, ValueError):

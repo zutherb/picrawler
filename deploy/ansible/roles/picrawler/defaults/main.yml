@@ -257,6 +257,10 @@ picrawler_tipover_tilt_deg: 60
 # With the IMU: stop a forward walk when the nose dips further than this
 # (front legs over an edge); walking itself rocks it by a few degrees
 picrawler_nose_down_deg: 15
+# With the IMU: stop a forward walk on a jolt (bump_ms2, deceleration beyond
+# the gait's shaking): it ran into something the ultrasonic missed. The
+# mapper marks an obstacle there either way (mapper bump_ms2). 0: no stop.
+picrawler_bump_stop_ms2: 5
 # With the depth grid: stop a forward walk when the floor ends (a stair
 # edge) closer than this. The camera's guess, no cliff sensor: supervise.
 picrawler_cliff_stop_cm: 30
@@ -364,6 +368,9 @@ picrawler_agent_command_model_src: ""
 # What FunctionGemma does with requests that call no tool: "next" hands them
 # to the next brain (remote server, Gemma 4, keywords), "self" answers itself.
 picrawler_agent_command_chat: "{{ 'next' if (picrawler_agent_model_url | length > 0 or picrawler_agent_remote_url | length > 0 or picrawler_agent_claude_api_key | length > 0) else 'self' }}"
+# The model knows the mission tools (explore, rooms, follow, ...): true only
+# for a round 5 model or later; older models keep the seven-tool prompt.
+picrawler_agent_command_missions: false
 # Optional stronger brain in the LAN (OpenAI-compatible, e.g. llama-server
 # or Ollama on a Mac); tried first, skipped while unreachable.
 picrawler_agent_remote_url: ""

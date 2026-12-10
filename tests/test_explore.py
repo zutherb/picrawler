@@ -2,7 +2,7 @@
 import unittest
 
 from services.agent.missions import ExploreHomeMission, ExploreRoomMission, GoToRoomMission, MissionStatus
-from services.mapper.explore import plan, route
+from services.mapper.explore import plan, route, segment
 from services.mapper.logic import WorldMapper
 from tests.test_agent import Sim
 
@@ -82,6 +82,34 @@ class RouteTest(unittest.TestCase):
         for j in range(8, 12):
             closed[(20, j)] = closed[(21, j)] = 2.0
         self.assertEqual(route(closed, 5.0, (50.0, 50.0, 0.0), (160.0, 50.0), robot_cm=5.0)["status"], "no_path")
+
+
+def flat(rooms, doors, size=(-1, 125, -1, 61)):
+    """Free floor in rooms (i0, i1, j0, j1 cell boxes, inclusive), walls elsewhere; doors are free boxes too."""
+    cells = {}
+    for i in range(size[0], size[1]):
+        for j in range(size[2], size[3]):
+            free = any(a <= i <= b and c <= j <= d for a, b, c, d in rooms + doors)
+            cells[(i, j)] = -2.0 if free else 2.0
+    return cells
+
+
+class SegmentTest(unittest.TestCase):
+
+    def test_two_rooms_and_a_hall_joined_by_doors(self):
+        # living room 3 x 3 m, hall 1.2 m wide, kitchen 2 x 2.5 m; doors 80 cm wide (5 cm cells)
+        living, hall, kitchen = (0, 59, 0, 59), (62, 85, 0, 59), (88, 123, 0, 49)
+        cells = flat([living, hall, kitchen], [(60, 61, 20, 35), (86, 87, 10, 25)])
+        rooms = segment(cells, 5.0)
+        self.assertEqual(len(rooms), 3)
+        self.assertEqual([round(r["m2"]) for r in rooms], [9, 5, 4])           # living room, kitchen, hall
+        x, y = rooms[0]["x_cm"], rooms[0]["y_cm"]
+        self.assertTrue(0 <= x <= 300 and 0 <= y <= 300)              # the living room's point is in it
+        self.assertEqual(sum(len(r["cells"]) for r in rooms), sum(1 for v in cells.values() if v < 0))
+
+    def test_a_wide_opening_is_one_room(self):
+        cells = flat([(0, 39, 0, 39), (42, 81, 0, 39)], [(40, 41, 0, 39)])
+        self.assertEqual(len(segment(cells, 5.0)), 1)
 
 
 class MapperExploreTest(unittest.TestCase):
@@ -215,11 +243,24 @@ class RoomsTest(unittest.TestCase):
         self.assertIsNone(self.last("map/rooms")["named"])
         self.assertEqual(self.m.rooms, {})
 
-    def test_explore_home_has_the_larger_bound_and_names_no_room(self):
+    def test_explore_home_splits_the_floor_into_rooms(self):
+        self.m.grid.cells = flat([(0, 59, 0, 59), (62, 85, 0, 59)], [(60, 61, 20, 35)])
+        self.at(150.0, 150.0)
+        self.m.on_message("agent/room", {"name": "Wohnzimmer"})     # one room already has a name
+        self.m.on_message("agent/mission", {"event": "started", "mission": "explore_home"})
+        self.m.on_message("agent/mission", {"event": "ended", "mission": "explore_home", "status": "done"})
+        self.assertEqual(sorted(self.m.rooms), ["Raum 1", "Wohnzimmer"])
+        hall = self.m.rooms["Raum 1"]
+        self.assertTrue(310 <= hall["x_cm"] <= 430 and hall["auto"])
+        self.at(hall["x_cm"], hall["y_cm"])
+        self.m.on_message("agent/room", {"name": "Flur"})
+        self.assertEqual(sorted(self.m.rooms), ["Flur", "Wohnzimmer"])
+
+    def test_explore_home_has_the_larger_bound_and_is_kept_as_home(self):
         self.m.on_message("agent/mission", {"event": "started", "mission": "explore_home"})
         self.assertEqual(self.m.exploring["bound"], 1000.0)
         self.m.on_message("agent/mission", {"event": "ended", "mission": "explore_home", "status": "done"})
-        self.assertEqual(self.m.rooms, {})
+        self.assertNotIn("home", self.m.rooms)
         self.assertEqual(self.last("map/room")["name"], "home")
 
 

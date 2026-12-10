@@ -230,6 +230,28 @@ class CorrectionTest(unittest.TestCase):
                          ("ultrasonic", 45.0, 0.0))
         self.assertEqual(m.pose.step_cm, 4.5)                     # nothing learned from it
 
+    def test_a_jolt_while_walking_forward_marks_an_obstacle_once(self):
+        def during(t):
+            self.mapper.on_message("sensor/ultrasonic/distance", {"cm": None})
+            if 0.45 < t < 0.75:
+                self.mapper.on_message("sensor/imu/attitude", {"yaw": 0.0, "tilt": 0.0, "bump_ms2": 8.0})
+        self.walk(during)
+        m = self.mapper
+        self.assertEqual(m.corrections["bump"], 1)
+        blocked = [a[1] for a in self.sent if a[0] == "map/blocked"]
+        self.assertEqual([(b["source"], b["jolt_ms2"]) for b in blocked], [("bump", 8.0)])
+        y = blocked[0]["y_cm"]
+        self.assertGreater(m.grid.cells[m.grid.key(0.0, y + 12.0)], 0)
+
+    def test_small_jolts_and_backward_walks_mark_nothing(self):
+        def during(t):
+            self.mapper.on_message("sensor/imu/attitude", {"yaw": 0.0, "tilt": 0.0,
+                                                           "bump_ms2": 9.0 if t > 0.5 else 3.0})
+        self.walk(during, name="backward")
+        self.walk(lambda t: self.mapper.on_message("sensor/imu/attitude", {"yaw": 0.0, "tilt": 0.0, "bump_ms2": 3.0}),
+                  cmd_id="w2")
+        self.assertNotIn("bump", self.mapper.corrections)
+
     def test_stuck_on_the_floor_flow_alone(self):
         def during(t):
             self.mapper.on_message("sensor/ultrasonic/distance", {"cm": None})

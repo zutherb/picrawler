@@ -30,17 +30,17 @@ kept 7 of 13 wrong calls from running and held back 4 of 81 right ones.
 """
 import re
 
-from .brains import BrainUnavailable
+from .brains import BrainUnavailable, say_result
 
 PROMPT = ("You control PiCrawler, a small four-legged robot. Commands come in German. "
           "Call the matching tool, then answer in one short German sentence.")
 
 # The short tool declarations the model was trained on (spikes/functiongemma/
-# fg_tools.py): name, description, [(parameter, description, type)]. The
-# mission tools are left out on purpose: the model has not seen them, and
-# changing the prefilled prompt costs accuracy on the trained ones. Mission
-# phrases are handled before any model (KeywordBrain.mission); see
-# spikes/functiongemma/README.md, "Round 5".
+# fg_tools.py): name, description, [(parameter, description, type[, optional])].
+# The mission tools only go into the prompt with missions = true, for a model
+# trained on them (round 5): an older model has not seen them, and changing
+# the prefilled prompt costs accuracy on the trained ones. Fixed mission
+# phrases are handled before any model either way (KeywordBrain.mission).
 DECLARATIONS = [
     ("walk", "Walk.", [("direction", "forward or backward.", "STRING"), ("steps", "1 to 5.", "INTEGER")]),
     ("turn", "Turn on the spot.", [("direction", "left or right.", "STRING"), ("steps", "1 to 5.", "INTEGER")]),
@@ -51,6 +51,24 @@ DECLARATIONS = [
     ("distance", "Distance to the obstacle ahead.", []),
     ("search", "Turn until an object is in view.", [("label", "Object class, e.g. cat, person, ball.", "STRING")]),
 ]
+
+ROOM = ("name", "Room name, e.g. Küche.", "STRING")
+MISSION_DECLARATIONS = [
+    ("scan_surroundings", "Look all around and say what is there.", []),
+    ("search_object", "Search the whole room for an object.",
+     [("label", "Object class, e.g. cat, person, ball.", "STRING")]),
+    ("patrol", "Walk a round through the room.", []),
+    ("follow", "Walk after a person or object.", [("label", "person, cat, dog, ball.", "STRING", True)]),
+    ("come_here", "Walk to the person in view.", []),
+    ("calibrate_step", "Measure the step length.", []),
+    ("explore_room", "Map this room.", [("name", "Room name if said, e.g. Küche.", "STRING", True)]),
+    ("explore_home", "Map every room of the home.", []),
+    ("go_to_room", "Walk to a named room.", [ROOM]),
+    ("name_room", "Name the room the robot is in.", [ROOM]),
+    ("list_rooms", "Which rooms are known.", []),
+    ("cancel_mission", "Cancel the running mission.", []),
+]
+MISSION_TOOLS = {d[0] for d in MISSION_DECLARATIONS}
 
 CALL = re.compile(r"<start_function_call>call:(\w+)\{(.*?)\}<end_function_call>", re.S)
 ARG = re.compile(r"(\w+):(?:<escape>(.*?)<escape>|([^,}]*))", re.S)
@@ -74,20 +92,22 @@ def _escape(text):
 
 
 def declaration(name, description, params):
+    """One declaration as the chat template renders it (spikes/functiongemma/make_tools.py checks)."""
     if params:
-        props = ",".join("%s:{description:%s,type:%s}" % (p, _escape(d), _escape(t)) for p, d, t in params)
-        required = ",".join(_escape(p) for p, _, _ in params)
-        parameters = "{properties:{%s},required:[%s],type:%s}" % (props, required, _escape("OBJECT"))
+        props = ",".join("%s:{description:%s,type:%s}" % (p[0], _escape(p[1]), _escape(p[2])) for p in params)
+        required = ",".join(_escape(p[0]) for p in params if len(p) < 4 or not p[3])
+        parameters = "{properties:{%s},%stype:%s}" % (props, "required:[%s]," % required if required else "",
+                                                      _escape("OBJECT"))
     else:
         parameters = "{type:%s}" % _escape("OBJECT")
     return ("<start_function_declaration>declaration:%s{description:%s,parameters:%s}<end_function_declaration>"
             % (name, _escape(description), parameters))
 
 
-def prefix(prompt=PROMPT):
+def prefix(prompt=PROMPT, missions=False):
     """System turn with the tool declarations, prefilled once."""
-    return "<start_of_turn>developer\n%s%s<end_of_turn>\n" % (
-        prompt, "".join(declaration(*d) for d in DECLARATIONS))
+    declarations = DECLARATIONS + (MISSION_DECLARATIONS if missions else [])
+    return "<start_of_turn>developer\n%s%s<end_of_turn>\n" % (prompt, "".join(declaration(*d) for d in declarations))
 
 
 def clean(text):
@@ -122,8 +142,14 @@ def parse(output):
 
 
 def confirmation(calls, results):
-    """Fixed German reply if every call was a movement that went through, else None."""
-    if not calls or not all(str(r).startswith(DONE_PREFIXES) for r in results):
+    """Fixed German reply if every call was a movement that went through or
+    a mission tool whose result has a German text, else None."""
+    if not calls:
+        return None
+    if all(name in MISSION_TOOLS for name, _ in calls):
+        spoken = [say_result(str(r), "de") for r in results]
+        return " ".join(spoken) if all(spoken) else None
+    if not all(str(r).startswith(DONE_PREFIXES) for r in results):
         return None
     parts = []
     for name, args in calls:
@@ -149,7 +175,7 @@ class FunctionGemmaBrain:
     name = "functiongemma"
 
     def __init__(self, model_path, tools, cache_dir=None, chat="self", max_calls=3, min_score=-0.3,
-                 unsure="ask", engine=None):
+                 unsure="ask", engine=None, missions=False):
         try:
             if engine is None:
                 try:
@@ -162,7 +188,7 @@ class FunctionGemmaBrain:
                 engine = litert_lm.Engine(model_path, **kwargs)
             self._engine = engine
             self._base = self._engine.create_session(apply_prompt_template=False, max_output_tokens=96)
-            self._base.run_prefill([prefix()])
+            self._base.run_prefill([prefix(missions=missions)])
         except BrainUnavailable:
             raise
         except Exception as e:
@@ -203,7 +229,7 @@ class FunctionGemmaBrain:
             return reply
         calls = calls[:self.max_calls]
         self.last_score = None
-        if self.min_score is not None and any(name in MOVES for name, _ in calls):
+        if self.min_score is not None and any(name in MOVES or name in MISSION_TOOLS for name, _ in calls):
             self.last_score = self._score(turn, output)
             if self.last_score < self.min_score:
                 if self.unsure == "next":

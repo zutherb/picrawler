@@ -14,10 +14,18 @@ Both send the crawler to a waypoint on the path: the farthest path cell it
 can walk to in a straight line, at most waypoint_cm away, as bearing (left
 positive, relative to its heading) and distance.
 
+segment(): the known free floor split into rooms at narrow passages. Each
+free cell's clearance (distance to the nearest cell that is not free) is
+computed; cells with more clearance than half a door are room cores, their
+connected parts are the rooms, and the remaining free cells (doorways, edges)
+go to the nearest core. A door 80 cm wide has 40 cm clearance in its middle,
+a room more: two rooms joined by a door come out as two.
+
 Pure Python; a 8 x 8 m area at 5 cm cells is 25,600 cells, searched once a
 second while exploring.
 """
 import collections
+import heapq
 import math
 
 SHOW = 0.6                    # logic.SHOW: |score| above this is free / occupied
@@ -151,3 +159,70 @@ def route(cells, cell_cm, pose, goal, robot_cm=15.0, waypoint_cm=60.0, arrive_cm
     if best in s.standing:                                 # as close as the known floor allows
         return {"status": "arrived", "remaining_cm": round(remaining, 1)}
     return dict(s.waypoint(best, waypoint_cm), status="target", remaining_cm=round(remaining, 1))
+
+
+def segment(cells, cell_cm, door_cm=90.0, min_m2=1.0, inside=None):
+    """Rooms of the free floor: [{"x_cm", "y_cm", "m2", "cells"}], largest first.
+    (x_cm, y_cm) is a free cell of the room near its middle. Parts smaller
+    than min_m2 are dropped (nooks under furniture)."""
+    inside = inside or (lambda c: True)
+    free = {c for c, v in cells.items() if v < -SHOW and inside(c)}
+    if not free:
+        return []
+    # clearance in cells: Dijkstra from every free cell that touches a non-free one
+    clearance, heap = {}, []
+    for c in free:
+        if any((c[0] + a, c[1] + b) not in free for a, b in NEIGHBOURS):
+            clearance[c] = 0.5
+            heap.append((0.5, c))
+    heapq.heapify(heap)
+    while heap:
+        d, c = heapq.heappop(heap)
+        if d > clearance.get(c, math.inf):
+            continue
+        for a, b in NEIGHBOURS:
+            n = (c[0] + a, c[1] + b)
+            nd = d + (1.4142 if a and b else 1.0)
+            if n in free and nd < clearance.get(n, math.inf):
+                clearance[n] = nd
+                heapq.heappush(heap, (nd, n))
+    core = {c for c in free if clearance.get(c, 0.0) * cell_cm > door_cm / 2.0}
+    label, sizes = {}, []
+    for c in core:
+        if c in label:
+            continue
+        k = len(sizes)
+        label[c], queue, count = k, collections.deque([c]), 0
+        while queue:
+            x = queue.popleft()
+            count += 1
+            for a, b in NEIGHBOURS:
+                n = (x[0] + a, x[1] + b)
+                if n in core and n not in label:
+                    label[n] = k
+                    queue.append(n)
+        sizes.append(count)
+    # the rest of the free floor goes to the nearest core (breadth-first from all cores at once)
+    queue = collections.deque(label)
+    while queue:
+        x = queue.popleft()
+        for a, b in NEIGHBOURS:
+            n = (x[0] + a, x[1] + b)
+            if n in free and n not in label:
+                label[n] = label[x]
+                queue.append(n)
+    parts = collections.defaultdict(list)
+    for c, k in label.items():
+        parts[k].append(c)
+    rooms = []
+    for k, members in parts.items():
+        m2 = len(members) * cell_cm * cell_cm / 10000.0
+        if m2 < min_m2:
+            continue
+        mx = sum(i for i, _ in members) / len(members)
+        my = sum(j for _, j in members) / len(members)
+        # the middle of an L-shaped room may be outside it: the roomiest cell near the middle
+        best = max(members, key=lambda c: (min(clearance.get(c, 0.0), 6.0), -math.hypot(c[0] - mx, c[1] - my)))
+        rooms.append({"x_cm": round((best[0] + 0.5) * cell_cm, 1), "y_cm": round((best[1] + 0.5) * cell_cm, 1),
+                      "m2": round(m2, 2), "cells": set(members)})
+    return sorted(rooms, key=lambda r: -r["m2"])

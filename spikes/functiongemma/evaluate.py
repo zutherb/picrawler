@@ -4,7 +4,8 @@
 Test sets, scored with bench_agent.score like the Pi runs:
 - bench: the 20 commands of spikes/agent/bench_agent.py;
 - fresh, fresh2: fresh_cases.py, worded unlike the templates (fresh2 is the
-  clean one, see there);
+  clean one, see there); fresh3: the mission tools (round 5) and old tools
+  they must not swallow;
 - the held-out conversations train.py wrote to <model>/eval_conversations.jsonl.
 FRESH2 on text input is the number to compare between rounds.
 
@@ -25,7 +26,7 @@ sys.path.insert(0, os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "agent"))
 
 from bench_agent import CASES, score  # noqa: E402
-from fresh_cases import FRESH, FRESH2  # noqa: E402
+from fresh_cases import FRESH, FRESH2, FRESH3  # noqa: E402
 from gen_data import PROMPT  # noqa: E402
 
 
@@ -83,7 +84,7 @@ def main():
         return tokenizer.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=False)
 
     sets = {}
-    for set_name, cases in (("bench", CASES), ("fresh", FRESH), ("fresh2", FRESH2)):
+    for set_name, cases in (("bench", CASES), ("fresh", FRESH), ("fresh2", FRESH2), ("fresh3", FRESH3)):
         rows = []
         for text, expected in cases:
             output = first_turn(text)

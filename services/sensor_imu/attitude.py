@@ -98,6 +98,35 @@ def compass(q_body, mag_body_ut):
             "dip_deg": round(math.degrees(math.atan2(-wz, horizontal)), 1)}
 
 
+class BumpDetector:
+    """A jolt against walking forward: the forward acceleration drops well
+    below its recent course, by more than the gait's own shaking.
+
+    The slowly changing part (gravity on a slope, the IMU's own offset) is
+    taken out with a running mean, so no orientation is needed. Returns the
+    deceleration beyond the noise floor in m/s^2, 0.0 for none."""
+
+    def __init__(self, mean_gain=0.1, window=40, k=4.0, floor_ms2=2.0):
+        self.mean = None
+        self.mean_gain = mean_gain
+        self.recent = []                    # recent deviations, for the gait's shaking
+        self.window, self.k, self.floor = window, k, floor_ms2
+
+    def feed(self, forward_ms2):
+        if self.mean is None:
+            self.mean = forward_ms2
+        deviation = forward_ms2 - self.mean
+        noise = 0.0
+        if len(self.recent) >= self.window // 2:
+            noise = math.sqrt(sum(d * d for d in self.recent) / len(self.recent))
+        jolt = max(0.0, -deviation - max(self.floor, self.k * noise)) if len(self.recent) >= self.window // 2 else 0.0
+        if jolt == 0.0:                     # a jolt must not raise its own noise floor
+            self.recent.append(deviation)
+            del self.recent[:-self.window]
+            self.mean += self.mean_gain * deviation
+        return round(jolt, 2)
+
+
 class Attitude:
     """Turns raw sensor readings into the published message."""
 
@@ -105,6 +134,7 @@ class Attitude:
         self.mount = mount_quaternion(mount_yaw_deg, upside_down)
         self.roll_offset = roll_offset_deg
         self.pitch_offset = pitch_offset_deg
+        self.bump = BumpDetector()
 
     def vector_to_body(self, v):
         """Sensor-frame vector (gyro, accel) in body axes."""
@@ -125,6 +155,7 @@ class Attitude:
             msg["gyro"] = [round(math.degrees(c), 1) for c in self.vector_to_body(gyro_rad_s)]
         if accel_m_s2 is not None:
             msg["accel"] = [round(c, 2) for c in self.vector_to_body(accel_m_s2)]
+            msg["bump_ms2"] = self.bump.feed(msg["accel"][0])
         if mag_ut is not None and any(mag_ut):
             msg["mag"] = compass(q, self.vector_to_body(mag_ut))
             if mag_accuracy is not None:

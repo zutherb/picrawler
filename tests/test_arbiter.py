@@ -46,6 +46,16 @@ NOSE_DOWN_RULE = {  # as in arbiter.toml.j2 (with the IMU)
     "when_motion": ["forward"],
 }
 
+BUMP_RULE = {  # as in arbiter.toml.j2 (with the IMU)
+    "name": "bump_stop",
+    "when": "sensor/imu/attitude",
+    "condition": "bump_ms2 > 5",
+    "then": {"kind": "stop", "reason": "bump"},
+    "priority": "safety",
+    "cooldown_s": 1.0,
+    "when_motion": ["forward"],
+}
+
 
 class Clock:
     def __init__(self, t):
@@ -532,7 +542,7 @@ class TipoverTest(ArbiterTestBase):
 class EdgeTest(ArbiterTestBase):
 
     def setUp(self):
-        self.make({"rule": [CLIFF_RULE, NOSE_DOWN_RULE]})
+        self.make({"rule": [CLIFF_RULE, NOSE_DOWN_RULE, BUMP_RULE]})
 
     def moving(self, name):
         self.arbiter.on_message("state/motion", {"status": "running", "name": name, "queue_len": 0})
@@ -540,8 +550,18 @@ class EdgeTest(ArbiterTestBase):
     def depth(self, drop_cm):
         self.arbiter.on_message("sensor/vision/depth", {"status": "ok", "drop_cm": drop_cm, "ts": NOW})
 
-    def pitch(self, deg):
-        self.arbiter.on_message("sensor/imu/attitude", {"roll": 0, "pitch": deg, "yaw": 0, "tilt": abs(deg), "ts": NOW})
+    def pitch(self, deg, bump=0.0):
+        self.arbiter.on_message("sensor/imu/attitude", {"roll": 0, "pitch": deg, "yaw": 0, "tilt": abs(deg),
+                                                        "bump_ms2": bump, "ts": NOW})
+
+    def test_a_jolt_stops_a_forward_walk_only(self):
+        self.moving("turn left")
+        self.pitch(2, bump=9.0)
+        self.moving("forward")
+        self.pitch(2, bump=3.0)
+        self.assertEqual(self.topics("cmd/stop"), [])
+        self.pitch(2, bump=7.5)
+        self.assertEqual([m[1]["reason"] for m in self.topics("cmd/stop")], ["bump"])
 
     def test_floor_ending_ahead_stops_a_forward_walk(self):
         self.moving("forward")

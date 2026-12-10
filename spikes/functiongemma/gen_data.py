@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import random
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,8 +65,8 @@ try:
 except Exception:  # bench_agent imports services.*; fine to run without
     HELD_OUT = set()
 sys.path.insert(0, HERE)
-from fresh_cases import FRESH, FRESH2  # noqa: E402
-HELD_OUT |= {text.strip().lower().rstrip(".!?") for text, _ in FRESH + FRESH2}
+from fresh_cases import FRESH, FRESH2, FRESH3  # noqa: E402
+HELD_OUT |= {text.strip().lower().rstrip(".!?") for text, _ in FRESH + FRESH2 + FRESH3}
 
 
 def norm(text):
@@ -84,12 +85,12 @@ def call(tool, **args):
     return {"type": "function", "function": {"name": tool, "arguments": args}}
 
 
-def phrase(r, core, question=False):
+def phrase(r, core, question=False, plain=False):
     """Wrap a command core ("lauf zwei Schritte nach vorne") with wake word,
-    politeness (commands only) and punctuation, with random casing like
-    whisper output."""
-    pre = "" if question else r.choice(PLEASE_PRE)
-    post = "" if question else r.choice(PLEASE_POST)
+    politeness (commands only, not plain statements) and punctuation, with
+    random casing like whisper output."""
+    pre = "" if question or plain else r.choice(PLEASE_PRE)
+    post = "" if question or plain else r.choice(PLEASE_POST)
     filler = r.choice(FILLER)
     body = pre + core if pre else core
     if not filler:
@@ -206,10 +207,9 @@ def count_phrase(r, n):
 WALK_VERBS = ["lauf", "geh", "krabbel", "beweg dich", "lauf mal", "geh mal", "läuft", "marschier", "stapf",
               "tapp", "fahr", "rück", "wackel", "schreite", "lauf bitte", "beweg dich mal", "krabbel mal", "komm"]
 WALK_WHERE = {"forward": ["nach vorne", "nach vorn", "vorwärts", "geradeaus", "vor", "nach vorne raus",
-                          "zu mir", "näher"],
+                          "näher"],
               "backward": ["zurück", "rückwärts", "nach hinten", "weg", "von mir weg", "retour", "ein Stück zurück"]}
-WALK_FREE = {"forward": ["vorwärts marsch", "los, vorwärts", "komm her", "komm zu mir",
-                         "komm näher", "weiter geht's", "ein Stück vor", "ein bisschen vor", "ein Stückchen nach vorn",
+WALK_FREE = {"forward": ["vorwärts marsch", "los, vorwärts", "komm näher", "weiter geht's", "ein Stück vor", "ein bisschen vor", "ein Stückchen nach vorn",
                          "etwas nach vorne", "auf geht's, nach vorne"],
              "backward": ["zurück mit dir", "weg da", "tritt zurück", "zieh dich zurück",
                           "ein Stück zurück", "ein bisschen rückwärts", "etwas nach hinten", "mach einen Schritt zurück", "nicht so nah, zurück"]}
@@ -300,12 +300,12 @@ def gen_stop(r):
 
 def gen_look(r):
     core = r.choice(["was siehst du", "was siehst du gerade", "was ist vor dir", "beschreib was du siehst",
-                     "was kannst du sehen", "siehst du jemanden", "was ist um dich herum", "was ist da",
-                     "schau dich um und sag mir was du siehst", "erkennst du etwas", "was ist da vor dir",
+                     "was kannst du sehen", "siehst du jemanden", "was ist da",
+                     "erkennst du etwas", "was ist da vor dir",
                      "siehst du irgendwas", "siehst du was Interessantes", "ist jemand im Raum", "ist jemand da",
                      "was gibt es zu sehen",
                      "was erkennst du", "ist da was", "was hast du vor der Kamera", "siehst du mich",
-                     "was ist los vor dir", "beschreib mir die Umgebung"])
+                     "was ist los vor dir"])
     scene = random_scene(r)
     if r.random() < 0.05:
         return phrase(r, core, question=True), [call("look")], [("look", "The camera reports nothing (vision service offline or detection off).")], \
@@ -423,11 +423,242 @@ def gen_chat(r):
 
 FAMILIES = [(gen_walk, 16), (gen_turn, 14), (gen_action, 22), (gen_stop, 5), (gen_look, 8), (gen_distance, 7),
             (gen_search, 12), (gen_two, 6), (gen_chat, 10)]
+MISSION_WEIGHT = 50          # all mission families together (round 5); --no-missions leaves them out
+
+
+# --- mission macro tools (round 5): the tool starts a mission and returns at
+# once; results are TEXTS["en"] of services/agent/missions.py, replies the
+# German TEXTS entry. The outcome is spoken later by the mission runner.
+
+from services.agent.missions import texts  # noqa: E402
+
+EN, DE = texts("en"), texts("de")
+
+
+def started(r, key, spoken=None, **fmt):
+    """(result, reply) for a mission start, sometimes refused. spoken: the
+    German reply if it differs from DE[key] % fmt (labels said in German)."""
+    x = r.random()
+    if x < 0.05:
+        return EN["refused_battery"], DE["refused_battery"]
+    if x < 0.09:
+        return EN["refused_offline"], DE["refused_offline"]
+    return EN[key] % fmt, spoken or DE[key] % fmt
+
+
+def mission(r, core, tool, result, question=False, **args):
+    res, reply = result
+    return phrase(r, core, question), [call(tool, **args)], [(tool, res)], reply
+
+
+SCAN = ["schau dich um", "sieh dich um", "guck dich um", "schau dich mal um", "sieh dich mal um", "guck dich mal um",
+        "schau dich um und sag mir was du siehst", "sieh dich um und erzähl was da ist", "schau mal rundherum",
+        "guck mal rundherum", "dreh dich einmal und sag was du siehst", "dreh dich einmal im Kreis und schau",
+        "mach einen Rundumblick", "schau einmal in alle Richtungen", "sieh dich im Raum um", "umschauen", "umsehen",
+        "guck dich im Zimmer um", "was ist alles um dich herum", "was ist um dich herum",
+        "beschreib mir die Umgebung", "schau ringsherum was es gibt"]
+
+
+def gen_scan(r):
+    return mission(r, r.choice(SCAN), "scan_surroundings", started(r, "scan_surroundings_started"))
+
+
+def gen_search_object(r):
+    word = r.choice(list(LABELS))
+    label, def_art, indef_art = LABELS[word]
+    dat = "%s %s" % (DAT[def_art], word)
+    core = r.choice(["durchsuch das Zimmer nach %s" % dat, "durchsuch den Raum nach %s" % dat,
+                     "such im ganzen Raum nach %s" % dat, "such überall nach %s" % dat,
+                     "lauf herum und such %s %s" % (def_art, word), "geh auf die Suche nach %s" % dat,
+                     "such %s %s im ganzen Zimmer" % (def_art, word), "such %s %s gründlich" % (def_art, word),
+                     "such den ganzen Raum nach %s ab" % dat, "lauf durchs Zimmer und finde %s %s" % (def_art, word),
+                     "schau überall nach %s" % dat, "such die ganze Wohnung nach %s ab" % dat,
+                     "lauf rum bis du %s %s findest" % (indef_art, word)])
+    found = "sports ball" if label == "ball" else label
+    res, reply = started(r, "search_object_started", "Ich suche %s %s." % (indef_art, word), label=found)
+    return phrase(r, core), [call("search_object", label=label)], [("search_object", res)], reply
+
+
+PATROL = ["dreh eine Runde", "mach eine Runde", "lauf eine Runde", "patrouillier", "patrouillier mal",
+          "patrouilliere durch den Raum", "geh auf Streife", "mach einen Rundgang", "lauf durch den Raum",
+          "lauf mal durchs Zimmer", "dreh mal eine Runde durchs Zimmer", "mach deine Runde", "dreh deine Runden",
+          "geh Streife laufen", "kontrollier mal den Raum", "lauf ein bisschen herum", "spazier mal durchs Zimmer",
+          "wander herum", "lauf frei herum", "dreh eine Runde durch die Wohnung"]
+
+
+def gen_patrol(r):
+    return mission(r, r.choice(PATROL), "patrol", started(r, "patrol_started"))
+
+
+FOLLOW_ME = ["folge mir", "folg mir", "komm mit", "komm mit mir", "lauf mir nach", "lauf mir hinterher", "geh mir nach",
+             "bleib bei mir", "folge mir überallhin", "begleite mich", "lauf hinter mir her", "komm hinter mir her"]
+FOLLOW_LABELS = {"Katze": "cat", "Hund": "dog", "Ball": "ball", "Person": "person", "Mensch": "person"}
+
+
+def gen_follow(r):
+    if r.random() < 0.6:
+        res, reply = started(r, "follow_started_person")
+        return phrase(r, r.choice(FOLLOW_ME)), [call("follow", label="person")], [("follow", res)], reply
+    word = r.choice(list(FOLLOW_LABELS))
+    label, def_art, indef_art = LABELS[word]
+    dat = "%s %s" % (DAT[def_art], word)
+    core = r.choice(["folge %s" % dat, "lauf %s hinterher" % dat, "lauf %s nach" % dat,
+                     "verfolge %s %s" % (def_art, word),
+                     "bleib an %s dran" % dat, "geh %s nach" % dat, "lauf hinter %s her" % dat])
+    found = "sports ball" if label == "ball" else label
+    res, reply = started(r, "follow_started", "Ich behalte %s %s im Blick und laufe hinterher." % (indef_art, word),
+                         label=found)
+    return phrase(r, core), [call("follow", label=label)], [("follow", res)], reply
+
+
+COME = ["komm her", "komm zu mir", "komm mal her", "komm hierher", "komm mal zu mir", "komm hier rüber", "lauf zu mir",
+        "komm rüber zu mir", "komm mal bitte her", "hierher zu mir", "komm schnell her", "lauf mal her zu mir"]
+
+
+def gen_come(r):
+    return mission(r, r.choice(COME), "come_here", started(r, "come_here_started"))
+
+
+CALIBRATE = ["kalibrier dich", "kalibrier deine Schritte", "miss deine Schrittlänge", "kalibrieren",
+             "Schrittlänge messen", "mach eine Kalibrierung", "lern deine Schrittlänge", "vermiss deine Schritte",
+             "eich deine Schritte", "miss nach wie lang deine Schritte sind", "kalibrier mal die Schrittweite"]
+
+
+def gen_calibrate(r):
+    return mission(r, r.choice(CALIBRATE), "calibrate_step", started(r, "calibrate_step_started"))
+
+
+# room name -> (accusative article, dative article, "in"+article for go_to)
+ROOMS = {"Küche": ("die", "der", "in die"), "Wohnzimmer": ("das", "dem", "ins"), "Schlafzimmer": ("das", "dem", "ins"),
+         "Bad": ("das", "dem", "ins"), "Badezimmer": ("das", "dem", "ins"), "Flur": ("den", "dem", "in den"),
+         "Büro": ("das", "dem", "ins"), "Kinderzimmer": ("das", "dem", "ins"), "Esszimmer": ("das", "dem", "ins"),
+         "Keller": ("den", "dem", "in den"), "Gästezimmer": ("das", "dem", "ins"), "Diele": ("die", "der", "in die"),
+         "Werkstatt": ("die", "der", "in die"), "Waschküche": ("die", "der", "in die"),
+         "Abstellraum": ("den", "dem", "in den"), "Hobbyraum": ("den", "dem", "in den")}
+TO = {"die": "zur", "das": "zum", "den": "zum"}
+UNNAMED_ROOM = ["erkunde den Raum", "erkunde das Zimmer", "kartier den Raum", "mach eine Karte vom Zimmer",
+                "erforsch den Raum", "vermiss das Zimmer", "kartografier das Zimmer", "erkunde die Umgebung",
+                "lern den Raum kennen", "mach eine Karte von diesem Raum", "erkunde mal das Zimmer hier",
+                "schau dir den ganzen Raum an und merk ihn dir"]
+
+
+def room_phrase(r, word):
+    """A room name as said: sometimes lower case (whisper)."""
+    return word.lower() if r.random() < 0.2 else word
+
+
+def gen_explore_room(r):
+    if r.random() < 0.4:
+        return mission(r, r.choice(UNNAMED_ROOM), "explore_room", started(r, "explore_room_started"))
+    word = r.choice(list(ROOMS))
+    acc, dat, _ = ROOMS[word]
+    said = room_phrase(r, word)
+    core = r.choice(["erkunde %s %s" % (acc, said), "kartier %s %s" % (acc, said), "erforsch %s %s" % (acc, said),
+                     "mach eine Karte von %s %s" % (dat, said), "lern %s %s kennen" % (acc, said),
+                     "erkunde mal %s %s" % (acc, said), "vermiss %s %s" % (acc, said)])
+    return mission(r, core, "explore_room", started(r, "explore_named_started", label=word), name=word)
+
+
+HOME = ["erkunde die Wohnung", "erkunde die ganze Wohnung", "kartier die Wohnung", "erkunde alle Räume",
+        "mach eine Karte von der ganzen Wohnung", "erforsch das ganze Haus", "lern die Wohnung kennen",
+        "erkunde das Haus", "schau dir alle Zimmer an", "erkunde unsere Wohnung", "kartier alle Zimmer",
+        "erkunde jeden Raum", "mach eine Karte von allen Räumen"]
+
+
+def gen_explore_home(r):
+    return mission(r, r.choice(HOME), "explore_home", started(r, "explore_home_started"))
+
+
+def gen_go_room(r):
+    word = r.choice(list(ROOMS))
+    acc, dat, into = ROOMS[word]
+    said = room_phrase(r, word)
+    core = r.choice(["geh %s %s" % (into, said), "lauf %s %s" % (into, said), "krabbel %s %s" % (into, said),
+                     "ab %s %s" % (into, said), "geh %s %s" % (TO[acc], said), "lauf rüber %s %s" % (into, said),
+                     "geh mal %s %s" % (into, said), "lauf zurück %s %s" % (into, said),
+                     "finde den Weg %s %s" % (TO[acc], said), "bring dich %s %s" % (into, said),
+                     "marschier %s %s" % (into, said)])
+    if r.random() < 0.2:
+        res, reply = EN["go_room_unknown"] % {"room": word}, DE["go_room_unknown"] % {"room": word}
+    else:
+        res, reply = started(r, "go_to_room_started", label=word)
+    return phrase(r, core), [call("go_to_room", name=word)], [("go_to_room", res)], reply
+
+
+def gen_name_room(r):
+    word = r.choice(list(ROOMS))
+    acc, dat, _ = ROOMS[word]
+    said = room_phrase(r, word)
+    nom = {"den": "der"}.get(acc, acc)
+    core = r.choice(["das hier ist %s %s" % (nom, said), "das ist %s %s" % (nom, said), "hier ist %s %s" % (nom, said),
+                     "dieser Raum heißt %s" % said, "merk dir das ist %s %s" % (nom, said),
+                     "nenn den Raum %s" % said, "wir sind jetzt in %s %s" % (dat, said),
+                     "du bist gerade in %s %s" % (dat, said), "das Zimmer hier ist %s %s" % (nom, said),
+                     "merk dir diesen Raum als %s" % said])
+    if r.random() < 0.15:
+        res, reply = EN["room_not_named"], DE["room_not_named"]
+    else:
+        res, reply = EN["room_named"] % {"room": word}, DE["room_named"] % {"room": word}
+    return phrase(r, core, plain=True), [call("name_room", name=word)], [("name_room", res)], reply
+
+
+LIST_ROOMS = ["welche Räume kennst du", "welche Zimmer kennst du", "in welchem Raum bist du", "wo bist du gerade",
+              "welche Räume hast du auf der Karte", "kennst du schon Räume", "zähl die Räume auf",
+              "in welchem Zimmer sind wir", "welche Zimmer hast du schon erkundet", "welche Räume gibt es"]
+
+
+def gen_list_rooms(r):
+    names = r.sample(list(ROOMS), r.choice([0, 1, 2, 2, 3, 4]))
+    if not names:
+        res, reply = EN["rooms_none"], DE["rooms_none"]
+    else:
+        en = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        de = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " und " + names[-1]
+        if r.random() < 0.6:
+            here = r.choice(names)
+            res = EN["rooms_known_here"] % {"rooms": en, "room": here}
+            reply = DE["rooms_known_here"] % {"rooms": de, "room": here}
+        else:
+            res, reply = EN["rooms_known"] % {"rooms": en}, DE["rooms_known"] % {"rooms": de}
+    return phrase(r, r.choice(LIST_ROOMS), question=True), [call("list_rooms")], [("list_rooms", res)], reply
+
+
+CANCEL = ["brich ab", "brich die Mission ab", "Mission abbrechen", "hör mit dem Suchen auf", "lass das Suchen",
+          "hör auf zu folgen", "du musst mir nicht mehr folgen", "vergiss die Suche", "lass die Runde",
+          "abbrechen", "beende die Mission", "hör auf zu erkunden", "brich die Erkundung ab", "lass das Erkunden",
+          "brich die Suche ab", "keine Mission mehr"]
+
+
+def gen_cancel(r):
+    if r.random() < 0.2:
+        res, reply = EN["no_mission"], DE["no_mission"]
+    else:
+        res, reply = EN["cancelled"], DE["cancelled"]
+    return phrase(r, r.choice(CANCEL)), [call("cancel_mission")], [("cancel_mission", res)], reply
+
+
+MISSION_FAMILIES = [(gen_scan, 4), (gen_search_object, 4), (gen_patrol, 3), (gen_follow, 4), (gen_come, 3),
+                    (gen_calibrate, 1.5), (gen_explore_room, 4), (gen_explore_home, 2), (gen_go_room, 4),
+                    (gen_name_room, 3), (gen_list_rooms, 1.5), (gen_cancel, 2)]
+
+# rows of the older data sources that round 5 maps elsewhere: "komm her" is
+# come_here now, "schau dich um" without an object is scan_surroundings
+COME_HERE = re.compile(r"\bkomm\w*\s+(?:\w+\s+)?(?:her|hier|zu mir)\b", re.I)
+LOOK_AROUND = re.compile(r"\b(?:schau|sieh|guck)\w*\s+dich\s+(?:\w+\s+)?um\b", re.I)
+
+
+def remapped(text, calls):
+    """True if a row of the old data contradicts the round 5 meaning."""
+    names = [c["name"] if "name" in c else c["function"]["name"] for c in calls]
+    if names == ["walk"] and COME_HERE.search(text):
+        return True
+    return names == ["look"] and bool(LOOK_AROUND.search(text))
 
 
 # --- phrasings from a second author (gen_llm.py) and whisper's transcripts (asr_noise.py)
 
 LLM_ROWS = []
+MISSIONS = True
 # Regenschirm and Apfel were added to gen_llm.py's object list after FRESH2
 # (which searches for both) was written; they stay out to keep FRESH2 clean.
 LLM_SKIP_LABELS = {"umbrella", "apple"}
@@ -437,8 +668,9 @@ def load_llm(path):
     for line in open(path, encoding="utf-8"):
         row = json.loads(line)
         labels = {c["arguments"].get("label") for c in row["calls"]}
-        if not labels & LLM_SKIP_LABELS and not held_out(row["text"]):
-            LLM_ROWS.append(row)
+        if labels & LLM_SKIP_LABELS or held_out(row["text"]) or (MISSIONS and remapped(row["text"], row["calls"])):
+            continue
+        LLM_ROWS.append(row)
 
 
 def llm_text(r, text):
@@ -495,6 +727,8 @@ def asr_examples(path):
         command = row.get("command")
         if not command or held_out(command) or held_out(row["messages"][1]["content"]):
             continue
+        if MISSIONS and remapped(command, row["messages"][2].get("tool_calls") or []):
+            continue
         messages = [dict(m) for m in row["messages"]]
         messages[1]["content"] = command
         out.append({"messages": messages})
@@ -524,8 +758,14 @@ def main():
     parser.add_argument("--llm", help="phrasings from gen_llm.py, mixed in as one more family")
     parser.add_argument("--llm-weight", type=float, default=70)
     parser.add_argument("--asr", nargs="+", help="transcripts from asr_noise.py (whisper, Vosk), each added once")
+    parser.add_argument("--no-missions", action="store_true", help="the seven tools only (rounds 1-4)")
     args = parser.parse_args()
     r = random.Random(args.seed)
+    global MISSIONS
+    MISSIONS = not args.no_missions
+    if MISSIONS:
+        total = sum(w for _, w in MISSION_FAMILIES)
+        FAMILIES.extend((f, w * MISSION_WEIGHT / total) for f, w in MISSION_FAMILIES)
     if args.llm:
         load_llm(args.llm)
         FAMILIES.append((gen_llm, args.llm_weight))

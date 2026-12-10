@@ -17,6 +17,9 @@ ACCUM=${ACCUM:-1}
 N=${N:-7000}
 # speech transcripts mixed in (asr_noise.py): whisper and Vosk
 ASR=${ASR:-data/asr_heard.jsonl}
+# convert.py options; round 5 (mission tools, ~850-token prompt) needs
+# CONVERT_ARGS="--prefill 32 128 1024 --kv 1536"
+CONVERT_ARGS=${CONVERT_ARGS:-}
 # PyTorch wheel index: ROCm for AMD GPUs; set TORCH_INDEX=cpu to train on the CPU
 TORCH_INDEX=${TORCH_INDEX:-https://download.pytorch.org/whl/rocm6.4}
 mkdir -p "$OUT"
@@ -61,7 +64,7 @@ fi
   --batch "$BATCH" --accum "$ACCUM" --eval-every 50
 .venv-train/bin/python evaluate.py --model "$OUT/model" --held-out 200 > "$OUT/eval.json"
 
-.venv-convert/bin/python convert.py --model "$OUT/model" --out "$OUT/litertlm"
+.venv-convert/bin/python convert.py --model "$OUT/model" --out "$OUT/litertlm" $CONVERT_ARGS
 sha256sum "$OUT"/litertlm/*.litertlm 2>/dev/null || shasum -a 256 "$OUT"/litertlm/*.litertlm
 
 mkdir -p "results/$ROUND"

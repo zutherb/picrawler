@@ -16,6 +16,12 @@ a row; then the session's map is moved into the saved map's frame
 A Wi-Fi fingerprint (wifi.py) stored with each place vetoes camera
 matches that are in a different room as far as the access points go.
 
+Loop closing (LoopCloser): during a session, a view that matches a place
+kept much earlier along the way (min_travel_cm walked since) means the
+crawler is back there; the difference between its dead-reckoned pose and
+the place's pose is the drift collected on the way, and the pose is set
+back to the place. Only plausible drift is corrected (up to max_cm).
+
 Pure Python, no numpy: a few hundred places of a few hundred values each
 is fast enough at 1 Hz.
 """
@@ -79,14 +85,17 @@ class Places:
         return isinstance(p, dict) and all(isinstance(p.get(k), (int, float)) for k in ("x", "y", "h")) \
             and valid_descriptor(p.get("d"))
 
-    def add(self, x, y, heading, desc, fingerprint=None):
-        """Keep this view unless a known place is near and looks the same way. True when added."""
+    def add(self, x, y, heading, desc, fingerprint=None, odometer=None):
+        """Keep this view unless a known place is near and looks the same way. True when added.
+        odometer: the distance walked so far this session (for loop closing)."""
         for p in self.items:
             if math.hypot(p["x"] - x, p["y"] - y) < NEW_PLACE_CM and turn_between(p["h"], heading) < NEW_PLACE_DEG:
                 return False
         place = {"x": round(x, 1), "y": round(y, 1), "h": round(heading, 1), "d": list(desc)}
         if fingerprint:
             place["w"] = dict(fingerprint)
+        if odometer is not None:
+            place["o"] = round(odometer, 1)
         self.items.append(place)
         if len(self.items) > MAX_PLACES:
             self.items.pop(0)
@@ -142,6 +151,34 @@ class Recognizer:
             self._streak = []
             return place
         return None
+
+
+class LoopCloser:
+    """Recognizes, during a session, a place kept long ago along the way (CONFIRM times in a row)."""
+
+    def __init__(self, min_travel_cm=300.0, max_cm=150.0, min_cm=5.0, max_turn_deg=20.0):
+        self.min_travel, self.max_cm, self.min_cm, self.max_turn = min_travel_cm, max_cm, min_cm, max_turn_deg
+        self._recognizer = None
+        self.rejected = 0                     # matches too far from the pose to be drift
+
+    def feed(self, places, desc, odometer, pose, fingerprint=None):
+        """The place the crawler is back at, or None. places: this session's Places;
+        odometer: cm walked so far; pose: (x, y, heading) as dead-reckoned."""
+        old = Places([p for p in places.items if odometer - p.get("o", -math.inf) >= self.min_travel])
+        if not old.items:
+            self._recognizer = None
+            return None
+        if self._recognizer is None:
+            self._recognizer = Recognizer(old)
+        self._recognizer.places = old
+        place = self._recognizer.feed(desc, fingerprint)
+        if place is None:
+            return None
+        off = math.hypot(place["x"] - pose[0], place["y"] - pose[1])
+        if off > self.max_cm or turn_between(place["h"], pose[2]) > self.max_turn:
+            self.rejected += 1                # more than drift: the same view somewhere else
+            return None
+        return place if off >= self.min_cm or turn_between(place["h"], pose[2]) >= 2.0 else None
 
 
 def rigid_transform(from_pose, to_pose):

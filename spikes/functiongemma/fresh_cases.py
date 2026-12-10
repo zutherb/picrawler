@@ -11,7 +11,7 @@ F, B, L, R = {"forward"}, {"backward"}, {"left"}, {"right"}
 FRESH = [
     # walk
     ("Marschier mal ein Stückchen nach vorn.", [("walk", {"direction": F})]),
-    ("Komm zu mir.", [("walk", {"direction": F})]),
+    ("Komm zu mir.", [("come_here", {})]),          # walk forward until round 4, come_here since round 5
     ("Zwei Schritte vorwärts, bitte.", [("walk", {"direction": F, "steps": {2}})]),
     ("Fünf Schritte geradeaus marschieren!", [("walk", {"direction": F, "steps": {5}})]),
     ("Beweg dich vier Schritte nach vorn.", [("walk", {"direction": F, "steps": {4}})]),
@@ -112,6 +112,51 @@ FRESH2 = [
 ]
 
 
+# Mission tools (round 5), written before its data and never used to shape
+# it. The last rows must keep their old tools: missions must not swallow
+# turns, dances, quick searches and chat.
+FRESH3 = [
+    ("Verschaff dir mal einen Überblick.", [("scan_surroundings", {})]),
+    ("Guck dich ein bisschen in der Gegend um.", [("scan_surroundings", {})]),
+    ("Was gibt's hier so alles? Dreh dich mal und erzähl.", [("scan_surroundings", {})]),
+    ("Stöber mal im ganzen Zimmer nach der Katze.", [("search_object", {"label": {"cat"}})]),
+    ("Such die ganze Bude nach dem Hund ab.", [("search_object", {"label": {"dog"}})]),
+    ("Mach mal einen Kontrollgang.", [("patrol", {})]),
+    ("Streif ein bisschen durchs Zimmer.", [("patrol", {})]),
+    ("Zieh eine Runde durch den Raum.", [("patrol", {})]),
+    ("Bleib mir auf den Fersen.", [("follow", {})]),
+    ("Häng dich an die Katze dran.", [("follow", {"label": {"cat"}})]),
+    ("Geh hinter mir her.", [("follow", {})]),
+    ("Na komm, hierher!", [("come_here", {})]),
+    ("Komm doch mal rüber.", [("come_here", {})]),
+    ("Find heraus, wie weit ein Schritt von dir geht.", [("calibrate_step", {})]),
+    ("Stell deine Schrittweite neu ein.", [("calibrate_step", {})]),
+    ("Erforsch mal dieses Zimmer.", [("explore_room", {})]),
+    ("Nimm den Raum hier einmal komplett auf.", [("explore_room", {})]),
+    ("Erkunde jetzt das Schlafzimmer.", [("explore_room", {"name": {"schlafzimmer"}})]),
+    ("Schau dir mal die komplette Wohnung an.", [("explore_home", {})]),
+    ("Kartier jedes Zimmer hier.", [("explore_home", {})]),
+    ("Ab mit dir ins Bad.", [("go_to_room", {"name": {"bad"}})]),
+    ("Kannst du rüber in die Küche laufen?", [("go_to_room", {"name": {"küche"}})]),
+    ("Begib dich ins Wohnzimmer.", [("go_to_room", {"name": {"wohnzimmer"}})]),
+    ("Wir stehen hier im Flur.", [("name_room", {"name": {"flur"}})]),
+    ("Dieses Zimmer nennen wir Büro.", [("name_room", {"name": {"büro"}})]),
+    ("Merk dir, hier ist das Kinderzimmer.", [("name_room", {"name": {"kinderzimmer"}})]),
+    ("Welche Zimmer hast du dir gemerkt?", [("list_rooms", {})]),
+    ("Wo genau bist du jetzt?", [("list_rooms", {})]),
+    ("Vergiss die Mission.", [("cancel_mission", {})]),
+    ("Du kannst aufhören, mir hinterherzulaufen.", [("cancel_mission", {})]),
+    # old tools, must stay
+    ("Tanz mal eine Runde für uns.", [("do_action", {"name": {"dance"}})]),
+    ("Dreh dich einmal nach links.", [("turn", {"direction": L})]),
+    ("Such die Fernbedienung.", [("search", {"label": {"remote"}})]),
+    ("Was siehst du da?", [("look", {})]),
+    ("Lauf zwei Schritte auf mich zu.", [("walk", {"direction": F, "steps": {2}})]),
+    ("Ich finde dich echt toll.", []),
+    ("Wie viele Zimmer hat eine Wohnung?", []),
+]
+
+
 def check_overlap(path):
     """Commands of FRESH/FRESH2 that occur in the training data, also behind
     a wake word or filler (should be none)."""
@@ -124,7 +169,7 @@ def check_overlap(path):
                 if m["role"] == "user":
                     seen.add(norm(m["content"]))
                     seen.add(norm(strip_wrapping(m["content"])))
-    return [text for text, _ in FRESH + FRESH2 if norm(text) in seen]
+    return [text for text, _ in FRESH + FRESH2 + FRESH3 if norm(text) in seen]
 
 
 if __name__ == "__main__":
@@ -133,5 +178,5 @@ if __name__ == "__main__":
     import sys
     path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "work", "data.jsonl")
     hits = check_overlap(path)
-    print(len(FRESH), "+", len(FRESH2), "cases, overlap with %s:" % path, hits,
+    print(len(FRESH), "+", len(FRESH2), "+", len(FRESH3), "cases, overlap with %s:" % path, hits,
           "of them FRESH2:", [t for t in hits if t in {x for x, _ in FRESH2}])

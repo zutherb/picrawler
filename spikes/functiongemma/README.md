@@ -244,50 +244,84 @@ Real voice, 27 tool + 3 chat tasks, on the Pi (`results/brain-r4/`,
 - gen_data.py is only reproducible with a fixed PYTHONHASHSEED (it draws
   from sets); `phrase_asr.py` sets it.
 
-## Round 5 (open): mission macro tools
+## Round 5: mission macro tools
 
-The agent has six macro tools (`services/agent/missions.py`):
+The agent has twelve macro tools (`services/agent/missions.py`, `tools.py`):
 `scan_surroundings`, `search_object(label)`, `patrol`, `follow(label)`,
-`come_here`, `cancel_mission`. A
-deterministic state machine runs them; the model would only have to pick
-one. Until a round 5, the keyword fast path (`KeywordBrain.mission`) starts
-them before any model runs, for fixed phrases only, and the round 4 model
-keeps its prompt (`DECLARATIONS` in `functiongemma.py` without them).
-`fg_tools.SHORT_DOCS` already has their short declarations.
+`come_here`, `calibrate_step`, `explore_room(name)`, `explore_home`,
+`go_to_room(name)`, `name_room(name)`, `list_rooms`, `cancel_mission`. A
+deterministic state machine runs them; the model only has to pick one.
+Fixed phrases still start them before any model (`KeywordBrain.mission`);
+round 5 is for free wording.
 
-Missing for a round 5:
+What changed:
 
-- **Generators in `gen_data.py`** with results in the English tool texts
-  (`missions.TEXTS["en"]`, "Started mission ..."; a mission tool returns at
-  once, the outcome is spoken later by the runner):
-  - `scan_surroundings`: "schau dich um", "sieh dich mal um", "guck mal
-    rundherum", "was ist hier alles", "dreh dich einmal und sag was du
-    siehst". Must stay apart from `look` ("was siehst du", "schau mal").
-  - `search_object(label)`: the `gen_search` phrasings move here, or both
-    stay with a rule: "dreh dich bis du X siehst" -> `search`, "such X",
-    "finde X", "wo ist X" -> `search_object`. Labels as in `LABELS`.
-  - `patrol`: "dreh eine Runde", "patrouillier mal", "lauf durch den Raum",
-    "mach einen Rundgang", "geh auf Streife".
-  - `follow(label)`: "folge mir", "komm mit", "lauf mir nach", "folge dem
-    Ball", "lauf der Katze hinterher". `come_here`: "komm her", "komm zu
-    mir". **Conflict:** round 4 learned "komm her" and "komm zu mir" as
-    `walk forward` (`WALK_FREE` in gen_data.py); they move to `come_here`.
-  - `cancel_mission`: "brich ab", "Mission abbrechen", "hör mit dem Suchen
-    auf", "lass das Suchen". Note: "hör auf", "Schluss" are stop words and
-    never reach the model.
-  - negatives: "tanz eine Runde" (`do_action dance`), "dreh dich" (`turn`),
-    "such dir was aus" / "ich finde dich toll" (chat, no call).
-- **The Vosk sentence grammar** (`phrase_asr.py grammar`) is built from
-  these templates. Today it has "such den ball", "finde eine katze" and
-  "schau dich um und sag mir was du siehst", but no patrol or cancel
-  sentences, no "folge mir" / "komm mit" and no bare "schau dich um"
-  ("komm her" and "komm zu mir" are in): with `picrawler_speech_asr: vosk`
-  those missions are only reachable by typing (web) or with whisper until
-  the grammar is regenerated with the new generators.
-- The fast path leaves sentences with "und", "dann", "danach" to the model
-  (sequences); round 5 could add mission + movement sequences.
-- **Held-out cases** in `fresh_cases.py` for the six tools, and room talk
-  with "Runde", "suchen", "abbrechen" in `data/chatter_de.txt`.
+- **Data** (`gen_data.py`, `MISSION_FAMILIES`, weight 50 of ~220): one
+  generator per tool; results are the English `missions.TEXTS["en"]` strings
+  (a mission tool returns at once, "Started mission ..."; also refusals,
+  unknown rooms, no mission running), replies the German entry. Room names
+  (16, some said in lower case) are passed capitalized. Meaning changes:
+  "komm her" / "komm zu mir" are `come_here` now (were `walk forward`),
+  "schau dich um" without an object is `scan_surroundings` (was `look`);
+  rows of the older sources (LLM phrases, speech transcripts) that say
+  otherwise are left out (`remapped`). Quick searches ("such die Katze",
+  "dreh dich bis du X siehst") stay `search`; `search_object` is for the
+  whole room ("durchsuch das Zimmer nach ...", "such überall nach ...").
+  `--no-missions` builds the round 4 data.
+- **Prompt**: 19 declarations, ~850 tokens instead of ~376.
+  `services/agent/functiongemma.py` has them as `MISSION_DECLARATIONS`,
+  sent only with `missions = true` in `[functiongemma]`
+  (`picrawler_agent_command_missions`), so a round 4 model keeps its prompt.
+  `make_tools.py` now checks that the agent's hand-written prompt equals the
+  chat template's rendering character for character (it caught `do_action`
+  listing three more actions in `fg_tools.py` than the model was trained
+  with; `fg_tools.py` was brought back in line).
+- **Conversion**: the prompt no longer fits the 512-token prefill
+  signature: `CONVERT_ARGS="--prefill 32 128 1024 --kv 1536"`.
+- **Training**: examples are twice as long; batch 8 ran out of GPU memory on
+  the M3 (24 GB), batch 4 x 4 accumulation works.
+- **Test set FRESH3** (`fresh_cases.py`, written before the data, never used
+  to shape it): 30 mission commands in other words, plus 7 that must keep
+  their old tool (dance, turn, quick search, look, walk, chat). FRESH's
+  "Komm zu mir." expects `come_here` now.
+
+```bash
+STEPS=400 BATCH=4 ACCUM=4 N=9000 \
+  ASR="data/asr_heard.jsonl data/vosk_heard_piper.jsonl data/vosk_heard_say.jsonl" \
+  CONVERT_ARGS="--prefill 32 128 1024 --kv 1536" ./run_round.sh round5-mac
+```
+
+### Round 5 results (Mac, fp32, `results/round5-mac/`)
+
+400 steps of 4 x 4 (10,252 examples), 3 h 15 min on the M3 (~28 s per step).
+Eval loss 3.33 -> 0.052 at step 350 (round 4: 0.047).
+
+| set | round 4 | round 5 |
+|---|---|---|
+| bench (tool / chat) | 17/17, 3/3 | 16/17, 3/3 |
+| FRESH | 43/47, 3/3 | 44/47, 3/3 |
+| FRESH2 | 24/31, 3/3 | 25/31, 2/3 |
+| FRESH3 missions | (not trained) | 22/30 |
+| FRESH3 old tools kept | | 5/5 |
+| FRESH3 chat | | 0/2 |
+| held-out conversations | 188/200 | 183/200 |
+
+- Missions in unseen words: 22 of 30. Misses: "Verschaff dir einen
+  Überblick" -> explore_home, "Kontrollgang" -> push up, "Bleib mir auf den
+  Fersen" -> stop, "Komm doch mal rüber" -> sit, "Wo genau bist du" -> distance.
+- None of the old tools was swallowed by a mission.
+- **Regression: standing up.** "Steh auf." (bench), "Stell dich auf deine
+  Beine.", "Richte dich auf." all became `sit`; the data has as many stand
+  as sit examples (183/179) and none that contradict, so it is the model,
+  not the data.
+- Chat questions get a tool more often ("Ich finde dich echt toll" -> look,
+  "Wie viele Zimmer hat eine Wohnung?" -> list_rooms).
+
+Not deployed (`picrawler_agent_command_missions` stays false); on the Pi
+still to be measured (latency with the 850-token prompt).
+
+Still open: the Vosk sentence grammar (`phrase_asr.py grammar`) is not
+regenerated with the mission phrases; mission + movement sequences.
 
 ## Setup (Mac, Apple Silicon)
 

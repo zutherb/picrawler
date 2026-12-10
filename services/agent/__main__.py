@@ -41,7 +41,8 @@ def make_brains(cfg, tools, fake, language="de"):
                 brains.append(FunctionGemmaBrain(commands["model"], tools, cache_dir=commands.get("cache_dir"),
                                                  chat=commands.get("chat", "self"),
                                                  min_score=commands.get("min_score", -0.3),
-                                                 unsure=commands.get("unsure", "ask")))
+                                                 unsure=commands.get("unsure", "ask"),
+                                                 missions=commands.get("missions", False)))
                 print("agent: loaded %s" % commands["model"])
             except BrainUnavailable as e:
                 print("agent: FunctionGemma not available: %s" % e)

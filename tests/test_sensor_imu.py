@@ -3,8 +3,8 @@ import math
 import unittest
 
 from services.sensor_imu.__main__ import FakeImu, candidates, find_imu
-from services.sensor_imu.attitude import (Attitude, axis_angle, compass, conjugate, euler_deg, mount_quaternion,
-                                         multiply, rotate, tilt_deg, wrap180)
+from services.sensor_imu.attitude import (Attitude, BumpDetector, axis_angle, compass, conjugate, euler_deg,
+                                          mount_quaternion, multiply, rotate, tilt_deg, wrap180)
 
 
 def zyx(roll, pitch, yaw):
@@ -92,6 +92,21 @@ def earth(north_deg, field=49.0, dip=66.0):
     """The earth's field in the gyro frame, north at north_deg counter-clockwise from x."""
     n, d = math.radians(north_deg), math.radians(dip)
     return (field * math.cos(d) * math.cos(n), field * math.cos(d) * math.sin(n), -field * math.sin(d))
+
+
+class BumpTest(unittest.TestCase):
+
+    def test_a_jolt_beyond_the_gait_shaking(self):
+        bump = BumpDetector()
+        shaking = [0.3 + 0.8 * math.sin(i * 1.3) for i in range(60)]    # walking, on a slight slope
+        self.assertEqual(max(bump.feed(a) for a in shaking), 0.0)
+        jolt = bump.feed(0.3 - 9.0)
+        self.assertGreater(jolt, 4.0)
+        self.assertEqual(bump.feed(0.3 + 0.8 * math.sin(61 * 1.3)), 0.0)
+
+    def test_attitude_message_carries_it(self):
+        msg = Attitude().message((0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0), (0.0, 0.0, 9.81))
+        self.assertEqual(msg["bump_ms2"], 0.0)
 
 
 class CompassTest(unittest.TestCase):

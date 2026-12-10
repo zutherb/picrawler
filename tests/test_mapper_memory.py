@@ -5,7 +5,7 @@ import unittest
 
 from services.mapper import wifi
 from services.mapper.logic import WorldMapper
-from services.mapper.places import Places, Recognizer, rigid_transform, shifted_similarity
+from services.mapper.places import LoopCloser, Places, Recognizer, rigid_transform, shifted_similarity
 from services.mapper.store import MapperStore
 
 
@@ -190,6 +190,51 @@ class RejoinTest(unittest.TestCase):
         m.on_message("sensor/imu/attitude", {"yaw": 0.0, "tilt": 0.0})
         m.save()
         self.assertEqual(store.data["cells"], [[9, 9, 2.0]])      # never recognized: a new place
+
+
+class LoopTest(unittest.TestCase):
+
+    def setUp(self):
+        self.mono = Clock(0.0)
+        self.m = WorldMapper(lambda *a: None, {}, mono=self.mono)
+        self.m.on_message("sensor/imu/attitude", {"yaw": 0.0, "tilt": 0.0})
+        self.m.on_message("state/motion", {"status": "idle"})
+
+    def look(self, desc, times=1):
+        for _ in range(times):
+            self.mono.t += 2.0
+            self.m.on_message("sensor/imu/attitude", {"yaw": 0.0, "tilt": 0.0})
+            self.m.on_message("sensor/vision/place", {"desc": desc})
+
+    def test_back_at_an_early_place_the_drift_is_taken_out(self):
+        self.look(view(7))                                         # kept at (0, 0)
+        p = self.m.pose
+        p.x, p.y, p.distance = 120.0, 60.0, 250.0                  # walked away
+        self.look(view(8))
+        p.x, p.y, p.distance = 18.0, -12.0, 520.0                  # back, but dead reckoning drifted
+        self.look(view(7), times=3)
+        self.assertEqual((p.x, p.y), (0.0, 0.0))
+        self.assertEqual(self.m.corrections["loop"], 1)
+        self.assertEqual((self.m.last_loop["dx_cm"], self.m.last_loop["dy_cm"]), (-18.0, 12.0))
+
+    def test_too_recent_or_too_far_off_is_no_loop(self):
+        self.look(view(7))
+        p = self.m.pose
+        p.x, p.y, p.distance = 20.0, 0.0, 100.0                    # not far enough along the way
+        self.look(view(7), times=3)
+        self.assertNotIn("loop", self.m.corrections)
+        p.x, p.y, p.distance = 400.0, 0.0, 900.0                   # the same view 4 m away: not drift
+        self.look(view(7), times=3)
+        self.assertNotIn("loop", self.m.corrections)
+        self.assertEqual(self.m.loops.rejected, 1)
+
+    def test_closer_alone(self):
+        places = Places()
+        places.add(0, 0, 0, view(1), odometer=0.0)
+        closer = LoopCloser(min_travel_cm=300.0)
+        hits = [closer.feed(places, view(1), 400.0, (10.0, 0.0, 3.0)) for _ in range(3)]
+        self.assertEqual(hits[:2], [None, None])
+        self.assertEqual((hits[2]["x"], hits[2]["y"]), (0, 0))
 
 
 class WifiTest(unittest.TestCase):

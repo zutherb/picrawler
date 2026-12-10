@@ -137,6 +137,13 @@ def build_tools(world, speed=60, log=None, runner=None, language="de"):
         return tools
     english = texts("en")
 
+    def room_names():
+        return world.room_names() if hasattr(world, "room_names") else []
+
+    def rooms_payload():
+        rooms = getattr(world, "rooms", None)
+        return rooms if isinstance(rooms, dict) else {}
+
     def start(mission, key, **fmt):
         snapshot = world.snapshot()
         refused = runner.start(mission, snapshot, snapshot.now)
@@ -203,13 +210,13 @@ def build_tools(world, speed=60, log=None, runner=None, language="de"):
         name = room_label(name)
         if not name:
             return note("name must not be empty")
-        known = {n.lower(): n for n in world.room_names()}
+        known = {n.lower(): n for n in room_names()}
         if name.lower() not in known:
             return note(english["go_room_unknown"] % {"room": name})
         name = known[name.lower()]
         return start(GoToRoomMission(name, language), "go_to_room_started", label=name)
 
-    go_to_room.known_rooms = world.room_names       # for the keyword brain: "geh in die Werkstatt"
+    go_to_room.known_rooms = room_names              # for the keyword brain: "geh in die Werkstatt"
 
     def name_room(name: str) -> str:
         """Remember that the room the robot stands in is called `name`.
@@ -220,7 +227,7 @@ def build_tools(world, speed=60, log=None, runner=None, language="de"):
         name = room_label(name)
         if not name:
             return note("name must not be empty")
-        rooms = world.rooms if isinstance(world.rooms, dict) else {}
+        rooms = rooms_payload()
         if rooms and rooms.get("usable") is False:
             return note(english["room_not_named"])
         world.name_room(name)
@@ -228,10 +235,10 @@ def build_tools(world, speed=60, log=None, runner=None, language="de"):
 
     def list_rooms() -> str:
         """Which rooms the map knows, and where the robot is."""
-        names = world.room_names()
+        names = room_names()
         if not names:
             return note(english["rooms_none"])
-        here = world.rooms.get("current") if isinstance(world.rooms, dict) else None
+        here = rooms_payload().get("current")
         if here:
             return note(english["rooms_known_here"] % {"rooms": join_words(names, "en"), "room": here})
         return note(english["rooms_known"] % {"rooms": join_words(names, "en")})

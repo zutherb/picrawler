@@ -60,6 +60,15 @@ go_to_room mission runs, map/route says once a second how to get there
 over known free floor (explore.route): {"status": "target", "bearing_deg",
 "distance_cm", "remaining_cm", "room"}, "arrived", "no_path",
 "unknown_room", "lost" (not localized yet) or "no_map".
+After explore_home the free floor is split at doorways (explore.segment,
+door_cm): every part without a known room becomes "Raum N", to be named
+where it is.
+
+Back at a place of this session after min_travel walked (places.LoopCloser),
+the pose is set to that place: the drift collected on the way is gone
+(corrections["loop"], last_loop). A jolt felt by the IMU while walking
+forward (bump_ms2) puts an obstacle in front, like a walk that did not move
+(map/blocked, source "bump").
 
 Kept across restarts (store.py, on the NVMe): step_cm, the map and the
 places the camera saw (places.py). After a restart the pose starts at zero;
@@ -92,7 +101,7 @@ import math
 import statistics
 
 from . import explore
-from .places import Places, Recognizer, rigid_transform, valid_descriptor
+from .places import LoopCloser, Places, Recognizer, rigid_transform, valid_descriptor
 
 WALKS = {"forward": 1.0, "backward": -1.0}
 LIMIT = 3.0
@@ -126,6 +135,7 @@ OBJECT_BEAM_DEG = 4.0
 MAX_OBJECTS = 60
 MAX_ROOMS = 20
 NAMED_ROOM_RADIUS_CM = 200.0  # a room named where the crawler stands, without exploring it
+SPLIT_MIN_RADIUS_CM = 100.0   # a room found by splitting the home (explore.segment)
 ARRIVE_CM = 40.0              # go_to_room: this close to the room's centre is there
 STUCK_MIN_CM = 10.0           # walks shorter than this are not judged
 STUCK_RATIO = 0.25            # measured below this share of the counted distance: held back
@@ -386,6 +396,8 @@ class WorldMapper:
         self.radius_cm = float(cfg.get("radius_cm", 150.0))
         self.step_cm = float(cfg.get("step_cm", 4.5))
         self.step_s = float(cfg.get("step_s", 0.5))
+        self.bump_ms2 = float(cfg.get("bump_ms2", 5.0))     # IMU jolt that counts as running into something
+        self.door_cm = float(cfg.get("door_cm", 90.0))     # narrower passages split rooms (explore_home)
         self.learn_step = bool(cfg.get("learn_step", True))
         self.decay_per_s = float(cfg.get("decay_per_s", 0.99))
         self.beam_deg = float(cfg.get("beam_deg", 15.0))
@@ -448,6 +460,8 @@ class WorldMapper:
         self.mapping_since = None              # monotonic start of this session's mapping
         self.exploring = None
         self.joined = False                    # this session continues the saved map
+        self.loops = LoopCloser()              # back at a place of this session: drift corrected
+        self.last_loop = None
         self.pose = DeadReckoning(self.step_cm, self.step_s)
         self.trail = collections.deque(maxlen=self.trail_len)
         self.since = None
@@ -512,6 +526,12 @@ class WorldMapper:
             tilt = payload.get("tilt")
             if isinstance(tilt, (int, float)) and not isinstance(tilt, bool):
                 self.tilt = float(tilt)
+            bump = payload.get("bump_ms2")
+            walk = self.pose.walk
+            if isinstance(bump, (int, float)) and not isinstance(bump, bool) and bump >= self.bump_ms2 \
+                    and walk is not None and walk["sign"] > 0 and not walk.get("bumped") and self.mapping:
+                walk["bumped"] = True
+                self._bumped(bump)
         elif suffix == self.ACTION_TOPIC:
             self.pose.on_command(payload)
         elif suffix == self.MOTION_TOPIC:
@@ -622,6 +642,26 @@ class WorldMapper:
             step = self.pose.step_cm + STEP_GAIN * (measured / w["steps"] - self.pose.step_cm)
             self.pose.step_cm = max(lo, min(hi, step))
 
+    def _mark_ahead(self, heading):
+        """An obstacle right in front of the crawler, as seen walking toward heading."""
+        p = self.pose
+        dx, dy = direction(heading)
+        sx, sy = -dy, dx
+        for ahead in (BLOCK_AHEAD_CM, BLOCK_AHEAD_CM + self.cell_cm):
+            for side in range(-BLOCK_HALF_WIDTH_CM, BLOCK_HALF_WIDTH_CM + 1, int(self.cell_cm)):
+                key = self.grid.key(p.x + dx * ahead + sx * side, p.y + dy * ahead + sy * side)
+                self.grid.cells[key] = min(LIMIT, self.grid.cells.get(key, 0.0) + BLOCK_W)
+
+    def _bumped(self, jolt):
+        """The IMU felt a jolt while walking forward: it ran into something."""
+        p = self.pose
+        p.advance(self._mono())
+        self._mark_ahead(p.heading)
+        self.corrections["bump"] = self.corrections.get("bump", 0) + 1
+        self.publish(self.BLOCKED_TOPIC, {"x_cm": round(p.x, 1), "y_cm": round(p.y, 1),
+                                          "heading_deg": round(p.heading % 360.0, 1), "source": "bump",
+                                          "jolt_ms2": round(float(jolt), 2), "ts": self._wall()}, 0, False)
+
     def _blocked(self, w, counted, measured, source):
         """The legs walked, the echo and the floor say it hardly moved: something holds it (a cable,
         a chair leg the ultrasonic misses, a rug). Trust the measurement, put an obstacle right in
@@ -629,12 +669,7 @@ class WorldMapper:
         p = self.pose
         p.correct(max(0.0, measured) - counted, w["heading1"], w["sign"])
         heading = w["heading1"] + (0.0 if w["sign"] > 0 else 180.0)
-        dx, dy = direction(heading)
-        sx, sy = -dy, dx
-        for ahead in (BLOCK_AHEAD_CM, BLOCK_AHEAD_CM + self.cell_cm):
-            for side in range(-BLOCK_HALF_WIDTH_CM, BLOCK_HALF_WIDTH_CM + 1, int(self.cell_cm)):
-                key = self.grid.key(p.x + dx * ahead + sx * side, p.y + dy * ahead + sy * side)
-                self.grid.cells[key] = min(LIMIT, self.grid.cells.get(key, 0.0) + BLOCK_W)
+        self._mark_ahead(heading)
         self.corrections["stuck"] = self.corrections.get("stuck", 0) + 1
         self.publish(self.BLOCKED_TOPIC, {"x_cm": round(p.x, 1), "y_cm": round(p.y, 1),
                                           "heading_deg": round(heading % 360.0, 1), "counted_cm": round(counted, 1),
@@ -700,13 +735,28 @@ class WorldMapper:
         if not valid_descriptor(desc) or not self.mapping or not self._still(now) or not self._usable(now):
             return
         fingerprint = self.wifi if self.wifi_at is not None and now - self.wifi_at <= WIFI_FRESH_S else None
+        p = self.pose
         if self.recognizer is not None:
             place = self.recognizer.feed(desc, fingerprint)
             if place is not None:
                 self._join(place)
                 return
-        if self.places.add(self.pose.x, self.pose.y, self.pose.heading, desc, fingerprint):
+        else:
+            place = self.loops.feed(self.places, desc, p.distance, (p.x, p.y, p.heading), fingerprint)
+            if place is not None:
+                self._close_loop(place)
+                return
+        if self.places.add(p.x, p.y, p.heading, desc, fingerprint, odometer=p.distance):
             self._dirty = True
+
+    def _close_loop(self, place):
+        """Back at a place kept earlier on the way: what the pose is off from it is drift."""
+        p = self.pose
+        self.last_loop = {"dx_cm": round(place["x"] - p.x, 1), "dy_cm": round(place["y"] - p.y, 1),
+                          "turn_deg": round(wrap180(place["h"] - p.heading), 1), "ts": self._wall()}
+        p.x, p.y, p.heading = place["x"], place["y"], place["h"]
+        self.corrections["loop"] = self.corrections.get("loop", 0) + 1
+        self._dirty = True
 
     def _join(self, place):
         """Move this session into the saved map's frame: the crawler stands where the place was seen."""
@@ -883,6 +933,8 @@ class WorldMapper:
             name = name or self._auto_name()
             radius = min(bound, max(NAMED_ROOM_RADIUS_CM, math.sqrt(free_m2) * 100.0 / 2))
             self._put_room(name, ox, oy, radius, free_m2, auto)
+        elif home and self._rooms_usable():
+            self._split_home(ox, oy, bound)
         self.room = {"status": "room", "name": "home" if home else name, "x_cm": round(ox, 1), "y_cm": round(oy, 1),
                      "cell_cm": self.cell_cm, "radius_cm": bound, "heading_deg": 0.0,
                      "grid": self.grid.window(ox, oy, bound), "free_m2": free_m2,
@@ -898,6 +950,18 @@ class WorldMapper:
     def _rooms_usable(self):
         """The pose is in the saved map's frame (recognized, or nothing saved to be in)."""
         return self.mapping and (self.joined or self._saved is None)
+
+    def _split_home(self, ox, oy, bound):
+        """After explore_home: the free floor split at doorways (explore.segment); every part that
+        holds no known room yet becomes "Raum N", to be named where it is ("das ist die Küche")."""
+        c = self.cell_cm
+        inside = lambda k: abs((k[0] + 0.5) * c - ox) <= bound and abs((k[1] + 0.5) * c - oy) <= bound
+        for part in explore.segment(self.grid.cells, c, self.door_cm, inside=inside):
+            if any(self.grid.key(r["x_cm"], r["y_cm"]) in part["cells"] for r in self.rooms.values()):
+                continue
+            radius = max(SPLIT_MIN_RADIUS_CM, math.sqrt(part["m2"] / math.pi) * 100.0)
+            if not self._put_room(self._auto_name(), part["x_cm"], part["y_cm"], radius, part["m2"], auto=True):
+                break
 
     def _auto_name(self):
         k = 1
@@ -1160,6 +1224,7 @@ class WorldMapper:
             "store_error": self.store.error if self.store else None,
             "exploring": self.exploring is not None,
             "room": self.current_room,
+            "last_loop": self.last_loop,
             "since": self.since,
             "ts": self._wall(),
         }

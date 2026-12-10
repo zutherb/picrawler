@@ -26,8 +26,7 @@ SHORT_DOCS = {
     "do_action": '''Body action.
 
         Args:
-            name: stand, sit, wave, push up, dance, look left, look right, look up, look down,
-                nod, shake head, excited.
+            name: stand, sit, wave, push up, dance, look left, look right, look up, look down.
         ''',
     "stop": "Stop all motion.",
     "look": "Describe what the camera sees.",
@@ -37,10 +36,10 @@ SHORT_DOCS = {
         Args:
             label: Object class, e.g. cat, person, ball.
         ''',
-    # Mission macro tools (services/agent/missions.py), only present when
-    # build_tools() gets a MissionRunner. Not trained yet: see README, "Round 5".
+    # Mission macro tools (services/agent/missions.py), present when
+    # build_tools() gets a MissionRunner. Trained from round 5 on.
     "scan_surroundings": "Look all around and say what is there.",
-    "search_object": '''Search the room for an object.
+    "search_object": '''Search the whole room for an object.
 
         Args:
             label: Object class, e.g. cat, person, ball.
@@ -52,6 +51,24 @@ SHORT_DOCS = {
             label: person, cat, dog, ball.
         ''',
     "come_here": "Walk to the person in view.",
+    "calibrate_step": "Measure the step length.",
+    "explore_room": '''Map this room.
+
+        Args:
+            name: Room name if said, e.g. Küche.
+        ''',
+    "explore_home": "Map every room of the home.",
+    "go_to_room": '''Walk to a named room.
+
+        Args:
+            name: Room name, e.g. Küche.
+        ''',
+    "name_room": '''Name the room the robot is in.
+
+        Args:
+            name: Room name, e.g. Küche.
+        ''',
+    "list_rooms": "Which rooms are known.",
     "cancel_mission": "Cancel the running mission.",
 }
 
