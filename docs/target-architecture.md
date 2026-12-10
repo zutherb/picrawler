@@ -969,6 +969,15 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
   else pins the certificate on first use.
 - Open: whether the HatDrive! AI and the Robot HAT fit together
   mechanically, and the extra power draw of the NVMe on battery.
+- **Tailscale** (`tailscale` role, off by default via `tailscale_enabled`):
+  joins a tailnet with an auth key (`vault_tailscale_authkey`) and, when
+  `tailscale_serve_enabled` (default on), runs `tailscale serve` to
+  terminate TLS for `services/mcp` on its tailnet MagicDNS name, proxying
+  to the loopback port - satisfies `check_listen`'s loopback-or-TLS rule
+  without the local CA, and gives an MCP client (e.g. Claude Code) stable
+  reachability from outside the home LAN without port forwarding. Separate
+  MASt3R reconstruction server (`deploy/mast3r/`) benefits the same way if
+  it also joins the tailnet, though its own TLS is not enforced in code.
 
 ## 13. Open questions
 

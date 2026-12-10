@@ -6,6 +6,10 @@
     - base
     - role: network
       when: network_hotspot_enabled | default(true) | bool
+    # Optional remote access (Claude Code or another MCP client reaching
+    # services/mcp from outside the home LAN); independent of the hotspot.
+    - role: tailscale
+      when: tailscale_enabled | default(false) | bool
     # config.txt for NVMe + Coral (may reboot), Coral driver; before storage
     - role: pcie
       when: pcie_enabled | default(true) | bool

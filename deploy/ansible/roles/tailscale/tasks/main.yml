@@ -1,0 +1,68 @@
+---
+# Official apt repo (works for Raspberry Pi OS Bookworm, which is Debian 12
+# based); see https://tailscale.com/download/linux - this mirrors what
+# install.sh does, just idempotently and without piping a remote script
+# through a shell.
+- name: Add the Tailscale apt signing key
+  ansible.builtin.get_url:
+    url: https://pkgs.tailscale.com/stable/debian/bookworm.noarmor.gpg
+    dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    mode: "0644"
+
+- name: Add the Tailscale apt repository
+  ansible.builtin.get_url:
+    url: https://pkgs.tailscale.com/stable/debian/bookworm.tailscale-keyring.list
+    dest: /etc/apt/sources.list.d/tailscale.list
+    mode: "0644"
+  register: tailscale_repo
+
+- name: Refresh apt after adding the repository
+  ansible.builtin.apt:
+    update_cache: true
+  when: tailscale_repo is changed
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    state: present
+
+- name: Make sure tailscaled runs
+  ansible.builtin.systemd_service:
+    name: tailscaled.service
+    state: started
+    enabled: true
+
+- name: Check whether this device is already in a tailnet
+  ansible.builtin.command: tailscale status --json
+  register: tailscale_status
+  changed_when: false
+  failed_when: false
+
+- name: Join the tailnet
+  ansible.builtin.command: >-
+    tailscale up --hostname={{ tailscale_hostname }}
+    {{ '--authkey=' + tailscale_authkey if tailscale_authkey else '' }}
+  register: tailscale_up
+  changed_when: "'Success' in tailscale_up.stdout or tailscale_up.rc == 0"
+  when: >-
+    tailscale_status.rc != 0
+    or (tailscale_status.stdout | from_json).BackendState | default('') != 'Running'
+  no_log: true          # the authkey would otherwise land in the play log
+
+- name: Fail clearly when no authkey was given and the device is not yet logged in
+  ansible.builtin.fail:
+    msg: >-
+      tailscale up needs interactive login (no vault_tailscale_authkey set).
+      Run `tailscale up --hostname={{ tailscale_hostname }}` by hand once,
+      open the printed login link, then rerun the playbook.
+  when: >-
+    not tailscale_authkey
+    and tailscale_status.rc != 0
+    and tailscale_up is failed
+
+- name: Terminate TLS for the robot's MCP server via tailscale serve
+  ansible.builtin.command: >-
+    tailscale serve --bg https / http://127.0.0.1:{{ tailscale_serve_port }}
+  register: tailscale_serve
+  changed_when: "'already' not in (tailscale_serve.stderr | default(''))"
+  when: tailscale_serve_enabled | bool

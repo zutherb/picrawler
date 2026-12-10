@@ -35,3 +35,6 @@ vault_web_admin_password_hash: "scrypt$CHANGE_ME"
 # vault_anthropic_api_key: "sk-ant-CHANGE_ME"
 # optional, same for the picrawler command line tool (credentials/mqtt-cli)
 # vault_mqtt_password_cli: "CHANGE_ME_min_16_chars"
+# Tailscale admin console -> Settings -> Keys -> Generate auth key
+# (reusable, tagged recommended); only needed with tailscale_enabled: true
+# vault_tailscale_authkey: "tskey-auth-CHANGE_ME"
