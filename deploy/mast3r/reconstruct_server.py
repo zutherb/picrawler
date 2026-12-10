@@ -292,10 +292,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self):
-        self.send_response(405)
-        self.send_header("Allow", "POST")
+    def _empty(self, status, headers=None):
+        # Every bodyless response needs an explicit Content-Length: 0 under
+        # HTTP/1.1 keep-alive (protocol_version above) - without it the
+        # client cannot tell the (empty) body ended and hangs waiting for
+        # more data until its own timeout. Hit this for real with curl
+        # against the 401/403/429 paths before this helper existed.
+        self.send_response(status)
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def do_GET(self):
+        self._empty(405, {"Allow": "POST"})
 
     def do_POST(self):
         if self.path != "/mcp":
@@ -307,19 +317,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         # all - only a non-empty, not-allowed Origin is refused.
         origin = self.headers.get("Origin")
         if origin and ALLOWED_ORIGINS and origin not in ALLOWED_ORIGINS:
-            self.send_response(403)
-            self.end_headers()
+            self._empty(403)
             return
         if LOCKOUT.locked(address):
-            self.send_response(429)
-            self.send_header("Retry-After", "300")
-            self.end_headers()
+            self._empty(429, {"Retry-After": "300"})
             return
         if not token_ok(self.headers.get("Authorization", "")):
             LOCKOUT.fail(address)
-            self.send_response(401)
-            self.send_header("WWW-Authenticate", 'Bearer realm="mast3r-reconstruct"')
-            self.end_headers()
+            self._empty(401, {"WWW-Authenticate": 'Bearer realm="mast3r-reconstruct"'})
             return
         LOCKOUT.clear(address)
         if self.headers.get("Content-Type") != "application/json":
@@ -338,20 +343,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send_json(400, error(None, -32600, "batches are not supported"))
             return
         if not CALLS.allow(address):
-            self.send_response(429)
-            self.send_header("Retry-After", "10")
-            self.end_headers()
+            self._empty(429, {"Retry-After": "10"})
             return
         reply = self.mcp.handle(message)
         if reply is None:
-            self.send_response(202)
-            self.end_headers()
+            self._empty(202)
             return
         self._send_json(200, reply)
 
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8095"))
-    server = http.server.ThreadingHTTPServer(("0.0.0.0", port), Handler)
-    print("reconstruct: MCP server listening on :%d/mcp" % port)
+    # Loopback only by default - deliberately not reachable from the
+    # container's bridge network at all; run the container with
+    # --network host (see deploy/mast3r/README.md) so this loopback is
+    # the HOST's loopback, which tailscale serve (running on the host)
+    # can then reach. Override with HOST=0.0.0.0 only if you have your
+    # own reason to accept connections from the bridge network too.
+    host = os.environ.get("HOST", "127.0.0.1")
+    server = http.server.ThreadingHTTPServer((host, port), Handler)
+    print("reconstruct: MCP server listening on %s:%d/mcp" % (host, port))
     server.serve_forever()

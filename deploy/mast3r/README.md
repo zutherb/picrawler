@@ -43,6 +43,40 @@ On first run it writes a random bearer token to `/work/reconstruct_token.txt`
 (or wherever `TOKEN_FILE` points); whatever MCP client calls `reconstruct_3d`
 needs that token as its `Authorization: Bearer ...` header.
 
+## Network exposure: loopback only, reached via `tailscale serve`
+
+The server binds `127.0.0.1` by default (`HOST` env var to change it) -
+deliberately not reachable from anywhere else, including a Docker
+bridge network. If this runs in a container (as in testing here), run
+it with **`--network host`**, not the default bridge network, so that
+"127.0.0.1 inside the container" and "127.0.0.1 on the actual
+workstation" are the same address - otherwise nothing outside the
+container's own network namespace, including `tailscale serve` running
+on the host, could reach it at all:
+
+```
+docker run -d --name mast3r --network host \
+  --device=/dev/kfd --device=/dev/dri/renderD128 \
+  -v /path/to/work:/work \
+  <your-rocm-or-cuda-image> python3 /work/reconstruct_server.py
+```
+
+Then expose it over the tailnet with a trusted cert instead of plain
+HTTP, exactly as for the robot's own `services/mcp` (see
+`deploy/ansible/roles/tailscale/` and
+`docs/target-architecture.md` section 12):
+
+```
+tailscale serve --bg --https 8096 http://127.0.0.1:8095
+```
+
+This reaches the server at `https://<node>.<tailnet>.ts.net:8096/mcp`
+from anywhere in the tailnet, while the bridge-network / open-LAN path
+that existed when this ran with the default Docker network (`0.0.0.0`
+inside the container, reachable from the container's bridge IP) is
+gone entirely - confirmed by `curl` against the bridge IP returning
+connection refused after switching to `--network host` and `127.0.0.1`.
+
 ## Known limitations (found running this on ROCm, not NVIDIA/CUDA)
 
 - MASt3R's optional compiled RoPE CUDA kernel is NVIDIA-only; without it
@@ -81,13 +115,18 @@ picrawler repo's package layout):
   (env var, comma-separated) is refused with `403` - guards against
   DNS rebinding from a browser page; an MCP client sends no Origin at
   all and is unaffected.
+- Every bodyless response (`401`/`403`/`429`/`405`/`202`) sends an
+  explicit `Content-Length: 0`. Found the hard way: without it, a
+  HTTP/1.1 keep-alive client (`curl`, not Python's `urllib`) cannot
+  tell the empty body ended and hangs until its own timeout instead of
+  seeing the status code at once.
 
-Still true regardless of the above: this binds `0.0.0.0` inside its
-container, so anything that can already reach the container's bridge
-network (not just the Tailscale/LAN path) hits it over **plain HTTP**,
-protected only by the bearer token - the hardening narrows the blast
-radius of a stray exposure, it does not make this a server you should
-expose beyond a LAN or a tailnet.
+Resolved, not just narrowed: the server now binds `127.0.0.1` only (see
+"Network exposure" above) - the container/bridge-network exposure this
+paragraph used to warn about is gone when run with `--network host` as
+documented. The bearer token, lockout and rate limit remain real
+defenses for anyone who does reach the loopback address (the tailnet, or
+a login on the workstation itself), they are not the only layer.
 
 ## Verified so far
 
