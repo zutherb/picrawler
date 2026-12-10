@@ -256,8 +256,17 @@ after 1 s. On the Mac use the MCP server instead. Without a Pi:
 ## MCP server
 
 `services.mcp` offers the agent's robot tools (`walk`, `turn`, `do_action`,
-`stop`, `look`, `distance`, `search`) to MCP clients such as Claude Code, over
-Streamable HTTP at `https://<pi>:8090/mcp`. Off by default.
+`stop`, `look`, `distance`, `search`, `capture_frame`) to MCP clients such as
+Claude Code, over Streamable HTTP at `https://<pi>:8090/mcp`. Off by default.
+`capture_frame` returns one camera JPEG as an image (faces blurred, like the
+stream); FunctionGemma and the keyword brain do not use it.
+
+**3D scans with MASt3R.** `deploy/mast3r/` is a separate MCP server for a
+GPU machine (tool `reconstruct_3d`: 2-4 JPEGs -> point cloud, `.ply`). It
+knows nothing about the robot: an MCP client connected to both servers does
+`capture_frame`, `turn`, `capture_frame`, then `reconstruct_3d`. The
+optional `tailscale` role (`tailscale_enabled`) makes both reachable over
+the tailnet with `tailscale serve`; see `deploy/mast3r/README.md`.
 
 **Setup.** On the control machine, one token per client:
 

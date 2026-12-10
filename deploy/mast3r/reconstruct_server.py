@@ -76,7 +76,8 @@ if os.path.exists(TOKEN_FILE):
         TOKEN = f.read().strip()
 else:
     TOKEN = secrets.token_hex(24)
-    with open(TOKEN_FILE, "w") as f:
+    # owner-only: the token is the server's only credential
+    with os.fdopen(os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
         f.write(TOKEN)
 print("reconstruct: bearer token at", TOKEN_FILE)
 
@@ -327,10 +328,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._empty(401, {"WWW-Authenticate": 'Bearer realm="mast3r-reconstruct"'})
             return
         LOCKOUT.clear(address)
-        if self.headers.get("Content-Type") != "application/json":
+        # "application/json; charset=utf-8" is fine too
+        if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
             self._send_json(415, {"error": "expected application/json"})
             return
-        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
         if length <= 0 or length > MAX_BODY:
             self._send_json(413, {"error": "bad or too large body"})
             return
