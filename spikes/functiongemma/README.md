@@ -375,7 +375,36 @@ side, weight 6), more chat (praise, questions about rooms; weight 16).
 Round 5c: chat weight 16 -> 10, a `gen_greet` family (wave/dance for
 someone: "sag Hallo zu Opa", "tanz für uns", weight 6), more name_room
 sentences ("wir sind hier im {room}", `{in}` = im / in der) and explore_home
-sentences ("erkunde jedes Zimmer"). Results pending.
+sentences ("erkunde jedes Zimmer"). Results (`results/round5c-mac/`, final
+eval loss 0.059, round 5b 0.085):
+
+| exact | round 5 | round 5b | round 5c |
+|---|---|---|---|
+| bench | 19/20 | 19/20 | 20/20 |
+| FRESH | 47/50 | 47/50 | 49/50 |
+| FRESH2 | 27/34 | 29/34 | 28/34 |
+| FRESH3 | 27/37 | 27/37 | 27/37 |
+| held-out conversations | 183/200 | 188/200 | 185/200 |
+
+- Back: "Tanz für mich!", "Sag Hallo zu Oma", "Begrüße unseren Gast", "Tanz
+  mal eine Runde für uns", "Wir stehen hier im Flur" -> name_room, "Kartier
+  jedes Zimmer hier" -> explore_home, "Bist du müde?" -> chat. Standing up
+  and the two-step commands stay right; "Erst hinsetzen, dann winken" is
+  right for the first time.
+- New misses: "Zeig uns deine Moves" -> push up, "Schwenk nach links" ->
+  look left, "Ruh dich aus" -> stop, "Runter mit dir" -> walk backward,
+  "Komm doch mal rüber" -> follow, "Such die ganze Bude nach dem Hund ab" ->
+  search (not search_object), "Stell deine Schrittweite neu ein" -> walk.
+- Still wrong in every round: "Verschaff dir einen Überblick",
+  "Kontrollgang", "Bleib mir auf den Fersen", "Du kannst aufhören, mir
+  hinterherzulaufen", "Wo genau bist du", "Find heraus, wie weit ein Schritt
+  geht", "Mach mal Sport", "Such den Regenschirm".
+
+int8 in the agent's brain on the Mac CPU (`bench_brain.py --missions`,
+nothing else running): load 1.4 s, median 0.49-0.52 s per command (the
+round 5 times above were taken next to a training run). Tool cases: bench
+16/17, FRESH 41/47, FRESH2 23/31, FRESH3 22/35 (8 held back as unsure, 7
+wrong calls run); round 5 int8 had 15/17, 40/47, 21/31, 24/35.
 
 Still open: mission + movement sequences.
 

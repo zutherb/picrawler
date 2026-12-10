@@ -1,0 +1,185 @@
+== 2026-12-10T14:16:05+0100 round round5c-mac, steps 500, batch 4 x 4
+torch 2.15.0 gpu: False
+wrote /Users/berndzuther/development/picrawler/spikes/functiongemma/work/tools.json (19 tools), matches functiongemma.prefix()
+wrote 10752 examples (1252 from speech transcripts) to work/round5c-mac/data.jsonl
+50 + 34 + 37 cases, overlap with work/round5c-mac/data.jsonl: [] of them FRESH2: []
+train pairs 19790, eval pairs 200, longest 998 tokens
+device mps 
+{"step": 0, "eval_loss": 3.4623481178283693}
+{"step": 10, "of": 500, "loss": 0.8286, "s_per_step": 25.82}
+{"step": 20, "of": 500, "loss": 0.6229, "s_per_step": 25.02}
+{"step": 30, "of": 500, "loss": 0.5269, "s_per_step": 25.21}
+{"step": 40, "of": 500, "loss": 0.2861, "s_per_step": 24.97}
+{"step": 50, "of": 500, "loss": 0.6309, "s_per_step": 24.84, "eval_loss": 0.408}
+{"step": 60, "of": 500, "loss": 0.232, "s_per_step": 26.41}
+{"step": 70, "of": 500, "loss": 0.2266, "s_per_step": 26.12}
+{"step": 80, "of": 500, "loss": 0.2148, "s_per_step": 25.8}
+{"step": 90, "of": 500, "loss": 0.5085, "s_per_step": 25.59}
+{"step": 100, "of": 500, "loss": 0.2013, "s_per_step": 25.5, "eval_loss": 0.2579}
+{"step": 110, "of": 500, "loss": 0.1704, "s_per_step": 26.31}
+{"step": 120, "of": 500, "loss": 0.0297, "s_per_step": 26.12}
+{"step": 130, "of": 500, "loss": 0.3777, "s_per_step": 25.97}
+{"step": 140, "of": 500, "loss": 0.1268, "s_per_step": 25.82}
+{"step": 150, "of": 500, "loss": 0.4603, "s_per_step": 25.69, "eval_loss": 0.1836}
+{"step": 160, "of": 500, "loss": 0.1851, "s_per_step": 26.22}
+{"step": 170, "of": 500, "loss": 0.0696, "s_per_step": 26.1}
+{"step": 180, "of": 500, "loss": 0.2599, "s_per_step": 25.96}
+{"step": 190, "of": 500, "loss": 0.084, "s_per_step": 25.85}
+{"step": 200, "of": 500, "loss": 0.0913, "s_per_step": 25.76, "eval_loss": 0.1852}
+{"step": 210, "of": 500, "loss": 0.1849, "s_per_step": 26.16}
+{"step": 220, "of": 500, "loss": 0.088, "s_per_step": 26.1}
+{"step": 230, "of": 500, "loss": 0.2756, "s_per_step": 26.0}
+{"step": 240, "of": 500, "loss": 0.0905, "s_per_step": 25.94}
+{"step": 250, "of": 500, "loss": 0.1502, "s_per_step": 25.93, "eval_loss": 0.1204}
+{"step": 260, "of": 500, "loss": 0.0888, "s_per_step": 26.23}
+{"step": 270, "of": 500, "loss": 0.0551, "s_per_step": 26.14}
+{"step": 280, "of": 500, "loss": 0.4167, "s_per_step": 26.07}
+{"step": 290, "of": 500, "loss": 0.0934, "s_per_step": 25.99}
+{"step": 300, "of": 500, "loss": 0.0459, "s_per_step": 25.97, "eval_loss": 0.0991}
+{"step": 310, "of": 500, "loss": 0.0825, "s_per_step": 26.25}
+{"step": 320, "of": 500, "loss": 0.1062, "s_per_step": 26.19}
+{"step": 330, "of": 500, "loss": 0.0406, "s_per_step": 26.16}
+{"step": 340, "of": 500, "loss": 0.0557, "s_per_step": 26.1}
+{"step": 350, "of": 500, "loss": 0.0553, "s_per_step": 26.04, "eval_loss": 0.0856}
+{"step": 360, "of": 500, "loss": 0.069, "s_per_step": 26.26}
+{"step": 370, "of": 500, "loss": 0.0993, "s_per_step": 26.21}
+{"step": 380, "of": 500, "loss": 0.0264, "s_per_step": 26.17}
+{"step": 390, "of": 500, "loss": 0.0359, "s_per_step": 26.14}
+{"step": 400, "of": 500, "loss": 0.0347, "s_per_step": 26.1, "eval_loss": 0.0669}
+{"step": 410, "of": 500, "loss": 0.0481, "s_per_step": 26.28}
+{"step": 420, "of": 500, "loss": 0.0577, "s_per_step": 26.25}
+{"step": 430, "of": 500, "loss": 0.4814, "s_per_step": 26.22}
+{"step": 440, "of": 500, "loss": 0.0309, "s_per_step": 26.17}
+{"step": 450, "of": 500, "loss": 0.0188, "s_per_step": 26.13, "eval_loss": 0.059}
+{"step": 460, "of": 500, "loss": 0.0149, "s_per_step": 26.33}
+{"step": 470, "of": 500, "loss": 0.1063, "s_per_step": 26.31}
+{"step": 480, "of": 500, "loss": 0.0749, "s_per_step": 26.28}
+{"step": 490, "of": 500, "loss": 0.1019, "s_per_step": 26.24}
+{"step": 500, "of": 500, "loss": 0.0266, "s_per_step": 26.2, "eval_loss": 0.0588}
+saved to work/round5c-mac/model
+The following generation flags are not valid and may be ignored: ['top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+bench {'tool_cases_hit': '17/17', 'no_tool_cases_hit': '3/3', 'exact': '20/20'}
+fresh {'tool_cases_hit': '46/47', 'no_tool_cases_hit': '3/3', 'exact': '49/50'}
+fresh2 {'tool_cases_hit': '25/31', 'no_tool_cases_hit': '3/3', 'exact': '28/34'}
+fresh3 {'tool_cases_hit': '26/35', 'no_tool_cases_hit': '1/2', 'exact': '27/37'}
+W1210 18:03:42.152000 44778 .venv-convert/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+W1210 18:03:42.183000 44778 .venv-convert/lib/python3.12/site-packages/torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+(00:00) [START] LiteRT-Torch Convert
+(00:00) [START] LiteRT-Torch Convert > Torch Export: prefill_32
+(00:03) [START] LiteRT-Torch Convert > Torch Export: prefill_32 > 
+ExportedProgram Run Decompositions
+(00:08) [ DONE] LiteRT-Torch Convert > Torch Export: prefill_32 > 
+ExportedProgram Run Decompositions (+00:04)
+(00:08) [ DONE] LiteRT-Torch Convert > Torch Export: prefill_32 (+00:08)
+(00:08) [START] LiteRT-Torch Convert > Torch Export: prefill_128
+(00:10) [START] LiteRT-Torch Convert > Torch Export: prefill_128 > 
+ExportedProgram Run Decompositions
+(00:15) [ DONE] LiteRT-Torch Convert > Torch Export: prefill_128 > 
+ExportedProgram Run Decompositions (+00:04)
+(00:15) [ DONE] LiteRT-Torch Convert > Torch Export: prefill_128 (+00:07)
+(00:15) [START] LiteRT-Torch Convert > Torch Export: prefill_1024
+(00:18) [START] LiteRT-Torch Convert > Torch Export: prefill_1024 > 
+ExportedProgram Run Decompositions
+(00:22) [ DONE] LiteRT-Torch Convert > Torch Export: prefill_1024 > 
+ExportedProgram Run Decompositions (+00:04)
+(00:22) [ DONE] LiteRT-Torch Convert > Torch Export: prefill_1024 (+00:07)
+(00:22) [START] LiteRT-Torch Convert > Torch Export: decode
+(00:25) [START] LiteRT-Torch Convert > Torch Export: decode > ExportedProgram 
+Run Decompositions
+(00:30) [ DONE] LiteRT-Torch Convert > Torch Export: decode > ExportedProgram 
+Run Decompositions (+00:04)
+(00:30) [ DONE] LiteRT-Torch Convert > Torch Export: decode (+00:07)
+(00:30) [START] LiteRT-Torch Convert > Run FX Passes
+(00:30) [START] LiteRT-Torch Convert > Run FX Passes > ExportedProgram Run 
+Decompositions
+(00:30) [ DONE] LiteRT-Torch Convert > Run FX Passes > ExportedProgram Run 
+Decompositions (+00:00)
+(00:31) [START] LiteRT-Torch Convert > Run FX Passes > ExportedProgram Run 
+Decompositions
+(00:31) [ DONE] LiteRT-Torch Convert > Run FX Passes > ExportedProgram Run 
+Decompositions (+00:00)
+(00:31) [START] LiteRT-Torch Convert > Run FX Passes > ExportedProgram Run 
+Decompositions
+(00:31) [ DONE] LiteRT-Torch Convert > Run FX Passes > ExportedProgram Run 
+Decompositions (+00:00)
+(00:32) [START] LiteRT-Torch Convert > Run FX Passes > ExportedProgram Run 
+Decompositions
+(00:32) [ DONE] LiteRT-Torch Convert > Run FX Passes > ExportedProgram Run 
+Decompositions (+00:00)
+(00:32) [ DONE] LiteRT-Torch Convert > Run FX Passes (+00:02)
+(00:32) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_32
+(00:32) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_32 > 
+ExportedProgram Run Decompositions
+(00:38) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_32 > 
+ExportedProgram Run Decompositions (+00:05)
+(00:38) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_32 > 
+ExportedProgram Run Decompositions
+(00:38) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_32 > 
+ExportedProgram Run Decompositions (+00:00)
+(00:38) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_32 > Create MLIR 
+Module
+(00:39) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_32 > Create MLIR 
+Module (+00:00)
+(00:39) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_32 (+00:06)
+(00:39) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_128
+(00:39) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_128 > 
+ExportedProgram Run Decompositions
+(00:44) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_128 > 
+ExportedProgram Run Decompositions (+00:05)
+(00:44) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_128 > 
+ExportedProgram Run Decompositions
+(00:44) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_128 > 
+ExportedProgram Run Decompositions (+00:00)
+(00:44) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_128 > Create MLIR 
+Module
+(00:45) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_128 > Create MLIR 
+Module (+00:00)
+(00:45) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_128 (+00:06)
+(00:45) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_1024
+(00:45) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_1024 > 
+ExportedProgram Run Decompositions
+(00:50) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_1024 > 
+ExportedProgram Run Decompositions (+00:05)
+(00:50) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_1024 > 
+ExportedProgram Run Decompositions
+(00:50) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_1024 > 
+ExportedProgram Run Decompositions (+00:00)
+(00:50) [START] LiteRT-Torch Convert > Lower to MLIR: prefill_1024 > Create MLIR
+Module
+(00:51) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_1024 > Create MLIR
+Module (+00:00)
+(00:51) [ DONE] LiteRT-Torch Convert > Lower to MLIR: prefill_1024 (+00:06)
+(00:51) [START] LiteRT-Torch Convert > Lower to MLIR: decode
+(00:51) [START] LiteRT-Torch Convert > Lower to MLIR: decode > ExportedProgram 
+Run Decompositions
+(00:57) [ DONE] LiteRT-Torch Convert > Lower to MLIR: decode > ExportedProgram 
+Run Decompositions (+00:05)
+(00:57) [START] LiteRT-Torch Convert > Lower to MLIR: decode > ExportedProgram 
+Run Decompositions
+(00:57) [ DONE] LiteRT-Torch Convert > Lower to MLIR: decode > ExportedProgram 
+Run Decompositions (+00:00)
+(00:57) [START] LiteRT-Torch Convert > Lower to MLIR: decode > Create MLIR 
+Module
+(00:57) [ DONE] LiteRT-Torch Convert > Lower to MLIR: decode > Create MLIR 
+Module (+00:00)
+(00:57) [ DONE] LiteRT-Torch Convert > Lower to MLIR: decode (+00:06)
+(00:57) [START] LiteRT-Torch Convert > Merge MLIR Modules
+(00:57) [ DONE] LiteRT-Torch Convert > Merge MLIR Modules (+00:00)
+(00:57) [START] LiteRT-Torch Convert > Run LiteRT Converter Passes
+(01:24) [ DONE] LiteRT-Torch Convert > Run LiteRT Converter Passes (+00:27)
+(01:24) [START] LiteRT-Torch Convert > Quantize Model
+(01:24) [START] LiteRT-Torch Convert > Quantize Model > Write Model to Bytes
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796922311.617776 14052351 flatbuffer_export.cc:4410] Estimated count of arithmetic ops: 235.560 G  ops, equivalently 117.780 G  MACs
+(01:26) [ DONE] LiteRT-Torch Convert > Quantize Model > Write Model to Bytes 
+(+00:01)
+Generating Quantization Parameters::   0%|          | 0/7483 [00:00<?, ?it/s]Generating Quantization Parameters::   0%|          | 3/7483 [00:00<21:59,  5.67it/s]Generating Quantization Parameters::   5%|▍         | 350/7483 [00:00<00:09, 739.00it/s]Generating Quantization Parameters::   8%|▊         | 609/7483 [00:00<00:05, 1167.62it/s]Generating Quantization Parameters::  11%|█         | 836/7483 [00:00<00:04, 1421.42it/s]Generating Quantization Parameters::  31%|███       | 2297/7483 [00:00<00:01, 4843.79it/s]Generating Quantization Parameters::  57%|█████▋    | 4276/7483 [00:01<00:00, 8886.06it/s]Generating Quantization Parameters::  72%|███████▏  | 5409/7483 [00:01<00:00, 4453.68it/s]Generating Quantization Parameters:: 100%|██████████| 7483/7483 [00:01<00:00, 4572.28it/s]
+Applying Transformations to tensors::   0%|          | 0/9703 [00:00<?, ?it/s]Applying Transformations to tensors:: 100%|██████████| 9703/9703 [00:00<00:00, 325922.83it/s]
+Original model size: 1.00 GiB
+Quantized model size: 277.06 MiB
+Quantization Ratio: 0.27 (3.7x smaller)
+Total time: 2.54 s
+(01:29) [ DONE] LiteRT-Torch Convert > Quantize Model (+00:04)
+(01:29) [ DONE] LiteRT-Torch Convert (+01:29)
+written: ['picrawler-functiongemma_q8_ekv1536.litertlm']
+b9f472a7789273a47d41ff2fc4b2fb21c8db208c92a062ac9b64bc0f43238a19  work/round5c-mac/litertlm/picrawler-functiongemma_q8_ekv1536.litertlm
