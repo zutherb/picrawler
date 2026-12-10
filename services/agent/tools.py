@@ -9,6 +9,9 @@ decides what to do, the code does the repetitive part.
 With a MissionRunner, four macro tools start or cancel missions
 (missions.py) and return at once; the agent's tick loop runs them.
 """
+import urllib.error
+import urllib.request
+
 from .missions import (CalibrateStepMission, ExploreHomeMission, ExploreRoomMission, FollowMission, GoToRoomMission,
                        PatrolMission, ScanSurroundingsMission, SearchObjectMission, join_words, texts)
 
@@ -16,6 +19,30 @@ MAX_STEPS = 5
 ACTIONS = ("stand", "sit", "wave", "push up", "dance", "look left", "look right", "look up", "look down",
            "nod", "shake head", "excited")
 SEARCH_TURNS = 8
+SNAPSHOT_TIMEOUT_S = 3.0
+
+
+class ImageResult(str):
+    """A tool's result that is an image, for an MCP client that renders
+    image content blocks (see protocol.py's _tool_result). Subclasses str
+    so that a brain with no image support (OpenAiBrain, FunctionGemma, the
+    keyword parser) still gets a sensible text fallback instead of a
+    useless repr when it just does str(result)."""
+
+    def __new__(cls, data, mime, text):
+        self = super().__new__(cls, text)
+        self.data = data          # raw bytes
+        self.mime = mime
+        return self
+
+
+def default_fetch_snapshot(url, timeout=SNAPSHOT_TIMEOUT_S):
+    """Latest JPEG from the vision service's local snapshot endpoint, or None."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            return resp.read()
+    except (urllib.error.URLError, OSError):
+        return None
 
 
 def room_label(name):
@@ -34,10 +61,13 @@ def label_of(label):
     return "sports ball" if label in ("ball", "football") else label
 
 
-def build_tools(world, speed=60, log=None, runner=None, language="de", scan3d=None):
+def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_url="http://127.0.0.1:8081/snapshot.jpg",
+                fetch_snapshot=None):
     """Return the tool functions bound to a World (plus the mission tools
-    when a MissionRunner is given, and the 3D scan tool when a Scan3D is
-    given)."""
+    when a MissionRunner is given). snapshot_url/fetch_snapshot back
+    capture_frame; fetch_snapshot(url, timeout) -> jpeg bytes or None,
+    defaulting to a plain urllib GET of the vision service's own local
+    endpoint (services/vision/stream.py)."""
 
     def note(text):
         if log:
@@ -135,21 +165,18 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", scan3d=No
 
     tools = [walk, turn, do_action, stop, look, distance, search]
 
-    def scan3d_tool() -> str:
-        """Take a dense 3D point-cloud scan of what the camera sees ahead.
-
-        Turns a little between two camera frames and sends them to a 3D
-        reconstruction service in the LAN, which replies with a point
-        count and the saved file name. Slow (several seconds) and needs
-        the service configured and reachable; a short, coarser depth
-        grid for navigation is already in `look`, use this only when
-        a detailed scan was actually asked for.
+    def capture_frame() -> str:
+        """Take one still JPEG image from the camera right now, as an MCP
+        image result (not a text description like `look`). For a vision
+        model, or to feed into a separate 3D-reconstruction tool elsewhere
+        - this tool only captures, it does not reconstruct or move.
         """
-        if scan3d is None:
-            return note("3D scan is not configured.")
-        return note(scan3d.run())
-    scan3d_tool.__name__ = "scan3d"
-    tools.append(scan3d_tool)
+        fetch = fetch_snapshot or default_fetch_snapshot
+        frame = fetch(snapshot_url)
+        if frame is None:
+            return note("Failed: no camera frame available.")
+        return note(ImageResult(frame, "image/jpeg", "Captured one camera frame."))
+    tools.append(capture_frame)
     if runner is None:
         return tools
     english = texts("en")
@@ -289,9 +316,8 @@ TOOL_SCHEMAS = [
     _tool("distance", "Distance to the nearest obstacle straight ahead, from the ultrasonic sensor."),
     _tool("search", "Turn step by step until an object is in view, then stop.",
           {"label": _string("Object class, e.g. person, cat, dog, ball, chair, bottle, cup.")}, ["label"]),
-    _tool("scan3d", "Take a dense 3D point-cloud scan of what the camera sees ahead (turns a little between two "
-                    "frames, offloads reconstruction to a LAN service). Slow; use only for an actually requested "
-                    "detailed scan, not for ordinary navigation."),
+    _tool("capture_frame", "Take one still JPEG image from the camera right now, as an image result "
+                           "(not a text description). Does not move or reconstruct anything."),
 ]
 MISSION_SCHEMAS = [
     _tool("scan_surroundings", "Turn once around and report everything the camera recognizes. "

@@ -1,9 +1,20 @@
-# MASt3R reconstruction server (workstation side of the scan3d tool)
+# MASt3R reconstruction server (workstation side)
 
-Runs on a GPU workstation in the LAN, not on the robot's Pi (MASt3R needs
-a real GPU; the Pi has none). The robot's `scan3d` tool
-(`services/agent/scan3d.py`) sends two camera frames here and gets back a
-point count, extent and a saved `.ply` file.
+A standalone MCP server (JSON-RPC 2.0 over HTTP, POST /mcp) running on a
+GPU workstation in the LAN, not on the robot's Pi (MASt3R needs a real
+GPU; the Pi has none). One tool: `reconstruct_3d`, taking 2 to 4 base64
+JPEGs and returning a point count, extent and a saved `.ply` file.
+
+This server knows nothing about the robot. The intended use is an MCP
+client (e.g. Claude Code) connected to BOTH this server and the robot's
+own MCP server (`services/mcp` in this repo) at once, doing the
+orchestration itself: `capture_frame` on the robot, `turn`, `capture_frame`
+again, then `reconstruct_3d` here with the two images. There is no
+robot-side tool that calls this server directly - that was an earlier,
+more tightly-coupled design (an HTTP client baked into a `scan3d` robot
+tool) that got replaced with this one once the actual use case turned out
+to be "one MCP client talks to two independent MCP servers", not "the
+robot calls the workstation".
 
 ## Setup (verified on an AMD Strix Halo iGPU via ROCm 7.2, PyTorch
 2.10.0+rocm7.2.4; should work the same on any CUDA box with the official
@@ -23,12 +34,14 @@ wget -O checkpoints/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth \
 
 # this file expects to live at <mast3r clone>/../reconstruct_server.py,
 # or adjust the sys.path.insert lines at the top to match your layout
-python3 reconstruct_server.py   # PORT env var, default 8090
+python3 reconstruct_server.py   # PORT env var, default 8095 (not 8090 -
+    # the robot's own services/mcp also listens on 8090; keep them distinct
+    # even though they run on different machines)
 ```
 
 On first run it writes a random bearer token to `/work/reconstruct_token.txt`
-(or wherever `TOKEN_FILE` points); put that path in the robot's
-`agent.toml` under `[map3d]` as `token_file`.
+(or wherever `TOKEN_FILE` points); whatever MCP client calls `reconstruct_3d`
+needs that token as its `Authorization: Bearer ...` header.
 
 ## Known limitations (found running this on ROCm, not NVIDIA/CUDA)
 
@@ -51,9 +64,20 @@ not perfectly aligned points. Fine for a one-shot "what does this look
 like in 3D" scan; not a substitute for proper structure-from-motion if a
 clean single mesh is ever needed.
 
+## Verified so far
+
+Real `initialize`/`tools/list`/`tools/call` JSON-RPC round trips over HTTP
+with bearer-token auth: `reconstruct_3d` with a real 2-image pair returned
+196608 points, correct error replies for a wrong token (401), too few
+images (`isError: true`, not a transport error) and an unknown tool name
+(JSON-RPC -32602). Also real: three further example reconstructions with
+the Chateau pair and a 3-image NLE tower set, 98k-471k points depending on
+confidence filtering and image count.
+
 ## Not yet done
 
-This script has not been tested against real images captured by the
-robot's own camera, only against MASt3R's own Chateau demo pair and in
-isolation over HTTP with a bearer token. End-to-end (robot -> this
-server -> back to the robot's agent) is unverified.
+Not tested: the robot's own `capture_frame` tool feeding real camera JPEGs
+into this server over an actual network hop (only MASt3R's own demo images
+have been used so far). An MCP client actually driving both this server
+and the robot's MCP server together in one session - the intended use
+case - is also unverified end to end.
