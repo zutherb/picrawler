@@ -1,0 +1,18 @@
+---
+# Tailscale: stable, encrypted reachability from off the home LAN (Claude
+# Code or any other MCP client connecting to the robot's MCP server and a
+# workstation's MCP server over the open internet without port forwarding).
+tailscale_enabled: false
+tailscale_hostname: "picrawler-{{ picrawler_robot_id | default('1') }}"
+# One-time, pre-authorized key from the Tailscale admin console (Settings ->
+# Keys), ideally tagged and reusable; put the real value in vault.yml as
+# vault_tailscale_authkey. Without one, `tailscale up` needs an interactive
+# login the first time (fine for a manual bring-up, not for unattended
+# Ansible runs).
+tailscale_authkey: "{{ vault_tailscale_authkey | default('') }}"
+# `tailscale serve` terminates TLS with a tailnet cert (MagicDNS name) and
+# proxies to the given local port, satisfying services/mcp's check_listen
+# loopback-or-TLS rule without a locally-issued certificate. Needs HTTPS
+# certificates enabled for the tailnet (Settings -> HTTPS Certificates).
+tailscale_serve_enabled: true
+tailscale_serve_port: 8090        # the robot's own MCP server, see services/mcp

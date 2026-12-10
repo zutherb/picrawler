@@ -9,16 +9,17 @@ Scopes:
   move     everything, including walking and turning
 Stop is in every scope, like the STOP button for viewers in the web UI.
 """
+import base64
 import threading
 import traceback
 
-from services.agent.tools import TOOL_SCHEMAS
+from services.agent.tools import TOOL_SCHEMAS, ImageResult
 
 # Newest first; an unknown version in initialize gets the newest.
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 SCOPES = {
-    "observe": ("look", "distance", "stop"),
-    "move": ("walk", "turn", "do_action", "stop", "look", "distance", "search"),
+    "observe": ("look", "distance", "stop", "capture_frame"),
+    "move": ("walk", "turn", "do_action", "stop", "look", "distance", "search", "capture_frame"),
 }
 MOVING = ("walk", "turn", "do_action", "search")
 INSTRUCTIONS = (
@@ -36,7 +37,7 @@ def mcp_tools():
         fn = schema["function"]
         name = fn["name"]
         input_schema = dict(fn["parameters"], additionalProperties=False)
-        read_only = name in ("look", "distance")
+        read_only = name in ("look", "distance", "capture_frame")
         tools[name] = {
             "name": name,
             "description": fn["description"],
@@ -175,4 +176,9 @@ class McpServer:
         return {"jsonrpc": "2.0", "id": msg_id, "result": result}
 
     def _tool_result(self, msg_id, text, is_error):
-        return self._result(msg_id, {"content": [{"type": "text", "text": text}], "isError": is_error})
+        if isinstance(text, ImageResult) and not is_error:
+            content = [{"type": "image", "data": base64.b64encode(text.data).decode("ascii"), "mimeType": text.mime},
+                      {"type": "text", "text": str(text)}]
+        else:
+            content = [{"type": "text", "text": str(text)}]
+        return self._result(msg_id, {"content": content, "isError": is_error})
