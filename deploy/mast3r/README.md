@@ -74,6 +74,15 @@ images (`isError: true`, not a transport error) and an unknown tool name
 the Chateau pair and a 3-image NLE tower set, 98k-471k points depending on
 confidence filtering and image count.
 
+Also verified over Tailscale: `tailscale serve --bg --https 8096
+http://<container-ip>:8095` exposes this server at
+`https://<tailnet-node>.<tailnet>.ts.net:8096/mcp` with a real trusted
+cert (Tailscale's HTTPS Certificates feature, enabled once in the admin
+console) - full `initialize`/`tools/list`/`tools/call` round trip through
+that URL worked identically to the direct container-IP call, same 196608
+points. `tailscale set --operator=<user>` once (as root) lets that user
+run `tailscale serve`/`status` without sudo afterwards.
+
 ## Not yet done
 
 Not tested: the robot's own `capture_frame` tool feeding real camera JPEGs
