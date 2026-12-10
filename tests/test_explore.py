@@ -105,6 +105,32 @@ class MapperExploreTest(unittest.TestCase):
         self.assertEqual(objects[0]["label"], "chair")
         self.assertAlmostEqual(objects[0]["cm"], 52.0, delta=0.5)
 
+    def depth(self, cm, height, obstacle=True):
+        """A 2x2 depth grid: top row the given cell straight ahead, bottom row floor."""
+        self.m.on_message("sensor/vision/depth", {
+            "status": "ok", "cm": [[cm, None], [20.0, 20.0]], "height_cm": [[height, None], [0.0, 0.0]],
+            "obstacle": [[obstacle, False], [False, False]],
+            "columns": [{"bearing_deg": 0.0, "cm": None}, {"bearing_deg": -10.0, "cm": None}]})
+
+    def test_depth_points_become_the_rooms_voxels(self):
+        self.depth(60.0, 35.0)                      # not exploring: no voxels
+        self.assertEqual(self.m.voxels, {})
+        self.m.on_message("agent/mission", {"event": "started", "mission": "explore_room"})
+        for k in range(3):
+            self.mono.t += 0.6
+            self.yaw()
+            self.depth(60.0, 35.0)                  # a table edge 60 cm ahead, 35 cm high
+            self.depth(40.0, 1.0)                   # floor-level: ignored
+        self.mono.t += 0.6
+        self.depth(90.0, 12.0)                      # seen once: below VOXEL_MIN_HITS
+        self.assertEqual(self.m.voxels, {(0, 12, 3): 3, (0, 18, 1): 1})
+        self.m.on_message("agent/mission", {"event": "ended", "mission": "explore_room", "status": "done"})
+        room = self.topic("map/room")[0]
+        n = len(room["grid"])
+        self.assertEqual(room["voxel_cm"], 10.0)
+        self.assertEqual(room["voxels"], [[n // 2, n // 2 - 13, 3, 3]])   # 60-65 cm ahead of the start
+        self.assertEqual(self.m.voxels, {})
+
 
 class ExploreMissionTest(unittest.TestCase):
 

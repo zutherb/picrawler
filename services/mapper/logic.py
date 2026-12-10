@@ -41,7 +41,12 @@ them, so the map says where the sofa or the table is.
 Exploring a room (the explore_room mission, agent/mission started/ended):
 the grid stops fading, map/frontier says once a second where to go next
 (explore.py), and when the mission ends the explored area is kept as the
-room map (map/room, retained, and in the store).
+room map (map/room, retained, and in the store). Meanwhile every obstacle
+cell of the depth grid becomes a 3D point (bearing of its column, its
+distance and height) counted in voxels of cell_cm x cell_cm x VOXEL_CM;
+voxels seen at least VOXEL_MIN_HITS times go into the room as a simple
+3D model: "voxels": [[col, row, level, hits]] in the room grid's
+columns/rows, level = height // VOXEL_CM.
 
 Kept across restarts (store.py, on the NVMe): step_cm, the map and the
 places the camera saw (places.py). After a restart the pose starts at zero;
@@ -106,6 +111,10 @@ OBJECT_MIN_SCORE = 0.5
 OBJECT_MERGE_CM = 30.0
 OBJECT_BEAM_DEG = 4.0
 MAX_OBJECTS = 60
+VOXEL_CM = 10.0               # height of one voxel of the room's 3D model
+VOXEL_MIN_HITS = 2
+VOXEL_MIN_HEIGHT_CM = 3.0     # lower is the floor
+MAX_VOXELS = 6000
 WIFI_FRESH_S = 120.0          # older Wi-Fi fingerprints are not stored with a place
 
 
@@ -358,6 +367,7 @@ class WorldMapper:
         self.explore_bound_cm = float(cfg.get("explore_bound_cm", 400.0))
         self.robot_cm = float(cfg.get("robot_cm", 15.0))
         self.exploring = None                 # {"origin": (x, y), "since"} while the mission runs
+        self.voxels = {}                      # (i, j, level) -> hits, while exploring
         self.objects_every_s = float(cfg.get("objects_every_s", 0.5))
         self.room = None                      # the last explored room (map/room payload)
         self._room_sent = False
@@ -497,6 +507,8 @@ class WorldMapper:
                         and 0 < cm <= self.floor_max_cm:
                     self.grid.cone(self.pose.x, self.pose.y, self.pose.heading + bearing, float(cm),
                                    self.depth_beam_deg, self.floor_max_cm)
+            if self.exploring is not None:
+                self._add_voxels(payload)
         elif suffix == self.FLOOR_TOPIC and self._usable(now) and isinstance(payload.get("bands"), list):
             if self._last_floor is not None and now - self._last_floor < self.floor_every_s:
                 return
@@ -715,6 +727,7 @@ class WorldMapper:
         if payload.get("event") == "started":
             self.exploring = {"origin": (self.pose.x, self.pose.y), "since": now}
             self._last_frontier = None
+            self.voxels = {}
         elif payload.get("event") == "ended" and self.exploring is not None:
             self._finish_room()
 
@@ -730,6 +743,41 @@ class WorldMapper:
                               bound_cm=self.explore_bound_cm, robot_cm=self.robot_cm)
         self.publish(self.FRONTIER_TOPIC, dict(result, step_cm=round(p.step_cm, 2), ts=self._wall()), 0, False)
 
+    def _add_voxels(self, payload):
+        """Obstacle cells of a depth grid -> 3D points -> voxel hits (pose already advanced)."""
+        cm, height, obstacle, cols = (payload.get(k) for k in ("cm", "height_cm", "obstacle", "columns"))
+        if not all(isinstance(v, list) for v in (cm, height, obstacle)):
+            return
+        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        for r, row in enumerate(cm):
+            if not (isinstance(row, list) and r < len(height) and r < len(obstacle)
+                    and isinstance(height[r], list) and isinstance(obstacle[r], list)):
+                continue
+            for c, forward in enumerate(row):
+                if c >= len(cols) or c >= len(height[r]) or c >= len(obstacle[r]) or obstacle[r][c] is not True:
+                    continue
+                h, bearing = height[r][c], cols[c].get("bearing_deg") if isinstance(cols[c], dict) else None
+                if not (num(forward) and num(h) and num(bearing)) or not 0 < forward <= self.floor_max_cm \
+                        or h < VOXEL_MIN_HEIGHT_CM or abs(bearing) >= 80:
+                    continue
+                dx, dy = direction(self.pose.heading + bearing)
+                reach = forward / math.cos(math.radians(bearing))
+                key = self.grid.key(self.pose.x + dx * reach, self.pose.y + dy * reach) + (int(h // VOXEL_CM),)
+                if key in self.voxels or len(self.voxels) < MAX_VOXELS:
+                    self.voxels[key] = self.voxels.get(key, 0) + 1
+
+    def _room_voxels(self, ox, oy):
+        """Voxels seen often enough, in the room window's columns/rows (as Grid.window)."""
+        n = int(round(2 * self.explore_bound_cm / self.cell_cm))
+        half = n / 2.0
+        out = []
+        for (i, j, level), hits in sorted(self.voxels.items()):
+            col = int(math.floor(((i + 0.5) * self.cell_cm - ox) / self.cell_cm + half))
+            row = int(math.floor(half - ((j + 0.5) * self.cell_cm - oy) / self.cell_cm))
+            if hits >= VOXEL_MIN_HITS and 0 <= col < n and 0 <= row < n:
+                out.append([col, row, level, hits])
+        return out
+
     def _finish_room(self):
         ox, oy = self.exploring["origin"]
         self.exploring = None
@@ -738,7 +786,9 @@ class WorldMapper:
                      "radius_cm": self.explore_bound_cm, "heading_deg": 0.0,
                      "grid": self.grid.window(ox, oy, self.explore_bound_cm),
                      "free_m2": round(free * self.cell_cm ** 2 / 10000.0, 2),
-                     "objects": self._objects_around(ox, oy, self.explore_bound_cm), "ts": self._wall()}
+                     "objects": self._objects_around(ox, oy, self.explore_bound_cm),
+                     "voxels": self._room_voxels(ox, oy), "voxel_cm": VOXEL_CM, "ts": self._wall()}
+        self.voxels = {}
         self.publish(self.ROOM_TOPIC, self.room, 0, True)
         self._room_sent = True
         self._dirty = True

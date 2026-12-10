@@ -213,6 +213,7 @@ class DepthEstimator:
         return dict(payload, status="ok",
                     cm=[[c["cm"] for c in row] for row in cells],
                     obstacle=[[c["obstacle"] for c in row] for row in cells],
+                    height_cm=[[c["height_cm"] for c in row] for row in cells],
                     columns=columns(cells, geometry, self.clearance_cm),
                     fit_rms=round(rms, 3), fit_age_s=round(now - at, 2))
 
@@ -231,7 +232,7 @@ class FakeDepth:
     def estimate(self, rgb, geometry_for, now):
         t = now - self._t0
         box = int((t / 3) % self.cols)
-        cm, obstacle = [], []
+        cm, obstacle, height = [], [], []
         for r in range(self.rows):
             floor_cm = None if r < 3 else round(150 - (r - 3) * 25, 1)
             row = [120.0 if r < 3 else floor_cm for _ in range(self.cols)]
@@ -241,11 +242,13 @@ class FakeDepth:
                 hit[box] = True
             cm.append(row)
             obstacle.append(hit)
+            height.append([round(30.0 - 10.0 * r, 1) if r < 3 else (round(12.0 - r, 1) if h else 0.0) for h in hit])
         step = self.hfov / self.cols
         cols = [{"bearing_deg": round(self.hfov / 2 - (c + 0.5) * step, 1),
                  "cm": round(cm[self.rows - 1][c], 1) if c == box else None} for c in range(self.cols)]
         return {"frame_ts": time.time(), "rows": self.rows, "cols": self.cols, "max_cm": self.max_cm, "ms": 0.0,
-                "status": "ok", "cm": cm, "obstacle": obstacle, "columns": cols, "fit_rms": 0.05, "fit_age_s": 0.0}
+                "status": "ok", "cm": cm, "obstacle": obstacle, "height_cm": height, "columns": cols,
+                "fit_rms": 0.05, "fit_age_s": 0.0}
 
 
 __all__ = ["TOPIC", "DetectorUnavailable", "DepthEstimator", "FakeDepth", "TpuDepth", "camera_rays", "columns",

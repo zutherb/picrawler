@@ -220,12 +220,33 @@ PC.bindDepth(document.getElementById("depth-panel"), document.getElementById("de
 // --- explored room (map/room, retained) ---
 const roomPanel = document.getElementById("room-panel");
 const roomCanvas = document.getElementById("room");
-let lastRoom = null;
+let lastRoom = null, roomModel = null;
+const room3dButton = document.getElementById("room-3d");
+const roomView = { yaw: 0.5, pitch: 0.9 };
+function drawRoom() {
+  if (!lastRoom || roomPanel.hidden) return;
+  if (room3dButton.getAttribute("aria-pressed") === "true") Room3D.draw(roomCanvas, roomModel, roomView);
+  else PC.drawMap(roomCanvas, lastRoom);
+}
+room3dButton.addEventListener("click", () => {
+  room3dButton.setAttribute("aria-pressed", String(room3dButton.getAttribute("aria-pressed") !== "true"));
+  drawRoom();
+});
+Room3D.bind(roomCanvas, () => { if (room3dButton.getAttribute("aria-pressed") === "true") drawRoom(); }, roomView);
+document.getElementById("room-obj").addEventListener("click", () => {
+  if (!roomModel) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([Room3D.obj(roomModel)], { type: "model/obj" }));
+  a.download = "picrawler-room.obj";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
 PC.on("room", (m) => {
   lastRoom = m;
   roomPanel.hidden = !(m && m.grid && m.grid.length);
   if (roomPanel.hidden) return;
-  PC.drawMap(roomCanvas, m);
+  roomModel = Room3D.model(m);
+  drawRoom();
   const when = m.ts ? new Date(m.ts * 1000).toLocaleString() : "";
   document.getElementById("room-status").textContent = `${String(m.free_m2).replace(".", ",")} m² free · ${when}`;
   const labels = [...new Set((m.objects || []).map((o) => o.label))];
@@ -259,5 +280,5 @@ drawMap(null);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   drawMap(lastMap);
   if (lastWorld && lastWorld.status === "mapping") PC.drawMap(worldCanvas, lastWorld);
-  if (lastRoom && !roomPanel.hidden) PC.drawMap(roomCanvas, lastRoom);
+  drawRoom();
 });

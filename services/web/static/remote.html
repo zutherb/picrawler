@@ -112,13 +112,20 @@
             <span class="tag" id="room-status"></span>
           </div>
           <canvas id="room" class="local-map" width="480" height="480" aria-label="Map of the explored room"></canvas>
-          <p class="muted small" id="room-info">Explored by the crawler ("erkunde den Raum"). The centre is where
-            exploring started, up is where it faced when the map started.</p>
+          <div class="map-foot">
+            <span class="muted small" id="room-info">Explored by the crawler ("erkunde den Raum"). The centre is
+              where exploring started, up is where it faced when the map started.</span>
+            <span class="room-tools">
+              <button id="room-3d" aria-pressed="false" title="3D model from the camera depth grid; drag to turn">3D</button>
+              <button id="room-obj" title="Download the 3D model as a Wavefront OBJ file">.obj</button>
+            </span>
+          </div>
         </section>
       </div>
     </div>
   </main>
   <script src="/static/app.js"></script>
+  <script src="/static/room3d.js"></script>
   <script src="/static/remote.js"></script>
 </body>
 </html>
