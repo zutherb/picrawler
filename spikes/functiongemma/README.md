@@ -317,11 +317,67 @@ Eval loss 3.33 -> 0.052 at step 350 (round 4: 0.047).
 - Chat questions get a tool more often ("Ich finde dich echt toll" -> look,
   "Wie viele Zimmer hat eine Wohnung?" -> list_rooms).
 
-Not deployed (`picrawler_agent_command_missions` stays false); on the Pi
-still to be measured (latency with the 850-token prompt).
+Not deployed (`picrawler_agent_command_missions` stays false).
 
-Still open: the Vosk sentence grammar (`phrase_asr.py grammar`) is not
-regenerated with the mission phrases; mission + movement sequences.
+The agent's real brain with the int8 models, on the Mac CPU
+(`bench_brain.py`, confidence check -0.3, while round 5b trained next to
+it, so the times are rough):
+
+| | round 4, 7 tools | round 5, `--missions` |
+|---|---|---|
+| load (prompt prefilled once) | 1.9 s | 3.5 s |
+| median per command | 0.73-0.80 s | 0.83-1.11 s |
+| bench / FRESH / FRESH2 tool cases | 16/17, 40/47, 23/31 | 15/17, 40/47, 21/31 |
+| FRESH3 | | 24/35 (7 held back as unsure) |
+
+So the longer prompt costs about 0.2-0.3 s per command here; on the Pi it
+is still to be measured:
+
+```bash
+PICRAWLER_SRC=<checkout> python bench_brain.py --model picrawler-functiongemma_q8_ekv1536.litertlm \
+  --cache-dir /tmp/fg-cache --missions > round5-pi.json
+```
+
+Vosk sentence grammar (`services/sensor_speech/vosk_grammar_de.json`,
+the default recognizer): regenerated with the mission sentences (every room
+template with every room, not sampled) on top of the old ones, 3,426 -> 6,130
+entries (round 5c's sentences included). Two changes in `phrase_asr.py grammar`: a sentence with a word the
+Vosk model does not know is left out instead of shortened ("kartier den
+raum" would have become "den raum"), and the bench commands are added
+(`--no-bench` leaves them out): the data holds them back as a test set, so
+until now the robot's grammar had no "steh auf" and no "such die katze".
+Checked with macOS's German voice: "Krabbler, geh in die Küche", "Erkunde
+die ganze Wohnung", "Das hier ist der Flur", "Welche Räume kennst du",
+"Folge mir", "Steh auf" come out right (0.02-0.04 s each).
+
+### Round 5b and 5c
+
+Round 5b (`results/round5b-mac/`): a `gen_posture` family (stand/sit side by
+side, weight 6), more chat (praise, questions about rooms; weight 16).
+
+| exact | round 5 | round 5b |
+|---|---|---|
+| bench | 19/20 | 19/20 |
+| FRESH | 47/50 | 47/50 |
+| FRESH2 | 27/34 | 29/34 |
+| FRESH3 | 27/37 | 27/37 |
+| held-out conversations | 183/200 | 188/200 |
+
+- Fixed: "Steh auf.", "Stell dich auf deine Beine.", "Richte dich auf." ->
+  stand; chat ("Ich finde dich echt toll", "Was ist ein Roboter?", "Wie viele
+  Zimmer hat eine Wohnung?") gets no tool; two-step commands; "Komm doch mal
+  rüber" -> come_here; "Kopf hoch!" -> look up.
+- New misses, too much chat: "Tanz für mich!" (bench), "Sag Hallo zu Oma",
+  "Begrüße unseren Gast", "Wo steckt der Hund?" -> no tool; "Tanz mal eine
+  Runde für uns" -> patrol; "Bist du müde?" -> stand; "Wir stehen hier im
+  Flur" -> stop; "Kartier jedes Zimmer hier" -> explore_room.
+
+Round 5c: chat weight 16 -> 10, a `gen_greet` family (wave/dance for
+someone: "sag Hallo zu Opa", "tanz für uns", weight 6), more name_room
+sentences ("wir sind hier im {room}", `{in}` = im / in der) and explore_home
+sentences ("erkunde jedes Zimmer"). Results pending.
+
+Still open: mission + movement sequences.
 
 ## Setup (Mac, Apple Silicon)
 

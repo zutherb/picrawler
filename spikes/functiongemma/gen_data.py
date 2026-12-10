@@ -410,10 +410,51 @@ CHAT = [
       "was ist zwei plus zwei", "was ist dein Hobby"],
      ["Darauf habe ich keine gute Antwort, ich bin nur ein kleiner Laufroboter.",
       "Das weiß ich nicht so genau, frag mich lieber, ob ich laufen soll."]),
+    (["du bist super", "ich mag dich", "du bist toll", "du bist echt süß", "das finde ich gut", "du bist klasse",
+      "ich hab dich gern", "du bist lustig"],
+     ["Danke, das freut mich!", "Oh, danke!"]),
+    (["was ist eine Küche", "was macht man im Bad", "wozu ist ein Flur da", "was ist ein Wohnzimmer",
+      "wie sieht ein Schlafzimmer aus", "was ist eine Wohnung"],
+     ["Das weiß ich nicht so genau, frag mich lieber, ob ich laufen soll.",
+      "Darauf habe ich keine gute Antwort, ich bin nur ein kleiner Laufroboter."]),
     (["wer hat dich gebaut", "woher kommst du", "bist du ein Hund", "magst du Katzen", "kannst du sprechen", "hast du Freunde"],
      ["Ich bin PiCrawler, ein kleiner Roboter auf einem Raspberry Pi.",
       "Ich bin ein Roboter mit vier Beinen und laufe gern herum."]),
 ]
+
+
+# round 5b: standing up and sitting down, side by side (round 5 turned "Steh auf" into sit)
+POSTURE = {"stand": ["steh auf", "steh wieder auf", "steh mal auf", "auf mit dir", "aufrichten", "stell dich gerade hin",
+                     "komm hoch", "erheb dich bitte", "auf die Füße", "los, aufstehen", "steh bitte wieder auf",
+                     "hoch", "stell dich wieder hin", "jetzt aufstehen"],
+           "sit": ["setz dich", "setz dich wieder", "setz dich wieder hin", "runter", "hinsetzen bitte", "mach Platz",
+                   "sitz still", "setz dich auf den Boden", "jetzt hinsetzen", "setz dich mal", "Sitz machen",
+                   "geh runter auf den Boden"]}
+
+
+def gen_posture(r):
+    name = r.choice(["stand", "stand", "sit"])
+    res, reply = result_action(r, name)
+    return phrase(r, r.choice(POSTURE[name])), [call("do_action", name=name)], [("do_action", res)], reply
+
+
+# round 5c: greeting and dancing for someone (round 5b took "Tanz für mich!" and
+# "Sag Hallo zu ..." for chat and did nothing)
+GREET = {"wave": ["sag Hallo zu Opa", "sag hallo zu Mama", "sag Hallo zu den Kindern", "sag Hallo zu unserem Besuch",
+                  "sag hallo zu Papa", "sag Hallo zu Lisa", "begrüß Papa", "begrüße die Kinder", "begrüß unseren Besuch",
+                  "begrüße die Nachbarin", "begrüß Tom", "wink Opa zu", "wink den Kindern zu", "wink uns zu",
+                  "sag Tschüss zu Mama", "verabschiede dich von Papa", "grüß die Nachbarin", "sag guten Tag zu Opa",
+                  "sag Hallo zu allen", "begrüße alle", "wink mal unserem Besuch zu", "sag den Kindern Hallo"],
+         "dance": ["tanz für uns", "tanz mal für mich", "tanz was für Mama", "tanz eine Runde für Papa",
+                   "tanz mal eine Runde", "tanz mal für die Kinder", "tanz für unseren Besuch", "zeig uns einen Tanz",
+                   "tanz mal was für uns", "tanz noch eine Runde", "tanz bitte für mich", "mach einen Tanz für Opa",
+                   "tanz mal eine Runde für Mama", "tanz für Lisa", "führ uns einen Tanz vor"]}
+
+
+def gen_greet(r):
+    name = r.choice(list(GREET))
+    res, reply = result_action(r, name)
+    return phrase(r, r.choice(GREET[name])), [call("do_action", name=name)], [("do_action", res)], reply
 
 
 def gen_chat(r):
@@ -422,7 +463,7 @@ def gen_chat(r):
 
 
 FAMILIES = [(gen_walk, 16), (gen_turn, 14), (gen_action, 22), (gen_stop, 5), (gen_look, 8), (gen_distance, 7),
-            (gen_search, 12), (gen_two, 6), (gen_chat, 10)]
+            (gen_search, 12), (gen_two, 6), (gen_chat, 10), (gen_posture, 6), (gen_greet, 6)]
 MISSION_WEIGHT = 50          # all mission families together (round 5); --no-missions leaves them out
 
 
@@ -551,33 +592,48 @@ def gen_explore_room(r):
     if r.random() < 0.4:
         return mission(r, r.choice(UNNAMED_ROOM), "explore_room", started(r, "explore_room_started"))
     word = r.choice(list(ROOMS))
-    acc, dat, _ = ROOMS[word]
-    said = room_phrase(r, word)
-    core = r.choice(["erkunde %s %s" % (acc, said), "kartier %s %s" % (acc, said), "erforsch %s %s" % (acc, said),
-                     "mach eine Karte von %s %s" % (dat, said), "lern %s %s kennen" % (acc, said),
-                     "erkunde mal %s %s" % (acc, said), "vermiss %s %s" % (acc, said)])
+    core = r.choice(EXPLORE_ROOM).format(**room_words(word, room_phrase(r, word)))
     return mission(r, core, "explore_room", started(r, "explore_named_started", label=word), name=word)
 
 
 HOME = ["erkunde die Wohnung", "erkunde die ganze Wohnung", "kartier die Wohnung", "erkunde alle Räume",
         "mach eine Karte von der ganzen Wohnung", "erforsch das ganze Haus", "lern die Wohnung kennen",
         "erkunde das Haus", "schau dir alle Zimmer an", "erkunde unsere Wohnung", "kartier alle Zimmer",
-        "erkunde jeden Raum", "mach eine Karte von allen Räumen"]
+        "erkunde jeden Raum", "mach eine Karte von allen Räumen",
+        "kartier jeden Raum", "erkunde jedes Zimmer", "schau in jedes Zimmer", "mach eine Karte von jedem Zimmer"]
 
 
 def gen_explore_home(r):
     return mission(r, r.choice(HOME), "explore_home", started(r, "explore_home_started"))
 
 
+GO_ROOM = ["geh {into} {room}", "lauf {into} {room}", "krabbel {into} {room}", "ab {into} {room}", "geh {to} {room}",
+           "lauf rüber {into} {room}", "geh mal {into} {room}", "lauf zurück {into} {room}",
+           "finde den Weg {to} {room}", "bring dich {into} {room}", "marschier {into} {room}"]
+NAME_ROOM = ["das hier ist {nom} {room}", "das ist {nom} {room}", "hier ist {nom} {room}", "dieser Raum heißt {room}",
+             "merk dir das ist {nom} {room}", "nenn den Raum {room}", "wir sind jetzt {in} {room}",
+             "du bist gerade {in} {room}", "wir stehen jetzt {in} {room}", "wir sind hier {in} {room}",
+             "hier sind wir {in} {room}", "du stehst gerade {in} {room}", "wir befinden uns {in} {room}", "das Zimmer hier ist {nom} {room}", "merk dir diesen Raum als {room}"]
+EXPLORE_ROOM = ["erkunde {acc} {room}", "kartier {acc} {room}", "erforsch {acc} {room}", "mach eine Karte von {dat} {room}",
+                "lern {acc} {room} kennen", "erkunde mal {acc} {room}", "vermiss {acc} {room}"]
+
+
+def room_words(word, said):
+    acc, dat, into = ROOMS[word]
+    return {"room": said, "acc": acc, "dat": dat, "into": into, "to": TO[acc], "in": "im" if dat == "dem" else "in " + dat, "nom": {"den": "der"}.get(acc, acc)}
+
+
+def room_sentences():
+    """Every room template with every room: (core, tool, room name), for the Vosk grammar."""
+    for word in ROOMS:
+        for tool, templates in (("go_to_room", GO_ROOM), ("name_room", NAME_ROOM), ("explore_room", EXPLORE_ROOM)):
+            for t in templates:
+                yield t.format(**room_words(word, word)), tool, word
+
+
 def gen_go_room(r):
     word = r.choice(list(ROOMS))
-    acc, dat, into = ROOMS[word]
-    said = room_phrase(r, word)
-    core = r.choice(["geh %s %s" % (into, said), "lauf %s %s" % (into, said), "krabbel %s %s" % (into, said),
-                     "ab %s %s" % (into, said), "geh %s %s" % (TO[acc], said), "lauf rüber %s %s" % (into, said),
-                     "geh mal %s %s" % (into, said), "lauf zurück %s %s" % (into, said),
-                     "finde den Weg %s %s" % (TO[acc], said), "bring dich %s %s" % (into, said),
-                     "marschier %s %s" % (into, said)])
+    core = r.choice(GO_ROOM).format(**room_words(word, room_phrase(r, word)))
     if r.random() < 0.2:
         res, reply = EN["go_room_unknown"] % {"room": word}, DE["go_room_unknown"] % {"room": word}
     else:
@@ -587,14 +643,7 @@ def gen_go_room(r):
 
 def gen_name_room(r):
     word = r.choice(list(ROOMS))
-    acc, dat, _ = ROOMS[word]
-    said = room_phrase(r, word)
-    nom = {"den": "der"}.get(acc, acc)
-    core = r.choice(["das hier ist %s %s" % (nom, said), "das ist %s %s" % (nom, said), "hier ist %s %s" % (nom, said),
-                     "dieser Raum heißt %s" % said, "merk dir das ist %s %s" % (nom, said),
-                     "nenn den Raum %s" % said, "wir sind jetzt in %s %s" % (dat, said),
-                     "du bist gerade in %s %s" % (dat, said), "das Zimmer hier ist %s %s" % (nom, said),
-                     "merk dir diesen Raum als %s" % said])
+    core = r.choice(NAME_ROOM).format(**room_words(word, room_phrase(r, word)))
     if r.random() < 0.15:
         res, reply = EN["room_not_named"], DE["room_not_named"]
     else:

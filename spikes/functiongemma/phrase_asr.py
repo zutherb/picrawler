@@ -68,6 +68,11 @@ def phrases(args):
                 del table[text]
                 continue
             table[text] = calls
+    # every room with every room template (sampling misses many of them)
+    for core, tool, room in gen_data.room_sentences():
+        text = normalize(core)
+        if text not in conflict and not gen_data.held_out(core):
+            table.setdefault(text, [[tool, {"name": room}]])
     # chat questions are in the grammar too (else Vosk forces them into a
     # command); [] = no direct calls, the model answers them
     chat = {normalize(q) for questions, _ in gen_data.CHAT for q in questions if not gen_data.held_out(q)}
@@ -90,14 +95,21 @@ def unknown_words(model_path, entries):
 
 def grammar(args):
     """Wake words + sentences as the speech sensor's Vosk grammar (vosk_words),
-    without words the model does not know."""
+    without sentences with words the model does not know. The bench commands
+    (spikes/agent/bench_agent.py: "steh auf", "such die katze") are added
+    unless --no-bench: the data leaves them out to keep the tests clean, but
+    the robot must understand them."""
     table = json.load(open(args.phrases, encoding="utf-8"))
     entries = WAKE_WORDS + sorted(table)
+    if not args.no_bench:
+        from bench_agent import CASES
+        entries += sorted({normalize(text) for text, _ in CASES} - set(table))
     oov = unknown_words(args.model, entries)
     cleaned = []
     for entry in entries:
-        entry = " ".join(w for w in entry.split() if w not in oov)
-        if entry and entry not in cleaned:
+        # a sentence with an unknown word is left out, not shortened: "kartier den raum"
+        # as "den raum" would catch other sentences
+        if not set(entry.split()) & oov and entry not in cleaned:
             cleaned.append(entry)
     entries = cleaned
     print("dropped unknown words: %s" % " ".join(sorted(oov)))
@@ -180,6 +192,7 @@ def main():
     p = sub.add_parser("grammar")
     p.add_argument("--phrases", default=os.path.join(HERE, "data", "vosk_phrases_de.json"))
     p.add_argument("--model", required=True, help="Vosk model, to drop words it does not know")
+    p.add_argument("--no-bench", action="store_true", help="leave the bench commands out (clean voice tests)")
     p.add_argument("--out", default=os.path.join(HERE, "..", "..", "services", "sensor_speech", "vosk_grammar_de.json"))
     p = sub.add_parser("run")
     p.add_argument("--model", required=True)

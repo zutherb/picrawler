@@ -3,8 +3,15 @@
 
 Runs the real brain code (cached prefix, fixed replies, second pass only
 for results that need words) against bench_agent.FakeWorld, so the robot
-does not move. Three test sets: the 20 bench commands (close to the training
-templates) and the 50 fresh ones (fresh_cases.py, worded differently).
+does not move. Test sets: the 20 bench commands (close to the training
+templates) and the fresh ones (fresh_cases.py, worded differently).
+
+With --missions (a round 5 model): the mission tools are in the prompt as
+on the robot with missions = true, missions are started on a stub that
+only records them, and FRESH3 (missions in other words) is run too. load_s
+then includes prefilling the ~850-token prompt once; median_s per set is
+what a command costs. Compare with a run of the round 4 model without
+--missions for the price of the longer prompt.
 
 With --whisper, every command is spoken by the robot's Piper voice with
 the wake word in front ("Krabbler, ..."), transcribed by whisper-server
@@ -16,7 +23,7 @@ With --cases, the commands a real person spoke (record_commands.py, whisper
 already done) are used instead of the built-in sets.
 
     PICRAWLER_SRC=<repo> python bench_brain.py --model fg.litertlm --cache-dir /tmp/fg-cache \
-        [--whisper http://127.0.0.1:8082/inference]
+        [--whisper http://127.0.0.1:8082/inference] [--missions] > report.json
 """
 import argparse
 import json
@@ -24,6 +31,7 @@ import os
 import sys
 import tempfile
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.environ.get("PICRAWLER_SRC", os.path.join(HERE, "..", ".."))
@@ -32,10 +40,41 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "agent"))
 
 from bench_agent import CASES, FakeWorld, score  # noqa: E402
-from fresh_cases import FRESH, FRESH2  # noqa: E402
+from fresh_cases import FRESH, FRESH2, FRESH3  # noqa: E402
 from services.agent.agent import Agent  # noqa: E402
 from services.agent.functiongemma import NOT_SURE, FunctionGemmaBrain  # noqa: E402
 from services.agent.tools import build_tools  # noqa: E402
+
+
+ROOMS = ["Küche", "Wohnzimmer", "Schlafzimmer", "Bad", "Flur", "Büro", "Kinderzimmer", "Esszimmer"]
+
+
+class MissionWorld(FakeWorld):
+    """FakeWorld with what the mission tools ask: a snapshot and known rooms."""
+
+    rooms = {"rooms": [{"name": n} for n in ROOMS], "current": "Flur", "usable": True}
+
+    def snapshot(self):
+        return types.SimpleNamespace(now=time.monotonic())
+
+    def room_names(self):
+        return list(ROOMS)
+
+    def name_room(self, name):
+        pass
+
+
+class StubRunner:
+    """Accepts every mission and runs none (the robot does not move)."""
+
+    name = None
+
+    def start(self, mission, world, now):
+        self.name = mission.name
+        return None
+
+    def cancel(self, reason="cancelled"):
+        return True
 
 
 def recording(tools, calls):
@@ -90,18 +129,23 @@ def main():
     parser.add_argument("--prompt", default="Krabbler, PiCrawler, Roboter.", help="whisper prompt ('' for none)")
     parser.add_argument("--wake-word", default="Krabbler")
     parser.add_argument("--cases", nargs="+", help="voice files from record_commands.py instead of the built-in sets")
+    parser.add_argument("--missions", action="store_true", help="mission tools in the prompt (round 5 models)")
     args = parser.parse_args()
 
     calls = []
     t0 = time.monotonic()
-    brain = FunctionGemmaBrain(args.model, recording(build_tools(FakeWorld()), calls), cache_dir=args.cache_dir,
-                               chat=args.chat, min_score=None if args.no_check else args.min_score)
+    tools = build_tools(MissionWorld(), runner=StubRunner()) if args.missions else build_tools(FakeWorld())
+    brain = FunctionGemmaBrain(args.model, recording(tools, calls), cache_dir=args.cache_dir, chat=args.chat,
+                               min_score=None if args.no_check else args.min_score, missions=args.missions)
     load_s = time.monotonic() - t0
     transcribe = transcriber(args.whisper, args.piper, args.voice, args.prompt, args.wake_word) if args.whisper else None
 
     report = {"model": os.path.basename(args.model), "load_s": round(load_s, 2), "whisper": bool(transcribe),
+              "missions": args.missions,
               "prompt": args.prompt if transcribe else None, "sets": {}}
     sets = [("voice", load_voice(args.cases))] if args.cases else [("bench", CASES), ("fresh", FRESH), ("fresh2", FRESH2)]
+    if args.missions and not args.cases:
+        sets.append(("fresh3", FRESH3))
     for set_name, cases in sets:
         rows = []
         for case in cases:

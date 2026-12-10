@@ -203,7 +203,8 @@ class VoskTest(unittest.TestCase):
                                           "vosk_grammar_de.json"))
         # wake word forms the small model knows, commands and chat questions
         for entry in ("krabble", "krabbel", "roboter", "schau nach unten", "such den hund", "halt",
-                      "mach liegestütze", "wie geht es dir"):
+                      "mach liegestütze", "wie geht es dir", "steh auf", "erkunde die wohnung", "geh in die küche",
+                      "das hier ist der flur", "welche räume kennst du", "folge mir", "brich ab"):
             self.assertIn(entry, entries)
         self.assertEqual(len(entries), len(set(entries)))
 
