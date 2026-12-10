@@ -13,11 +13,16 @@ again, reconstruct_3d here. This server does not know about the robot at
 all, deliberately - the two are independent MCP servers, not one calling
 the other.
 
-Bearer-token auth, local network only by design (see check_listen in the
-picrawler mcp service for the same TLS-or-loopback rule; this demo
-intentionally skips that and should stay off the open LAN).
+Auth/hardening ported inline from services/mcp/app.py and
+services/web/auth.py (copied, not imported - this file stays standalone):
+constant-time bearer-token check, an Origin check against DNS rebinding,
+a Lockout after repeated bad tokens from one address, and a per-address
+call-rate limit. Local network (or Tailscale, see deploy/mast3r/README.md)
+only by design regardless - this hardening narrows the blast radius of a
+stray exposure, it is not a substitute for keeping it off the open LAN.
 """
 import base64
+import hmac
 import http.server
 import json
 import os
@@ -44,6 +49,12 @@ MAX_BODY = 16 * 1024 * 1024    # a few JPEGs at robot-camera resolution
 CONF_PERCENTILE = 50            # keep the upper half of points by confidence
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR = -32700, -32600, -32601, -32602, -32603
+# Allowed Origin headers for a browser-style caller; an MCP client sends
+# none at all, which is also accepted (see Handler.do_POST) - only a
+# non-empty, not-listed Origin is refused.
+ALLOWED_ORIGINS = frozenset(o for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o)
+FAIL_LIMIT, FAIL_WINDOW_S, LOCKOUT_S = 10, 60.0, 300.0   # same defaults as services/mcp/app.py
+CALLS_PER_MINUTE = int(os.environ.get("CALLS_PER_MINUTE", "20"))
 TOOL = {
     "name": "reconstruct_3d",
     "description": "Dense 3D point-cloud reconstruction from 2 to 4 JPEG images taken from "
@@ -146,6 +157,72 @@ def tool_result(msg_id, text, is_error=False):
     return result(msg_id, {"content": [{"type": "text", "text": text}], "isError": is_error})
 
 
+class Lockout:
+    """Locks an address out for lockout_s after `limit` failures within
+    window_s. Ported from services/mcp/app.py (same defaults)."""
+
+    def __init__(self, limit=FAIL_LIMIT, window_s=FAIL_WINDOW_S, lockout_s=LOCKOUT_S, clock=time.monotonic):
+        self.limit, self.window_s, self.lockout_s = limit, window_s, lockout_s
+        self._clock = clock
+        self._failures = {}               # address -> [mono times]
+        self._locked = {}                 # address -> mono time the lockout ends
+
+    def locked(self, key):
+        until = self._locked.get(key)
+        if until is None:
+            return False
+        if self._clock() >= until:
+            del self._locked[key]
+            return False
+        return True
+
+    def fail(self, key):
+        now = self._clock()
+        hits = [t for t in self._failures.get(key, []) if now - t < self.window_s] + [now]
+        self._failures[key] = hits
+        if len(hits) >= self.limit:
+            self._locked[key] = now + self.lockout_s
+            self._failures.pop(key, None)
+            return True
+        return False
+
+    def clear(self, key):
+        self._failures.pop(key, None)
+
+
+class RateLimiter:
+    """At most `limit` attempts per `window_s` per key (e.g. client
+    address). Ported from services/web/auth.py."""
+
+    def __init__(self, limit=5, window_s=60.0, clock=time.monotonic):
+        self.limit = limit
+        self.window_s = window_s
+        self._clock = clock
+        self._hits = {}
+
+    def allow(self, key):
+        now = self._clock()
+        hits = [t for t in self._hits.get(key, []) if now - t < self.window_s]
+        if len(hits) >= self.limit:
+            self._hits[key] = hits
+            return False
+        hits.append(now)
+        self._hits[key] = hits
+        return True
+
+
+LOCKOUT = Lockout()
+CALLS = RateLimiter(limit=CALLS_PER_MINUTE, window_s=60.0)
+
+
+def token_ok(auth_header):
+    """Constant-time bearer-token check (hmac.compare_digest), not `!=`."""
+    if not isinstance(auth_header, str):
+        return False
+    expected = "Bearer " + TOKEN
+    return hmac.compare_digest(auth_header.encode("utf-8", "replace"), expected.encode("utf-8"))
+
+
 class McpHandler:
     """Answers one JSON-RPC message; mirrors picrawler's services/mcp/protocol.py
     structure but has exactly one tool and no scopes/auth split by client."""
@@ -224,12 +301,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path != "/mcp":
             self._send_json(404, {"error": "not found"})
             return
-        auth = self.headers.get("Authorization", "")
-        if auth != "Bearer " + TOKEN:
+        address = self.client_address[0] if self.client_address else "?"
+        # DNS-rebinding guard, same idea as services/mcp/app.py: a browser
+        # page sends an Origin header, an MCP client does not send one at
+        # all - only a non-empty, not-allowed Origin is refused.
+        origin = self.headers.get("Origin")
+        if origin and ALLOWED_ORIGINS and origin not in ALLOWED_ORIGINS:
+            self.send_response(403)
+            self.end_headers()
+            return
+        if LOCKOUT.locked(address):
+            self.send_response(429)
+            self.send_header("Retry-After", "300")
+            self.end_headers()
+            return
+        if not token_ok(self.headers.get("Authorization", "")):
+            LOCKOUT.fail(address)
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Bearer realm="mast3r-reconstruct"')
             self.end_headers()
             return
+        LOCKOUT.clear(address)
         if self.headers.get("Content-Type") != "application/json":
             self._send_json(415, {"error": "expected application/json"})
             return
@@ -244,6 +336,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if isinstance(message, list):
             self._send_json(400, error(None, -32600, "batches are not supported"))
+            return
+        if not CALLS.allow(address):
+            self.send_response(429)
+            self.send_header("Retry-After", "10")
+            self.end_headers()
             return
         reply = self.mcp.handle(message)
         if reply is None:

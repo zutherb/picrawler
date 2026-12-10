@@ -64,6 +64,31 @@ not perfectly aligned points. Fine for a one-shot "what does this look
 like in 3D" scan; not a substitute for proper structure-from-motion if a
 clean single mesh is ever needed.
 
+## Hardening
+
+Ported inline from `services/mcp/app.py` and `services/web/auth.py`
+(copied, not imported - this file stays standalone, no dependency on the
+picrawler repo's package layout):
+
+- Constant-time bearer-token check (`hmac.compare_digest`), not `!=`.
+- **Lockout**: 10 bad tokens from one address within 60s locks that
+  address out for 300s (`429`, `Retry-After: 300`) - including requests
+  with the *correct* token once locked, since the lock is per-address,
+  not per-token.
+- **Rate limit**: `CALLS_PER_MINUTE` (default 20) calls per address per
+  minute; over that, `429` with `Retry-After: 10`.
+- **Origin check**: a non-empty `Origin` header not in `ALLOWED_ORIGINS`
+  (env var, comma-separated) is refused with `403` - guards against
+  DNS rebinding from a browser page; an MCP client sends no Origin at
+  all and is unaffected.
+
+Still true regardless of the above: this binds `0.0.0.0` inside its
+container, so anything that can already reach the container's bridge
+network (not just the Tailscale/LAN path) hits it over **plain HTTP**,
+protected only by the bearer token - the hardening narrows the blast
+radius of a stray exposure, it does not make this a server you should
+expose beyond a LAN or a tailnet.
+
 ## Verified so far
 
 Real `initialize`/`tools/list`/`tools/call` JSON-RPC round trips over HTTP
@@ -82,6 +107,14 @@ console) - full `initialize`/`tools/list`/`tools/call` round trip through
 that URL worked identically to the direct container-IP call, same 196608
 points. `tailscale set --operator=<user>` once (as root) lets that user
 run `tailscale serve`/`status` without sudo afterwards.
+
+Also verified: the Lockout and RateLimiter hardening against the real
+server - 10 bad tokens in a row from one address correctly produced a
+429 with Retry-After: 300 on the 10th attempt (even for a subsequent
+request with the *correct* token, confirming the lock is per-address);
+20 calls per minute correctly produced a 429 with Retry-After: 10 on the
+21st. The main reconstruct_3d path was re-verified after this change and
+still returns the same 196608-point result for the Chateau pair.
 
 ## Not yet done
 
