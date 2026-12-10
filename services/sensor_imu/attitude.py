@@ -80,6 +80,24 @@ def wrap180(deg):
     return (deg + 180.0) % 360.0 - 180.0
 
 
+def compass(q_body, mag_body_ut):
+    """What the magnetometer says, for judging how far it can be trusted.
+
+    q_body: body orientation (game rotation vector, yaw relative to the start);
+    mag_body_ut: magnetic field in body axes (uT). Returns heading_deg (body x
+    clockwise from magnetic north), north_deg (direction of north in the gyro
+    frame, counter-clockwise from the start heading: constant while the
+    compass is undisturbed), field_ut and dip_deg (in Germany about 49 uT and
+    66 deg)."""
+    wx, wy, wz = rotate(q_body, mag_body_ut)
+    horizontal = math.hypot(wx, wy)
+    north = math.degrees(math.atan2(wy, wx))
+    yaw = euler_deg(q_body)[2]
+    return {"heading_deg": round((north - yaw) % 360.0, 1), "north_deg": round(north % 360.0, 1),
+            "field_ut": round(math.sqrt(wx * wx + wy * wy + wz * wz), 1),
+            "dip_deg": round(math.degrees(math.atan2(-wz, horizontal)), 1)}
+
+
 class Attitude:
     """Turns raw sensor readings into the published message."""
 
@@ -92,7 +110,7 @@ class Attitude:
         """Sensor-frame vector (gyro, accel) in body axes."""
         return rotate(self.mount, v)
 
-    def message(self, quat, gyro_rad_s=None, accel_m_s2=None):
+    def message(self, quat, gyro_rad_s=None, accel_m_s2=None, mag_ut=None, mag_accuracy=None):
         q = to_body(quat, self.mount)
         roll, pitch, yaw = euler_deg(q)
         roll = wrap180(roll - self.roll_offset)
@@ -107,4 +125,8 @@ class Attitude:
             msg["gyro"] = [round(math.degrees(c), 1) for c in self.vector_to_body(gyro_rad_s)]
         if accel_m_s2 is not None:
             msg["accel"] = [round(c, 2) for c in self.vector_to_body(accel_m_s2)]
+        if mag_ut is not None and any(mag_ut):
+            msg["mag"] = compass(q, self.vector_to_body(mag_ut))
+            if mag_accuracy is not None:
+                msg["mag"]["accuracy"] = int(mag_accuracy)
         return msg

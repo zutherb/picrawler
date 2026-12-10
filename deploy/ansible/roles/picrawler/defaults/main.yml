@@ -279,6 +279,7 @@ picrawler_sensor_settings:
     upside_down: false     # chip facing the floor
     roll_offset_deg: 0     # readings while standing on a level floor
     pitch_offset_deg: 0
+    compass: true          # also read the magnetometer, shown on the System tab (diagnosis only)
   hat:
     rate_hz: 5             # button state; changes go out at once
     button_names: [usr, rst]

@@ -205,7 +205,11 @@ class FakeFeed:
         self.inject("sensor/ultrasonic/status", {"status": "online"})
         self.inject("sensor/gamepad/status", {"status": "online", "connected": True, "name": "Fake gamepad"})
         self.inject("agent/status", {"status": "online", "busy": False, "brains": ["fake"]})
+        self.inject("sensor/imu/status", {"status": "online"}, retain=True)
         self.vision_status()
+        from services.sensor_imu.__main__ import FakeImu
+        from services.sensor_imu.attitude import Attitude
+        imu, attitude = FakeImu(), Attitude()
         t = 0
         while True:
             await asyncio.sleep(0.1)
@@ -219,6 +223,8 @@ class FakeFeed:
                                               "level": "ok" if volts >= 7.0 else "low"}, retain=True)
             if t % 10 == 0:
                 self.display_frame(t)
+            if t % 2 == 0:
+                self.inject("sensor/imu/attitude", dict(attitude.message(*imu.read()), ts=time.time()))
             if t % 5 == 0:
                 if demo is None:
                     self.inject("sensor/ultrasonic/distance", {"cm": round(40 + 25 * random.random(), 1)})

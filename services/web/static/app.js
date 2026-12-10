@@ -33,7 +33,7 @@ const PC = {
   connect() {
     const source = new EventSource("/events");
     for (const event of ["status", "history", "detections", "log", "gamepad", "bluetooth", "agent", "display", "map", "world",
-                         "depth", "room", "recording", "metrics"]) {
+                         "depth", "room", "recording", "metrics", "imu"]) {
       source.addEventListener(event, (e) => {
         const data = JSON.parse(e.data);
         for (const fn of PC.handlers[event] || []) fn(data);

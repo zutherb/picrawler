@@ -20,6 +20,7 @@ HARDWARE_TOPICS = ("status", "state/battery", "sensor/ultrasonic/status", "senso
                    "display/status", "display/frame", "sensor/imu/status", "sensor/imu/attitude")
 PRUNE_EVERY_S = 3600.0
 MIC_KEEP = 120                    # sensor/speech/level messages kept (about 2 min at 1 Hz)
+IMU_PUSH_S = 0.2                  # sensor/imu/attitude to the browser (System tab compass) at most 5 Hz
 
 
 class LiveState:
@@ -46,6 +47,7 @@ class LiveState:
         self._last_prune = None
         self._services = {}               # service name -> last status string
         self._manual_at = {}              # "gamepad" / remote user -> wall time of the last input
+        self._imu_pushed = 0.0
 
     # --- incoming ---
 
@@ -70,6 +72,11 @@ class LiveState:
         elif suffix == "display/frame":
             self.display_frame = payload
             self.push("display", payload)
+        elif suffix == "sensor/imu/attitude":
+            now = self._wall()
+            if now - self._imu_pushed >= IMU_PUSH_S:
+                self._imu_pushed = now
+                self.push("imu", payload)
         elif suffix == "map/world":
             self.world_map = payload
             self.push("world", payload)

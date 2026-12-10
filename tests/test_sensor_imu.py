@@ -3,7 +3,8 @@ import math
 import unittest
 
 from services.sensor_imu.__main__ import FakeImu, candidates, find_imu
-from services.sensor_imu.attitude import Attitude, axis_angle, euler_deg, multiply, tilt_deg, wrap180
+from services.sensor_imu.attitude import (Attitude, axis_angle, compass, conjugate, euler_deg, mount_quaternion,
+                                         multiply, rotate, tilt_deg, wrap180)
 
 
 def zyx(roll, pitch, yaw):
@@ -78,11 +79,44 @@ class AttitudeTest(unittest.TestCase):
             Attitude().message((0, 0, 0, 0))
 
     def test_fake_imu(self):
-        quat, gyro, accel = FakeImu().read()
-        msg = Attitude().message(quat, gyro, accel)
+        quat, gyro, accel, mag, accuracy = FakeImu().read()
+        msg = Attitude().message(quat, gyro, accel, mag, accuracy)
         self.assertLess(abs(msg["roll"]), 5)
         self.assertLess(abs(msg["pitch"]), 5)
         self.assertEqual(len(msg["gyro"]), 3)
+        self.assertAlmostEqual(msg["mag"]["dip_deg"], 66, 0)
+        self.assertEqual(msg["mag"]["accuracy"], 2)
+
+
+def earth(north_deg, field=49.0, dip=66.0):
+    """The earth's field in the gyro frame, north at north_deg counter-clockwise from x."""
+    n, d = math.radians(north_deg), math.radians(dip)
+    return (field * math.cos(d) * math.cos(n), field * math.cos(d) * math.sin(n), -field * math.sin(d))
+
+
+class CompassTest(unittest.TestCase):
+
+    def check(self, out, heading, north, field=49.0, dip=66.0):
+        self.assertAlmostEqual(out["heading_deg"], heading, 0)
+        self.assertAlmostEqual(out["north_deg"], north, 0)
+        self.assertAlmostEqual(out["field_ut"], field, 0)
+        self.assertAlmostEqual(out["dip_deg"], dip, 0)
+
+    def test_heading_is_clockwise_from_north(self):
+        q = zyx(0, 0, 40)                                # turned 40 deg left of the start heading
+        self.check(compass(q, rotate(conjugate(q), earth(10))), heading=330, north=10)
+
+    def test_tilt_compensated(self):
+        q = zyx(15, -10, 40)
+        self.check(compass(q, rotate(conjugate(q), earth(10))), heading=330, north=10)
+
+    def test_message_with_a_turned_mount(self):
+        body = zyx(5, 3, -20)
+        sensor = multiply(body, mount_quaternion(90))
+        msg = Attitude(mount_yaw_deg=90).message(sensor, mag_ut=rotate(conjugate(sensor), earth(200)), mag_accuracy=3)
+        self.check(msg["mag"], heading=220, north=200)
+        self.assertEqual(msg["mag"]["accuracy"], 3)
+        self.assertNotIn("mag", Attitude().message(sensor, mag_ut=(0.0, 0.0, 0.0)))
 
 
 if __name__ == "__main__":

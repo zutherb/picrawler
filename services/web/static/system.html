@@ -19,6 +19,24 @@
       <div class="tiles" id="now"></div>
     </section>
 
+    <section class="panel" id="compass-panel" hidden>
+      <div class="row">
+        <h2>Compass</h2>
+        <span class="tag" id="compass-verdict">measuring…</span>
+      </div>
+      <div class="compass-body">
+        <canvas id="compass-rose" class="compass-rose" width="240" height="240" aria-label="Compass needle"></canvas>
+        <div class="tiles" id="compass-tiles"></div>
+      </div>
+      <canvas id="compass-chart" class="compass-chart" width="900" height="200"
+              aria-label="Where north lies and field strength, last 60 seconds"></canvas>
+      <p class="muted small">The IMU's magnetometer, for diagnosis only: nothing steers by it. Undisturbed,
+        north stays put while the crawler turns (amber line flat) and the field matches the earth's
+        (in Germany about 49 µT, dip 66°). Servos, their currents, the battery and steel nearby bend it:
+        watch both lines while it walks. Calibration 0–3 is the chip's own estimate; turn it slowly
+        around all axes once to raise it.</p>
+    </section>
+
     <section class="panel">
       <div class="row">
         <h2>History</h2>
@@ -39,5 +57,6 @@
   </main>
   <script src="/static/app.js"></script>
   <script src="/static/system.js"></script>
+  <script src="/static/compass.js"></script>
 </body>
 </html>
