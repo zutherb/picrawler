@@ -978,6 +978,20 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
   reachability from outside the home LAN without port forwarding. Separate
   MASt3R reconstruction server (`deploy/mast3r/`) benefits the same way if
   it also joins the tailnet, though its own TLS is not enforced in code.
+  **Two manual, one-time steps outside Ansible's reach, do these in the
+  Tailscale admin console before (or right after) the first run:**
+  1. **HTTPS Certificates** must be turned on for the tailnet (Settings ->
+     HTTPS Certificates) before `tailscale serve --https` can issue a
+     cert; without it the role's `tailscale serve` task fails with
+     "Serve is not enabled on your tailnet" and a one-time confirmation
+     link that must be opened in a browser.
+  2. `tailscale serve` itself needs an "operator" set for the non-root
+     user that will manage it afterwards, run once as root:
+     `tailscale set --operator=<user>` - otherwise even that user gets
+     "Access denied: serve config denied" and is told to use `sudo`.
+  Both were hit and resolved this way while verifying the MASt3R server's
+  reachability over Tailscale Serve (`deploy/mast3r/README.md`); expect
+  the same two prompts the first time this role runs against the robot.
 
 ## 13. Open questions
 

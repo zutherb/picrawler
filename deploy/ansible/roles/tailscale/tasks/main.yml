@@ -61,8 +61,23 @@
     and tailscale_up is failed
 
 - name: Terminate TLS for the robot's MCP server via tailscale serve
+  # Needs "HTTPS Certificates" turned on for the tailnet once (Tailscale
+  # admin console -> Settings -> HTTPS Certificates) - without it this
+  # fails with "Serve is not enabled on your tailnet" and a confirmation
+  # link to open in a browser; see docs/target-architecture.md section 12.
+  # Observed behaviour when that link has not been opened yet: the command
+  # prints the link, then hangs (waiting on a confirmation that will never
+  # come non-interactively) instead of exiting. `timeout 20` turns that
+  # hang into a clean failure within 20s so the link shows up in this
+  # task's output at once instead of stalling the whole playbook run.
+  # Ansible itself runs this as root (become: true in site.yml), so the
+  # separate `tailscale set --operator=...` step is only needed for a
+  # human running `tailscale serve`/`status` by hand afterwards.
   ansible.builtin.command: >-
-    tailscale serve --bg https / http://127.0.0.1:{{ tailscale_serve_port }}
+    timeout 20 tailscale serve --bg https / http://127.0.0.1:{{ tailscale_serve_port }}
   register: tailscale_serve
   changed_when: "'already' not in (tailscale_serve.stderr | default(''))"
+  failed_when: >-
+    tailscale_serve.rc != 0
+    and 'already' not in (tailscale_serve.stderr | default(''))
   when: tailscale_serve_enabled | bool
