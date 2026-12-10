@@ -18,9 +18,9 @@ from services.agent.tools import TOOL_SCHEMAS
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 SCOPES = {
     "observe": ("look", "distance", "stop"),
-    "move": ("walk", "turn", "do_action", "stop", "look", "distance", "search"),
+    "move": ("walk", "turn", "do_action", "stop", "look", "distance", "search", "scan3d"),
 }
-MOVING = ("walk", "turn", "do_action", "search")
+MOVING = ("walk", "turn", "do_action", "search", "scan3d")
 INSTRUCTIONS = (
     "Tools of a PiCrawler, a small four-legged robot. Movement goes through the robot's arbiter: "
     "manual control and the obstacle stop win, so a refusal is normal, not an error to retry at once. "

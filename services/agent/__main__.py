@@ -13,6 +13,10 @@ Brains in order of preference, from agent.toml:
 
 [missions] (optional): min_battery_percent, min_battery_minutes, max_duration_s, max_steps,
 max_retries; missions run on their own thread (agent.mission_loop).
+
+[map3d] (optional): url of a MASt3R reconstruction service in the LAN (a GPU
+workstation, not the Pi) and token_file/token for its bearer auth; adds the
+scan3d tool. Without a url, scan3d is left out of the tool list.
 """
 import signal
 import threading
@@ -24,6 +28,7 @@ from .agent import Agent
 from .brains import BrainUnavailable, ClaudeBrain, KeywordBrain, LiteRtBrain, OpenAiBrain
 from .functiongemma import FunctionGemmaBrain
 from .missions import MissionRunner
+from .scan3d import Scan3D, read_token
 from .tools import build_tools
 from .world import World
 
@@ -71,6 +76,16 @@ def make_brains(cfg, tools, fake, language="de"):
     return brains
 
 
+def make_scan3d(cfg, world, speed):
+    """Scan3D from [map3d] in the config, or None when no url is set."""
+    map3d = cfg.get("map3d", {})
+    url = map3d.get("url")
+    if not url:
+        return None
+    return Scan3D(world, url, token=read_token(map3d), snapshot_url=map3d.get("snapshot_url",
+                  "http://127.0.0.1:8081/snapshot.jpg"), speed=speed)
+
+
 def main():
     args = config.arg_parser("PiCrawler agent").parse_args()
     cfg = config.load(args.config)
@@ -87,7 +102,7 @@ def main():
                            max_duration_s=missions.get("max_duration_s", 300.0),
                            max_steps=missions.get("max_steps", 40), max_retries=missions.get("max_retries", 3))
     tools = build_tools(world, speed=agent_cfg.get("speed", 60), log=lambda t: print("tool:", t), runner=runner,
-                        language=language)
+                        language=language, scan3d=make_scan3d(cfg, world, agent_cfg.get("speed", 60)))
     brains = make_brains(cfg, tools, args.fake, language)
     keywords = next(b for b in brains if isinstance(b, KeywordBrain))
     agent = Agent(bus.publish, brains, agent_cfg, world=world, runner=runner, fast_path=keywords.mission)

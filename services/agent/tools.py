@@ -34,9 +34,10 @@ def label_of(label):
     return "sports ball" if label in ("ball", "football") else label
 
 
-def build_tools(world, speed=60, log=None, runner=None, language="de"):
+def build_tools(world, speed=60, log=None, runner=None, language="de", scan3d=None):
     """Return the tool functions bound to a World (plus the mission tools
-    when a MissionRunner is given)."""
+    when a MissionRunner is given, and the 3D scan tool when a Scan3D is
+    given)."""
 
     def note(text):
         if log:
@@ -133,6 +134,22 @@ def build_tools(world, speed=60, log=None, runner=None, language="de"):
         return note("Did not find %s after a full turn." % label)
 
     tools = [walk, turn, do_action, stop, look, distance, search]
+
+    def scan3d_tool() -> str:
+        """Take a dense 3D point-cloud scan of what the camera sees ahead.
+
+        Turns a little between two camera frames and sends them to a 3D
+        reconstruction service in the LAN, which replies with a point
+        count and the saved file name. Slow (several seconds) and needs
+        the service configured and reachable; a short, coarser depth
+        grid for navigation is already in `look`, use this only when
+        a detailed scan was actually asked for.
+        """
+        if scan3d is None:
+            return note("3D scan is not configured.")
+        return note(scan3d.run())
+    scan3d_tool.__name__ = "scan3d"
+    tools.append(scan3d_tool)
     if runner is None:
         return tools
     english = texts("en")
@@ -272,6 +289,9 @@ TOOL_SCHEMAS = [
     _tool("distance", "Distance to the nearest obstacle straight ahead, from the ultrasonic sensor."),
     _tool("search", "Turn step by step until an object is in view, then stop.",
           {"label": _string("Object class, e.g. person, cat, dog, ball, chair, bottle, cup.")}, ["label"]),
+    _tool("scan3d", "Take a dense 3D point-cloud scan of what the camera sees ahead (turns a little between two "
+                    "frames, offloads reconstruction to a LAN service). Slow; use only for an actually requested "
+                    "detailed scan, not for ordinary navigation."),
 ]
 MISSION_SCHEMAS = [
     _tool("scan_surroundings", "Turn once around and report everything the camera recognizes. "
