@@ -254,6 +254,12 @@ picrawler_allowed_actions:
 picrawler_obstacle_stop_cm: 15
 # With the IMU: stop when the body leans further than this from upright
 picrawler_tipover_tilt_deg: 60
+# With the IMU: stop a forward walk when the nose dips further than this
+# (front legs over an edge); walking itself rocks it by a few degrees
+picrawler_nose_down_deg: 15
+# With the depth grid: stop a forward walk when the floor ends (a stair
+# edge) closer than this. The camera's guess, no cliff sensor: supervise.
+picrawler_cliff_stop_cm: 30
 # Manual control with a gamepad; button names: see the admin page.
 picrawler_manual_speed: 70
 picrawler_manual_buttons:
@@ -374,6 +380,8 @@ picrawler_claude_code: true
 picrawler_agent_wake_words: [crawler, krabbler, roboter]
 # Missions (scan, search, patrol): aborted below this charge or after this long
 picrawler_agent_mission_min_battery_percent: 20
+# missions also stop when the learned walking runtime (state/battery) is shorter
+picrawler_agent_mission_min_battery_minutes: 5
 picrawler_agent_mission_max_duration_s: 600   # explore_room may use it all; the others stop earlier
 
 # vision.toml

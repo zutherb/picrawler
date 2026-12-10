@@ -39,6 +39,7 @@ class LiveState:
         self.local_map = None             # latest scan (map/local)
         self.world_map = None             # live map while moving (map/world)
         self.room_map = None              # the last explored room (map/room)
+        self.rooms = None                 # named rooms and the current one (map/rooms)
         self.facts = {}                   # suffix -> (payload, received), HARDWARE_TOPICS only
         self.mic_levels = collections.deque(maxlen=MIC_KEEP)   # (received, sensor/speech/level)
         self.on_detections = None         # also handed every detection (recorder box track)
@@ -83,6 +84,9 @@ class LiveState:
         elif suffix == "map/room":
             self.room_map = payload
             self.push("room", payload)
+        elif suffix == "map/rooms":
+            self.rooms = payload
+            self.push("rooms", payload)
         elif suffix == "map/local":
             self.local_map = payload
             self.push("map", payload)

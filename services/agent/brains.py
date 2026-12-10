@@ -257,8 +257,48 @@ MISSION_PATTERNS = [
     (re.compile(r"\b(folge? mir|komm mit|lauf mir nach|geh mir nach|follow me)\b", re.I), "follow"),
     (re.compile(r"\b(komm (?:her|zu mir|mal her)|come here)\b", re.I), "come_here"),
     (re.compile(r"\b(kalibrier\w*|calibrat\w*)\b", re.I), "calibrate_step"),
+    (re.compile(r"\b(?:erkunde?\w*|kartier\w*)\s+(?:die|unsere|meine|deine|ganze|die ganze)?\s*wohnung\b"
+                r"|\b(?:erkunde?\w*|kartier\w*)\s+alle\s+(?:räume|zimmer)\b"
+                r"|\b(?:explore|map)\s+the\s+(?:whole\s+)?(?:home|flat|apartment|house)\b", re.I), "explore_home"),
     (re.compile(r"\b(erkunde?\w*|kartier\w*|explore|map the room)\b", re.I), "explore_room"),
+    (re.compile(r"\b(welche räume|welche zimmer|in welchem (?:raum|zimmer)|which rooms)\b", re.I), "list_rooms"),
 ]
+# rooms: "erkunde die Küche", "geh in die Küche", "das ist die Küche" (names are data, kept as said)
+EXPLORE_NAMED = re.compile(r"\b(?:erkunde?\w*|kartier\w*)\s+(?:die|das|den)\s+(\w+)", re.I)
+UNNAMED = {"raum", "zimmer", "umgebung", "gegend", "wohnung", "room"}
+GO_ROOM = re.compile(r"\b(?:geh|lauf|komm|krabbel|go|walk)\w*\s+(?:in die|in den|ins|zur|zum|nach|in|to the|into the)"
+                     r"\s+(\w+)", re.I)
+NAME_ROOM = re.compile(r"\b(?:(?:das hier|hier|das|dieser raum|this) (?:ist|is)\s+"
+                       r"(?:die|das|der|unser|unsere|mein|meine|the|our|my)\s+(\w+)|(?:dieser raum|das zimmer|der raum) heißt\s+(\w+)"
+                       r"|nenn\w* (?:den raum|das zimmer)\s+(\w+))", re.I)
+ROOM_WORDS = {"küche", "bad", "badezimmer", "flur", "diele", "gang", "keller", "balkon", "terrasse", "garage",
+              "büro", "werkstatt", "waschküche", "kitchen", "bathroom", "hall", "hallway", "bedroom", "office",
+              "garden", "garten", "stube", "dachboden", "speicher", "abstellraum"}
+
+
+def roomish(word):
+    return word in ROOM_WORDS or word.endswith(("zimmer", "raum", "küche", "room"))
+
+
+def translate(result, language):
+    """An English tool result as the spoken text of the same TEXTS entry, or None."""
+    english, spoken = texts("en"), texts(language)
+    templates = sorted(((k, v) for k, v in english.items() if isinstance(v, str)), key=lambda kv: -len(kv[1]))
+    for key, template in templates:                    # the longest first: "rooms_known_here" before "rooms_known"
+        if "%(" not in template or key not in spoken:
+            continue
+        pattern = re.escape(template)
+        pattern = re.sub(r"%\\\((\w+)\\\)s", lambda m: "(?P<%s>.+?)" % m.group(1), pattern)
+        m = re.fullmatch(pattern, result)
+        if m:
+            values = m.groupdict()
+            if "rooms" in values:
+                values["rooms"] = values["rooms"].replace(" and ", " %s " % spoken["and"])
+            try:
+                return spoken[key] % values
+            except (KeyError, TypeError, ValueError):
+                return None
+    return None
 COMPOUND = re.compile(r"\b(und|dann|danach|anschließend|and|then)\b")
 # "folge dem Ball", "lauf der Katze nach": follow a known object
 FOLLOW = re.compile(r"\b(?:(?:folge?|follow)\s+(?:dem|der|the)\s+(\w+)"
@@ -290,8 +330,21 @@ class KeywordBrain:
             return None               # "dreh dich und dann komm her": the model handles sequences
 
         for pattern, tool in MISSION_PATTERNS:
-            if pattern.search(lowered):
+            if pattern.search(lowered) and tool in self._tools:
+                if tool == "explore_room":
+                    m = EXPLORE_NAMED.search(lowered)
+                    if m and m.group(1) not in UNNAMED:
+                        return self._room_reply(self._tools["explore_room"](m.group(1)))
                 return self._mission_reply(tool, self._tools[tool]())
+        m = NAME_ROOM.search(lowered)
+        if m and "name_room" in self._tools:
+            word = m.group(1) or m.group(2) or m.group(3)
+            if m.group(1) is None or roomish(word) or word in self._known_rooms():   # "das ist der Hammer" is not
+                return self._room_reply(self._tools["name_room"](word))
+        m = GO_ROOM.search(lowered)
+        if m and "go_to_room" in self._tools and m.group(1) not in UNNAMED \
+                and (roomish(m.group(1)) or m.group(1) in self._known_rooms()):
+            return self._room_reply(self._tools["go_to_room"](m.group(1)))
         m = FOLLOW.search(lowered)
         if m:
             word = m.group(1) or m.group(2)
@@ -307,12 +360,23 @@ class KeywordBrain:
                 return self._mission_reply("search_object", self._tools["search_object"](label), label)
         return None
 
+    def _known_rooms(self):
+        known = getattr(self._tools.get("go_to_room"), "known_rooms", None)
+        return {n.lower() for n in known()} if known else set()
+
+    def _room_reply(self, result):
+        return translate(result, self.language) or self._mission_reply(None, result)
+
     def _mission_reply(self, tool, result, label=None):
         # tool results are English (TEXTS["en"]); say the same in our language
         english, spoken = texts("en"), texts(self.language)
         for key, value in english.items():
             if isinstance(value, str) and "%" not in value and result == value:
                 return spoken[key]
+        if not result.startswith("Started"):
+            filled = translate(result, self.language)     # e.g. "Known rooms: ..." -> "Ich kenne ..."
+            if filled:
+                return filled
         if result.startswith("Started"):
             return spoken[tool + "_started"] % {"label": spoken_label(label, self.language) if label else ""}
         return result

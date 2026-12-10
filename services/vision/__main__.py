@@ -36,6 +36,8 @@ PLANNED_MODES = ("pose", "imprint")
 STATUS_TOPIC = "sensor/vision/status"
 STATUS_EVERY_S = 2.0
 DEPTH_TOPIC = "sensor/vision/depth"      # depth.TOPIC; depth.py needs numpy, imported on demand
+ECHO_TOPIC = "sensor/ultrasonic/distance"  # anchors the depth scale (depth.echo_anchor)
+ECHO_FRESH_S = 0.4
 
 
 class Vision:
@@ -88,6 +90,7 @@ class Vision:
         self.depth_ms = None
         self.depth_every_s = 1.0 / depth_cfg.get("rate_hz", 2.0)
         self._depth_at = 0.0
+        self._echo = None                 # (cm, monotonic time) of the last ultrasonic reading
         privacy_cfg = privacy_cfg or {}
         self.face_factory = face_factory
         self.face_detector = None
@@ -168,7 +171,9 @@ class Vision:
         if rgb is None and getattr(self.depth, "needs_frames", True):
             return
         self._depth_at = now
-        payload = self.depth.estimate(rgb, lambda w, h: CameraGeometry.from_config(self._geometry_cfg, w, h), now)
+        echo = self._echo[0] if self._echo is not None and now - self._echo[1] <= ECHO_FRESH_S else None
+        payload = self.depth.estimate(rgb, lambda w, h: CameraGeometry.from_config(self._geometry_cfg, w, h), now,
+                                      echo_cm=echo)
         self.depth_ms = payload.get("ms")
         if self.depth_ms:
             self.count_inference(self.depth_ms)
@@ -227,6 +232,10 @@ class Vision:
             self.set_mode(payload.get("mode"))
         elif suffix == "vision/privacy" and isinstance(payload.get("blur_faces"), bool):
             self.set_privacy(payload["blur_faces"])
+        elif suffix == ECHO_TOPIC:
+            cm = payload.get("cm")
+            if isinstance(cm, (int, float)) and not isinstance(cm, bool) and cm > 0:
+                self._echo = (float(cm), time.monotonic())
 
     # --- status ---
 
@@ -377,6 +386,7 @@ def main():
     camera.set_filter(vision.filter_frame)
     bus.subscribe("vision/mode")
     bus.subscribe("vision/privacy")
+    bus.subscribe(ECHO_TOPIC)
     bus.on_message = vision.on_message
     bus.on_connect = vision.publish_status
 

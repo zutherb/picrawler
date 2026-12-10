@@ -10,7 +10,8 @@ import statistics
 import time
 
 from picrawler.executor import Command, Priority
-from services.body.battery import BatteryMonitor
+from services.body.battery import BatteryMonitor, RuntimeEstimator
+from services.mapper.store import MapperStore
 from services.body.power import PowerWatch
 from services.common import schema
 
@@ -85,6 +86,12 @@ class BodyAdapter:
                                       hold_s=battery.get("hold_s", 20.0), absent_s=battery.get("absent_s", 30.0))
         # a low battery sags further under fast or heavy moves, until the Pi resets:
         # cap the speed and refuse the heaviest actions until it is charged
+        # how long the charge lasts, learned from resting voltages; kept on the NVMe (learn_path)
+        self.runtime = RuntimeEstimator(critical_v=battery.get("critical_v", 7.0))
+        path = battery.get("learn_path")
+        self.runtime_store = MapperStore(path, battery.get("require_mount") or None) if path else None
+        if self.runtime_store is not None:
+            self.runtime.from_dict(self.runtime_store.load())
         self.low_speed_max = battery.get("low_speed_max", 60)
         self.low_blocked = set(battery.get("low_blocked_actions", LOW_BLOCKED_ACTIONS))
         self.power = PowerWatch(cfg.get("power", {}).get("repeat_s", 60.0))
@@ -207,7 +214,10 @@ class BodyAdapter:
                 self.publish("state/battery", dict(state, ts=self._wall()), 1, True)
             return
         self._battery_present = True
-        self.publish("state/battery", dict(state, ts=self._wall()), 1, True)
+        self.runtime.feed(state["voltage"], self.executor.state.status == "running", self._mono())
+        if self.runtime.changed and self.runtime_store is not None:
+            self.runtime_store.save(self.runtime.to_dict())
+        self.publish("state/battery", dict(state, **self.runtime.state(), ts=self._wall()), 1, True)
         if changed is None:
             return
         self._event("battery", "battery %s at %.2f V" % (changed, state["voltage"]))

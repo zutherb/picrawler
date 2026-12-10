@@ -24,6 +24,28 @@ TIPOVER_RULE = {   # as in deploy/ansible/roles/picrawler/templates/arbiter.toml
     "median_of": 5,
 }
 
+CLIFF_RULE = {     # as in arbiter.toml.j2 (with the depth grid)
+    "name": "cliff_stop",
+    "when": "sensor/vision/depth",
+    "condition": "drop_cm < 30",
+    "then": {"kind": "stop", "reason": "cliff"},
+    "priority": "safety",
+    "cooldown_s": 1.0,
+    "median_of": 2,
+    "when_motion": ["forward"],
+}
+
+NOSE_DOWN_RULE = {  # as in arbiter.toml.j2 (with the IMU)
+    "name": "nose_down_stop",
+    "when": "sensor/imu/attitude",
+    "condition": "pitch > 15",
+    "then": {"kind": "stop", "reason": "nose_down"},
+    "priority": "safety",
+    "cooldown_s": 1.0,
+    "median_of": 3,
+    "when_motion": ["forward"],
+}
+
 
 class Clock:
     def __init__(self, t):
@@ -505,6 +527,46 @@ class TipoverTest(ArbiterTestBase):
             self.mono.t += 0.6
             self.attitude(2)
         self.assertEqual(len(self.topics("cmd/stop")), 3)   # median drops below 60 after 3 upright readings
+
+
+class EdgeTest(ArbiterTestBase):
+
+    def setUp(self):
+        self.make({"rule": [CLIFF_RULE, NOSE_DOWN_RULE]})
+
+    def moving(self, name):
+        self.arbiter.on_message("state/motion", {"status": "running", "name": name, "queue_len": 0})
+
+    def depth(self, drop_cm):
+        self.arbiter.on_message("sensor/vision/depth", {"status": "ok", "drop_cm": drop_cm, "ts": NOW})
+
+    def pitch(self, deg):
+        self.arbiter.on_message("sensor/imu/attitude", {"roll": 0, "pitch": deg, "yaw": 0, "tilt": abs(deg), "ts": NOW})
+
+    def test_floor_ending_ahead_stops_a_forward_walk(self):
+        self.moving("forward")
+        self.depth(25.0)
+        self.assertEqual(self.topics("cmd/stop"), [])            # one frame is not enough
+        self.depth(22.0)
+        self.assertEqual([m[1]["reason"] for m in self.topics("cmd/stop")], ["cliff"])
+
+    def test_no_edge_far_edge_or_turning_do_not_stop(self):
+        self.moving("forward")
+        for cm in (None, None, 80.0, 75.0):
+            self.depth(cm)
+        self.moving("turn left")
+        self.depth(20.0)
+        self.depth(20.0)
+        self.assertEqual(self.topics("cmd/stop"), [])
+
+    def test_nose_dipping_while_walking_forward_stops(self):
+        self.moving("forward")
+        for deg in (4, -3, 18, 5, 3):                            # rocking and a jolt
+            self.pitch(deg)
+        self.assertEqual(self.topics("cmd/stop"), [])
+        for deg in (20, 24, 27):
+            self.pitch(deg)
+        self.assertEqual([m[1]["reason"] for m in self.topics("cmd/stop")], ["nose_down"])
 
 
 if __name__ == "__main__":

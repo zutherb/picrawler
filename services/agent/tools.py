@@ -9,13 +9,23 @@ decides what to do, the code does the repetitive part.
 With a MissionRunner, four macro tools start or cancel missions
 (missions.py) and return at once; the agent's tick loop runs them.
 """
-from .missions import (CalibrateStepMission, ExploreRoomMission, FollowMission, PatrolMission,
-                       ScanSurroundingsMission, SearchObjectMission, texts)
+from .missions import (CalibrateStepMission, ExploreHomeMission, ExploreRoomMission, FollowMission, GoToRoomMission,
+                       PatrolMission, ScanSurroundingsMission, SearchObjectMission, join_words, texts)
 
 MAX_STEPS = 5
 ACTIONS = ("stand", "sit", "wave", "push up", "dance", "look left", "look right", "look up", "look down",
            "nod", "shake head", "excited")
 SEARCH_TURNS = 8
+
+
+def room_label(name):
+    """'die küche' -> 'Küche' (as services/mapper/logic.room_name), '' for nothing."""
+    words = [w for w in (name or "").strip().split() if w.lower() not in ARTICLES][:3]
+    text = " ".join(words)[:32]
+    return text[:1].upper() + text[1:]
+
+
+ARTICLES = {"der", "die", "das", "den", "dem", "the", "ins", "in", "zum", "zur", "a"}
 
 
 def label_of(label):
@@ -169,16 +179,69 @@ def build_tools(world, speed=60, log=None, runner=None, language="de"):
         """Measure the step length by walking to and from the wall ahead (needs a wall 50 to 150 cm ahead)."""
         return start(CalibrateStepMission(language), "calibrate_step_started")
 
-    def explore_room() -> str:
-        """Map the room by walking to the edges of what is known yet, until nothing reachable is left."""
+    def explore_room(name: str = "") -> str:
+        """Map the room by walking to the edges of what is known yet, until nothing reachable is left.
+
+        Args:
+            name: What the room is called, e.g. Küche, Wohnzimmer; empty if not said.
+        """
+        name = room_label(name)
+        if name:
+            return start(ExploreRoomMission(language, label=name), "explore_named_started", label=name)
         return start(ExploreRoomMission(language), "explore_room_started")
+
+    def explore_home() -> str:
+        """Map the whole home: every room that can be reached from here. Takes a while."""
+        return start(ExploreHomeMission(language), "explore_home_started")
+
+    def go_to_room(name: str) -> str:
+        """Walk to a room the map knows by name.
+
+        Args:
+            name: The room, e.g. Küche, Wohnzimmer, Flur.
+        """
+        name = room_label(name)
+        if not name:
+            return note("name must not be empty")
+        known = {n.lower(): n for n in world.room_names()}
+        if name.lower() not in known:
+            return note(english["go_room_unknown"] % {"room": name})
+        name = known[name.lower()]
+        return start(GoToRoomMission(name, language), "go_to_room_started", label=name)
+
+    go_to_room.known_rooms = world.room_names       # for the keyword brain: "geh in die Werkstatt"
+
+    def name_room(name: str) -> str:
+        """Remember that the room the robot stands in is called `name`.
+
+        Args:
+            name: The room, e.g. Küche, Wohnzimmer, Flur.
+        """
+        name = room_label(name)
+        if not name:
+            return note("name must not be empty")
+        rooms = world.rooms if isinstance(world.rooms, dict) else {}
+        if rooms and rooms.get("usable") is False:
+            return note(english["room_not_named"])
+        world.name_room(name)
+        return note(english["room_named"] % {"room": name})
+
+    def list_rooms() -> str:
+        """Which rooms the map knows, and where the robot is."""
+        names = world.room_names()
+        if not names:
+            return note(english["rooms_none"])
+        here = world.rooms.get("current") if isinstance(world.rooms, dict) else None
+        if here:
+            return note(english["rooms_known_here"] % {"rooms": join_words(names, "en"), "room": here})
+        return note(english["rooms_known"] % {"rooms": join_words(names, "en")})
 
     def cancel_mission() -> str:
         """Cancel the running mission (scan, search, patrol, follow)."""
         return note(english["cancelled"] if runner.cancel("cancel_mission") else english["no_mission"])
 
     return tools + [scan_surroundings, search_object, patrol, follow, come_here, calibrate_step, explore_room,
-                    cancel_mission]
+                    explore_home, go_to_room, name_room, list_rooms, cancel_mission]
 
 
 def _string(description, enum=None):
@@ -225,7 +288,14 @@ MISSION_SCHEMAS = [
     _tool("calibrate_step", "Measure the step length by walking to and from the wall ahead "
                             "(needs a wall 50 to 150 cm ahead). Runs on its own; returns at once."),
     _tool("explore_room", "Map the room by walking to the edges of what is known yet, until nothing reachable "
-                          "is left. Runs on its own; returns at once."),
+                          "is left. Runs on its own; returns at once.",
+          {"name": _string("What the room is called, e.g. Küche, Wohnzimmer; empty if not said.")}),
+    _tool("explore_home", "Map the whole home: every room that can be reached from here. Runs on its own."),
+    _tool("go_to_room", "Walk to a room the map knows by name. Runs on its own; returns at once.",
+          {"name": _string("The room, e.g. Küche, Wohnzimmer, Flur.")}, ["name"]),
+    _tool("name_room", "Remember that the room the robot stands in is called this.",
+          {"name": _string("The room, e.g. Küche, Wohnzimmer, Flur.")}, ["name"]),
+    _tool("list_rooms", "Which rooms the map knows, and where the robot is."),
     _tool("cancel_mission", "Cancel the running mission (scan, search, patrol, follow)."),
 ]
 ALL_SCHEMAS = TOOL_SCHEMAS + MISSION_SCHEMAS

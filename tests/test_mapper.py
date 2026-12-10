@@ -217,6 +217,37 @@ class CorrectionTest(unittest.TestCase):
         self.assertAlmostEqual(self.mapper.pose.y, 45.0, places=3)
         self.assertEqual(self.mapper.pose.step_cm, 4.5)
 
+    def test_held_back_the_echo_does_not_change_an_obstacle_goes_in_front(self):
+        self.walk(lambda t: self.mapper.on_message("sensor/ultrasonic/distance",
+                                                   {"cm": 90.0 + (0.3 if t > 0.5 else 0)}))
+        m = self.mapper
+        self.assertAlmostEqual(m.pose.y, 0.0, places=0)          # it did not move
+        self.assertEqual(m.corrections["stuck"], 1)
+        self.assertGreater(m.grid.cells[(0, 2)], 0)               # 10-15 cm ahead
+        blocked = [a[1] for a in self.sent if a[0] == "map/blocked"]
+        self.assertEqual(len(blocked), 1)
+        self.assertEqual((blocked[0]["source"], blocked[0]["counted_cm"], blocked[0]["heading_deg"]),
+                         ("ultrasonic", 45.0, 0.0))
+        self.assertEqual(m.pose.step_cm, 4.5)                     # nothing learned from it
+
+    def test_stuck_on_the_floor_flow_alone(self):
+        def during(t):
+            self.mapper.on_message("sensor/ultrasonic/distance", {"cm": None})
+            if t > 0:
+                self.mapper.on_message("sensor/vision/flow", {"ahead_cm": 0.1, "quality": 0.5, "dt_s": 0.1})
+        self.walk(during)
+        self.assertEqual(self.mapper.corrections["stuck"], 1)
+        self.assertAlmostEqual(self.mapper.pose.y, 1.0, places=1)
+
+    def test_stair_edge_from_the_depth_grid_is_an_obstacle(self):
+        self.mapper.on_message("sensor/vision/depth", {
+            "status": "ok", "cm": [[None, None]], "obstacle": [[False, False]], "height_cm": [[None, None]],
+            "drop": [[42.0, None]], "drop_cm": 42.0,
+            "columns": [{"bearing_deg": 0.0, "cm": None}, {"bearing_deg": -20.0, "cm": None}]})
+        cells = self.mapper.grid.cells
+        self.assertGreater(cells[(0, 8)], 0)                      # 40-45 cm ahead
+        self.assertLess(cells[(0, 4)], 0)                         # floor before it
+
     def test_implausible_measurement_is_rejected(self):
         self.walk(lambda t: self.mapper.on_message("sensor/ultrasonic/distance", {"cm": 120.0 - 100.0 * t}))
         self.assertAlmostEqual(self.mapper.pose.y, 45.0, places=3)

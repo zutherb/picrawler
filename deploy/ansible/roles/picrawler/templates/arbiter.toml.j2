@@ -24,6 +24,30 @@ then = { kind = "stop", reason = "tipped_over" }
 priority = "safety"
 cooldown_s = 0.5
 median_of = 5
+
+# Nose dipping while walking forward: the front legs found no floor.
+[[rule]]
+name = "nose_down_stop"
+when = "sensor/imu/attitude"
+condition = "pitch > {{ picrawler_nose_down_deg }}"
+then = { kind = "stop", reason = "nose_down" }
+priority = "safety"
+cooldown_s = 1.0
+median_of = 3
+when_motion = ["forward"]
+{% endif %}
+{% if picrawler_vision_depth | bool %}
+
+# The camera's depth grid sees the floor end ahead (services/vision/depth.py).
+[[rule]]
+name = "cliff_stop"
+when = "sensor/vision/depth"
+condition = "drop_cm < {{ picrawler_cliff_stop_cm }}"
+then = { kind = "stop", reason = "cliff" }
+priority = "safety"
+cooldown_s = 1.0
+median_of = 2
+when_motion = ["forward"]
 {% endif %}
 {% if picrawler_hat_enabled | bool and picrawler_hat_usr_stop | bool %}
 

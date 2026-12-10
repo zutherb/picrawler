@@ -64,6 +64,8 @@ ACL = {
         (READ, "sensor/#"),
         (READ, "agent/ask"),
         (READ, "map/frontier"),          # explore_room: where to go next
+        (READ, "map/route"),             # go_to_room: the way there
+        (READ, "map/rooms"),             # which rooms the map knows
         (WRITE, "cmd/stop"),
         (WRITE, "agent/#"),
     ],
@@ -126,17 +128,21 @@ ACL = {
         (READ, "cmd/action"),
         (READ, "event/stop"),
         (READ, "sensor/vision/detections"),   # recognized objects: obstacles and named landmarks
-        (READ, "agent/mission"),              # explore_room started / ended
+        (READ, "agent/mission"),              # explore_room / explore_home / go_to_room started / ended
+        (READ, "agent/room"),                 # "das ist die Küche": name the room it stands in
         (WRITE, "map/world"),
         (WRITE, "map/frontier"),              # where to go next while exploring
+        (WRITE, "map/blocked"),               # walked but did not move: held back by something unseen
         (WRITE, "map/room"),                  # the explored room, retained
+        (WRITE, "map/rooms"),                 # named rooms and the current one, retained
+        (WRITE, "map/route"),                 # go_to_room: the way to the room
         (WRITE, "mapper/status"),
     ],
 }
 
 # Extra rights for single sensors, on top of their own subtree.
 SENSOR_EXTRA = {
-    "vision": [(READ, "vision/mode"), (READ, "vision/privacy")],
+    "vision": [(READ, "vision/mode"), (READ, "vision/privacy"), (READ, "sensor/ultrasonic/distance")],
     "speech": [(READ, "voice/speaking")],
     # the Robot HAT's LED shows the robot's state
     "hat": [(READ, "status"), (READ, "state/motion"), (READ, "state/battery"), (READ, "agent/status")],

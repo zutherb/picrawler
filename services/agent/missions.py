@@ -12,12 +12,15 @@ through the runner's injected callbacks. That makes every path testable.
 
 Guardrails (MissionRunner.tick, before a mission is asked):
   - gamepad in use: cancelled at once (manual control wins)
-  - battery below min_battery_percent or "critical": stop and fail
+  - battery below min_battery_percent or "critical", or the learned
+    walking runtime (state/battery minutes_left) below min_battery_minutes:
+    stop and fail
   - mission older than its time limit: stop and fail
   - busy gate: nothing new while the last action is still running
   - more than max_retries refusals or obstacle stops in a row: fail
   - more than its step limit of actions (its own max_steps, else the
-    runner's, never above hard_max_steps): fail
+    runner's, never above hard_max_steps): fail. An `extended` mission
+    (explore_home) has its own time and step limits instead of the runner's.
 Any new command (speech, web, a new mission, cancel_mission, "Stopp")
 cancels the running mission through MissionRunner.cancel().
 
@@ -63,10 +66,13 @@ class WorldSnapshot:
     distance_cm: typing.Optional[float] = None  # fresh ultrasonic reading
     battery_percent: typing.Optional[float] = None
     battery_level: typing.Optional[str] = None  # ok | low | critical
+    battery_minutes: typing.Optional[float] = None  # learned minutes left walking (state/battery)
     manual_active: bool = False                 # gamepad in use
     last_outcome: typing.Optional[tuple] = None  # (outcome, detail) of the mission's previous action
     frontier: typing.Optional[dict] = None       # fresh map/frontier from the mapper (explore_room)
     frontier_at: typing.Optional[float] = None
+    route: typing.Optional[dict] = None          # fresh map/route from the mapper (go_to_room)
+    route_at: typing.Optional[float] = None
 
 
 class Mission(typing.Protocol):
@@ -90,6 +96,20 @@ TEXTS = {
         "explore_no_map": "Ich habe keine Karte, dafür brauche ich den Lagesensor.",
         "explore_done": "Der Raum ist erkundet, etwa %(m2)s Quadratmeter.",
         "explore_stuck": "Ich komme nicht weiter. Erkundet sind etwa %(m2)s Quadratmeter.",
+        "explore_named_started": "Ich erkunde den Raum %(label)s.",
+        "explore_home_started": "Ich erkunde die Wohnung. Das dauert eine Weile.",
+        "explore_home_done": "Die Wohnung ist erkundet, etwa %(m2)s Quadratmeter.",
+        "go_to_room_started": "Ich mache mich auf den Weg: %(label)s.",
+        "go_room_arrived": "Ich bin da: %(room)s.",
+        "go_room_unknown": "Einen Raum %(room)s kenne ich nicht.",
+        "go_room_lost": "Ich weiß gerade nicht, wo ich bin. Erkunde den Raum mit mir, dann finde ich mich wieder.",
+        "go_room_no_path": "Ich kenne keinen Weg dorthin: %(room)s.",
+        "go_room_stuck": "Ich komme nicht weiter auf dem Weg: %(room)s.",
+        "room_named": "Gut, diesen Raum merke ich mir als %(room)s.",
+        "room_not_named": "Ich weiß gerade nicht genau, wo ich bin, deshalb kann ich mir den Raum nicht merken.",
+        "rooms_known": "Ich kenne %(rooms)s.",
+        "rooms_known_here": "Ich kenne %(rooms)s. Gerade bin ich hier: %(room)s.",
+        "rooms_none": "Ich kenne noch keine Räume.",
         "calibrate_needs_wall": "Stell mich 50 bis 150 Zentimeter vor eine Wand, dann kann ich messen.",
         "calibrate_unsteady": "Die Messung war zu unruhig, ich habe nichts geändert.",
         "calibrate_done": "Ich mache etwa %(cm)s Zentimeter pro Schritt.",
@@ -131,6 +151,20 @@ TEXTS = {
         "explore_no_map": "No map: exploring needs the IMU and the mapper.",
         "explore_done": "Room explored, about %(m2)s square metres.",
         "explore_stuck": "Could not get further. Explored about %(m2)s square metres.",
+        "explore_named_started": "Started mission explore_room: mapping the room %(label)s.",
+        "explore_home_started": "Started mission explore_home: mapping every reachable room.",
+        "explore_home_done": "Home explored, about %(m2)s square metres.",
+        "go_to_room_started": "Started mission go_to_room: on the way to %(label)s.",
+        "go_room_arrived": "Arrived: %(room)s.",
+        "go_room_unknown": "No room called %(room)s on the map.",
+        "go_room_lost": "Not localized on the saved map yet: explore the room first.",
+        "go_room_no_path": "No known way to %(room)s.",
+        "go_room_stuck": "Could not get further on the way to %(room)s.",
+        "room_named": "Named the room here %(room)s.",
+        "room_not_named": "Not localized on the saved map, the room was not named.",
+        "rooms_known": "Known rooms: %(rooms)s.",
+        "rooms_known_here": "Known rooms: %(rooms)s. Now in: %(room)s.",
+        "rooms_none": "No rooms on the map yet.",
         "calibrate_needs_wall": "Needs a wall 50 to 150 cm ahead to measure.",
         "calibrate_unsteady": "The measurement was too unsteady, nothing changed.",
         "calibrate_done": "About %(cm)s cm per step.",
@@ -560,10 +594,13 @@ class ExploreRoomMission:
     name = "explore_room"
     max_duration_s = 600.0                    # the runner's limit still applies
     max_steps = 150
+    done_key = "explore_done"
 
-    def __init__(self, language="de", look_turns=5, look_steps=3, look_every=3, max_walk_steps=4, clear_cm=30.0,
+    def __init__(self, language="de", label=None, look_turns=5, look_steps=3, look_every=3, max_walk_steps=4,
+                 clear_cm=30.0,
                  center_deg=15.0, deg_per_step=DEG_PER_STEP, settle_s=SETTLE_S, plan_wait_s=5.0, patience=8):
         self.language = language
+        self.label = label                        # the room's name, if given (the mapper keeps it)
         self.t = texts(language)
         self.look_turns, self.look_steps, self.look_every = look_turns, look_steps, look_every
         self.max_walk_steps = max_walk_steps
@@ -613,7 +650,7 @@ class ExploreRoomMission:
         if isinstance(f.get("free_m2"), (int, float)):
             self.free_m2 = float(f["free_m2"])
         if f.get("status") == "done":
-            return MissionResult(MissionStatus.DONE, reason=self.t["explore_done"] % {"m2": self._area()})
+            return MissionResult(MissionStatus.DONE, reason=self.t[self.done_key] % {"m2": self._area()})
         if self.free_m2 > self.best_m2 + 0.05:
             self.best_m2, self.no_gain = self.free_m2, 0
         else:
@@ -635,6 +672,101 @@ class ExploreRoomMission:
         self.legs += 1
         if self.legs % self.look_every == 0:
             self.looking = self.look_turns
+        return self._act("forward", max(1, min(self.max_walk_steps, int(room // step_cm))))
+
+
+class ExploreHomeMission(ExploreRoomMission):
+    """explore_room over the whole home: the mapper plans within home_bound_cm.
+    Extended: its own time and step limits apply, not the runner's (the
+    battery guard still does)."""
+
+    name = "explore_home"
+    max_duration_s = 1800.0
+    max_steps = 500
+    extended = True
+    done_key = "explore_home_done"
+
+    def __init__(self, language="de", **kw):
+        super().__init__(language, None, patience=12, **kw)
+
+
+class GoToRoomMission:
+    """Walk to a named room: the mapper plans the way over known free floor
+    (map/route, explore.route); this turns toward each waypoint and walks,
+    the ultrasonic reading having the last word. Not localized on the saved
+    map yet: it looks around a few times (the camera may recognize a place)."""
+
+    name = "go_to_room"
+    max_duration_s = 600.0
+    max_steps = 150
+
+    def __init__(self, room, language="de", look_steps=3, max_walk_steps=4, clear_cm=30.0, center_deg=15.0,
+                 deg_per_step=DEG_PER_STEP, settle_s=SETTLE_S, plan_wait_s=5.0, patience=8, lost_turns=8):
+        self.label = room
+        self.language = language
+        self.t = texts(language)
+        self.look_steps, self.max_walk_steps, self.clear_cm = look_steps, max_walk_steps, clear_cm
+        self.center_deg, self.deg_per_step = center_deg, deg_per_step
+        self.settle_s, self.plan_wait_s, self.patience, self.lost_turns = settle_s, plan_wait_s, patience, lost_turns
+        self.best = None
+        self.no_gain = 0
+        self.looked = 0
+        self._settled_at = None
+        self._last_action = None
+
+    def _act(self, name, steps):
+        self._last_action = {"name": name, "steps": steps}
+        self._settled_at = None
+        return running(self._last_action)
+
+    def _end(self, status, key):
+        return MissionResult(status, reason=self.t[key] % {"room": self.label})
+
+    def tick(self, world, now):
+        if world.last_outcome is not None and world.last_outcome[0] != "done" and self._last_action:
+            if self._last_action["name"] == "forward":   # blocked: turn away, the map learns the obstacle
+                return self._act("turn left", self.look_steps)
+            return running(self._last_action)
+        if self._settled_at is None:
+            self._settled_at = now
+        if now - self._settled_at < self.settle_s:
+            return running()
+        r = world.route
+        if r is None or world.route_at is None or world.route_at < self._settled_at + self.settle_s * 0.5:
+            if now - self._settled_at > self.settle_s + self.plan_wait_s:
+                return MissionResult(MissionStatus.FAILED, reason=self.t["explore_no_map"])
+            return running()
+        status = r.get("status")
+        if status == "arrived":
+            return self._end(MissionStatus.DONE, "go_room_arrived")
+        if status == "unknown_room":
+            return self._end(MissionStatus.FAILED, "go_room_unknown")
+        if status == "no_path":
+            return self._end(MissionStatus.FAILED, "go_room_no_path")
+        if status == "no_map":
+            return MissionResult(MissionStatus.FAILED, reason=self.t["explore_no_map"])
+        if status == "lost":
+            if self.looked >= self.lost_turns:
+                return self._end(MissionStatus.FAILED, "go_room_lost")
+            self.looked += 1
+            return self._act("turn left", self.look_steps)
+        remaining, bearing, distance = r.get("remaining_cm"), r.get("bearing_deg"), r.get("distance_cm")
+        if not all(isinstance(v, (int, float)) for v in (remaining, bearing, distance)):
+            return running()
+        if self.best is None or remaining < self.best - 5.0:
+            self.best, self.no_gain = remaining, 0
+        else:
+            self.no_gain += 1
+            if self.no_gain > self.patience:
+                return self._end(MissionStatus.FAILED, "go_room_stuck")
+        if abs(bearing) > self.center_deg:
+            steps = max(1, min(4, int(round(abs(bearing) / self.deg_per_step))))
+            return self._act("turn left" if bearing > 0 else "turn right", steps)
+        ahead = world.distance_cm
+        room = distance if ahead is None else min(distance, ahead - self.clear_cm)
+        if room < 5.0:
+            return self._act("turn left", self.look_steps)
+        step_cm = r.get("step_cm") if isinstance(r.get("step_cm"), (int, float)) and r["step_cm"] > 0 else 4.5
         return self._act("forward", max(1, min(self.max_walk_steps, int(room // step_cm))))
 
 
@@ -660,7 +792,8 @@ class MissionRunner:
     """
 
     def __init__(self, send_goal, take_outcome, send_stop, announce=None, forget=None, on_change=None, on_event=None,
-                 language="de", speed=60, min_battery_percent=20.0, max_duration_s=300.0, max_steps=40,
+                 language="de", speed=60, min_battery_percent=20.0, min_battery_minutes=5.0, max_duration_s=300.0,
+                 max_steps=40,
                  max_retries=3, retry_delay_s=1.0, command_timeout_s=30.0, hard_max_steps=200):
         self.send_goal = send_goal
         self.take_outcome = take_outcome
@@ -672,6 +805,7 @@ class MissionRunner:
         self.t = texts(language)
         self.speed = speed
         self.min_battery_percent = min_battery_percent
+        self.min_battery_minutes = min_battery_minutes
         self.max_duration_s = max_duration_s
         self.max_steps = max_steps            # for missions without their own max_steps
         self.hard_max_steps = hard_max_steps  # no mission gets more
@@ -703,6 +837,8 @@ class MissionRunner:
 
     def battery_low(self, world):
         if world.battery_level == "critical":
+            return True
+        if world.battery_minutes is not None and world.battery_minutes < self.min_battery_minutes:
             return True
         return world.battery_percent is not None and world.battery_percent < self.min_battery_percent
 
@@ -751,7 +887,8 @@ class MissionRunner:
             return self._end(MissionStatus.CANCELLED, self.t["manual"], stop=False)
         if self.battery_low(world):
             return self._end(MissionStatus.FAILED, self.t["battery"], stop=True)
-        limit = min(self.max_duration_s, getattr(mission, "max_duration_s", self.max_duration_s))
+        limit = getattr(mission, "max_duration_s", self.max_duration_s) if getattr(mission, "extended", False) \
+            else min(self.max_duration_s, getattr(mission, "max_duration_s", self.max_duration_s))
         if now - self.started_at > limit:
             return self._end(MissionStatus.FAILED, self.t["timeout"], stop=True)
         if self.pending:
@@ -775,7 +912,9 @@ class MissionRunner:
         if result.status is not MissionStatus.RUNNING:
             return self._end(result.status, result.reason, stop=False)
         if result.action:
-            if self.steps >= min(self.hard_max_steps, getattr(mission, "max_steps", self.max_steps)):
+            step_limit = mission.max_steps if getattr(mission, "extended", False) \
+                else min(self.hard_max_steps, getattr(mission, "max_steps", self.max_steps))
+            if self.steps >= step_limit:
                 return self._end(MissionStatus.FAILED, self.t["step_limit"], stop=False)
             cmd_id = self.send_goal(result.action["name"], result.action.get("steps", 1), self.speed)
             if cmd_id is None:

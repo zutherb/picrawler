@@ -95,6 +95,89 @@ class EstimatorTest(unittest.TestCase):
         self.assertTrue(all(c["cm"] is None for c in lost["columns"]))
 
 
+def ahead_of(g, cm):
+    """Depth along the optical axis of a wall `cm` ahead, per pixel."""
+    from services.vision.depth import camera_rays
+    y, _ = camera_rays(g)
+    return cm / (np.cos(g.tilt) - y * np.sin(g.tilt))
+
+
+@unittest.skipIf(np is None, "numpy not installed")
+class DropAndEchoTest(unittest.TestCase):
+
+    def test_floor_ending_60_cm_ahead_is_a_drop_and_does_not_bend_the_fit(self):
+        from services.vision.depth import (camera_rays, columns, drops, fit_scale, forward_cm, metric_depth,
+                                           nearest_drop)
+        g = CameraGeometry(64, 64)
+        y, floor_z = camera_rays(g)
+        floor_ahead = forward_cm(floor_z, y, g)
+        lower = floor_z * (g.height_cm + 30.0) / g.height_cm       # the floor 30 cm further down
+        z = np.where(np.isfinite(floor_z), np.where(floor_ahead > 60.0, lower, floor_z), 300.0)
+        pred = (1.0 / z - 0.002) / 0.004
+        mask = np.isfinite(floor_z)                                  # it all looks like floor
+        a, b, rms = fit_scale(pred, floor_z, mask, min_points=20)
+        self.assertAlmostEqual(a, 0.004, places=5)                   # the outliers were left out
+        self.assertLess(rms, 0.01)
+        ahead = forward_cm(metric_depth(pred, a, b), y, g)
+        edge = drops(ahead, floor_ahead)
+        self.assertIsNone(edge[7][3])                                # right in front: floor
+        cols = columns([[{"cm": None, "obstacle": False}] * 8], g)
+        self.assertAlmostEqual(nearest_drop(edge, cols), 60.0, delta=8.0)
+
+    def test_plain_floor_and_a_wall_have_no_drop(self):
+        from services.vision.depth import camera_rays, drops, forward_cm
+        g = CameraGeometry(64, 64)
+        y, floor_z = camera_rays(g)
+        z = np.minimum(np.where(np.isfinite(floor_z), floor_z, np.inf), ahead_of(g, 80.0))
+        edge = drops(forward_cm(z, y, g), forward_cm(floor_z, y, g))
+        self.assertTrue(all(c is None for row in edge for c in row))
+
+    def make(self, z):
+        from services.vision.depth import DepthEstimator
+
+        class Model:
+            backend, tpu, size = "stub", True, 64
+
+            def predict(self, rgb):
+                return (1.0 / z - 0.002) / 0.004, 3.0
+        return DepthEstimator(Model())
+
+    def test_a_fitting_echo_anchors_the_scale_a_far_off_one_is_ignored(self):
+        from unittest import mock
+        from services.vision.depth import camera_rays
+        g = CameraGeometry(64, 64)
+        _, floor_z = camera_rays(g)
+        z = np.minimum(np.where(np.isfinite(floor_z), floor_z, np.inf), ahead_of(g, 80.0))
+        mask = np.isfinite(floor_z) & (z == floor_z)
+        frame, geo = np.zeros((300, 300, 3), np.uint8), (lambda w, h: CameraGeometry(w, h))
+        with mock.patch("services.vision.floor.floor_mask", return_value=mask):
+            good = self.make(z).estimate(frame, geo, 10.0, echo_cm=80.0)
+            off = self.make(z).estimate(frame, geo, 10.0, echo_cm=30.0)
+            none = self.make(z).estimate(frame, geo, 10.0)
+        self.assertTrue(good["echo_anchor"])
+        self.assertFalse(off["echo_anchor"])
+        self.assertFalse(none["echo_anchor"])
+        self.assertAlmostEqual(good["cm"][3][4], 80.0, delta=3.0)
+        self.assertIsNone(good["drop_cm"])
+
+    def test_the_anchor_pulls_a_poor_floor_fit_toward_the_echo(self):
+        from services.vision.depth import camera_rays, fit_scale, metric_depth
+        g = CameraGeometry(64, 64)
+        _, floor_z = camera_rays(g)
+        z = np.minimum(np.where(np.isfinite(floor_z), floor_z, np.inf), ahead_of(g, 100.0))
+        noisy = z * (1 + 0.06 * np.random.default_rng(1).standard_normal(z.shape))
+        pred = (1.0 / noisy - 0.002) / 0.004
+        mask = np.zeros_like(z, bool)
+        mask[58:, :] = True                                          # a strip of floor right in front
+        wall = (31, 32)
+        error = lambda fit: abs(metric_depth(pred[wall], fit[0], fit[1]) - z[wall]) / z[wall]   # noqa: E731
+        plain = fit_scale(pred, floor_z, mask, min_points=20)
+        anchored = fit_scale(pred, floor_z, mask, min_points=20,
+                             anchor=((1.0 / z[wall] - 0.002) / 0.004, z[wall], 0.3 * mask.sum()))
+        self.assertLess(error(anchored), error(plain))
+        self.assertLess(error(anchored), 0.05)
+
+
 @unittest.skipIf(np is None, "numpy not installed")
 class VisionDepthTest(unittest.TestCase):
 

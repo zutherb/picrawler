@@ -33,7 +33,7 @@ const PC = {
   connect() {
     const source = new EventSource("/events");
     for (const event of ["status", "history", "detections", "log", "gamepad", "bluetooth", "agent", "display", "map", "world",
-                         "depth", "room", "recording", "metrics", "imu"]) {
+                         "depth", "room", "recording", "metrics", "imu", "rooms"]) {
       source.addEventListener(event, (e) => {
         const data = JSON.parse(e.data);
         for (const fn of PC.handlers[event] || []) fn(data);
@@ -139,7 +139,18 @@ const PC = {
     const fill = PC.el("span", { class: "battery-fill" });
     fill.style.width = `${Math.max(0, Math.min(100, b.percent))}%`;
     el.append(PC.el("span", { class: "battery-icon" }, fill), `${b.percent}%`);
-    el.title = `${b.voltage.toFixed(2)} V, ${b.level}`;
+    const left = PC.batteryLeft(b);
+    el.title = `${b.voltage.toFixed(2)} V, ${b.level}` + (left ? `, ${left}` : "");
+  },
+
+  // Learned runtime (state/battery minutes_left, services/body/battery.py), or "".
+  batteryLeft(b) {
+    const m = b && b.minutes_left;
+    if (!m) return "";
+    const fmt = (v) => (v >= 90 ? `${Math.round(v / 6) / 10} h` : `${v} min`);
+    const parts = [m.walking != null ? `≈ ${fmt(m.walking)} walking` : "",
+                   m.standing != null ? `${fmt(m.standing)} standing` : ""];
+    return parts.filter(Boolean).join(" · ");
   },
 
   // Detection boxes over the video; canvas sized like the image (normalized boxes).
@@ -185,7 +196,9 @@ const PC = {
       panel.hidden = false;
       redraw();
       if (status) status.textContent = d.status === "ok"
-        ? `${d.ms} ms · fit ${Math.round(d.fit_rms * 100)} %` : "no floor in view";
+        ? `${d.ms} ms · fit ${Math.round(d.fit_rms * 100)} %` + (d.echo_anchor ? " · echo" : "") +
+          (d.drop_cm != null ? ` · edge ${Math.round(d.drop_cm)} cm` : "")
+        : "no floor in view";
     });
     setInterval(() => { if (last && performance.now() - at > 5000) panel.hidden = true; }, 1000);
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (last) redraw(); });
@@ -220,6 +233,21 @@ const PC = {
           ctx.strokeStyle = css.getPropertyValue("--bad");
           ctx.lineWidth = 2;
           ctx.strokeRect(x + 2, y + 2, cw - 4, ch - 4);
+        }
+        if (d.drop && d.drop[r] && d.drop[r][c] != null) {           // the floor ends here: hatched
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x + 2, y + 2, cw - 4, ch - 4);
+          ctx.clip();
+          ctx.strokeStyle = css.getPropertyValue("--bad");
+          ctx.lineWidth = 1.5;
+          for (let k = -ch; k < cw; k += 8) {
+            ctx.beginPath();
+            ctx.moveTo(x + k, y + ch);
+            ctx.lineTo(x + k + ch, y);
+            ctx.stroke();
+          }
+          ctx.restore();
         }
       }
     }

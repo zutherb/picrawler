@@ -17,6 +17,9 @@ hold_s = 20.0
 absent_s = 30.0
 low_speed_max = {{ picrawler_battery_low_speed_max }}
 low_blocked_actions = {{ picrawler_battery_low_blocked_actions | to_json }}
+# learned drain standing/walking (services/body/battery.py RuntimeEstimator), only written on the NVMe
+learn_path = "{{ picrawler_state_dir }}/body/battery.json"
+require_mount = "{{ picrawler_state_dir if (storage_enabled | default(false) | bool) else '' }}"
 
 [limits]
 steps_max = {{ picrawler_steps_max }}

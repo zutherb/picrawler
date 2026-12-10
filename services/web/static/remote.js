@@ -249,9 +249,24 @@ PC.on("room", (m) => {
   drawRoom();
   const when = m.ts ? new Date(m.ts * 1000).toLocaleString() : "";
   document.getElementById("room-status").textContent = `${String(m.free_m2).replace(".", ",")} m² free · ${when}`;
-  const labels = [...new Set((m.objects || []).map((o) => o.label))];
-  document.getElementById("room-info").textContent = (labels.length ? `Seen: ${labels.join(", ")}. ` : "") +
+  if (m.name && m.name !== "home") document.getElementById("room-status").textContent += ` · ${m.name}`;
+  showRoomInfo();
+});
+
+// --- named rooms (map/rooms): "das ist die Küche", "geh in die Küche" ---
+let lastRooms = null;
+function showRoomInfo() {
+  if (!lastRoom) return;
+  const labels = [...new Set((lastRoom.objects || []).map((o) => o.label))];
+  const names = ((lastRooms && lastRooms.rooms) || [])
+    .map((r) => (r.name === lastRooms.current ? `${r.name} (here)` : r.name));
+  document.getElementById("room-info").textContent = (names.length ? `Rooms: ${names.join(", ")}. ` : "") +
+    (labels.length ? `Seen: ${labels.join(", ")}. ` : "") +
     "The centre is where exploring started, up is where the crawler faced when the map started.";
+}
+PC.on("rooms", (r) => {
+  lastRooms = r;
+  showRoomInfo();
 });
 
 // --- live map (map/world from the mapper, only with an IMU) ---
@@ -267,7 +282,8 @@ PC.on("world", (m) => {
   PC.drawMap(worldCanvas, m);
   const minutes = m.since ? Math.round((m.ts - m.since) / 60) : 0;
   document.getElementById("world-status").textContent =
-    `${Math.round(m.distance_cm / 10) / 10} m walked · ${minutes} min` + (m.exploring ? " · exploring" : "");
+    `${Math.round(m.distance_cm / 10) / 10} m walked · ${minutes} min` + (m.exploring ? " · exploring" : "") +
+    (m.room ? ` · ${m.room}` : "");
   const c = m.corrections || {};
   const fixes = (c.ultrasonic || 0) + (c.flow || 0) + (c.scan || 0);
   document.getElementById("world-info").textContent =

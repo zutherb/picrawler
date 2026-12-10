@@ -41,7 +41,8 @@ let worldMap = null, scanMap = null;
 function drawSideMap() {
   const live = worldMap && worldMap.status === "mapping";
   PC.drawMap(mapCanvas, live ? worldMap : scanMap);
-  document.getElementById("map-source").textContent = live ? "live" : scanMap ? "last scan" : "no map yet";
+  document.getElementById("map-source").textContent = live ? "live" + (worldMap.room ? ` · ${worldMap.room}` : "")
+    : scanMap ? "last scan" : "no map yet";
 }
 PC.on("world", (m) => { worldMap = m; drawSideMap(); });
 PC.on("map", (m) => { scanMap = m; drawSideMap(); });
@@ -239,6 +240,8 @@ PC.on("status", (s) => {
   if (b && b.present) {
     tiles.append(tile("Battery", `${b.percent} % · ${b.voltage.toFixed(2)} V`,
                       b.level === "critical" ? "bad" : b.level === "low" ? "warn" : "ok"));
+    const left = PC.batteryLeft(b);
+    if (left) tiles.append(tile("Runtime", left, "ok"));
   }
   const m = s.motion || {};
   const motion = m.status === "running" ? `running ${m.name || ""}` : (m.status || "unknown");

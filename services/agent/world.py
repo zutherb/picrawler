@@ -34,6 +34,13 @@ def position(box):
     return side, near
 
 
+def walking_minutes(battery):
+    """Learned minutes left walking from a state/battery payload, or None."""
+    left = battery.get("minutes_left")
+    v = left.get("walking") if isinstance(left, dict) else None
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
 class World:
 
     def __init__(self, publish, wall=time.time, mono=time.monotonic):
@@ -53,6 +60,9 @@ class World:
         self.manual_at = None             # mono time of the last gamepad input
         self.frontier = None              # map/frontier from the mapper (explore_room)
         self.frontier_at = None
+        self.route = None                 # map/route (go_to_room)
+        self.route_at = None
+        self.rooms = None                 # map/rooms: named rooms, the current one
 
     # --- incoming (network thread) ---
 
@@ -89,6 +99,10 @@ class World:
                 self.manual_at = self._mono()
         elif suffix == "map/frontier" and not retain:
             self.frontier, self.frontier_at = payload, self._mono()
+        elif suffix == "map/route" and not retain:
+            self.route, self.route_at = payload, self._mono()
+        elif suffix == "map/rooms":
+            self.rooms = payload
         elif suffix == "sensor/ultrasonic/distance" and not retain:
             cm = payload.get("cm")
             if isinstance(cm, (int, float)) and not isinstance(cm, bool):
@@ -149,6 +163,14 @@ class World:
         with self._lock:
             self._waiters.pop(cmd_id, None)
 
+    def name_room(self, name):
+        """The room the crawler stands in is called `name` (the mapper keeps it)."""
+        self.publish("agent/room", {"name": name, "ts": self._wall()}, 1, False)
+
+    def room_names(self):
+        rooms = self.rooms.get("rooms") if isinstance(self.rooms, dict) else None
+        return [r["name"] for r in rooms or [] if isinstance(r, dict) and isinstance(r.get("name"), str)]
+
     def stop(self, reason, sit=False):
         self.publish("cmd/stop", {"id": new_id(), "sit": sit, "reason": reason[:64], "ts": self._wall()}, 1, False)
 
@@ -170,9 +192,12 @@ class World:
             distance_cm=self.fresh_distance(),
             battery_percent=percent if isinstance(percent, (int, float)) and not isinstance(percent, bool) else None,
             battery_level=battery.get("level"),
+            battery_minutes=walking_minutes(battery),
             manual_active=self.manual_at is not None and now - self.manual_at <= MANUAL_HOLD_S,
             frontier=self.frontier if self.frontier_at is not None and now - self.frontier_at <= STALE_S else None,
             frontier_at=self.frontier_at,
+            route=self.route if self.route_at is not None and now - self.route_at <= STALE_S else None,
+            route_at=self.route_at,
         )
 
     def fresh_detections(self):

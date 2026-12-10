@@ -17,12 +17,119 @@ CURVE = ((8.40, 100), (8.10, 90), (7.90, 80), (7.70, 65), (7.55, 50), (7.45, 40)
 
 
 def percent(volts):
+    return round(charge(volts))
+
+
+def charge(volts):
+    """Resting voltage -> charge in percent, not rounded."""
     if volts >= CURVE[0][0]:
-        return 100
+        return 100.0
     for (v_hi, p_hi), (v_lo, p_lo) in zip(CURVE, CURVE[1:]):
         if volts >= v_lo:
-            return round(p_lo + (p_hi - p_lo) * (volts - v_lo) / (v_hi - v_lo))
-    return 0
+            return p_lo + (p_hi - p_lo) * (volts - v_lo) / (v_hi - v_lo)
+    return 0.0
+
+
+class RuntimeEstimator:
+    """Learns how fast the charge drops standing and walking, and how long it lasts.
+
+    The voltage sags while the servos work, so only resting readings count
+    (idle for rest_after_s). Every every_s the resting charge of the last
+    window_s is fitted with a line: its slope is the drain in %/min, with the
+    share of that time spent moving (duty). A mostly still window teaches the
+    standing drain; a busy one the walking drain (what is left after the
+    standing part, per moving minute). Both are smoothed (gain) and kept
+    (to_dict / from_dict) so the next run starts with them. minutes_left
+    counts down to the critical level."""
+
+    def __init__(self, critical_v=7.0, rest_after_s=5.0, window_s=600.0, every_s=120.0, min_span_s=300.0,
+                 gain=0.3, min_points=8):
+        self.reserve = charge(critical_v)
+        self.rest_after_s, self.window_s, self.every_s = rest_after_s, window_s, every_s
+        self.min_span_s, self.gain, self.min_points = min_span_s, gain, min_points
+        self.standing = None              # %/min
+        self.walking = None               # %/min while moving
+        self.windows = 0                  # windows learned from
+        self.changed = False              # learned something since the last to_dict()
+        self._rest = collections.deque()  # (t, charge %)
+        self._moved = collections.deque() # (t, seconds moving since the last feed)
+        self._last = None                 # (t, moving)
+        self._still_since = None
+        self._judged = None
+        self._charge = None
+
+    def feed(self, volts, moving, now):
+        """A smoothed voltage, whether the legs move, a monotonic time."""
+        if self._last is not None:
+            dt = min(5.0, max(0.0, now - self._last[0]))
+            self._moved.append((now, dt if self._last[1] else 0.0))
+        self._last = (now, moving)
+        if moving:
+            self._still_since = None
+        elif self._still_since is None:
+            self._still_since = now
+        while self._moved and now - self._moved[0][0] > self.window_s:
+            self._moved.popleft()
+        if volts is None:
+            return
+        if not moving and now - self._still_since >= self.rest_after_s:
+            self._charge = charge(volts)
+            self._rest.append((now, self._charge))
+        while self._rest and now - self._rest[0][0] > self.window_s:
+            self._rest.popleft()
+        if self._judged is None:
+            self._judged = now
+        if now - self._judged >= self.every_s:
+            self._judged = now
+            self._learn(now)
+
+    def _learn(self, now):
+        points = list(self._rest)
+        if len(points) < self.min_points or points[-1][0] - points[0][0] < self.min_span_s:
+            return
+        n = len(points)
+        mt = sum(t for t, _ in points) / n
+        mc = sum(c for _, c in points) / n
+        var = sum((t - mt) ** 2 for t, _ in points)
+        drain = -60.0 * sum((t - mt) * (c - mc) for t, c in points) / var
+        if drain < -0.2:                  # charging: start over
+            self._rest.clear()
+            return
+        drain = max(0.0, drain)
+        span = now - points[0][0]
+        duty = min(1.0, sum(dt for t, dt in self._moved if t >= points[0][0]) / span)
+        if duty < 0.1:
+            self.standing = drain if self.standing is None else self.standing + self.gain * (drain - self.standing)
+        elif duty > 0.3 and self.standing is not None:
+            walk = max(self.standing, (drain - (1 - duty) * self.standing) / duty)
+            self.walking = walk if self.walking is None else self.walking + self.gain * (walk - self.walking)
+        else:
+            return
+        self.windows += 1
+        self.changed = True
+
+    def state(self):
+        """{"drain_pct_min": {...}, "minutes_left": {...}} for what is known, else {}."""
+        out = {}
+        rates = {k: v for k, v in (("standing", self.standing), ("walking", self.walking)) if v is not None}
+        if rates:
+            out["drain_pct_min"] = {k: round(v, 3) for k, v in rates.items()}
+            if self._charge is not None:
+                left = max(0.0, self._charge - self.reserve)
+                out["minutes_left"] = {k: (round(left / v) if v > 1e-3 else None) for k, v in rates.items()}
+        return out
+
+    def to_dict(self):
+        self.changed = False
+        return {"standing": self.standing, "walking": self.walking, "windows": self.windows}
+
+    def from_dict(self, data):
+        for key in ("standing", "walking"):
+            v = data.get(key)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 20:
+                setattr(self, key, float(v))
+        if isinstance(data.get("windows"), int):
+            self.windows = data["windows"]
 
 
 def adc_to_volts(raw):

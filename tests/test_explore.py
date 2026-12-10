@@ -1,8 +1,8 @@
 """Room exploration: frontier planning (mapper), the mission (agent), objects in the map."""
 import unittest
 
-from services.agent.missions import ExploreRoomMission, MissionStatus
-from services.mapper.explore import plan
+from services.agent.missions import ExploreHomeMission, ExploreRoomMission, GoToRoomMission, MissionStatus
+from services.mapper.explore import plan, route
 from services.mapper.logic import WorldMapper
 from tests.test_agent import Sim
 
@@ -55,6 +55,33 @@ class PlanTest(unittest.TestCase):
             cells[(i, 4)] = 2.0                           # a wall across, the crawler below it
         p = plan(cells, 5.0, (50.0, 7.0, 0.0), (50.0, 7.0), robot_cm=0.0)
         self.assertEqual(p["status"], "done")
+
+
+def two_rooms():
+    """Two 1 m rooms side by side (x 0-100 and 110-210 cm), a door in the wall between (y 40-60)."""
+    cells = {}
+    for i in range(-1, 43):
+        for j in range(-1, 21):
+            wall = i in (-1, 42) or j in (-1, 20) or (i in (20, 21) and not 8 <= j < 12)
+            cells[(i, j)] = 2.0 if wall else -2.0
+    return cells
+
+
+class RouteTest(unittest.TestCase):
+
+    def test_goes_through_the_door(self):
+        r = route(two_rooms(), 5.0, (50.0, 20.0, 0.0), (160.0, 50.0), robot_cm=5.0)
+        self.assertEqual(r["status"], "target")
+        self.assertGreater(r["path_cm"], 130)                # around, not through the wall
+        self.assertLess(r["bearing_deg"], 0)                 # to the right first (x+), toward the door
+        self.assertAlmostEqual(r["remaining_cm"], 114.0, delta=1)
+
+    def test_arrived_and_no_path(self):
+        self.assertEqual(route(two_rooms(), 5.0, (150.0, 50.0, 0.0), (160.0, 50.0))["status"], "arrived")
+        closed = two_rooms()
+        for j in range(8, 12):
+            closed[(20, j)] = closed[(21, j)] = 2.0
+        self.assertEqual(route(closed, 5.0, (50.0, 50.0, 0.0), (160.0, 50.0), robot_cm=5.0)["status"], "no_path")
 
 
 class MapperExploreTest(unittest.TestCase):
@@ -130,6 +157,70 @@ class MapperExploreTest(unittest.TestCase):
         self.assertEqual(room["voxel_cm"], 10.0)
         self.assertEqual(room["voxels"], [[n // 2, n // 2 - 13, 3, 3]])   # 60-65 cm ahead of the start
         self.assertEqual(self.m.voxels, {})
+
+
+class RoomsTest(unittest.TestCase):
+
+    def setUp(self):
+        self.sent = []
+        self.mono = Clock(10.0)
+        self.m = WorldMapper(lambda *a: self.sent.append(a), {}, mono=self.mono, wall=Clock(1.7e9))
+        self.m.on_message("sensor/imu/attitude", {"yaw": 0.0, "tilt": 0.0})
+        self.m.grid.cells = two_rooms()
+
+    def at(self, x, y):
+        self.m.pose.x, self.m.pose.y = x, y
+        self.mono.t += 1.1
+        self.m.on_message("sensor/imu/attitude", {"yaw": 0.0, "tilt": 0.0})
+        self.m.pose.x, self.m.pose.y = x, y
+        self.m.tick()
+
+    def last(self, topic):
+        return [a[1] for a in self.sent if a[0] == topic][-1]
+
+    def test_explored_by_name_named_where_it_stands_then_walked_to(self):
+        self.at(50.0, 50.0)
+        self.m.on_message("agent/mission", {"event": "started", "mission": "explore_room", "label": "küche"})
+        self.m.on_message("agent/mission", {"event": "ended", "mission": "explore_room", "status": "done"})
+        self.assertEqual(self.last("map/room")["name"], "Küche")
+        self.at(160.0, 50.0)
+        self.m.on_message("agent/room", {"name": "flur"})
+        rooms = self.last("map/rooms")
+        self.assertEqual([r["name"] for r in rooms["rooms"]], ["Flur", "Küche"])
+        self.assertEqual((rooms["named"], rooms["current"], rooms["usable"]), ("Flur", "Flur", True))
+        self.m.on_message("agent/mission", {"event": "started", "mission": "go_to_room", "label": "Küche"})
+        self.at(160.0, 50.0)
+        r = self.last("map/route")
+        self.assertEqual((r["status"], r["room"]), ("target", "Küche"))
+        self.at(55.0, 45.0)
+        self.assertEqual(self.last("map/route")["status"], "arrived")
+        self.assertEqual(self.m.payload()["room"], "Küche")
+        self.m.on_message("agent/mission", {"event": "ended", "mission": "go_to_room"})
+        self.assertIsNone(self.m.going)
+
+    def test_unnamed_room_gets_a_number_and_naming_it_there_renames_it(self):
+        self.at(50.0, 50.0)
+        self.m.on_message("agent/mission", {"event": "started", "mission": "explore_room"})
+        self.m.on_message("agent/mission", {"event": "ended", "mission": "explore_room", "status": "done"})
+        self.assertEqual(list(self.m.rooms), ["Raum 1"])
+        self.m.on_message("agent/room", {"name": "Bad"})
+        self.assertEqual(list(self.m.rooms), ["Bad"])
+
+    def test_unknown_room_and_not_localized(self):
+        self.m.on_message("agent/mission", {"event": "started", "mission": "go_to_room", "label": "Keller"})
+        self.at(50.0, 50.0)
+        self.assertEqual(self.last("map/route")["status"], "unknown_room")
+        self.m._saved = {"cells": {}, "places": None}       # a saved map, not recognized yet
+        self.m.on_message("agent/room", {"name": "Bad"})
+        self.assertIsNone(self.last("map/rooms")["named"])
+        self.assertEqual(self.m.rooms, {})
+
+    def test_explore_home_has_the_larger_bound_and_names_no_room(self):
+        self.m.on_message("agent/mission", {"event": "started", "mission": "explore_home"})
+        self.assertEqual(self.m.exploring["bound"], 1000.0)
+        self.m.on_message("agent/mission", {"event": "ended", "mission": "explore_home", "status": "done"})
+        self.assertEqual(self.m.rooms, {})
+        self.assertEqual(self.last("map/room")["name"], "home")
 
 
 class ExploreMissionTest(unittest.TestCase):
@@ -260,3 +351,58 @@ class SimulatedRoomTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GoToRoomMissionTest(unittest.TestCase):
+
+    def run_with(self, routes, room="Küche", language="de", limit=60, **kw):
+        """routes(sim) -> the map/route payload the mapper would send now."""
+        sim = Sim(GoToRoomMission(room, language, settle_s=0.2, **kw), language=language)
+        for _ in range(limit):
+            if not sim.runner.active:
+                break
+            sim.fields["route"], sim.fields["route_at"] = routes(sim), sim.t + sim.DT
+            sim.t += sim.DT
+            sim.runner.tick(sim.snapshot(), sim.t)
+        return sim
+
+    def test_turns_walks_and_arrives(self):
+        def routes(sim):
+            walked = sum(n for a, n in sim.sent if a == "forward")
+            if walked >= 8:
+                return {"status": "arrived", "room": "Küche", "remaining_cm": 20.0}
+            bearing = 0.0 if any(a == "turn left" for a, _ in sim.sent) else 50.0
+            return {"status": "target", "room": "Küche", "bearing_deg": bearing, "distance_cm": 60.0,
+                    "remaining_cm": 100.0 - 5.0 * walked, "step_cm": 5.0}
+        sim = self.run_with(routes)
+        self.assertEqual(sim.sent[0], ("turn left", 2))
+        self.assertIn(("forward", 4), sim.sent)
+        self.assertEqual(sim.runner.last_result[1:], (MissionStatus.DONE, "Ich bin da: Küche."))
+
+    def test_unknown_no_path_and_lost(self):
+        sim = self.run_with(lambda sim: {"status": "unknown_room", "room": "Keller"}, room="Keller")
+        self.assertEqual(sim.runner.last_result[1:], (MissionStatus.FAILED, "Einen Raum Keller kenne ich nicht."))
+        sim = self.run_with(lambda sim: {"status": "no_path", "room": "Küche"})
+        self.assertEqual(sim.runner.last_result[2], "Ich kenne keinen Weg dorthin: Küche.")
+        sim = self.run_with(lambda sim: {"status": "lost", "room": "Küche"}, lost_turns=2)
+        self.assertEqual(sim.sent, [("turn left", 3), ("turn left", 3)])    # looks around for a known place
+        self.assertEqual(sim.runner.last_result[1], MissionStatus.FAILED)
+
+    def test_gives_up_when_it_gets_no_closer(self):
+        sim = self.run_with(lambda sim: {"status": "target", "room": "Küche", "bearing_deg": 0.0, "distance_cm": 30.0,
+                                         "remaining_cm": 150.0, "step_cm": 5.0}, patience=3, limit=200)
+        self.assertEqual(sim.runner.last_result[2], "Ich komme nicht weiter auf dem Weg: Küche.")
+
+
+class ExploreHomeTest(unittest.TestCase):
+
+    def test_own_limits_beyond_the_runners(self):
+        sim = Sim(ExploreHomeMission("en", look_turns=0, settle_s=0.2), max_duration_s=60.0, max_steps=10)
+        frontier = {"status": "target", "bearing_deg": 0.0, "distance_cm": 40.0, "step_cm": 5.0}
+        while sim.runner.active and sim.t < 120:
+            frontier["free_m2"] = 1.0 + sim.t                # it keeps finding more
+            sim.fields["frontier"], sim.fields["frontier_at"] = frontier, sim.t + sim.DT
+            sim.t += sim.DT
+            sim.runner.tick(sim.snapshot(), sim.t)
+        self.assertTrue(sim.runner.active)                   # past the runner's 60 s and 10 steps
+        self.assertGreater(len(sim.sent), 10)

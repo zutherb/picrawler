@@ -11,7 +11,7 @@ Brains in order of preference, from agent.toml:
   keyword parser, always last
 --fake uses only the keyword parser.
 
-[missions] (optional): min_battery_percent, max_duration_s, max_steps,
+[missions] (optional): min_battery_percent, min_battery_minutes, max_duration_s, max_steps,
 max_retries; missions run on their own thread (agent.mission_loop).
 """
 import signal
@@ -29,7 +29,7 @@ from .world import World
 
 SUBSCRIPTIONS = ("status", "arbiter/status", "state/motion", "state/battery", "event/rejected", "arbiter/rejected",
                  "event/stop", "sensor/vision/detections", "sensor/ultrasonic/distance", "sensor/gamepad/state",
-                 "sensor/speech/text", "agent/ask", "map/frontier")
+                 "sensor/speech/text", "agent/ask", "map/frontier", "map/route", "map/rooms")
 
 
 def make_brains(cfg, tools, fake, language="de"):
@@ -83,6 +83,7 @@ def main():
     runner = MissionRunner(world.send_goal, world.take_outcome, lambda reason: world.stop(reason[:64]),
                            forget=world.forget, language=language, speed=agent_cfg.get("speed", 60),
                            min_battery_percent=missions.get("min_battery_percent", 20.0),
+                           min_battery_minutes=missions.get("min_battery_minutes", 5.0),
                            max_duration_s=missions.get("max_duration_s", 300.0),
                            max_steps=missions.get("max_steps", 40), max_retries=missions.get("max_retries", 3))
     tools = build_tools(world, speed=agent_cfg.get("speed", 60), log=lambda t: print("tool:", t), runner=runner,

@@ -48,6 +48,19 @@ voxels seen at least VOXEL_MIN_HITS times go into the room as a simple
 3D model: "voxels": [[col, row, level, hits]] in the room grid's
 columns/rows, level = height // VOXEL_CM.
 
+Rooms: a room explored by name ("erkunde die Küche") or named where the
+crawler stands (agent/room {"name"}, "das ist die Küche") is kept with its
+centre and radius; explored without a name it is "Raum N". explore_home
+explores like explore_room with home_bound_cm ("erkunde die Wohnung").
+map/rooms (retained): {"rooms": [{"name", "x_cm", "y_cm", "radius_cm",
+"free_m2"}], "current": the room it stands in or None, "usable", "ts"}.
+Rooms are in the saved map's frame: after a restart they are usable (named,
+found, walked to) only once a place was recognized. While the agent's
+go_to_room mission runs, map/route says once a second how to get there
+over known free floor (explore.route): {"status": "target", "bearing_deg",
+"distance_cm", "remaining_cm", "room"}, "arrived", "no_path",
+"unknown_room", "lost" (not localized yet) or "no_map".
+
 Kept across restarts (store.py, on the NVMe): step_cm, the map and the
 places the camera saw (places.py). After a restart the pose starts at zero;
 once the camera recognizes a saved place, the new session is moved into
@@ -111,11 +124,30 @@ OBJECT_MIN_SCORE = 0.5
 OBJECT_MERGE_CM = 30.0
 OBJECT_BEAM_DEG = 4.0
 MAX_OBJECTS = 60
+MAX_ROOMS = 20
+NAMED_ROOM_RADIUS_CM = 200.0  # a room named where the crawler stands, without exploring it
+ARRIVE_CM = 40.0              # go_to_room: this close to the room's centre is there
+STUCK_MIN_CM = 10.0           # walks shorter than this are not judged
+STUCK_RATIO = 0.25            # measured below this share of the counted distance: held back
+BLOCK_AHEAD_CM = 12.0         # where the unseen obstacle is put (in front of the legs)
+BLOCK_HALF_WIDTH_CM = 10
+BLOCK_W = 2.0
 VOXEL_CM = 10.0               # height of one voxel of the room's 3D model
 VOXEL_MIN_HITS = 2
 VOXEL_MIN_HEIGHT_CM = 3.0     # lower is the floor
 MAX_VOXELS = 6000
 WIFI_FRESH_S = 120.0          # older Wi-Fi fingerprints are not stored with a place
+
+
+def room_name(text):
+    """'küche' -> 'Küche'; None for nothing usable. Names are data from speech: kept short."""
+    if not isinstance(text, str):
+        return None
+    words = text.strip().split()[:3]
+    if not words:
+        return None
+    name = " ".join(words)[:32]
+    return name[0].upper() + name[1:]
 
 
 def still_echo(echoes, t0, t1):
@@ -323,7 +355,13 @@ class WorldMapper:
     DETECTIONS_TOPIC = "sensor/vision/detections"
     FRONTIER_TOPIC = "map/frontier"
     ROOM_TOPIC = "map/room"
+    BLOCKED_TOPIC = "map/blocked"
     EXPLORE_MISSION = "explore_room"
+    HOME_MISSION = "explore_home"
+    GO_MISSION = "go_to_room"
+    ROOM_NAME_TOPIC = "agent/room"
+    ROOMS_TOPIC = "map/rooms"
+    ROUTE_TOPIC = "map/route"
     # ultrasonic walk check
     RANGE_MIN_READINGS = 4
     RANGE_MAX_CM = 150.0
@@ -365,6 +403,12 @@ class WorldMapper:
         self.trail_len = int(cfg.get("trail", 60))
         self.save_s = float(cfg.get("save_s", 60.0))
         self.explore_bound_cm = float(cfg.get("explore_bound_cm", 400.0))
+        self.home_bound_cm = float(cfg.get("home_bound_cm", 1000.0))
+        self.rooms = {}                       # name -> {"name", "x_cm", "y_cm", "radius_cm", "free_m2", "auto", "ts"}
+        self.current_room = None
+        self._rooms_sent = False
+        self.going = None                     # {"name"} while go_to_room runs
+        self._last_route = None
         self.robot_cm = float(cfg.get("robot_cm", 15.0))
         self.exploring = None                 # {"origin": (x, y), "since"} while the mission runs
         self.voxels = {}                      # (i, j, level) -> hits, while exploring
@@ -443,6 +487,9 @@ class WorldMapper:
         if suffix == self.MISSION_TOPIC and not retain:
             self._on_mission(payload, now)
             return
+        if suffix == self.ROOM_NAME_TOPIC and not retain:
+            self._name_room(payload.get("name"))
+            return
         if suffix == self.IMU_STATUS_TOPIC:
             online = payload.get("status") == "online"
             if online and self.imu_online is False:
@@ -507,6 +554,9 @@ class WorldMapper:
                         and 0 < cm <= self.floor_max_cm:
                     self.grid.cone(self.pose.x, self.pose.y, self.pose.heading + bearing, float(cm),
                                    self.depth_beam_deg, self.floor_max_cm)
+            for bearing, cm in self._drop_columns(payload):     # stair edges: obstacles for the planner
+                self.grid.cone(self.pose.x, self.pose.y, self.pose.heading + bearing, cm,
+                               self.depth_beam_deg, self.floor_max_cm)
             if self.exploring is not None:
                 self._add_voxels(payload)
         elif suffix == self.FLOOR_TOPIC and self._usable(now) and isinstance(payload.get("bands"), list):
@@ -559,6 +609,9 @@ class WorldMapper:
             measured, source = self._flow_travel(w), "flow"
         if measured is None:
             return
+        if counted >= STUCK_MIN_CM and measured < STUCK_RATIO * counted:
+            self._blocked(w, counted, measured, source)
+            return
         if not self.PLAUSIBLE[0] * counted <= measured <= self.PLAUSIBLE[1] * counted:
             self.corrections["rejected"] += 1         # probably not the same surface, or a bad flow
             return
@@ -568,6 +621,25 @@ class WorldMapper:
             lo, hi = STEP_RANGE_CM
             step = self.pose.step_cm + STEP_GAIN * (measured / w["steps"] - self.pose.step_cm)
             self.pose.step_cm = max(lo, min(hi, step))
+
+    def _blocked(self, w, counted, measured, source):
+        """The legs walked, the echo and the floor say it hardly moved: something holds it (a cable,
+        a chair leg the ultrasonic misses, a rug). Trust the measurement, put an obstacle right in
+        front (behind, walking backward) so the planner goes around, and tell (map/blocked)."""
+        p = self.pose
+        p.correct(max(0.0, measured) - counted, w["heading1"], w["sign"])
+        heading = w["heading1"] + (0.0 if w["sign"] > 0 else 180.0)
+        dx, dy = direction(heading)
+        sx, sy = -dy, dx
+        for ahead in (BLOCK_AHEAD_CM, BLOCK_AHEAD_CM + self.cell_cm):
+            for side in range(-BLOCK_HALF_WIDTH_CM, BLOCK_HALF_WIDTH_CM + 1, int(self.cell_cm)):
+                key = self.grid.key(p.x + dx * ahead + sx * side, p.y + dy * ahead + sy * side)
+                self.grid.cells[key] = min(LIMIT, self.grid.cells.get(key, 0.0) + BLOCK_W)
+        self.corrections["stuck"] = self.corrections.get("stuck", 0) + 1
+        self.publish(self.BLOCKED_TOPIC, {"x_cm": round(p.x, 1), "y_cm": round(p.y, 1),
+                                          "heading_deg": round(heading % 360.0, 1), "counted_cm": round(counted, 1),
+                                          "measured_cm": round(max(0.0, measured), 1), "source": source,
+                                          "ts": self._wall()}, 0, False)
 
     def _range_travel(self, w):
         """Distance walked from the echo's change, or None if the walk was no clean range measurement."""
@@ -582,16 +654,14 @@ class WorldMapper:
         fit = line_fit(points)
         if fit is None or fit[2] > self.RANGE_MAX_RMS_CM:
             return None
-        travel = -w["sign"] * fit[0] * (t1 - t0)     # forward: the echo shrinks
-        return travel if travel > 0 else None
+        return -w["sign"] * fit[0] * (t1 - t0)       # forward: the echo shrinks; ~0 when stuck
 
     def _flow_travel(self, w):
         duration = w["t1"] - w["t0"]
         covered = sum(dt for dt, _ in self._walk_flow)
         if duration <= 0 or covered < self.COVERAGE * duration:
             return None
-        travel = w["sign"] * sum(ahead for _, ahead in self._walk_flow) * min(1.0, duration / covered)
-        return travel if travel > 0 else None
+        return w["sign"] * sum(ahead for _, ahead in self._walk_flow) * min(1.0, duration / covered)
 
     # --- quiet step calibration ---
 
@@ -722,13 +792,21 @@ class WorldMapper:
     # --- exploring a room ---
 
     def _on_mission(self, payload, now):
-        if payload.get("mission") != self.EXPLORE_MISSION:
+        mission, event = payload.get("mission"), payload.get("event")
+        if mission == self.GO_MISSION:
+            self.going = {"name": room_name(payload.get("label"))} if event == "started" else None
+            self._last_route = None
             return
-        if payload.get("event") == "started":
-            self.exploring = {"origin": (self.pose.x, self.pose.y), "since": now}
+        if mission not in (self.EXPLORE_MISSION, self.HOME_MISSION):
+            return
+        if event == "started":
+            home = mission == self.HOME_MISSION
+            self.exploring = {"origin": (self.pose.x, self.pose.y), "since": now, "home": home,
+                              "bound": self.home_bound_cm if home else self.explore_bound_cm,
+                              "name": None if home else room_name(payload.get("label"))}
             self._last_frontier = None
             self.voxels = {}
-        elif payload.get("event") == "ended" and self.exploring is not None:
+        elif event == "ended" and self.exploring is not None:
             self._finish_room()
 
     def _frontier(self, now):
@@ -740,8 +818,23 @@ class WorldMapper:
             return
         p = self.pose
         result = explore.plan(self.grid.cells, self.cell_cm, (p.x, p.y, p.heading), self.exploring["origin"],
-                              bound_cm=self.explore_bound_cm, robot_cm=self.robot_cm)
+                              bound_cm=self.exploring["bound"], robot_cm=self.robot_cm)
         self.publish(self.FRONTIER_TOPIC, dict(result, step_cm=round(p.step_cm, 2), ts=self._wall()), 0, False)
+
+    @staticmethod
+    def _drop_columns(payload):
+        """[(bearing, cm)]: per depth grid column the nearest cell where the floor ends."""
+        drop, cols = payload.get("drop"), payload.get("columns")
+        if not isinstance(drop, list) or not isinstance(cols, list):
+            return []
+        out = []
+        for c, col in enumerate(cols):
+            bearing = col.get("bearing_deg") if isinstance(col, dict) else None
+            cms = [row[c] for row in drop if isinstance(row, list) and c < len(row)
+                   and isinstance(row[c], (int, float)) and not isinstance(row[c], bool) and row[c] > 0]
+            if isinstance(bearing, (int, float)) and cms:
+                out.append((float(bearing), float(min(cms))))
+        return out
 
     def _add_voxels(self, payload):
         """Obstacle cells of a depth grid -> 3D points -> voxel hits (pose already advanced)."""
@@ -766,9 +859,9 @@ class WorldMapper:
                 if key in self.voxels or len(self.voxels) < MAX_VOXELS:
                     self.voxels[key] = self.voxels.get(key, 0) + 1
 
-    def _room_voxels(self, ox, oy):
+    def _room_voxels(self, ox, oy, bound_cm):
         """Voxels seen often enough, in the room window's columns/rows (as Grid.window)."""
-        n = int(round(2 * self.explore_bound_cm / self.cell_cm))
+        n = int(round(2 * bound_cm / self.cell_cm))
         half = n / 2.0
         out = []
         for (i, j, level), hits in sorted(self.voxels.items()):
@@ -780,18 +873,104 @@ class WorldMapper:
 
     def _finish_room(self):
         ox, oy = self.exploring["origin"]
+        bound, home, name = self.exploring["bound"], self.exploring["home"], self.exploring["name"]
         self.exploring = None
-        free = sum(1 for v in self.grid.cells.values() if v < -SHOW)
-        self.room = {"status": "room", "x_cm": round(ox, 1), "y_cm": round(oy, 1), "cell_cm": self.cell_cm,
-                     "radius_cm": self.explore_bound_cm, "heading_deg": 0.0,
-                     "grid": self.grid.window(ox, oy, self.explore_bound_cm),
-                     "free_m2": round(free * self.cell_cm ** 2 / 10000.0, 2),
-                     "objects": self._objects_around(ox, oy, self.explore_bound_cm),
-                     "voxels": self._room_voxels(ox, oy), "voxel_cm": VOXEL_CM, "ts": self._wall()}
+        free = sum(1 for (i, j), v in self.grid.cells.items() if v < -SHOW
+                   and abs((i + 0.5) * self.cell_cm - ox) <= bound and abs((j + 0.5) * self.cell_cm - oy) <= bound)
+        free_m2 = round(free * self.cell_cm ** 2 / 10000.0, 2)
+        if not home and self._rooms_usable():
+            auto = name is None
+            name = name or self._auto_name()
+            radius = min(bound, max(NAMED_ROOM_RADIUS_CM, math.sqrt(free_m2) * 100.0 / 2))
+            self._put_room(name, ox, oy, radius, free_m2, auto)
+        self.room = {"status": "room", "name": "home" if home else name, "x_cm": round(ox, 1), "y_cm": round(oy, 1),
+                     "cell_cm": self.cell_cm, "radius_cm": bound, "heading_deg": 0.0,
+                     "grid": self.grid.window(ox, oy, bound), "free_m2": free_m2,
+                     "objects": self._objects_around(ox, oy, bound),
+                     "voxels": self._room_voxels(ox, oy, bound), "voxel_cm": VOXEL_CM, "ts": self._wall()}
         self.voxels = {}
         self.publish(self.ROOM_TOPIC, self.room, 0, True)
         self._room_sent = True
         self._dirty = True
+
+    # --- rooms: named areas of the map, and the way there ---
+
+    def _rooms_usable(self):
+        """The pose is in the saved map's frame (recognized, or nothing saved to be in)."""
+        return self.mapping and (self.joined or self._saved is None)
+
+    def _auto_name(self):
+        k = 1
+        while "Raum %d" % k in self.rooms:
+            k += 1
+        return "Raum %d" % k
+
+    def _put_room(self, name, x, y, radius, free_m2, auto=False):
+        if name not in self.rooms and len(self.rooms) >= MAX_ROOMS:
+            return False
+        self.rooms[name] = {"name": name, "x_cm": round(x, 1), "y_cm": round(y, 1), "radius_cm": round(radius, 1),
+                            "free_m2": free_m2, "auto": auto, "ts": self._wall()}
+        self._rooms_sent = False
+        self._dirty = True
+        return True
+
+    def _room_at(self, x, y):
+        inside = [r for r in self.rooms.values() if math.hypot(r["x_cm"] - x, r["y_cm"] - y) <= r["radius_cm"]]
+        return min(inside, key=lambda r: math.hypot(r["x_cm"] - x, r["y_cm"] - y)) if inside else None
+
+    def _name_room(self, name):
+        """agent/room: the room the crawler stands in is called `name` (renames an unnamed one)."""
+        name = room_name(name)
+        if name is None or not self._rooms_usable():
+            self.publish(self.ROOMS_TOPIC, dict(self._rooms_payload(), named=None), 0, True)
+            return
+        p = self.pose
+        here = self._room_at(p.x, p.y)
+        if here is not None and (here["auto"] or here["name"] == name):
+            del self.rooms[here["name"]]
+            self._put_room(name, here["x_cm"], here["y_cm"], here["radius_cm"], here["free_m2"])
+        else:
+            self.rooms.pop(name, None)                     # a name moves to where it is said
+            r = NAMED_ROOM_RADIUS_CM
+            free = sum(1 for (i, j), v in self.grid.cells.items() if v < -SHOW
+                       and math.hypot((i + 0.5) * self.cell_cm - p.x, (j + 0.5) * self.cell_cm - p.y) <= r)
+            self._put_room(name, p.x, p.y, r, round(free * self.cell_cm ** 2 / 10000.0, 2))
+        self.current_room = name
+        self.publish(self.ROOMS_TOPIC, dict(self._rooms_payload(), named=name), 0, True)
+        self._rooms_sent = True
+
+    def _rooms_payload(self):
+        return {"rooms": [{k: r[k] for k in ("name", "x_cm", "y_cm", "radius_cm", "free_m2")}
+                          for r in sorted(self.rooms.values(), key=lambda r: r["name"])],
+                "current": self.current_room, "usable": self._rooms_usable(), "ts": self._wall()}
+
+    def _update_current_room(self):
+        here = self._room_at(self.pose.x, self.pose.y) if self._rooms_usable() else None
+        name = here["name"] if here else None
+        if name != self.current_room:
+            self.current_room = name
+            self._rooms_sent = False
+
+    def _route(self, now):
+        if self._last_route is not None and now - self._last_route < 1.0:
+            return
+        self._last_route = now
+        name = self.going["name"]
+        out = {"room": name, "ts": self._wall()}
+        room = self.rooms.get(name)
+        if not self.mapping:
+            out["status"] = "no_map"
+        elif room is None:
+            out["status"] = "unknown_room"
+        elif not self._rooms_usable():
+            out["status"] = "lost"
+        else:
+            p = self.pose
+            out.update(explore.route(self.grid.cells, self.cell_cm, (p.x, p.y, p.heading),
+                                     (room["x_cm"], room["y_cm"]), robot_cm=self.robot_cm,
+                                     arrive_cm=min(ARRIVE_CM, room["radius_cm"]), reach_cm=room["radius_cm"]),
+                       step_cm=round(p.step_cm, 2))
+        self.publish(self.ROUTE_TOPIC, out, 0, False)
 
     # --- persistence ---
 
@@ -804,6 +983,12 @@ class WorldMapper:
             self.room = data["room"]
         if isinstance(data.get("calibrations"), int):
             self.calibrations = data["calibrations"]
+        for r in data.get("rooms") or []:
+            if isinstance(r, dict) and room_name(r.get("name")) and all(
+                    isinstance(r.get(k), (int, float)) and not isinstance(r.get(k), bool)
+                    for k in ("x_cm", "y_cm", "radius_cm")) and len(self.rooms) < MAX_ROOMS:
+                self.rooms[room_name(r["name"])] = dict(r, name=room_name(r["name"]), auto=bool(r.get("auto")),
+                                                        free_m2=r.get("free_m2"))
         if data.get("cell_cm") == self.cell_cm and isinstance(data.get("cells"), list):
             cells = {}
             for c in data["cells"]:
@@ -827,6 +1012,8 @@ class WorldMapper:
             return True
         if self.mapping_since is not None and self._mono() - self.mapping_since >= self.forget_after_s:
             self._saved, self.recognizer = None, None     # never recognized: a different place
+            if self.rooms:
+                self.rooms, self.current_room, self._rooms_sent = {}, None, False   # they were there
             return True
         return False
 
@@ -844,6 +1031,7 @@ class WorldMapper:
         data["objects"] = objects
         if self.room:
             data["room"] = self.room
+        data["rooms"] = list(self.rooms.values())
         ok = self.store.save(data)
         if ok:
             self._dirty = False
@@ -917,6 +1105,12 @@ class WorldMapper:
             self.publish(self.ROOM_TOPIC, self.room, 0, True)
         if self.exploring is not None:
             self._frontier(now)
+        if self.going is not None:
+            self._route(now)
+        self._update_current_room()
+        if not self._rooms_sent:
+            self._rooms_sent = True
+            self.publish(self.ROOMS_TOPIC, self._rooms_payload(), 0, True)
         if self._dirty and (self._last_save is None or now - self._last_save >= self.save_s):
             self._last_save = now
             self.save()
@@ -965,6 +1159,7 @@ class WorldMapper:
             "saved_map": "joined" if self.joined else "looking" if self._saved else "none",
             "store_error": self.store.error if self.store else None,
             "exploring": self.exploring is not None,
+            "room": self.current_room,
             "since": self.since,
             "ts": self._wall(),
         }

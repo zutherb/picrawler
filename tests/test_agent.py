@@ -753,6 +753,39 @@ class MissionAgentTest(unittest.TestCase):
             self.assertFalse(self.runner.active, text)
         self.assertEqual(self.asked, ["lauf den Flur entlang", "geh den Ball suchen", compound])
 
+    def test_room_phrases(self):
+        self.say("erkunde die Küche")
+        self.assertEqual((self.runner.name, self.runner.mission.label), ("explore_room", "Küche"))
+        self.assertEqual(self.replies()[-1]["text"], "Ich erkunde den Raum Küche.")
+        self.say("erkunde die ganze Wohnung")
+        self.assertEqual(self.runner.name, "explore_home")
+        self.assertEqual(self.replies()[-1]["text"], "Ich erkunde die Wohnung. Das dauert eine Weile.")
+        self.say("erkunde den Raum")
+        self.assertEqual((self.runner.name, self.runner.mission.label), ("explore_room", None))
+        self.say("das hier ist die Küche")
+        self.assertEqual([p["name"] for s, p in self.body.sent if s == "agent/room"], ["Küche"])
+        self.assertEqual(self.replies()[-1]["text"], "Gut, diesen Raum merke ich mir als Küche.")
+        self.say("geh in die Küche")
+        self.assertEqual(self.replies()[-1]["text"], "Einen Raum Küche kenne ich nicht.")
+        self.world.on_message("map/rooms", {"rooms": [{"name": "Küche"}, {"name": "Werkstatt"}],
+                                            "current": "Werkstatt", "usable": True})
+        self.say("geh in die küche")
+        self.assertEqual((self.runner.name, self.runner.mission.label), ("go_to_room", "Küche"))
+        self.assertEqual(self.replies()[-1]["text"], "Ich mache mich auf den Weg: Küche.")
+        self.say("lauf in die Werkstatt")
+        self.assertEqual(self.runner.mission.label, "Werkstatt")
+        self.say("welche Räume kennst du")
+        self.assertEqual(self.replies()[-1]["text"], "Ich kenne Küche und Werkstatt. Gerade bin ich hier: Werkstatt.")
+        self.world.on_message("map/rooms", {"rooms": [], "current": None, "usable": False})
+        self.say("das ist das Bad")
+        self.assertEqual(self.replies()[-1]["text"],
+                         "Ich weiß gerade nicht genau, wo ich bin, deshalb kann ich mir den Raum nicht merken.")
+        asked = len(self.asked)
+        for text in ("das ist der Hammer", "geh nach links"):
+            self.say(text)
+        self.assertEqual(self.asked[asked:], ["das ist der Hammer", "geh nach links"])   # for the model, no room
+        self.assertEqual([p["name"] for s, p in self.body.sent if s == "agent/room"], ["Küche"])
+
     def test_any_new_request_cancels_the_mission(self):
         self.say("schau dich um")
         self.assertEqual(self.runner.name, "scan_surroundings")
@@ -783,6 +816,16 @@ class MissionAgentTest(unittest.TestCase):
         self.world.on_message("sensor/gamepad/state", {"x": 0.0, "y": -0.9, "buttons": []})
         self.agent.tick_missions()
         self.assertEqual(self.runner.last_result[1], MissionStatus.CANCELLED)
+
+    def test_learned_walking_runtime_also_refuses(self):
+        self.world.on_message("state/battery", {"present": True, "voltage": 7.6, "percent": 55, "level": "ok",
+                                                "minutes_left": {"standing": 90, "walking": 3}})
+        self.say("schau dich um")
+        self.assertEqual(self.replies()[-1]["text"], "Mein Akku ist zu schwach dafür.")
+        self.world.on_message("state/battery", {"present": True, "voltage": 7.6, "percent": 55, "level": "ok",
+                                                "minutes_left": {"standing": 90, "walking": 25}})
+        self.say("schau dich um")
+        self.assertTrue(self.runner.active)
 
     def test_mission_events_are_published(self):
         self.say("schau dich um")

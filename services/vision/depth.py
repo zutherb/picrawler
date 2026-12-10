@@ -15,6 +15,14 @@ than the floor would be. `columns` gives per image column the nearest
 obstacle low enough to block the crawler (height <= clearance_cm), with
 its bearing: what the mapper draws into the map.
 
+Where the floor falls away (a stair edge) the network sees farther than
+the floor would be: `drops` marks such cells with the distance where the
+floor ends, drop_cm is the nearest one roughly ahead (the arbiter's
+cliff_stop rule watches it). A fresh ultrasonic echo anchors the scale:
+the nearest point in the image's middle near the horizon is pinned to the
+echo's distance (echo_anchor), weighted like ECHO_WEIGHT of the floor
+pixels, so the fit holds up when little floor is visible.
+
 The math is pure numpy (testable anywhere); the model runs on the Edge TPU
 only, like the detector (no silent CPU fallback).
 """
@@ -28,6 +36,9 @@ from . import floor
 from .inference import DetectorUnavailable, _make_interpreter
 
 TOPIC = "sensor/vision/depth"
+ECHO_RANGE_CM = (15.0, 150.0)     # ultrasonic readings used to anchor the depth scale
+OUTLIER_ROUNDS = 3                # refits without the floor pixels that do not fit
+ECHO_WEIGHT = 0.3                 # the echo counts like this share of the floor pixels
 
 
 def camera_rays(geometry):
@@ -41,24 +52,107 @@ def camera_rays(geometry):
     return y, floor_z
 
 
-def fit_scale(pred, floor_z, mask, max_cm=150.0, min_points=50):
+def fit_scale(pred, floor_z, mask, max_cm=150.0, min_points=50, anchor=None, outlier=0.3):
     """(a, b, rms_rel) with 1/z ~ a * pred + b over floor pixels (mask), or None.
 
     rms_rel: relative depth error of the fit on those pixels, the first
-    sign of whether the network's floor is any good.
+    sign of whether the network's floor is any good. Pixels off by more than
+    `outlier` after a fit are left out of the next (up to OUTLIER_ROUNDS): what looks like
+    floor but lies lower (beyond a stair edge) must not bend the plane.
+    anchor: (pred value, z cm, weight) of one more known point, e.g. the
+    ultrasonic echo, counted like `weight` floor pixels.
     """
     sel = mask & np.isfinite(floor_z) & (floor_z <= max_cm)
     if int(sel.sum()) < min_points:
         return None
     p = pred[sel].astype(np.float64)
-    inv = 1.0 / floor_z[sel]
-    A = np.stack([p, np.ones_like(p)], axis=1)
-    (a, b), *_ = np.linalg.lstsq(A, inv, rcond=None)
+    target = floor_z[sel].astype(np.float64)
+
+    def solve(p, target):
+        A = np.stack([p, np.ones_like(p)], axis=1)
+        y = 1.0 / target
+        if anchor is not None:
+            w = math.sqrt(anchor[2])
+            A = np.vstack([A, [[anchor[0] * w, w]]])
+            y = np.append(y, w / anchor[1])
+        (a, b), *_ = np.linalg.lstsq(A, y, rcond=None)
+        return a, b
+
+    a, b = solve(p, target)
     fitted = a * p + b
+    for _ in range(OUTLIER_ROUNDS):
+        if a <= 0 or np.any(fitted <= 0):
+            break
+        keep = np.abs(1.0 / fitted - target) / target <= outlier
+        if not min_points <= int(keep.sum()) < keep.size:
+            break
+        p, target = p[keep], target[keep]
+        a, b = solve(p, target)
+        fitted = a * p + b
     if a <= 0 or np.any(fitted <= 0):
         return None
-    rel = (1.0 / fitted - floor_z[sel]) / floor_z[sel]
+    rel = (1.0 / fitted - target) / target
     return float(a), float(b), float(np.sqrt(np.mean(rel ** 2)))
+
+
+def echo_anchor(pred, z_floor_fit, y, geometry, echo_cm, floor_mask, half_deg=8.0, max_off=0.5):
+    """(pred value, z cm) where the ultrasonic echo hit, or None.
+
+    The sensor looks straight ahead, level: its echo is the nearest thing in
+    the image's middle near the horizon. That pixel window's nearest point
+    (high percentile of the inverse depth) gets the echo's distance. None
+    when the window is mostly floor (the echo is not from there), or when
+    the floor-only fit puts it more than max_off (relative) away: the echo
+    probably came from something thin the network does not see."""
+    h, w = pred.shape
+    down = y * math.cos(geometry.tilt) + math.sin(geometry.tilt)
+    rows = np.abs(down[:, 0] if down.ndim == 2 else down) <= math.sin(math.radians(half_deg))
+    half_px = geometry.fx * math.tan(math.radians(half_deg))
+    cols = np.abs(np.arange(w) + 0.5 - geometry.cx) <= half_px
+    window = np.zeros((h, w), dtype=bool)
+    window[np.ix_(rows, cols)] = True
+    if not window.any() or floor_mask[window].mean() > 0.5:
+        return None
+    value = float(np.percentile(pred[window], 90))
+    z_echo = echo_cm * math.cos(geometry.tilt)            # level ray: forward = z / cos(tilt)
+    z_fit = float(np.nanpercentile(z_floor_fit[window], 10)) if np.isfinite(z_floor_fit[window]).any() else None
+    if z_fit is None or abs(z_fit - z_echo) / z_echo > max_off:
+        return None
+    return value, z_echo
+
+
+def drops(ahead, floor_ahead, rows=8, cols=8, ratio=1.35, min_share=0.5, max_cm=150.0):
+    """[[cm or None]]: cells where the floor falls away (a stair edge, the end of a table top).
+
+    A pixel below the horizon whose floor would be within max_cm, but which
+    the network sees clearly farther (or not at all) than that floor, looks
+    past an edge. A cell with at least min_share such pixels gets the
+    distance where its floor ends (the nearest of their floor distances)."""
+    h, w = ahead.shape
+    floor = np.isfinite(floor_ahead) & (floor_ahead <= max_cm)
+    with np.errstate(invalid="ignore"):
+        beyond = floor & (~np.isfinite(ahead) | (ahead > ratio * floor_ahead))
+    out = []
+    for r in range(rows):
+        rs = slice(r * h // rows, (r + 1) * h // rows)
+        row = []
+        for c in range(cols):
+            cs = slice(c * w // cols, (c + 1) * w // cols)
+            n = int(floor[rs, cs].sum())
+            hit = beyond[rs, cs]
+            if n == 0 or int(hit.sum()) < min_share * n:
+                row.append(None)
+            else:
+                row.append(round(float(np.min(floor_ahead[rs, cs][hit])), 1))
+        out.append(row)
+    return out
+
+
+def nearest_drop(drop_cells, cols_info, half_width_deg=20.0):
+    """Distance to the nearest edge roughly ahead (columns within half_width_deg), or None."""
+    near = [cell for row in drop_cells for c, cell in enumerate(row)
+            if cell is not None and c < len(cols_info) and abs(cols_info[c]["bearing_deg"]) <= half_width_deg]
+    return min(near) if near else None
 
 
 def metric_depth(pred, a, b):
@@ -189,13 +283,24 @@ class DepthEstimator:
             self._rays = (key, y, floor_z, forward_cm(floor_z, y, geometry))
         return self._rays[1:]
 
-    def estimate(self, rgb, geometry_for, now):
-        """rgb: lores frame (any size); geometry_for(w, h): CameraGeometry for that size."""
+    def estimate(self, rgb, geometry_for, now, echo_cm=None):
+        """rgb: lores frame (any size); geometry_for(w, h): CameraGeometry for that size;
+        echo_cm: a fresh ultrasonic distance (straight ahead), used to anchor the scale."""
         frame = resample(rgb, self.model.size)
         geometry = geometry_for(self.model.size, self.model.size)
         pred, ms = self.model.predict(frame)
         y, floor_z, floor_ahead = self._rays_for(geometry)
-        fit = fit_scale(pred, floor_z, floor.floor_mask(frame), max_cm=self.max_cm)
+        mask = floor.floor_mask(frame)
+        fit = fit_scale(pred, floor_z, mask, max_cm=self.max_cm)
+        anchored = False
+        if fit is not None and echo_cm is not None and ECHO_RANGE_CM[0] <= echo_cm <= ECHO_RANGE_CM[1]:
+            anchor = echo_anchor(pred, metric_depth(pred, fit[0], fit[1]), y, geometry, echo_cm, mask)
+            if anchor is not None:
+                n = int((mask & np.isfinite(floor_z) & (floor_z <= self.max_cm)).sum())
+                with_echo = fit_scale(pred, floor_z, mask, max_cm=self.max_cm,
+                                      anchor=anchor + (ECHO_WEIGHT * n,))
+                if with_echo is not None:
+                    fit, anchored = with_echo, True
         if fit is not None and fit[2] <= self.max_fit_rms:
             self._fit = fit + (now,)
         payload = {"frame_ts": time.time(), "rows": self.rows, "cols": self.cols, "max_cm": self.max_cm,
@@ -208,13 +313,15 @@ class DepthEstimator:
                         fit_rms=None, fit_age_s=None)
         a, b, rms, at = self._fit
         z = metric_depth(pred, a, b)
-        cells = grid(forward_cm(z, y, geometry), floor_ahead, self.rows, self.cols, max_cm=self.max_cm,
-                     height=height_cm(z, y, geometry))
+        ahead = forward_cm(z, y, geometry)
+        cells = grid(ahead, floor_ahead, self.rows, self.cols, max_cm=self.max_cm, height=height_cm(z, y, geometry))
+        cols = columns(cells, geometry, self.clearance_cm)
+        edge = drops(ahead, floor_ahead, self.rows, self.cols, max_cm=self.max_cm)
         return dict(payload, status="ok",
                     cm=[[c["cm"] for c in row] for row in cells],
                     obstacle=[[c["obstacle"] for c in row] for row in cells],
                     height_cm=[[c["height_cm"] for c in row] for row in cells],
-                    columns=columns(cells, geometry, self.clearance_cm),
+                    columns=cols, drop=edge, drop_cm=nearest_drop(edge, cols), echo_anchor=anchored,
                     fit_rms=round(rms, 3), fit_age_s=round(now - at, 2))
 
 
@@ -229,7 +336,7 @@ class FakeDepth:
         self.rows, self.cols, self.max_cm, self.hfov = rows, cols, max_cm, hfov_deg
         self._t0 = time.monotonic()
 
-    def estimate(self, rgb, geometry_for, now):
+    def estimate(self, rgb, geometry_for, now, echo_cm=None):
         t = now - self._t0
         box = int((t / 3) % self.cols)
         cm, obstacle, height = [], [], []
@@ -248,8 +355,10 @@ class FakeDepth:
                  "cm": round(cm[self.rows - 1][c], 1) if c == box else None} for c in range(self.cols)]
         return {"frame_ts": time.time(), "rows": self.rows, "cols": self.cols, "max_cm": self.max_cm, "ms": 0.0,
                 "status": "ok", "cm": cm, "obstacle": obstacle, "height_cm": height, "columns": cols,
+                "drop": [[None] * self.cols for _ in range(self.rows)], "drop_cm": None, "echo_anchor": False,
                 "fit_rms": 0.05, "fit_age_s": 0.0}
 
 
 __all__ = ["TOPIC", "DetectorUnavailable", "DepthEstimator", "FakeDepth", "TpuDepth", "camera_rays", "columns",
-           "fit_scale", "forward_cm", "grid", "height_cm", "metric_depth", "resample"]
+           "drops", "echo_anchor", "fit_scale", "forward_cm", "grid", "height_cm", "metric_depth",
+           "nearest_drop", "resample"]

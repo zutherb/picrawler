@@ -4,7 +4,7 @@ import unittest
 from services.body.power import PowerWatch
 from services.common.metrics import parse_throttled
 
-from services.body.battery import BatteryMonitor, adc_to_volts, percent
+from services.body.battery import BatteryMonitor, RuntimeEstimator, adc_to_volts, charge, percent
 
 
 class BatteryMonitorTest(unittest.TestCase):
@@ -37,6 +37,51 @@ class BatteryMonitorTest(unittest.TestCase):
         self.assertEqual(m.state(), {"present": False})
 
 
+def resting(minute, start=7.68, pct_per_min=0.5):
+    """Resting voltage in the linear part of the curve (0.01 V per percent)."""
+    return start - 0.01 * pct_per_min * minute
+
+
+class RuntimeEstimatorTest(unittest.TestCase):
+
+    def test_learns_the_standing_drain_and_the_minutes_left(self):
+        est = RuntimeEstimator(critical_v=7.0)
+        for k in range(0, 15 * 30):                      # 15 min, a reading every 2 s, standing
+            est.feed(resting(k / 30.0), False, k * 2.0)
+        self.assertAlmostEqual(est.standing, 0.5, delta=0.02)
+        self.assertIsNone(est.walking)
+        state = est.state()
+        self.assertEqual(state["drain_pct_min"], {"standing": round(est.standing, 3)})
+        left = (charge(resting(449 / 30.0)) - charge(7.0)) / est.standing
+        self.assertAlmostEqual(state["minutes_left"]["standing"], left, delta=1)
+
+    def test_walking_drain_from_busy_windows_sag_ignored(self):
+        est = RuntimeEstimator(critical_v=7.0)
+        est.standing = 0.5
+        level = 7.68
+        for k in range(0, 20 * 30):                      # 20 min: 30 s walking, 30 s standing
+            t = k * 2.0
+            moving = int(t // 30) % 2 == 0
+            level -= 0.01 * (2.0 if moving else 0.5) * 2 / 60
+            est.feed(level - (0.25 if moving else 0.0), moving, t)   # it sags while walking
+        self.assertAlmostEqual(est.walking, 2.0, delta=0.3)
+        self.assertIn("walking", est.state()["minutes_left"])
+
+    def test_nothing_known_says_nothing_and_charging_is_not_a_drain(self):
+        est = RuntimeEstimator()
+        self.assertEqual(est.state(), {})
+        for k in range(0, 15 * 30):
+            est.feed(7.40 + 0.002 * k, False, k * 2.0)    # on the charger
+        self.assertIsNone(est.standing)
+
+    def test_kept_across_restarts(self):
+        est = RuntimeEstimator()
+        est.from_dict({"standing": 0.4, "walking": 1.8, "windows": 5})
+        self.assertEqual((est.standing, est.walking, est.windows), (0.4, 1.8, 5))
+        est.from_dict({"standing": "x", "walking": -1})
+        self.assertEqual((est.standing, est.walking), (0.4, 1.8))
+
+
 class BodyBatteryTest(unittest.TestCase):
 
     def setUp(self):
@@ -59,6 +104,25 @@ class BodyBatteryTest(unittest.TestCase):
         self.body.on_battery(6.5)
         self.assertEqual(self.ex.stops[-1], (2, True))         # SAFETY, sit down
         self.assertIn("event/battery", [m[0] for m in self.sent])
+
+    def test_learned_drain_is_published_and_kept_on_disk(self):
+        import tempfile, os
+        from tests.test_body_adapter import Clock, FakeExecutor
+        from services.body.adapter import BodyAdapter
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "body", "battery.json")
+            cfg = {"battery": {"critical_v": 6.6, "learn_path": path}}
+            body = BodyAdapter(self.ex, lambda *m: self.sent.append(m), cfg, wall=Clock(1_762_900_000.0),
+                               mono=self.mono)
+            body.battery._readings = __import__("collections").deque(maxlen=1)
+            for k in range(0, 15 * 30):
+                self.mono.t = k * 2.0
+                body.on_battery(resting(k / 30.0))
+            payload = self.sent[-1][1]
+            self.assertAlmostEqual(payload["drain_pct_min"]["standing"], 0.5, delta=0.02)
+            self.assertGreater(payload["minutes_left"]["standing"], 60)
+            again = BodyAdapter(self.ex, lambda *m: None, cfg, wall=Clock(0.0), mono=Clock(0.0))
+            self.assertAlmostEqual(again.runtime.standing, 0.5, delta=0.02)
 
     def test_battery_gone_replaces_the_stale_state_once(self):
         self.body.on_battery(6.5)
