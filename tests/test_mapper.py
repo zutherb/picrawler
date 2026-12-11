@@ -305,6 +305,33 @@ class CorrectionTest(unittest.TestCase):
         self.assertAlmostEqual(m.pose.x, 0.0)
         self.assertEqual(m.corrections["scan"], 1)
 
+    def test_scan_fitted_with_depth_columns(self):
+        m = self.mapper
+        for i in range(-12, 12):              # the same wall from before, 102.5 cm ahead
+            m.grid.cells[(i, 20)] = 2.0
+        m.on_message("map/local", {"status": "scanning", "samples": []})
+
+        def grid(at_heading, bearings, far=None):
+            cols = [{"bearing_deg": b, "cm": 92.5 / math.cos(math.radians(at_heading + b))} for b in bearings]
+            cols += [{"bearing_deg": 0.0, "cm": far}] if far else []
+            m.on_message("sensor/vision/depth", {"status": "ok", "columns": cols})
+
+        grid(0.0, [-30, -20, -10, 0, 10, 20, 30], far=140.0)         # 140 cm: too rough, left out
+        m.on_message("cmd/action", {"id": "t", "name": "turn left", "steps": 1})     # the scan turns
+        m.on_message("state/motion", {"status": "running", "command_id": "t"})
+        for _ in range(5):
+            self.mono.t += 0.1
+            self.yaw(m.pose.last_yaw + 3.0)
+        m.on_message("state/motion", {"status": "idle", "command_id": None})
+        self.assertAlmostEqual(m.pose.heading, 15.0, delta=0.1)
+        grid(15.0, [-40, -30, -20, -10, 0])
+        self.assertEqual(len(m._scan["depth"]), 12)
+        # ultrasonic alone (two echoes) is too little to fit
+        m.on_message("map/local", {"status": "done", "samples": [{"heading_deg": 0, "cm": 92.5}] * 2, "floor": []})
+        self.assertAlmostEqual(m.pose.y, 10.0)
+        self.assertAlmostEqual(m.pose.x, 0.0)
+        self.assertEqual(m.corrections["scan"], 1)
+
     def test_first_scan_has_nothing_to_fit(self):
         m = self.mapper
         m.on_message("map/local", {"status": "scanning", "samples": []})

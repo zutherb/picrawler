@@ -21,8 +21,10 @@ Corrections, each only when its own checks pass:
   summed over a walk with enough textured frames; used when the
   ultrasonic check fails, also learns step_cm.
 - scan matching: after a look-around scan (map/local done), its echoes
-  and floor edges are shifted (+-30 cm) and turned (+-10 deg) against the
-  map from before the scan; a clearly better fit moves the pose.
+  and floor edges, plus the depth grid's obstacle columns seen while it
+  turned (up to scan_depth_max_cm, direction from the IMU), are shifted
+  (+-30 cm) and turned (+-10 deg) against the map from before the scan; a
+  clearly better fit moves the pose.
 
 Quiet step calibration: around every straight walk of at least
 CAL_MIN_STEPS the echo is averaged while the body stands still, before the
@@ -412,6 +414,8 @@ class WorldMapper:
         # depth grid columns: only obstacles are drawn (the floor bands already clear the floor)
         self.depth_beam_deg = float(cfg.get("depth_beam_deg", 6.0))
         self.depth_every_s = float(cfg.get("depth_every_s", 0.5))
+        # depth columns collected during a look-around for the scan fit; MiDaS cm get rough beyond ~1.5 m
+        self.scan_depth_max_cm = float(cfg.get("scan_depth_max_cm", 120.0))
         self.trail_len = int(cfg.get("trail", 60))
         self.save_s = float(cfg.get("save_s", 60.0))
         self.explore_bound_cm = float(cfg.get("explore_bound_cm", 400.0))
@@ -562,6 +566,9 @@ class WorldMapper:
             self._on_scan(payload)
         elif suffix == self.DEPTH_TOPIC and self._usable(now) and payload.get("status") == "ok" \
                 and isinstance(payload.get("columns"), list):
+            if self._scan is not None:        # every grid while turning, not only every depth_every_s
+                self.pose.advance(now)
+                self._scan_depth(payload)
             if self._last_depth is not None and now - self._last_depth < self.depth_every_s:
                 return
             self._last_depth = now
@@ -1107,15 +1114,27 @@ class WorldMapper:
         status = payload.get("status")
         if status == "scanning" and self._scan is None and self.mapping:
             p = self.pose
-            self._scan = {"x": p.x, "y": p.y, "heading": p.heading, "old": dict(self.grid.cells)}
+            self._scan = {"x": p.x, "y": p.y, "heading": p.heading, "old": dict(self.grid.cells), "depth": []}
         elif status == "done" and self._scan is not None:
             scan, self._scan = self._scan, None
             self._match_scan(scan, payload)
         elif status in ("aborted", "refused"):
             self._scan = None
 
+    def _scan_depth(self, payload):
+        """Obstacle columns of a depth grid, as (heading from the scan's start, cm), for _match_scan.
+        The turn so far comes from the IMU, which is good over the few seconds of a scan."""
+        turned = self.pose.heading - self._scan["heading"]
+        for col in payload["columns"]:
+            if not isinstance(col, dict):
+                continue
+            bearing, cm = col.get("bearing_deg"), col.get("cm")
+            if isinstance(bearing, (int, float)) and isinstance(cm, (int, float)) and not isinstance(cm, bool) \
+                    and 0 < cm <= self.scan_depth_max_cm:
+                self._scan["depth"].append((turned + float(bearing), float(cm)))
+
     def _match_scan(self, scan, payload):
-        polar = []
+        polar = list(scan.get("depth", ()))
         for key in ("samples", "floor"):
             for s in payload.get(key) or []:
                 if not isinstance(s, dict):
