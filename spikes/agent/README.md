@@ -23,7 +23,36 @@ real tools, system prompt and model, but a `FakeWorld`: every movement
   during them, with throttling flags set (`get_throttled=0xe0006`). All
   numbers below are throttled numbers.
 
-## Results
+## With a fan (2026-12-11)
+
+Same Pi with a PWM fan (`pwmfan`, up to ~7,300 rpm), same scenario (all
+services running, vision streaming at 15 fps, unit limits), script
+`run_fan.sh`, raw data in `results/fan/` (`thermal.csv`: time, °C,
+throttle flags, arm Hz). Over the whole 16-minute run the Pi peaked at
+**68 °C** and never throttled (`0x0` in all 335 samples).
+
+| | no fan (12-05) | fan (12-11) |
+|---|---|---|
+| Gemma 4 E2B, wall time per request (median / max) | 21.2 / 29.5 s | **10.8 / 15.8 s** |
+| Gemma 4 E2B, time to first token | 14.3 s | **6.6 s** |
+| Gemma 4 E2B, decode | 4.0 tok/s | **6.9 tok/s** |
+| Gemma 4 E2B, tool cases / no-tool cases | 15/17, 1/3 | 14/17, 1/3 |
+| Gemma 4 E2B, peak temperature | 92 °C | 63 °C |
+| vision stream while Gemma runs | 15.0 fps | 14.9 fps |
+| whisper base, latency (clean / 30 dB / 20 dB) | 2.6 / 3.0 / 3.4 s | 2.6 / 2.6 / 2.7 s |
+| whisper small, latency (clean / 30 dB / 20 dB) | 13.4 / 14.1 / 15.9 s | **9.8 / 9.6 / 9.8 s** |
+| Piper, 5 s sentence | 1.7 s | 1.3 s |
+
+- The fan halves Gemma's time: the old numbers were heat, the new ones are
+  what the CPU can do. 11 s per command is still far from interactive;
+  the fine-tuned FunctionGemma stays the command brain.
+- whisper base no longer slows down under noise (longer decoding at
+  92 °C); small is ~30 % faster but at ~10 s still too slow for commands.
+- Word error rates moved both ways (small clean 16 -> 27 %, small 20 dB
+  49 -> 29 %): 10 sentences with random noise, so that is noise in the
+  measurement, not the fan. The one-off Gemma miss is sampling.
+
+## Results (no fan)
 
 ### Gemma 4 E2B: speed and memory
 
@@ -299,5 +328,6 @@ sudo -u picrawler-web $PY ~/agent-spike/bench_service.py --config /etc/picrawler
 sudo systemctl start picrawler-body
 ```
 
-Fit a fan first (official Active Cooler or a case fan): without it every
-number here is limited by heat, not by the software.
+With the fan, `run_fan.sh` repeats the Gemma, FunctionGemma round 5c and
+whisper runs in one go and logs temperature and fan speed alongside.
+Without a fan every number is limited by heat, not by the software.

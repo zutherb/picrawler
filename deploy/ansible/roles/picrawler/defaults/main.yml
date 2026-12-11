@@ -297,6 +297,10 @@ picrawler_sensor_settings:
     pressed_level: 0       # pulled up, 0 while pressed
     long_press_s: 2.0
     led_pin: LED           # GPIO26
+    # hold USR long_press_s: Wi-Fi hotspot on (again: back to the known
+    # networks); picrawler-netwatch watches the file (network role)
+    hotspot_button: usr
+    hotspot_request: /run/picrawler/requests/hotspot
   gamepad:
     rate_hz: 10
     device_name: ""        # substring of the pad name; empty = first gamepad found
@@ -315,7 +319,11 @@ picrawler_sensor_settings:
     # the robot's names as context, so whisper writes the wake word right
     # (no command words here, they get hallucinated into short utterances)
     whisper_prompt: "Krabbler, PiCrawler, Roboter."
-    vad_ratio: 3.0
+    # speech starts this many times above the noise floor; 3.0 missed most
+    # commands from the quiet USB microphone (speech only 8-14 dB above noise)
+    vad_ratio: 2.0
+    # cut the USB microphone's hum below this (Hz) before detection; 0: off
+    highpass_hz: 100
     end_ms: 700
     # no audio for this long (USB microphone hung): exit, systemd restarts
     stall_s: 5.0
@@ -334,7 +342,8 @@ picrawler_speech_asr: vosk
 picrawler_vosk_model_url: https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip
 picrawler_vosk_model_sha256: b7e53c90b1f0a38456f4cd62b366ecd58803cd97cd42b06438e2c131713d5e43
 picrawler_speech_dir: "{{ picrawler_state_dir }}/speech"
-# Utterance archive (picrawler_speech_dir/utterances/<day>/, mode 0700):
+# Utterance archive (picrawler_speech_dir/utterances/<day>/, mode 2770; the
+# web user reads it as a member of picrawler_user's group, see the base role):
 # the 16 kHz WAV the recognizer got plus text and levels as JSON. Off by
 # default: it records everyone who talks near the robot, not only commands.
 # Retention: record_keep_days / record_max_mb in picrawler_sensor_settings.speech.
@@ -434,6 +443,9 @@ picrawler_depth_edgetpu_src: "{{ lookup('env', 'HOME') }}/.cache/picrawler/depth
 # only after checking the detector's frame rate on the System page.
 picrawler_vision_depth: "{{ picrawler_depth_spike | bool and picrawler_depth_edgetpu_src is file }}"
 picrawler_vision_depth_rate_hz: 2.0
+# Denser point cloud from the same depth map (no extra TPU work), for the
+# explored room's 3D voxels in the mapper; at most the grid's rate
+picrawler_vision_depth_points_rate_hz: 1.0
 picrawler_vision_depth_clearance_cm: 25.0
 
 # HTTPS certificates for the web UI and the MCP server. With the local CA

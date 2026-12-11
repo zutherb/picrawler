@@ -43,9 +43,11 @@ them, so the map says where the sofa or the table is.
 Exploring a room (the explore_room mission, agent/mission started/ended):
 the grid stops fading, map/frontier says once a second where to go next
 (explore.py), and when the mission ends the explored area is kept as the
-room map (map/room, retained, and in the store). Meanwhile every obstacle
-cell of the depth grid becomes a 3D point (bearing of its column, its
-distance and height) counted in voxels of cell_cm x cell_cm x VOXEL_CM;
+room map (map/room, retained, and in the store). Meanwhile every point of
+the camera's depth point cloud (sensor/vision/points, 32 x 32 per frame:
+bearing, distance, height above the floor) is counted in voxels of
+cell_cm x cell_cm x VOXEL_CM; without the cloud (older vision service) the
+depth grid's obstacle cells stand in;
 voxels seen at least VOXEL_MIN_HITS times go into the room as a simple
 3D model: "voxels": [[col, row, level, hits]] in the room grid's
 columns/rows, level = height // VOXEL_CM.
@@ -144,10 +146,11 @@ STUCK_RATIO = 0.25            # measured below this share of the counted distanc
 BLOCK_AHEAD_CM = 12.0         # where the unseen obstacle is put (in front of the legs)
 BLOCK_HALF_WIDTH_CM = 10
 BLOCK_W = 2.0
-VOXEL_CM = 10.0               # height of one voxel of the room's 3D model
-VOXEL_MIN_HITS = 2
+VOXEL_CM = 5.0                # height of one voxel of the room's 3D model
+VOXEL_MIN_HITS = 3            # MiDaS is noisy: a voxel seen once or twice is not kept
 VOXEL_MIN_HEIGHT_CM = 3.0     # lower is the floor
-MAX_VOXELS = 6000
+MAX_VOXELS = 20000
+POINTS_FRESH_S = 3.0          # the depth grid's cells stand in for the cloud when none came this long
 WIFI_FRESH_S = 120.0          # older Wi-Fi fingerprints are not stored with a place
 
 
@@ -358,6 +361,7 @@ class WorldMapper:
     FLOOR_TOPIC = "sensor/vision/floor"
     FLOW_TOPIC = "sensor/vision/flow"
     DEPTH_TOPIC = "sensor/vision/depth"
+    POINTS_TOPIC = "sensor/vision/points"
     SCAN_TOPIC = "map/local"
     MOTION_TOPIC = "state/motion"
     ACTION_TOPIC = "cmd/action"
@@ -469,7 +473,7 @@ class WorldMapper:
         self.pose = DeadReckoning(self.step_cm, self.step_s)
         self.trail = collections.deque(maxlen=self.trail_len)
         self.since = None
-        self._last_distance = self._last_floor = self._last_depth = None
+        self._last_distance = self._last_floor = self._last_depth = self._last_points = None
         self._last_range = None               # (t, cm) of the newest echo
         self._walk_ranges = []                # echoes during the running walk
         self._walk_flow = []                  # (dt, ahead_cm) of good flow frames during it
@@ -584,8 +588,16 @@ class WorldMapper:
             for bearing, cm in self._drop_columns(payload):     # stair edges: obstacles for the planner
                 self.grid.cone(self.pose.x, self.pose.y, self.pose.heading + bearing, cm,
                                self.depth_beam_deg, self.floor_max_cm)
-            if self.exploring is not None:
+            if self.exploring is not None and (self._last_points is None
+                                               or now - self._last_points > POINTS_FRESH_S):
                 self._add_voxels(payload)
+        elif suffix == self.POINTS_TOPIC and isinstance(payload.get("points"), list):
+            self._last_points = now
+            if self.exploring is not None and self._usable(now):
+                self.pose.advance(now)
+                for p in payload["points"]:
+                    if isinstance(p, list) and len(p) == 3:
+                        self._voxel(*p)
         elif suffix == self.FLOOR_TOPIC and self._usable(now) and isinstance(payload.get("bands"), list):
             if self._last_floor is not None and now - self._last_floor < self.floor_every_s:
                 return
@@ -898,7 +910,6 @@ class WorldMapper:
         cm, height, obstacle, cols = (payload.get(k) for k in ("cm", "height_cm", "obstacle", "columns"))
         if not all(isinstance(v, list) for v in (cm, height, obstacle)):
             return
-        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
         for r, row in enumerate(cm):
             if not (isinstance(row, list) and r < len(height) and r < len(obstacle)
                     and isinstance(height[r], list) and isinstance(obstacle[r], list)):
@@ -906,15 +917,19 @@ class WorldMapper:
             for c, forward in enumerate(row):
                 if c >= len(cols) or c >= len(height[r]) or c >= len(obstacle[r]) or obstacle[r][c] is not True:
                     continue
-                h, bearing = height[r][c], cols[c].get("bearing_deg") if isinstance(cols[c], dict) else None
-                if not (num(forward) and num(h) and num(bearing)) or not 0 < forward <= self.floor_max_cm \
-                        or h < VOXEL_MIN_HEIGHT_CM or abs(bearing) >= 80:
-                    continue
-                dx, dy = direction(self.pose.heading + bearing)
-                reach = forward / math.cos(math.radians(bearing))
-                key = self.grid.key(self.pose.x + dx * reach, self.pose.y + dy * reach) + (int(h // VOXEL_CM),)
-                if key in self.voxels or len(self.voxels) < MAX_VOXELS:
-                    self.voxels[key] = self.voxels.get(key, 0) + 1
+                self._voxel(cols[c].get("bearing_deg") if isinstance(cols[c], dict) else None, forward, height[r][c])
+
+    def _voxel(self, bearing, forward, h):
+        """One depth point (bearing, forward distance, height above the floor) -> a voxel hit."""
+        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        if not (num(forward) and num(h) and num(bearing)) or not 0 < forward <= self.floor_max_cm \
+                or h < VOXEL_MIN_HEIGHT_CM or abs(bearing) >= 80:
+            return
+        dx, dy = direction(self.pose.heading + bearing)
+        reach = forward / math.cos(math.radians(bearing))
+        key = self.grid.key(self.pose.x + dx * reach, self.pose.y + dy * reach) + (int(h // VOXEL_CM),)
+        if key in self.voxels or len(self.voxels) < MAX_VOXELS:
+            self.voxels[key] = self.voxels.get(key, 0) + 1
 
     def _room_voxels(self, ox, oy, bound_cm):
         """Voxels seen often enough, in the room window's columns/rows (as Grid.window)."""

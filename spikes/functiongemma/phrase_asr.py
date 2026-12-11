@@ -94,8 +94,9 @@ def unknown_words(model_path, entries):
 
 
 def grammar(args):
-    """Wake words + sentences as the speech sensor's Vosk grammar (vosk_words),
-    without sentences with words the model does not know. The bench commands
+    """Wake words + sentences + each sentence behind each --wake-prefix word as
+    the speech sensor's Vosk grammar (vosk_words), without sentences with
+    words the model does not know. The bench commands
     (spikes/agent/bench_agent.py: "steh auf", "such die katze") are added
     unless --no-bench: the data leaves them out to keep the tests clean, but
     the robot must understand them."""
@@ -113,6 +114,13 @@ def grammar(args):
             cleaned.append(entry)
     entries = cleaned
     print("dropped unknown words: %s" % " ".join(sorted(oov)))
+    # every sentence again behind each wake word the agent listens for: with the
+    # wake words only as single entries Vosk does not expect one at the start
+    # and turned a soft "roboter" into "vor" or dropped it (2026-12-11, real mic)
+    prefixes = [w for w in args.wake_prefix if w not in oov]
+    sentences = [e for e in entries if e not in WAKE_WORDS]
+    entries += ["%s %s" % (w, e) for w in prefixes for e in sentences]
+    print("wake word prefixes: %s" % " ".join(prefixes))
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(entries, fh, ensure_ascii=False, indent=0)
     print("%d entries -> %s" % (len(entries), args.out))
@@ -193,6 +201,8 @@ def main():
     p.add_argument("--phrases", default=os.path.join(HERE, "data", "vosk_phrases_de.json"))
     p.add_argument("--model", required=True, help="Vosk model, to drop words it does not know")
     p.add_argument("--no-bench", action="store_true", help="leave the bench commands out (clean voice tests)")
+    p.add_argument("--wake-prefix", nargs="*", default=["roboter", "krabbler", "crawler"],
+                   help="wake words put in front of every sentence (the agent's wake_words); none to skip")
     p.add_argument("--out", default=os.path.join(HERE, "..", "..", "services", "sensor_speech", "vosk_grammar_de.json"))
     p = sub.add_parser("run")
     p.add_argument("--model", required=True)

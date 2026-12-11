@@ -178,13 +178,30 @@ class MapperExploreTest(unittest.TestCase):
             self.depth(40.0, 1.0)                   # floor-level: ignored
         self.mono.t += 0.6
         self.depth(90.0, 12.0)                      # seen once: below VOXEL_MIN_HITS
-        self.assertEqual(self.m.voxels, {(0, 12, 3): 3, (0, 18, 1): 1})
+        self.assertEqual(self.m.voxels, {(0, 12, 7): 3, (0, 18, 2): 1})
         self.m.on_message("agent/mission", {"event": "ended", "mission": "explore_room", "status": "done"})
         room = self.topic("map/room")[0]
         n = len(room["grid"])
-        self.assertEqual(room["voxel_cm"], 10.0)
-        self.assertEqual(room["voxels"], [[n // 2, n // 2 - 13, 3, 3]])   # 60-65 cm ahead of the start
+        self.assertEqual(room["voxel_cm"], 5.0)
+        self.assertEqual(room["voxels"], [[n // 2, n // 2 - 13, 7, 3]])   # 60-65 cm ahead of the start
         self.assertEqual(self.m.voxels, {})
+
+    def test_point_cloud_replaces_the_grid_cells(self):
+        self.m.on_message("agent/mission", {"event": "started", "mission": "explore_room"})
+        cloud = {"points": [[0.0, 60, 35], [0.0, 60, 36], [-30.0, 52, 8], [0.0, 40, 1], [90.0, 50, 20],
+                            [0.0, 400, 20], "junk", [None, 50, 20]]}
+        for k in range(3):
+            self.mono.t += 0.6
+            self.yaw()
+            self.m.on_message("sensor/vision/points", cloud)
+            self.depth(90.0, 12.0)                  # the grid is ignored while the cloud is fresh
+        # 60 cm ahead, 35/36 cm high: one voxel; 30 deg right at 52 cm forward = 60 cm away; floor,
+        # sideways beyond 80 deg, too far, junk: left out
+        self.assertEqual(self.m.voxels, {(0, 12, 7): 6, (6, 10, 1): 3})
+        self.mono.t += 5.0                          # no cloud for a while: the grid stands in again
+        self.yaw()
+        self.depth(90.0, 12.0)
+        self.assertEqual(self.m.voxels[(0, 18, 2)], 1)
 
 
 class RoomsTest(unittest.TestCase):

@@ -77,6 +77,22 @@ class EstimatorTest(unittest.TestCase):
         self.assertIsNone(d["columns"][0]["cm"])                    # far wall above the horizon: too high
         self.assertEqual(d["ms"], 3.0)
 
+    def test_points_only_on_request_and_only_what_stands_on_the_floor(self):
+        from unittest import mock
+        est = self.make(scene)
+        mask = np.zeros((64, 64), bool)
+        mask[56:, :] = True
+        frame, geo = np.zeros((300, 300, 3), np.uint8), (lambda w, h: CameraGeometry(w, h))
+        with mock.patch("services.vision.floor.floor_mask", return_value=mask):
+            self.assertNotIn("points", est.estimate(frame, geo, 10.0))
+            d = est.estimate(frame, geo, 10.5, with_points=True)
+        pts = d["points"]
+        # the box in blocks of 2 x 2 pixels, nothing of the floor, nothing of the wall 300 cm away
+        self.assertGreater(len(pts), 40)
+        self.assertTrue(all(abs(b) < 8 and 36 <= cm <= 42 and 3 <= h <= 200 for b, cm, h in pts), pts[:5])
+        # camera 9 cm up, tilted down: the box's front shows 0-8 cm high, the bottom 3 cm count as floor
+        self.assertEqual(sorted({h for _, _, h in pts}), [3, 4, 5, 6, 7, 8])
+
     def test_no_floor_holds_the_last_fit_then_reports_it(self):
         from unittest import mock
         est = self.make(scene, hold_s=2.0)
@@ -207,6 +223,29 @@ class VisionDepthTest(unittest.TestCase):
         self.assertEqual(grids[0]["status"], "ok")
         vision.publish_status()
         self.assertTrue(bus.sent[-1][1]["depth"])
+
+    def test_points_go_out_on_their_own_topic_once_a_second(self):
+        from unittest import mock
+        from services.vision.__main__ import Vision
+        from services.vision.camera import FrameBuffer
+        from services.vision.depth import FakeDepth
+        sent = []
+        bus = mock.Mock()
+        bus.publish.side_effect = lambda topic, payload, *a, **kw: sent.append((topic, payload))
+        vision = Vision(bus, None, FrameBuffer(), lambda: None, {"mode": "off"}, {"enabled": False},
+                        privacy_cfg={"blur_faces": False}, depth_factory=FakeDepth,
+                        depth_cfg={"rate_hz": 4.0, "points_rate_hz": 1.0})
+        vision.load_depth()
+        clock = [100.0]
+        with mock.patch("services.vision.__main__.time.monotonic", side_effect=lambda: clock[0]):
+            for _ in range(8):                                       # 2 s at the grid's 4 Hz
+                vision.publish_depth(None)
+                clock[0] += 0.25
+        grids = [p for t, p in sent if t == "sensor/vision/depth"]
+        clouds = [p for t, p in sent if t == "sensor/vision/points"]
+        self.assertEqual((len(grids), len(clouds)), (8, 2))
+        self.assertTrue(all("points" not in g for g in grids))
+        self.assertTrue(clouds[0]["points"] and all(len(p) == 3 for p in clouds[0]["points"]))
 
     def test_missing_model_is_an_error_not_a_crash(self):
         from services.vision.__main__ import Vision

@@ -38,6 +38,47 @@ def downsample(pcm, factor):
     return out.tobytes()
 
 
+class HighPass:
+    """One-pole high-pass over a stream of 16-bit mono frames (state kept
+    between frames). Cheap USB microphones hum below 100 Hz; that hum is
+    no speech but raises the noise floor the detector compares against.
+    On the robot's mic a 100 Hz cut widened the gap between noise and
+    speech from 14 to 17 dB (2026-12-11)."""
+
+    def __init__(self, cutoff_hz=100.0, rate=SAMPLE_RATE):
+        self.a = 1.0 / (1.0 + 2 * math.pi * cutoff_hz / rate)
+        self._x = 0.0
+        self._y = 0.0
+
+    def filter(self, frame):
+        samples = array.array("h")
+        samples.frombytes(frame)
+        a, x_prev, y = self.a, self._x, self._y
+        for i, x in enumerate(samples):
+            y = a * (y + x - x_prev)
+            x_prev = x
+            samples[i] = max(-32768, min(32767, int(round(y))))
+        self._x, self._y = x_prev, y
+        return samples.tobytes()
+
+
+def fade_edges(pcm, fade_s=0.01, rate=SAMPLE_RATE):
+    """Ramp the first and last fade_s of 16-bit mono PCM from and to zero.
+
+    An utterance is cut out of a running stream, so it starts and ends
+    mid-wave (a jump from silence to e.g. 2500): played back, that is a
+    click at both ends. 10 ms is far shorter than any speech sound.
+    """
+    samples = array.array("h")
+    samples.frombytes(pcm[:len(pcm) - len(pcm) % 2])
+    n = min(int(fade_s * rate), len(samples) // 2)
+    for i in range(n):
+        gain = i / n
+        samples[i] = int(samples[i] * gain)
+        samples[-1 - i] = int(samples[-1 - i] * gain)
+    return samples.tobytes()
+
+
 def to_wav(pcm, rate=SAMPLE_RATE):
     out = io.BytesIO()
     with wave.open(out, "wb") as w:
@@ -56,7 +97,7 @@ class UtteranceDetector:
     than `min_ms` of voiced audio are dropped, longer than `max_ms` are cut.
     """
 
-    def __init__(self, ratio=3.0, min_level=300.0, start_ms=150, end_ms=700, min_ms=400, max_ms=10000,
+    def __init__(self, ratio=2.0, min_level=300.0, start_ms=150, end_ms=700, min_ms=400, max_ms=10000,
                  pre_roll_ms=300):
         self.ratio = ratio
         self.min_level = min_level
@@ -84,10 +125,12 @@ class UtteranceDetector:
         level = self.level = rms(frame)
         voiced = level > self.threshold()
         if self._speech is None:
-            # learn the noise floor while nobody speaks; voiced frames only
-            # nudge it, so a loud room still adapts but speech does not
-            # raise the threshold before it is detected
-            alpha = 0.002 if voiced else 0.05
+            # learn the noise floor while nobody speaks: follow quiet frames
+            # fast, louder ones only slowly (~15 s), so a loud room still
+            # adapts but soft speech below the threshold does not lift the
+            # floor until no speech is detected at all (a quiet USB mic with
+            # ratio 3 found none of 8 "Roboter, steh auf", 2026-12-11)
+            alpha = 0.05 if self.noise is None or level < self.noise else 0.002
             self.noise = level if self.noise is None else (1 - alpha) * self.noise + alpha * level
             self._history.append(frame)
             del self._history[:-max(self.pre_roll, self.start_frames)]

@@ -66,16 +66,30 @@ class UtteranceStore:
         if not self.root or not os.path.isdir(self.root):
             return []
         found = []
-        for day in sorted((d for d in os.listdir(self.root) if DAY.match(d)), reverse=True):
+        try:
+            days = os.listdir(self.root)
+        except PermissionError:
+            raise UtteranceError(503, "the web service may not read %s (it needs the speech "
+                                      "sensor's group, base role)" % self.root) from None
+        for day in sorted((d for d in days if DAY.match(d)), reverse=True):
+            folder = os.path.join(self.root, day)
             try:
-                names = set(os.listdir(os.path.join(self.root, day)))
+                names = set(os.listdir(folder))
             except OSError:
                 continue
             for name in sorted(names, reverse=True):
                 m = NAME.match(name)
-                if m:
+                if m and self._nonempty(os.path.join(folder, name)):
                     found.append(("%s/%s" % (day, m.group(1)), m.group(1) + ".label.json" in names))
         return found
+
+    @staticmethod
+    def _nonempty(path):
+        """False for a WAV cut off by a crash (0 bytes or just a header)."""
+        try:
+            return os.path.getsize(path) > 44
+        except OSError:
+            return False
 
     def list(self, which="all", offset=0, limit=50):
         """One page of utterances plus counts; `which` filters on the label."""

@@ -23,6 +23,12 @@ the nearest point in the image's middle near the horizon is pinned to the
 echo's distance (echo_anchor), weighted like ECHO_WEIGHT of the floor
 pixels, so the fit holds up when little floor is visible.
 
+`points` keeps more of the map for the mapper's 3D room model: per block
+of block x block pixels (a 32 x 32 raster for MiDaS' 256 x 256) the median
+distance and height of the pixels that stand above the floor, with the
+block's own bearing. The vision service publishes it less often, on
+sensor/vision/points, so the 8 x 8 grid stays small.
+
 The math is pure numpy (testable anywhere); the model runs on the Edge TPU
 only, like the detector (no silent CPU fallback).
 """
@@ -36,6 +42,8 @@ from . import floor
 from .inference import DetectorUnavailable, _make_interpreter
 
 TOPIC = "sensor/vision/depth"
+POINTS_TOPIC = "sensor/vision/points"
+POINTS_RASTER = 32                # points per image side (blocks of 8 pixels for MiDaS' 256)
 ECHO_RANGE_CM = (15.0, 150.0)     # ultrasonic readings used to anchor the depth scale
 OUTLIER_ROUNDS = 3                # refits without the floor pixels that do not fit
 ECHO_WEIGHT = 0.3                 # the echo counts like this share of the floor pixels
@@ -211,6 +219,37 @@ def grid(ahead, floor_ahead, rows=8, cols=8, percentile=10, obstacle_ratio=0.85,
     return out
 
 
+def points(ahead, floor_ahead, height, geometry, block=8, max_cm=150.0, min_height_cm=3.0, max_height_cm=200.0,
+           obstacle_ratio=0.85, min_share=0.25):
+    """[[bearing_deg, cm, height_cm]]: one point per block x block pixels where at least min_share of
+    the pixels stand clearly closer than the floor (as in grid), the median of those pixels' forward
+    distance (cm, as grid's cells) and height above the floor. Floor-level points are left out."""
+    h, w = ahead.shape
+    rows, cols = h // block, w // block
+    if not rows or not cols:
+        return []
+    shape = (rows, block, cols, block)
+    a = ahead[:rows * block, :cols * block]
+    f = floor_ahead[:rows * block, :cols * block]
+    hgt = height[:rows * block, :cols * block]
+    with np.errstate(invalid="ignore"):
+        ok = np.isfinite(a) & (a > 0) & (a <= max_cm) & np.isfinite(hgt)
+        hit = ok & (~np.isfinite(f) | (a < obstacle_ratio * f))
+    count = hit.reshape(shape).sum(axis=(1, 3))
+    enough = count >= max(1, int(min_share * block * block))
+    if not enough.any():
+        return []
+    a_hit = np.where(hit, a, np.nan).reshape(shape).transpose(0, 2, 1, 3).reshape(rows, cols, -1)
+    h_hit = np.where(hit, hgt, np.nan).reshape(shape).transpose(0, 2, 1, 3).reshape(rows, cols, -1)
+    out = []
+    for r, c in zip(*np.nonzero(enough)):
+        cm = float(np.nanmedian(a_hit[r, c]))
+        up = float(np.nanmedian(h_hit[r, c]))
+        if min_height_cm <= up <= max_height_cm:
+            out.append([round(geometry.bearing((c + 0.5) * block), 1), round(cm), round(up)])
+    return out
+
+
 def columns(cells, geometry, clearance_cm=25.0):
     """Per grid column: bearing of its centre and the nearest obstacle cell no higher than
     clearance_cm (cm, or None when the column shows nothing in the crawler's way)."""
@@ -283,9 +322,10 @@ class DepthEstimator:
             self._rays = (key, y, floor_z, forward_cm(floor_z, y, geometry))
         return self._rays[1:]
 
-    def estimate(self, rgb, geometry_for, now, echo_cm=None):
+    def estimate(self, rgb, geometry_for, now, echo_cm=None, with_points=False):
         """rgb: lores frame (any size); geometry_for(w, h): CameraGeometry for that size;
-        echo_cm: a fresh ultrasonic distance (straight ahead), used to anchor the scale."""
+        echo_cm: a fresh ultrasonic distance (straight ahead), used to anchor the scale;
+        with_points: also a "points" list (see points()) when the fit is good."""
         frame = resample(rgb, self.model.size)
         geometry = geometry_for(self.model.size, self.model.size)
         pred, ms = self.model.predict(frame)
@@ -317,6 +357,9 @@ class DepthEstimator:
         cells = grid(ahead, floor_ahead, self.rows, self.cols, max_cm=self.max_cm, height=height_cm(z, y, geometry))
         cols = columns(cells, geometry, self.clearance_cm)
         edge = drops(ahead, floor_ahead, self.rows, self.cols, max_cm=self.max_cm)
+        if with_points:
+            payload["points"] = points(ahead, floor_ahead, height_cm(z, y, geometry), geometry,
+                                       block=max(1, ahead.shape[1] // POINTS_RASTER), max_cm=self.max_cm)
         return dict(payload, status="ok",
                     cm=[[c["cm"] for c in row] for row in cells],
                     obstacle=[[c["obstacle"] for c in row] for row in cells],
@@ -336,7 +379,7 @@ class FakeDepth:
         self.rows, self.cols, self.max_cm, self.hfov = rows, cols, max_cm, hfov_deg
         self._t0 = time.monotonic()
 
-    def estimate(self, rgb, geometry_for, now, echo_cm=None):
+    def estimate(self, rgb, geometry_for, now, echo_cm=None, with_points=False):
         t = now - self._t0
         box = int((t / 3) % self.cols)
         cm, obstacle, height = [], [], []
@@ -353,12 +396,17 @@ class FakeDepth:
         step = self.hfov / self.cols
         cols = [{"bearing_deg": round(self.hfov / 2 - (c + 0.5) * step, 1),
                  "cm": round(cm[self.rows - 1][c], 1) if c == box else None} for c in range(self.cols)]
-        return {"frame_ts": time.time(), "rows": self.rows, "cols": self.cols, "max_cm": self.max_cm, "ms": 0.0,
-                "status": "ok", "cm": cm, "obstacle": obstacle, "height_cm": height, "columns": cols,
+        extra = {}
+        if with_points:                   # the wall (10-30 cm high) and the box, a few points each
+            extra["points"] = [[round(self.hfov / 2 - (c + 0.5) * step / 4, 1), 120, z]
+                               for c in range(self.cols * 4) for z in (10, 20, 30)]
+            extra["points"] += [[cols[box]["bearing_deg"], 46, z] for z in (4, 8)]
+        return {**extra, "frame_ts": time.time(), "rows": self.rows, "cols": self.cols, "max_cm": self.max_cm,
+                "ms": 0.0, "status": "ok", "cm": cm, "obstacle": obstacle, "height_cm": height, "columns": cols,
                 "drop": [[None] * self.cols for _ in range(self.rows)], "drop_cm": None, "echo_anchor": False,
                 "fit_rms": 0.05, "fit_age_s": 0.0}
 
 
 __all__ = ["TOPIC", "DetectorUnavailable", "DepthEstimator", "FakeDepth", "TpuDepth", "camera_rays", "columns",
            "drops", "echo_anchor", "fit_scale", "forward_cm", "grid", "height_cm", "metric_depth",
-           "nearest_drop", "resample"]
+           "nearest_drop", "points", "resample", "POINTS_TOPIC"]

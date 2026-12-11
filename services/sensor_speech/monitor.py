@@ -140,12 +140,18 @@ class UtteranceArchive:
                 if not os.path.isdir(folder):
                     os.makedirs(folder, exist_ok=True)
                     os.chmod(folder, DIR_MODE)     # explicit: the umask would drop the group bits
-            for path, data in ((base + ".wav", wav),
-                               (base + ".json", json.dumps(meta, ensure_ascii=False, sort_keys=True).encode("utf-8"))):
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, FILE_MODE)
+            # JSON first, WAV last, each via a temporary name: a crash or
+            # power loss mid-write leaves no empty .wav in the Speech page
+            for path, data in ((base + ".json", json.dumps(meta, ensure_ascii=False, sort_keys=True).encode("utf-8")),
+                               (base + ".wav", wav)):
+                tmp = path + ".part"
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, FILE_MODE)
                 with os.fdopen(fd, "wb") as fh:
                     os.fchmod(fh.fileno(), FILE_MODE)
                     fh.write(data)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                os.replace(tmp, path)
         except OSError as e:
             print("sensor-speech: cannot archive utterance: %s" % e)
             return None

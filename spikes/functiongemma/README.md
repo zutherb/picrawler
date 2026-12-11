@@ -331,7 +331,7 @@ it, so the times are rough):
 | FRESH3 | | 24/35 (7 held back as unsure) |
 
 So the longer prompt costs about 0.2-0.3 s per command here; on the Pi it
-is still to be measured:
+was measured later (below):
 
 ```bash
 PICRAWLER_SRC=<checkout> python bench_brain.py --model picrawler-functiongemma_q8_ekv1536.litertlm \
@@ -349,6 +349,29 @@ until now the robot's grammar had no "steh auf" and no "such die katze".
 Checked with macOS's German voice: "Krabbler, geh in die Küche", "Erkunde
 die ganze Wohnung", "Das hier ist der Flur", "Welche Räume kennst du",
 "Folge mir", "Steh auf" come out right (0.02-0.04 s each).
+
+Wake word in the grammar (2026-12-11): on the robot's real microphone
+"Roboter, steh auf" came out as "steh auf", "vor wackel steh auf" or
+"kurve steh auf" in 5 of 8 tries, and the agent ignores a command without
+its wake word. The wake words were only single entries, so Vosk did not
+expect one at the start of a sentence. `phrase_asr.py grammar` now adds
+every sentence again behind each `--wake-prefix` word (default the agent's
+`roboter krabbler crawler`; the small model knows only "roboter", so
+6,130 -> 12,257 entries). `wake_test.py` on the Pi
+(`results/phrases/wake-prefix-pi.json`): Piper's "Roboter, <command>" for
+the 141 bench and FRESH sentences, mixed with noise recorded on the robot
+(fan running, about -35 dB RMS):
+
+| | old grammar | with wake sentences |
+|---|---|---|
+| real voice, 8x "Roboter, steh auf" | 3/8 | **7/8** (once "geh auf") |
+| speech at -24 dB: wake word found / sentence exact | 124/141, 50/141 | **140/141, 60/141** |
+| speech at -32 dB (near the noise) | 28/141, 1/141 | 89/141, 1/141 |
+| Vosk per utterance on the Pi (recognizer built each time) | 0.15 s | 0.17 s |
+
+"Krabbler" stays a weak wake word for Vosk: it only knows "krabbel" and
+"krabble", which the agent accepts by similarity, and "krabbel" is also a
+command verb, so those forms are not used as prefixes.
 
 ### Round 5b and 5c
 
@@ -405,6 +428,15 @@ nothing else running): load 1.4 s, median 0.49-0.52 s per command (the
 round 5 times above were taken next to a training run). Tool cases: bench
 16/17, FRESH 41/47, FRESH2 23/31, FRESH3 22/35 (8 held back as unsure, 7
 wrong calls run); round 5 int8 had 15/17, 40/47, 21/31, 24/35.
+
+Round 5c on the Pi (2026-12-11, `results/round5c-pi/brain-missions.json`,
+text input, confidence check -0.3, fan fitted, all robot services
+running, unit limits, `../agent/run_fan.sh`): exactly the Mac int8
+scores (bench 16/17, FRESH 41/47, FRESH2 23/31, FRESH3 22/35, same held
+back and wrong calls), load 3.5 s, median **2.0-2.2 s** per command (max
+4.3 s) including the scoring pass and the spoken reply. Rounds 3/4 with the
+check and the seven-tool prompt took ~2.2 s on the hot Pi, so the longer
+mission prompt costs nothing noticeable once the prefix is cached.
 
 Still open: mission + movement sequences.
 

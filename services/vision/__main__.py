@@ -8,7 +8,9 @@ distance per object) and, independent of the mode, the free floor ahead
 (sensor/vision/floor) and how far the floor moved between frames
 (sensor/vision/flow, flow.py: odometry for the mapper). With [depth] on, a
 depth network on the Edge TPU adds an 8 x 8 ToF-like grid
-(sensor/vision/depth, depth.py), and a coarse place descriptor lets the
+(sensor/vision/depth, depth.py) and, once a second ([depth]
+points_rate_hz), a 32 x 32 point cloud from the same map for the mapper's
+3D room (sensor/vision/points), and a coarse place descriptor lets the
 mapper recognize where it is after a restart (sensor/vision/place,
 place.py). Modes: detect, off. pose and imprint are
 planned (docs/target-architecture.md, section 7).
@@ -36,6 +38,7 @@ PLANNED_MODES = ("pose", "imprint")
 STATUS_TOPIC = "sensor/vision/status"
 STATUS_EVERY_S = 2.0
 DEPTH_TOPIC = "sensor/vision/depth"      # depth.TOPIC; depth.py needs numpy, imported on demand
+POINTS_TOPIC = "sensor/vision/points"    # depth.POINTS_TOPIC: the denser cloud for the 3D room
 ECHO_TOPIC = "sensor/ultrasonic/distance"  # anchors the depth scale (depth.echo_anchor)
 ECHO_FRESH_S = 0.4
 
@@ -90,6 +93,10 @@ class Vision:
         self.depth_ms = None
         self.depth_every_s = 1.0 / depth_cfg.get("rate_hz", 2.0)
         self._depth_at = 0.0
+        # the denser point cloud for the mapper's 3D room (sensor/vision/points); 0 = off
+        points_hz = float(depth_cfg.get("points_rate_hz", 1.0))
+        self.points_every_s = 1.0 / points_hz if points_hz > 0 else None
+        self._points_at = 0.0
         self._echo = None                 # (cm, monotonic time) of the last ultrasonic reading
         privacy_cfg = privacy_cfg or {}
         self.face_factory = face_factory
@@ -172,13 +179,19 @@ class Vision:
             return
         self._depth_at = now
         echo = self._echo[0] if self._echo is not None and now - self._echo[1] <= ECHO_FRESH_S else None
+        with_points = self.points_every_s is not None and now - self._points_at >= self.points_every_s
         payload = self.depth.estimate(rgb, lambda w, h: CameraGeometry.from_config(self._geometry_cfg, w, h), now,
-                                      echo_cm=echo)
+                                      echo_cm=echo, with_points=with_points)
+        cloud = payload.pop("points", None)
         self.depth_ms = payload.get("ms")
         if self.depth_ms:
             self.count_inference(self.depth_ms)
         self.depth_error = None
         self.bus.publish(DEPTH_TOPIC, payload)
+        if cloud is not None:
+            self._points_at = now
+            self.bus.publish(POINTS_TOPIC, {"frame_ts": payload.get("frame_ts"), "max_cm": payload.get("max_cm"),
+                                            "points": cloud})
 
     def filter_frame(self, img):
         """Camera thread, every stream frame before encoding."""

@@ -26,6 +26,25 @@ class UtteranceStoreTest(unittest.TestCase):
         with self.assertRaises(UtteranceError):
             self.store.list("mine")
 
+    def test_cut_off_recordings_are_left_out(self):
+        newest = self.store.list("all")["items"][0]["id"]
+        day = newest.split("/")[0]
+        open(os.path.join(self.root, day, "235959-999.wav"), "wb").close()            # power lost mid-write
+        with open(os.path.join(self.root, day, "235959-998.wav.part"), "wb") as fh:
+            fh.write(b"RIFF" + b"\0" * 100)
+        page = self.store.list("all")
+        self.assertEqual(page["total"], 6)
+        self.assertEqual(page["items"][0]["id"], newest)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads everything")
+    def test_unreadable_archive_says_why(self):
+        os.chmod(self.root, 0o000)
+        self.addCleanup(os.chmod, self.root, 0o755)
+        with self.assertRaises(UtteranceError) as e:
+            self.store.list("all")
+        self.assertEqual(e.exception.status, 503)
+        self.assertIn("group", str(e.exception))
+
     def test_label_rules(self):
         utt = self.store.list("unlabeled")["items"][0]["id"]
         with self.assertRaises(UtteranceError):

@@ -1,8 +1,8 @@
 "use strict";
 
 // A simple 3D model of the explored room (map/room): floor tiles for free cells, short walls for
-// obstacle cells the camera saw no height for, and columns of voxels from the depth grid
-// (sensor/vision/depth heights). Drawn with the canvas 2D API, no WebGL: rotate by dragging.
+// obstacle cells the camera saw no height for, and columns of voxels from the camera's depth
+// points (sensor/vision/points, heights above the floor). Drawn with the canvas 2D API, no WebGL: rotate by dragging.
 // Coordinates in cm: x right, y ahead (up on the 2D map), z up; origin = where exploring started.
 
 const Room3D = (() => {

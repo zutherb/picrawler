@@ -105,6 +105,9 @@ class Agent:
                 if self.require_wake_word and self.is_bare_wake_word(text):
                     self._listen_until = self._mono() + self.listen_s
                     self.status()
+                    print("agent: heard the wake word, listening: %r" % text, flush=True)
+                else:
+                    print("agent: ignored, no wake word: %r" % text, flush=True)
                 return
             if self._listen_until is not None:
                 self._listen_until = None
@@ -248,6 +251,9 @@ class Agent:
     # --- outgoing ---
 
     def reply(self, text, request, source, brain, seconds=None):
+        # the journal is where a missing reaction is looked for first
+        print("agent: %s %r -> %s%s: %r" % (source, request, brain,
+                                           "" if seconds is None else " in %.1f s" % seconds, text), flush=True)
         payload = {"text": text, "request": request, "source": source, "brain": brain, "ts": self._wall()}
         if seconds is not None:
             payload["seconds"] = round(seconds, 1)

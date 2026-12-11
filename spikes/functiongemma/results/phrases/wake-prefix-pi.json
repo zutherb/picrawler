@@ -1,0 +1,73 @@
+{
+ "plain -24 dB": {
+  "wake": "124/141",
+  "exact_sentence": "50/141",
+  "median_s": 0.154,
+  "max_s": 0.288,
+  "no_wake": [
+   "wo gute dreh dich zwei schritte nach rechts",
+   "roboter",
+   "wo boden gehen lauf mal so zwei schritte nach vorn",
+   "wo bitte drehe dich ein wenig nach links",
+   "wo gute kannst du dich linksherum drehen",
+   "wo bitte dreh dich um"
+  ]
+ },
+ "wake -24 dB": {
+  "wake": "140/141",
+  "exact_sentence": "60/141",
+  "median_s": 0.171,
+  "max_s": 0.244,
+  "no_wake": [
+   "roboter"
+  ]
+ },
+ "plain -32 dB": {
+  "wake": "28/141",
+  "exact_sentence": "1/141",
+  "median_s": 0.168,
+  "max_s": 0.342,
+  "no_wake": [
+   "zwei schritte nach",
+   "roboter",
+   "roboter",
+   "roboter",
+   "wo",
+   "roboter"
+  ]
+ },
+ "wake -32 dB": {
+  "wake": "89/141",
+  "exact_sentence": "1/141",
+  "median_s": 0.185,
+  "max_s": 0.346,
+  "no_wake": [
+   "roboter",
+   "roboter",
+   "roboter",
+   "roboter",
+   "oben",
+   "roboter"
+  ]
+ },
+ "real recording plain": [
+  "steh auf",
+  "roboter steh auf",
+  "vor wackel steh auf",
+  "steh auf",
+  "roboter auf",
+  "kurve steh auf",
+  "roboter steh auf",
+  "roboter steh auf"
+ ],
+ "real recording wake": [
+  "roboter steh auf",
+  "roboter steh auf",
+  "roboter steh auf",
+  "roboter steh auf",
+  "roboter geh auf",
+  "roboter steh auf",
+  "roboter steh auf",
+  "roboter steh auf"
+ ]
+}

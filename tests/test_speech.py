@@ -16,7 +16,7 @@ from unittest import mock
 
 from services.sensor_speech.__main__ import make_asr
 from services.sensor_speech.asr import AsrError, VoskAsr, WhisperServer, clean, load_words, pad_wav
-from services.sensor_speech.audio import FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, downsample, rms, to_wav
+from services.sensor_speech.audio import FRAME_SAMPLES, SAMPLE_RATE, HighPass, UtteranceDetector, downsample, rms, to_wav
 from services.sensor_speech.monitor import LevelMeter, StallWatchdog, UtteranceArchive, dbfs
 
 
@@ -58,12 +58,43 @@ class DetectorTest(unittest.TestCase):
         d = UtteranceDetector()
         loud_room = frame(900)
         self.assertEqual(self.run_frames(d, [loud_room] * 100), [])
-        self.assertGreater(d.threshold(), 1500)
+        self.assertGreater(d.threshold(), 1.9 * rms(loud_room))
+
+    def test_soft_speech_does_not_lift_the_noise_floor(self):
+        # a quiet microphone: speech only a little above the noise, partly
+        # below the threshold; the floor must stay where the silence is
+        d = UtteranceDetector()
+        quiet, soft, word = frame(300), frame(450), frame(900)
+        frames = [quiet] * 60
+        for _ in range(8):
+            frames += ([soft, word, word, soft, word, word, word, word, word, word, soft, word, word, word, word,
+                        word] * 2) + [quiet] * 40
+        self.assertEqual(len(self.run_frames(d, frames)), 8)
+        self.assertLess(d.noise, rms(quiet) * 1.2)
 
     def test_wav(self):
         data = to_wav(VOICE * 3)
         with wave.open(io.BytesIO(data)) as w:
             self.assertEqual((w.getframerate(), w.getnchannels(), w.getnframes()), (16000, 1, FRAME_SAMPLES * 3))
+
+
+class HighPassTest(unittest.TestCase):
+    def tone(self, hz, n=20, level=8000):
+        return [array.array("h", (int(level * math.sin(2 * math.pi * hz * (k * FRAME_SAMPLES + i) / SAMPLE_RATE))
+                                  for i in range(FRAME_SAMPLES))).tobytes() for k in range(n)]
+
+    def test_hum_is_cut_and_speech_band_passes(self):
+        for hz, low, high in ((30, 0, 0.35), (1000, 0.95, 1.01)):
+            f = HighPass(100)
+            out = [f.filter(frame) for frame in self.tone(hz)]
+            # the last frames, after the filter settled, frame by frame across calls
+            ratio = rms(out[-1]) / rms(self.tone(hz)[-1])
+            self.assertTrue(low <= ratio <= high, (hz, ratio))
+
+    def test_dc_offset_is_removed(self):
+        f = HighPass(100)
+        frames = [f.filter(array.array("h", [3000] * FRAME_SAMPLES).tobytes()) for _ in range(10)]
+        self.assertLess(rms(frames[-1]), 10)
 
 
 class DownsampleTest(unittest.TestCase):
@@ -202,10 +233,14 @@ class VoskTest(unittest.TestCase):
         entries = load_words(os.path.join(os.path.dirname(__file__), "..", "services", "sensor_speech",
                                           "vosk_grammar_de.json"))
         # wake word forms the small model knows, commands and chat questions
-        for entry in ("krabble", "krabbel", "roboter", "schau nach unten", "such den hund", "halt",
+        for word in ("krabble", "krabbel", "roboter"):
+            self.assertIn(word, entries)
+        for entry in ("schau nach unten", "such den hund", "halt",
                       "mach liegestütze", "wie geht es dir", "steh auf", "erkunde die wohnung", "geh in die küche",
                       "das hier ist der flur", "welche räume kennst du", "folge mir", "brich ab"):
             self.assertIn(entry, entries)
+            # and behind the wake word, so Vosk expects "roboter" at the start
+            self.assertIn("roboter " + entry, entries)
         self.assertEqual(len(entries), len(set(entries)))
 
 
@@ -270,6 +305,19 @@ class StallWatchdogTest(unittest.TestCase):
         self.assertEqual(fired, [6])
 
 
+class FadeEdgesTest(unittest.TestCase):
+
+    def test_ends_ramp_to_zero_middle_untouched(self):
+        from services.sensor_speech.audio import fade_edges
+        pcm = array.array("h", [3000] * 1600).tobytes()            # 100 ms at 16 kHz
+        out = array.array("h")
+        out.frombytes(fade_edges(pcm))
+        self.assertEqual((out[0], out[-1]), (0, 0))
+        self.assertTrue(all(a <= b for a, b in zip(out[:160], out[1:161])))   # rising over 10 ms
+        self.assertEqual(set(out[160:-160]), {3000})
+        self.assertEqual(len(fade_edges(b"\x01\x00")), 2)           # tiny input stays intact
+
+
 class UtteranceArchiveTest(unittest.TestCase):
 
     def setUp(self):
@@ -289,6 +337,7 @@ class UtteranceArchiveTest(unittest.TestCase):
         self.assertEqual(os.stat(path).st_mode & 0o777, 0o660)          # the web UI labels and deletes
         self.assertEqual(os.stat(os.path.dirname(path)).st_mode & 0o7777, 0o2770)
         self.assertEqual(os.stat(self.root).st_mode & 0o7777, 0o2770)
+        self.assertEqual(sorted(os.listdir(os.path.dirname(path))), ["193000-250.json", "193000-250.wav"])  # no .part
 
     def test_prune_by_age_then_size(self):
         archive = UtteranceArchive(self.root, keep_days=2, max_mb=0.01, wall=self.wall)

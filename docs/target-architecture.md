@@ -448,6 +448,7 @@ device). The start mode is set in `vision.toml`; switching is done via
 |---|---|---|---|---|
 | `sensor/vision/detections` | vision → | 0 | no | `{"frame_ts": …, "objects": [{"label": "person", "score": 0.87, "box": [x0, y0, x1, y1], "bearing_deg": 12.3, "floor_cm": 85.0}]}` (box normalized to 0–1; bearing positive to the left; floor_cm from the box's bottom edge, null if cut off) |
 | `sensor/vision/floor` | vision → | 0 | no | `{"frame_ts": …, "max_cm": 150, "near_cm": 20.7, "bands": [{"bearing_deg": 25.6, "cm": 61.0 or null}, …]}` (2 Hz, in every mode; null = floor free to max_cm; section 6a) |
+| `sensor/vision/points` | vision → | 0 | no | `{"frame_ts": …, "max_cm": 150, "points": [[bearing_deg, cm, height_cm], …]}` (1 Hz with the depth model: per 8 x 8 pixel block of the depth map the median forward distance and height above the floor of what stands there, floor left out; the mapper's 3D voxels) |
 | `sensor/vision/pose` | vision → | 0 | no | `{"frame_ts": …, "score": 0.7, "keypoints": [[x, y, score], …]}` (17 points, COCO order) |
 | `sensor/vision/status` | vision → | 1 | yes (LWT `offline`) | `{"status": "online", "tpu": true, "mode": "detect", "fps": 18.2, "inference_ms": 9.5, "face_ms": 5.3, "tpu_busy": 61.5, "inferences_hz": 29.0, "blur_faces": true, "faces": 1}` (`tpu_busy`: share of the last status period spent in inference, objects + faces, in %; the Edge TPU has no utilization counter) |
 | `vision/mode` | Arbiter/UI → vision | 1 | never | `{"id": "…", "mode": "pose", "ts": …}` |

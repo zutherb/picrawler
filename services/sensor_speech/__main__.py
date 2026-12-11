@@ -23,7 +23,8 @@ from services.common import config
 from services.common.mqtt import make_bus
 
 from .asr import AsrError, FakeAsr, VoskAsr, WhisperServer, load_words
-from .audio import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, UtteranceDetector, downsample, rms, to_wav
+from .audio import (FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, HighPass, UtteranceDetector, downsample, fade_edges, rms,
+                    to_wav)
 from .monitor import LevelMeter, StallWatchdog, UtteranceArchive, dbfs
 
 TEXT_TOPIC = "sensor/speech/text"
@@ -118,8 +119,11 @@ def main():
     bus = make_bus(cfg, "picrawler-sensor-speech", STATUS_TOPIC, fake=args.fake)
     mic = FakeMicrophone() if args.fake else Microphone(s.get("device_name", ""))
     asr = FakeAsr() if args.fake else make_asr(s)
-    detector = UtteranceDetector(ratio=s.get("vad_ratio", 3.0), min_level=s.get("vad_min_level", 300.0),
+    detector = UtteranceDetector(ratio=s.get("vad_ratio", 2.0), min_level=s.get("vad_min_level", 300.0),
                                  end_ms=s.get("end_ms", 700))
+    # hum below the cutoff is no speech; 0 turns the filter off
+    highpass_hz = s.get("highpass_hz", 100.0)
+    highpass = HighPass(highpass_hz) if highpass_hz else None
     meter = LevelMeter(s.get("level_period_s", 1.0))
     archive = UtteranceArchive(s["record_dir"], s.get("record_keep_days", 30), s.get("record_max_mb", 2048)) \
         if s.get("record_dir") else None
@@ -167,6 +171,8 @@ def main():
     while not stopping.is_set():
         with watchdog.reading():
             frame = mic.read()
+        if highpass:
+            frame = highpass.filter(frame)
         muted = time.monotonic() < muted_until[0]
         if muted:
             # keep the meter going so the level shows the microphone is alive
@@ -181,7 +187,7 @@ def main():
         if pcm is None:
             continue
         started = time.monotonic()
-        wav = to_wav(pcm)
+        wav = to_wav(fade_edges(pcm))     # no click at either end when played back
         try:
             text = asr.transcribe(wav)
             state["error"] = None
@@ -193,6 +199,8 @@ def main():
         meta = {"text": text, "language": s.get("language", "de"),
                 "duration_s": round(len(pcm) / 2 / SAMPLE_RATE, 2),
                 "asr_s": round(time.monotonic() - started, 2), "ts": time.time()}
+        print("sensor-speech: heard %r (%.1f s of audio, %s took %.2f s)" % (text, meta["duration_s"], asr.name,
+                                                                         meta["asr_s"]), flush=True)
         if text:
             bus.publish(TEXT_TOPIC, meta, 1)
         if archive and (text or record_empty):

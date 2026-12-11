@@ -88,6 +88,7 @@ mosquitto_acl:
     - {access: read, topic: "sensor/vision/floor"}
     - {access: read, topic: "sensor/vision/flow"}
     - {access: read, topic: "sensor/vision/depth"}
+    - {access: read, topic: "sensor/vision/points"}
     - {access: read, topic: "sensor/vision/place"}
     - {access: read, topic: "map/local"}
     - {access: read, topic: "state/motion"}
