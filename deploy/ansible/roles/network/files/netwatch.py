@@ -22,6 +22,9 @@ Standard library plus nmcli/iw. Rules:
   spell reloads the brcmfmac driver instead (deeper reset of the chip).
 - Wi-Fi power saving is switched off at start and after every reset: the
   brcmfmac power save is a known cause of drops and missed packets.
+- A button on the robot (services.sensor_hat, long press) creates the
+  request file (--request): without a hotspot the hotspot comes up at once
+  and stays until the next request, which goes back to the known networks.
 The state goes to a JSON file for the OLED and the web UI.
 """
 import argparse
@@ -118,6 +121,24 @@ class Watch:
         self.reset_at = None          # radio reset in this offline spell
         self.resets = 0               # resets in this offline spell without a working connection
         self.unreachable_since = None
+        self.manual = False           # hotspot started by the button: no probing
+
+    def request(self, mode, now):
+        """The button was pressed: 'hotspot_up', 'leave_hotspot' or None.
+
+        A hotspot that came up by itself is kept (no more probing) and the
+        next press leaves it; otherwise the press starts the hotspot.
+        """
+        self.offline_since = self.probing_since = self.reset_at = self.unreachable_since = None
+        self.resets = 0
+        if mode == "hotspot" and self.manual:
+            self.manual = False
+            self.hotspot_since = None
+            self.probing_since = now
+            return "leave_hotspot"
+        self.manual = True
+        self.hotspot_since = now
+        return None if mode == "hotspot" else "hotspot_up"
 
     def _reset(self, now):
         self.reset_at = now
@@ -130,6 +151,7 @@ class Watch:
         gateway_ok: in client mode, whether the gateway answered (None: unknown).
         """
         if mode == "client":
+            self.manual = False
             self.offline_since = self.hotspot_since = self.probing_since = None
             if gateway_ok is False:
                 if self.unreachable_since is None:
@@ -145,6 +167,8 @@ class Watch:
         if mode == "hotspot":
             self.offline_since = self.probing_since = self.reset_at = None
             self.resets = 0
+            if self.manual:
+                return None              # stays until the button is pressed again
             if self.hotspot_since is None:
                 self.hotspot_since = now
             if stations > 0:
@@ -204,6 +228,30 @@ def reload_driver(interface):
     run("nmcli", "device", "connect", interface, timeout=40)
 
 
+def take_request(path):
+    """True once per request file (it is removed)."""
+    try:
+        os.remove(path)
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError as e:
+        print("netwatch: cannot take %s: %s" % (path, e), flush=True)
+        return False
+
+
+def request_dir(path, group):
+    """The request file's directory, writable for `group` (the robot's services)."""
+    import grp
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    try:
+        os.chown(directory, 0, grp.getgrnam(group).gr_gid)
+        os.chmod(directory, 0o770)
+    except (KeyError, OSError) as e:
+        print("netwatch: request directory %s: %s" % (directory, e), flush=True)
+
+
 def write_status(path, status):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -223,7 +271,12 @@ def main():
     parser.add_argument("--retry", type=float, default=600)
 
     parser.add_argument("--stuck", type=float, default=60, help="gateway silent this long while connected: reset")
+    parser.add_argument("--request", help="file the hotspot button creates (toggle the hotspot)")
+    parser.add_argument("--request-group", default="picrawler", help="group that may create the request file")
     args = parser.parse_args()
+    if args.request:
+        request_dir(args.request, args.request_group)
+        take_request(args.request)       # a press from before the start is stale
 
     watch = Watch(boot_grace_s=args.boot_grace, retry_s=args.retry, stuck_s=args.stuck, start=time.monotonic())
     power_save_off(args.interface)
@@ -232,8 +285,16 @@ def main():
         mode = mode_of(state, connection, args.hotspot)
         stations = station_count(args.interface) if mode == "hotspot" else 0
         gateway_ok = reachable(args.interface) if mode == "client" else None
-        action = watch.decide(mode, stations, time.monotonic(), gateway_ok)
-        if action == "reset_radio":
+        if args.request and take_request(args.request):
+            action = watch.request(mode, time.monotonic())
+            print("netwatch: hotspot button pressed", flush=True)
+        else:
+            action = watch.decide(mode, stations, time.monotonic(), gateway_ok)
+        if action == "leave_hotspot":
+            print("netwatch: leaving the hotspot, looking for known Wi-Fi", flush=True)
+            run("nmcli", "connection", "down", args.hotspot)
+            reset_radio(args.interface)
+        elif action == "reset_radio":
             print("netwatch: %s, resetting the radio" % (
                 "gateway silent for %ds" % args.stuck if mode == "client" else "no Wi-Fi"), flush=True)
             reset_radio(args.interface)
@@ -241,7 +302,7 @@ def main():
             print("netwatch: radio reset did not help, reloading the Wi-Fi driver", flush=True)
             reload_driver(args.interface)
         elif action == "hotspot_up":
-            print("netwatch: no known Wi-Fi, starting the hotspot", flush=True)
+            print("netwatch: %s, starting the hotspot" % ("button" if watch.manual else "no known Wi-Fi"), flush=True)
             run("nmcli", "connection", "up", args.hotspot, timeout=40)
         elif action == "probe":
             print("netwatch: hotspot idle, looking for known Wi-Fi", flush=True)
@@ -251,7 +312,7 @@ def main():
             reset_radio(args.interface)
         write_status(args.status, {
             "mode": mode, "connection": connection, "clients": stations,
-            "ip": HOTSPOT_IP if mode == "hotspot" else None, "ts": time.time(),
+            "ip": HOTSPOT_IP if mode == "hotspot" else None, "manual": watch.manual, "ts": time.time(),
         })
         time.sleep(args.interval)
 

@@ -8,6 +8,8 @@ at rate_hz and on every change, sensor/hat/event {"button", "event":
 sensor/hat/status (LWT offline). Reads status, state/motion, state/battery
 and agent/status for the LED (patterns: services/sensor_hat/logic.py).
 Never publishes commands; the arbiter turns a press into a stop.
+A long press of hotspot_button (default "usr") creates hotspot_request,
+which picrawler-netwatch takes as "toggle the Wi-Fi hotspot".
 
 Buttons are polled (50 Hz, a GPIO read each), not interrupt-driven, so
 nothing busy-waits and a missed edge cannot leave a button stuck.
@@ -70,6 +72,16 @@ class FakeHat:
         pass
 
 
+def request_hotspot(path):
+    """Create the request file picrawler-netwatch watches for."""
+    try:
+        with open(path, "w") as f:
+            f.write("%f\n" % time.time())
+        print("sensor-hat: hotspot requested", flush=True)
+    except OSError as e:
+        print("sensor-hat: cannot request the hotspot (%s): %s" % (path, e), flush=True)
+
+
 def main():
     args = config.arg_parser("PiCrawler Robot HAT buttons and LED").parse_args()
     cfg = config.load(args.config)
@@ -80,7 +92,10 @@ def main():
     hat = FakeHat(pins) if args.fake else RealHat(pins, level, sensor_cfg.get("led_pin", "LED"))
 
     bus = make_bus(cfg, "picrawler-sensor-hat", status_topic="sensor/hat/status", fake=args.fake)
-    node = HatNode(bus.publish, buttons, rate_hz=sensor_cfg.get("rate_hz", 5))
+    hotspot_path = sensor_cfg.get("hotspot_request", "/run/picrawler/requests/hotspot")
+    node = HatNode(bus.publish, buttons, rate_hz=sensor_cfg.get("rate_hz", 5),
+                   hotspot_button=sensor_cfg.get("hotspot_button", "usr") or None,
+                   on_hotspot=lambda: request_hotspot(hotspot_path))
     lock = threading.Lock()   # paho delivers on its own thread, tick runs here
 
     def on_message(suffix, payload, retain):

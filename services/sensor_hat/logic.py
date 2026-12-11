@@ -7,6 +7,9 @@ injected publish(suffix, payload, qos, retain).
 
 Buttons are facts (sensor/hat/buttons, sensor/hat/event); what a press
 does is decided elsewhere, e.g. an arbiter rule that stops on "usr == 1".
+One exception needs no MQTT: a long press of the hotspot button calls
+on_hotspot(), which asks picrawler-netwatch for the hotspot (it has to
+work when the Wi-Fi is gone and nothing else reaches the robot).
 
 Without a battery the HAT is unpowered and both button pins read low,
 i.e. "pressed" (this powered the Pi off on every boot). While the body
@@ -77,9 +80,12 @@ class Button:
 
 class HatNode:
 
-    def __init__(self, publish, buttons, rate_hz=5.0, wall=time.time, mono=time.monotonic):
+    def __init__(self, publish, buttons, rate_hz=5.0, wall=time.time, mono=time.monotonic,
+                 hotspot_button=None, on_hotspot=None):
         self.publish = publish              # fn(suffix, payload, qos, retain)
         self.buttons = buttons              # [Button]
+        self.hotspot_button = hotspot_button
+        self.on_hotspot = on_hotspot        # fn(), on a long press of hotspot_button
         self.period = 1.0 / rate_hz
         self._wall = wall
         self._mono = mono
@@ -132,6 +138,8 @@ class HatNode:
                 if held is not None:
                     payload["held_s"] = round(held, 2)
                 self.publish(EVENT_TOPIC, payload, 1, False)
+                if event == "long_press" and button.name == self.hotspot_button and self.on_hotspot:
+                    self.on_hotspot()
         self.pattern = self.choose_pattern()
         state = {b.name: int(b.pressed) for b in self.buttons}
         if state != self._last_state or self._last_sent is None or now - self._last_sent >= self.period:

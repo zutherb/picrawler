@@ -107,6 +107,22 @@ class NodeTest(unittest.TestCase):
         state = self.published(BUTTONS_TOPIC)[-1]
         self.assertEqual((state["usr"], state["rst"], state["powered"]), (0, 1, True))
 
+    def test_long_press_of_the_hotspot_button_requests_the_hotspot(self):
+        t = [0.0]
+        asked = []
+        node = HatNode(lambda *m: None, [Button("usr", debounce_s=0.0, long_press_s=2.0), Button("rst")],
+                       mono=lambda: t[0], wall=lambda: 0.0, hotspot_button="usr", on_hotspot=lambda: asked.append(t[0]))
+        for step in range(40):                       # usr held 4 s, rst held too
+            t[0] = step * 0.1
+            node.tick({"usr": 0, "rst": 0})
+        self.assertEqual(len(asked), 1)              # once per hold
+        node.tick({"usr": 1, "rst": 1})
+        t[0] = 5.0
+        node.tick({"usr": 0, "rst": 1})               # a short press does nothing
+        t[0] = 5.5
+        node.tick({"usr": 1, "rst": 1})
+        self.assertEqual(len(asked), 1)
+
     def test_arbiter_rule_stops_on_usr(self):
         # the rule as in deploy/ansible/roles/picrawler/templates/arbiter.toml.j2
         cmds = []

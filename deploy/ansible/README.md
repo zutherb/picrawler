@@ -93,6 +93,7 @@ sudo systemctl stop picrawler.target
 | `pcie_coral_enabled` | `true` | 4K page kernel + gasket driver for the Coral; `false` keeps only PCIe for the NVMe |
 | `pcie_gasket_version` | fork commit | gasket driver commit, tested with kernel 6.18 |
 | `network_hotspot_enabled` | `true` | hotspot fallback; password in `vault_hotspot_psk` (8-63 characters) |
+| `network_hotspot_request` | `/run/picrawler/requests/hotspot` | holding the HAT's USR button 2 s creates it: hotspot on now, held again: back to the known networks |
 | `network_hotspot_band` / `_channel` | `bg` / `6` | `a` / `36` for 5 GHz (leaves 2.4 GHz to Bluetooth, not every phone supports it) |
 | `network_wifi_networks` | `[]` | optional client networks to add (Imager settings are kept) |
 | `picrawler_splash_dir` | `/usr/local/lib/picrawler` | boot splash script and picture (on the SD card) |

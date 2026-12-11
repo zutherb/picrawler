@@ -6,7 +6,7 @@ Wants=NetworkManager.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 {{ network_script_dir }}/netwatch.py --hotspot {{ network_hotspot_profile }} --interface {{ network_interface }} --status {{ network_status_file }} --boot-grace {{ network_boot_grace_s }} --retry {{ network_retry_s }} --stuck {{ network_stuck_s }}
+ExecStart=/usr/bin/python3 {{ network_script_dir }}/netwatch.py --hotspot {{ network_hotspot_profile }} --interface {{ network_interface }} --status {{ network_status_file }} --boot-grace {{ network_boot_grace_s }} --retry {{ network_retry_s }} --stuck {{ network_stuck_s }} --request {{ network_hotspot_request }} --request-group {{ network_request_group }}
 RuntimeDirectory=picrawler
 RuntimeDirectoryPreserve=yes
 Restart=always

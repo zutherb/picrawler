@@ -117,6 +117,34 @@ class WatchTest(unittest.TestCase):
         with mock.patch.object(self.mod, "run", return_value=(0, dump)):
             self.assertEqual(self.mod.station_count("wlan0"), 2)
 
+    def test_button_starts_and_leaves_the_hotspot(self):
+        w = self.w
+        self.assertIsNone(w.decide("client", 0, 10))
+        self.assertEqual(w.request("client", 11), "hotspot_up")
+        # a manual hotspot never probes, even idle for an hour
+        for t in range(12, 3600, 30):
+            self.assertIsNone(w.decide("hotspot", 0, t))
+        self.assertEqual(w.request("hotspot", 3600), "leave_hotspot")
+        self.assertFalse(w.manual)
+        # back to the automatic rules: no network found within probe_s -> hotspot
+        self.assertIsNone(w.decide("none", 0, 3610))
+        self.assertEqual(w.decide("none", 0, 3641), "hotspot_up")
+
+    def test_button_keeps_an_automatic_hotspot(self):
+        w = self.w
+        self.assertIsNone(w.decide("hotspot", 0, 100))
+        self.assertIsNone(w.request("hotspot", 110))
+        self.assertTrue(w.manual)
+        self.assertIsNone(w.decide("hotspot", 0, 2000))          # no probe after retry_s
+
+    def test_request_file_is_taken_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "hotspot")
+            self.assertFalse(self.mod.take_request(path))
+            open(path, "w").close()
+            self.assertTrue(self.mod.take_request(path))
+            self.assertFalse(self.mod.take_request(path))
+
     def test_status_file_is_written_atomically(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "sub", "network.json")
