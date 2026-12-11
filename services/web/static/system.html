@@ -19,6 +19,16 @@
       <div class="tiles" id="now"></div>
     </section>
 
+    <section class="panel">
+      <div class="row">
+        <h2>Hardware</h2>
+        <span class="muted" id="hw-summary"></span>
+        <button class="push-right" id="hw-check">Check again</button>
+      </div>
+      <p class="muted">Device nodes and the camera list on the Pi, plus live data from the services (battery via the Robot HAT, distance readings, OLED frames). No I2C or GPIO access from the web.</p>
+      <div class="tiles hw" id="hardware"></div>
+    </section>
+
     <section class="panel" id="compass-panel" hidden>
       <div class="row">
         <h2>Compass</h2>

@@ -120,7 +120,9 @@ recButton.addEventListener("click", async () => {
 // --- OLED mirror ---
 
 const oled = document.getElementById("oled");
+// the panel only appears once the display service sends a picture
 function showOled(frame) {
+  document.getElementById("oled-panel").hidden = false;
   PC.drawOled(oled, frame);
   document.getElementById("oled-note").textContent = "mirror, " + PC.time(frame.ts);
 }
@@ -130,7 +132,7 @@ async function loadOled() {
   try {
     showOled(await PC.api("GET", "/api/display"));
   } catch (err) {
-    document.getElementById("oled-note").textContent = "no picture (display service offline or without MQTT)";
+    document.getElementById("oled-panel").hidden = true;
   }
 }
 

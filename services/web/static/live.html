@@ -11,23 +11,43 @@
 <body>
   <main>
     <div class="grid-live">
-      <section class="panel">
-        <div class="row">
-          <h2>Camera</h2>
-          <label class="muted"><input type="checkbox" id="boxes" checked> boxes</label>
-          <label class="muted" id="blur-label"><input type="checkbox" id="blur" checked disabled> blur faces</label>
-          <span class="muted" id="objects"></span>
-          <span class="rec-controls">
-            <span class="rec-indicator hidden" id="rec-indicator"></span>
-            <button class="record admin-only hidden" id="record" title="Record the stream as you see it">● Record</button>
-          </span>
-        </div>
-        <div class="video">
-          <div class="placeholder" id="placeholder">No video. Is the vision service running?</div>
-          <img id="video" alt="Camera stream">
-          <canvas id="overlay"></canvas>
-        </div>
-      </section>
+      <div class="main-col">
+        <section class="panel">
+          <div class="row">
+            <h2>Camera</h2>
+            <label class="muted"><input type="checkbox" id="boxes" checked> boxes</label>
+            <label class="muted" id="blur-label"><input type="checkbox" id="blur" checked disabled> blur faces</label>
+            <span class="muted" id="objects"></span>
+            <span class="rec-controls">
+              <span class="rec-indicator hidden" id="rec-indicator"></span>
+              <button class="record admin-only hidden" id="record" title="Record the stream as you see it">● Record</button>
+            </span>
+          </div>
+          <div class="video">
+            <div class="placeholder" id="placeholder">No video. Is the vision service running?</div>
+            <img id="video" alt="Camera stream">
+            <canvas id="overlay"></canvas>
+          </div>
+        </section>
+        <section class="panel admin-only hidden" id="agent-panel">
+          <div class="row">
+            <h2>Agent</h2>
+            <span class="muted" id="agent-state"></span>
+          </div>
+          <form class="row" id="agent-form">
+            <input id="agent-text" placeholder="e.g. find the cat / walk two steps forward" maxlength="500" autocomplete="off">
+            <button class="primary" type="submit">Send</button>
+          </form>
+          <ul class="feed" id="agent-replies"></ul>
+        </section>
+        <section class="panel">
+          <div class="row">
+            <h2>Status</h2>
+            <button class="push-right" id="stop-sit">Stop and sit down</button>
+          </div>
+          <div class="tiles" id="tiles"></div>
+        </section>
+      </div>
       <div class="side">
         <section class="panel map-panel">
           <div class="row">
@@ -43,13 +63,6 @@
           </div>
           <canvas id="depth" class="depth-grid" width="480" height="270" aria-label="Distance grid from the camera"></canvas>
         </section>
-        <section class="panel" id="oled-panel">
-          <div class="row">
-            <h2>Display</h2>
-            <span class="muted" id="oled-note">waiting for the display…</span>
-          </div>
-          <div class="oled-bezel"><canvas id="oled" width="128" height="64"></canvas></div>
-        </section>
         <section class="panel recent" id="recent" tabindex="0" role="button" aria-label="Show all log entries">
           <div class="row">
             <h2>Recent</h2>
@@ -57,26 +70,15 @@
           </div>
           <ul class="feed compact" id="feed"></ul>
         </section>
+        <section class="panel" id="oled-panel" hidden>
+          <div class="row">
+            <h2>Display</h2>
+            <span class="muted" id="oled-note">waiting for the display…</span>
+          </div>
+          <div class="oled-bezel"><canvas id="oled" width="128" height="64"></canvas></div>
+        </section>
       </div>
     </div>
-    <section class="panel admin-only hidden" id="agent-panel">
-      <div class="row">
-        <h2>Agent</h2>
-        <span class="muted" id="agent-state"></span>
-      </div>
-      <form class="row" id="agent-form">
-        <input id="agent-text" placeholder="e.g. find the cat / walk two steps forward" maxlength="500" autocomplete="off">
-        <button class="primary" type="submit">Send</button>
-      </form>
-      <ul class="feed" id="agent-replies"></ul>
-    </section>
-    <section class="panel">
-      <div class="row">
-        <h2>Status</h2>
-        <button id="stop-sit">Stop and sit down</button>
-      </div>
-      <div class="tiles" id="tiles"></div>
-    </section>
   </main>
 
   <dialog id="log-dialog" class="log-dialog">

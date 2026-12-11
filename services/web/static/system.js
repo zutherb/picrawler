@@ -312,7 +312,36 @@ PC.on("metrics", (s) => {
   renderCharts();
 });
 
+// --- hardware check (device nodes + live data from the services) ---
+
+const HW_ORDER = { bad: 0, warn: 1, unknown: 2, ok: 3 };
+
+async function loadHardware(fresh = false) {
+  let data;
+  try {
+    data = await PC.api("GET", "/api/system/hardware" + (fresh ? "?fresh=1" : ""));
+  } catch (err) {
+    return;
+  }
+  const box = document.getElementById("hardware");
+  box.textContent = "";
+  for (const c of data.components) {
+    box.append(PC.el("div", { class: "tile" }, PC.el("div", { class: "label" }, c.name),
+      PC.el("div", { class: "value" }, PC.el("span", { class: "dot " + (c.status === "unknown" ? "" : c.status) }),
+        c.status === "ok" ? "ok" : c.status === "unknown" ? "unknown" : c.status === "warn" ? "check" : "problem"),
+      PC.el("div", { class: "detail" }, c.detail)));
+  }
+  const worst = data.components.reduce((w, c) => HW_ORDER[c.status] < HW_ORDER[w] ? c.status : w, "ok");
+  const bad = data.components.filter((c) => c.status === "bad" || c.status === "warn").length;
+  document.getElementById("hw-summary").textContent = bad ? `${bad} need attention` : `all ${data.components.length} ok`;
+  document.getElementById("hw-summary").className = "muted hw-" + worst;
+}
+
+document.getElementById("hw-check").addEventListener("click", () => loadHardware(true));
+
 PC.init("system").then(async () => {
+  loadHardware();
+  setInterval(loadHardware, 10000);
   try {
     const data = await PC.api("GET", "/api/metrics");
     period = data.period_s || period;

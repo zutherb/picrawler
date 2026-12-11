@@ -23,10 +23,16 @@ function matches(row) {
   return !p.get("until");   // a fixed end time means "not live"
 }
 
+// Today only the time; older entries get the date too (one less column of
+// repeated "12/11/2026" when most rows are from today).
+function when(ts) {
+  return new Date(ts * 1000).toDateString() === new Date().toDateString() ? PC.time(ts) : PC.dateTime(ts);
+}
+
 function render(row) {
   const score = row.max_score != null ? Number(row.max_score).toFixed(2) : "";
   return PC.el("tr", {},
-    PC.el("td", { class: "num" }, PC.dateTime(row.start)),
+    PC.el("td", { class: "num" }, when(row.start)),
     PC.el("td", { class: "num" }, row.kind === "sighting" ? (row.end ? PC.time(row.end) : "now") : ""),
     PC.el("td", {}, PC.el("strong", {}, row.label), row.kind === "event" ? " " : null,
           row.kind === "event" ? PC.el("span", { class: "tag" }, "event") : null),

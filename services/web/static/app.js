@@ -94,7 +94,8 @@ const PC = {
       <button id="logout">Log out</button>
       <button class="stop" id="stop" title="Stop all motion now">STOP</button>`;
     document.body.prepend(header);
-    header.querySelector(".user").textContent = `${PC.me.user} (${PC.me.role})`;
+    // the role only when it is not already the name ("admin (admin)")
+    header.querySelector(".user").textContent = PC.me.user === PC.me.role ? PC.me.user : `${PC.me.user} (${PC.me.role})`;
     for (const a of header.querySelectorAll("nav a")) {
       if (a.dataset.page === page) a.classList.add("active");
       if (a.classList.contains("admin-only") && PC.me.role !== "admin") a.remove();

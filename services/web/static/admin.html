@@ -12,25 +12,22 @@
   <main>
     <section class="panel">
       <div class="row">
-        <h2>Bluetooth</h2>
-        <button id="scan" class="primary">Search (20 s)</button>
-        <span class="muted" id="bt-note">Put the gamepad or speaker into pairing mode first.</span>
+        <h2>Services</h2>
+        <button id="refresh">Refresh</button>
+        <span class="push-right row">
+          <button class="danger" id="reboot">Reboot</button>
+          <button class="danger" id="poweroff">Shut down</button>
+        </span>
       </div>
-      <table>
-        <thead><tr><th>Device</th><th>Address</th><th>State</th><th>Battery</th><th></th></tr></thead>
-        <tbody id="devices"></tbody>
-      </table>
-    </section>
-
-    <section class="panel">
-      <h2>Gamepad input</h2>
-      <p class="muted">Press buttons to see their names, e.g. for <code>[manual] buttons</code> in arbiter.toml. The robot drives with the left stick, or the D-pad while the stick is centered.</p>
-      <div class="tiles">
-        <div class="tile"><div class="label">Drive x / y</div><div class="value" id="pad-xy">–</div></div>
-        <div class="tile"><div class="label">D-pad</div><div class="value" id="pad-dpad">–</div></div>
-        <div class="tile"><div class="label">Right stick</div><div class="value" id="pad-right">–</div></div>
-        <div class="tile"><div class="label">Pressed</div><div class="value" id="pad-buttons">–</div></div>
-        <div class="tile"><div class="label">Last pressed</div><div class="value" id="pad-last">–</div></div>
+      <p class="muted">Reboot and shut down let the crawler sit down first. The hardware check is on the System page.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Unit</th><th>State</th><th>Memory</th><th>Since</th><th></th></tr></thead>
+        <tbody id="services"></tbody>
+      </table></div>
+      <div class="term hidden" id="journal-card">
+        <div class="term-bar"><span class="d r"></span><span class="d y"></span><span class="d g"></span>
+          <span class="title" id="journal-title">journalctl</span></div>
+        <pre class="journal" id="journal"></pre>
       </div>
     </section>
 
@@ -49,37 +46,31 @@
 
     <section class="panel">
       <div class="row">
-        <h2>Services</h2>
-        <button id="refresh">Refresh</button>
+        <h2>Bluetooth</h2>
+        <button id="scan" class="primary">Search (20 s)</button>
+        <span class="muted" id="bt-note">Put the gamepad or speaker into pairing mode first.</span>
       </div>
-      <table>
-        <thead><tr><th>Unit</th><th>State</th><th>Memory</th><th>Since</th><th></th></tr></thead>
-        <tbody id="services"></tbody>
-      </table>
-      <div class="term hidden" id="journal-card">
-        <div class="term-bar"><span class="d r"></span><span class="d y"></span><span class="d g"></span>
-          <span class="title" id="journal-title">journalctl</span></div>
-        <pre class="journal" id="journal"></pre>
-      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Device</th><th>Address</th><th>State</th><th>Battery</th><th></th></tr></thead>
+        <tbody id="devices"></tbody>
+      </table></div>
     </section>
 
     <section class="panel">
-      <h2>System</h2>
-      <p class="muted">Live from /proc, every 2 s. For history over days see docs (node_exporter).</p>
-      <div class="tiles" id="system"></div>
-      <div class="row hw-head">
-        <h3>Hardware</h3>
-        <span class="muted" id="hw-summary"></span>
-        <button id="hw-check">Check again</button>
-      </div>
-      <p class="muted">Device nodes and the camera list on the Pi, plus live data from the services (battery via the Robot HAT, distance readings, OLED frames). No I2C or GPIO access from the web.</p>
-      <div class="tiles hw" id="hardware"></div>
-      <div class="row">
-        <button class="danger" id="reboot">Reboot</button>
-        <button class="danger" id="poweroff">Shut down</button>
-        <span class="muted">The crawler sits down first.</span>
+      <h2>Gamepad test</h2>
+      <p class="muted">Press buttons to see their names, e.g. for <code>[manual] buttons</code> in arbiter.toml. The robot drives with the left stick, or the D-pad while the stick is centered.</p>
+      <div class="tiles">
+        <div class="tile"><div class="label">Drive x / y</div><div class="value" id="pad-xy">–</div></div>
+        <div class="tile"><div class="label">D-pad</div><div class="value" id="pad-dpad">–</div></div>
+        <div class="tile"><div class="label">Right stick</div><div class="value" id="pad-right">–</div></div>
+        <div class="tile"><div class="label">Pressed</div><div class="value" id="pad-buttons">–</div></div>
+        <div class="tile"><div class="label">Last pressed</div><div class="value" id="pad-last">–</div></div>
       </div>
     </section>
+
+
+
+
   </main>
   <script src="/static/app.js"></script>
   <script src="/static/admin.js"></script>
