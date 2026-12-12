@@ -86,6 +86,38 @@ function meta(item) {
     item.peak_db == null ? null : `peak ${Math.round(item.peak_db)} dBFS`, item.asr].filter(Boolean).join(" · ");
 }
 
+function playTrack(row, mic) {
+  playing = row;
+  audio.src = `${urlFor(row.item)}?mic=${encodeURIComponent(mic)}`;
+  audio.currentTime = 0;
+  audio.play().catch((err) => { if (err.name !== "AbortError") PC.toast("Playback: " + err.message, true); });
+}
+
+// what every microphone heard (several microphones only)
+function candidates(row) {
+  const item = row.item;
+  if (!item.mics || item.mics.length < 2) return null;
+  const truth = item.label && item.label.verdict !== "unclear"
+    ? norm(item.label.verdict === "noise" ? "" : item.label.text) : null;
+  const lines = item.mics.map((m) => {
+    const play = PC.el("button", { class: "small-button", title: `Play the ${m.mic} track` }, "▶ " + m.mic);
+    if ((item.audio || []).includes(m.mic)) play.addEventListener("click", () => playTrack(row, m.mic));
+    else play.disabled = true;
+    const use = PC.el("button", { class: "small-button", title: "Put this transcript into the box" }, "use");
+    use.addEventListener("click", () => { row.input.value = m.text || ""; row.input.focus(); });
+    const right = truth == null ? "" : norm(m.text) === truth ? " ✓" : " ✗";
+    const facts = [m.conf == null ? null : `conf ${m.conf.toFixed(2)}`,
+      m.snr_db == null ? null : `SNR ${Math.round(m.snr_db)} dB`].filter(Boolean).join(" · ");
+    return PC.el("div", { class: "candidate" + (m.mic === item.mic ? " chosen" : "") },
+      play, PC.el("span", {}, m.mic === item.mic ? "★ " : ""),
+      m.text ? PC.el("q", {}, m.text) : PC.el("span", { class: "muted" }, "nothing"),
+      PC.el("span", { class: "muted small" }, facts + right), use);
+  });
+  const head = [item.mode && item.mode !== "auto" ? `forced: ${item.mode}` : "auto",
+    item.agree ? "all agreed" : "they differ"].join(" · ");
+  return PC.el("div", { class: "candidates" }, PC.el("div", { class: "muted small" }, head), ...lines);
+}
+
 function makeRow(item) {
   const row = { item };
   row.play = PC.el("button", { class: "play", title: "Play (Alt+P)" }, "▶");
@@ -111,6 +143,7 @@ function makeRow(item) {
     PC.el("div", { class: "body" },
       PC.el("div", { class: "row" }, PC.el("span", { class: "muted small" }, meta(item)), row.badge),
       recognized,
+      candidates(row) || "",
       row.input,
       PC.el("div", { class: "row" },
         button("✓ Save", "primary", "Transcript is right (as typed) – Enter", () => accept(row)),
@@ -180,4 +213,70 @@ for (const b of document.querySelectorAll("#filters button")) {
   });
 }
 
-PC.init("speech").then(() => load());
+// --- microphones: live levels, auto/forced mode, how each did on the labels ---
+
+let micsTimer = null;
+const pct = (a, b) => (b ? `${a}/${b} (${Math.round(100 * a / b)} %)` : "–");
+const db = (v) => (v == null ? "–" : `${Math.round(v)} dB`);
+
+async function setMode(mode) {
+  try {
+    await PC.api("POST", "/api/speech/microphone", { mode });
+    setTimeout(loadMics, 500);
+  } catch (err) {
+    PC.toast("Microphone: " + err.message, true);
+  }
+}
+
+async function loadMics() {
+  let data;
+  try {
+    data = await PC.api("GET", "/api/speech/mics");
+  } catch (err) {
+    return;
+  }
+  const names = Object.keys(data.microphones || {});
+  const statNames = Object.keys((data.stats && data.stats.mics) || {});
+  const all = [...new Set([...names, ...statNames])];
+  document.getElementById("mics-panel").classList.toggle("hidden", all.length < 2);
+  if (all.length < 2) return;
+  const state = document.getElementById("mics-state");
+  state.textContent = data.sensor === "online" ? `mode: ${data.mode}` : "speech sensor offline";
+  const modes = document.getElementById("mic-mode");
+  modes.textContent = "";
+  for (const mode of ["auto", ...names]) {
+    const b = PC.el("button", { class: mode === data.mode ? "selected" : "" }, mode);
+    b.disabled = data.sensor !== "online";
+    b.addEventListener("click", () => setMode(mode));
+    modes.append(b);
+  }
+  const tbody = document.getElementById("mics-rows");
+  tbody.textContent = "";
+  for (const name of all) {
+    const mic = (data.microphones || {})[name] || {};
+    const level = (data.levels || {})[name] || {};
+    const s = ((data.stats || {}).mics || {})[name] || {};
+    const margin = level.rms_db != null && level.noise_db != null ? level.rms_db - level.noise_db : null;
+    const status = mic.ok === false ? PC.el("span", { class: "tag bad", title: mic.error || "" }, mic.error ? "missing" : "stalled") : "";
+    tbody.append(PC.el("tr", {},
+      PC.el("td", {}, PC.el("strong", {}, name), " ", PC.el("span", { class: "muted small" }, mic.device || ""), " ", status),
+      PC.el("td", { class: "num" }, db(level.rms_db)), PC.el("td", { class: "num" }, db(level.noise_db)),
+      PC.el("td", { class: "num" }, margin == null ? "–" : `${Math.round(margin)} dB`),
+      PC.el("td", { class: "num" }, pct(s.right || 0, s.n || 0)),
+      PC.el("td", { class: "num" }, s.chosen ? `${s.chosen}, right ${s.chosen_right}` : "–"),
+      PC.el("td", { class: "num" }, db(s.mean_snr)),
+      PC.el("td", { class: "num" }, s.mean_conf == null ? "–" : s.mean_conf.toFixed(2))));
+  }
+  const c = (data.stats || {}).choice || {};
+  document.getElementById("mics-summary").textContent = c.n
+    ? `On ${c.n} labeled recordings: auto kept the right text ${pct(c.right, c.n)}; ` +
+      `the best microphone each time would have ${pct(c.oracle, c.n)}. ` +
+      `All microphones agreed ${c.agree} times, ${c.agree_right} of them right.`
+    : "No labeled recordings from several microphones yet.";
+}
+
+PC.init("speech").then(() => {
+  load();
+  loadMics();
+  micsTimer = setInterval(() => { if (!document.hidden) loadMics(); }, 3000);
+});

@@ -114,6 +114,10 @@ class VoskAsr:
         self._grammar = json.dumps(list(words) + ["[unk]"], ensure_ascii=False) if words else None
 
     def transcribe(self, wav):
+        return self.transcribe_scored(wav)[0]
+
+    def transcribe_scored(self, wav):
+        """(text, mean word confidence 0..1 or None if nothing was heard)."""
         from vosk import KaldiRecognizer
         try:
             with wave.open(io.BytesIO(wav)) as w:
@@ -121,9 +125,77 @@ class VoskAsr:
         except (wave.Error, EOFError) as e:
             raise AsrError("bad WAV: %s" % e)
         rec = KaldiRecognizer(self._model, rate, self._grammar) if self._grammar else KaldiRecognizer(self._model, rate)
+        if hasattr(rec, "SetWords"):          # word confidences in the result
+            rec.SetWords(True)
         rec.AcceptWaveform(frames)
-        text = json.loads(rec.FinalResult()).get("text", "")
-        return " ".join(text.replace("[unk]", " ").split())
+        result = json.loads(rec.FinalResult())
+        return " ".join(result.get("text", "").replace("[unk]", " ").split()), word_confidence(result)
+
+
+def word_confidence(result):
+    """Mean confidence of the recognized words in a Vosk result ([unk] counts
+    as 0: an unknown word is no evidence for the sentence), None without words."""
+    words = [w for w in result.get("result") or [] if isinstance(w, dict)]
+    if not words:
+        return None
+    return round(sum(0.0 if w.get("word") == "[unk]" else float(w.get("conf", 0.0)) for w in words) / len(words), 3)
+
+
+def transcribe_scored(asr, wav):
+    """(text, confidence or None) from any recognizer."""
+    scored = getattr(asr, "transcribe_scored", None)
+    return scored(wav) if scored else (asr.transcribe(wav), None)
+
+
+class LanguageAsr:
+    """The recognizer of the current language, switched at run time.
+
+    settings: [sensor] (the preset language's values); languages: {"en":
+    {vosk_model, vosk_words, whisper_prompt}, ...} overriding them per
+    language; factory(settings) builds a recognizer. request() may be called
+    from the network thread, apply() runs in the audio loop between
+    utterances (loading a Vosk model takes a moment)."""
+
+    def __init__(self, settings, languages, factory):
+        self.settings = dict(settings)
+        self.languages = dict(languages or {})
+        self.factory = factory
+        self.language = self.settings.get("language", "de")
+        self._wanted = None
+        self.asr = factory(self.for_language(self.language))
+
+    @property
+    def name(self):
+        return self.asr.name
+
+    def available(self):
+        return sorted(set(self.languages) | {self.settings.get("language", "de")})
+
+    def for_language(self, language):
+        return dict(self.settings, **self.languages.get(language, {}), language=language)
+
+    def request(self, language):
+        if language in self.available():
+            self._wanted = language
+
+    def apply(self):
+        """Switch if a language was requested; True if it changed."""
+        wanted, self._wanted = self._wanted, None
+        if wanted is None or wanted == self.language:
+            return False
+        try:
+            self.asr = self.factory(self.for_language(wanted))
+        except Exception as e:  # a missing model must not stop the microphone
+            print("sensor-speech: cannot switch to %s: %s" % (wanted, e), flush=True)
+            return False
+        self.language = wanted
+        return True
+
+    def transcribe(self, wav):
+        return self.asr.transcribe(wav)
+
+    def transcribe_scored(self, wav):
+        return transcribe_scored(self.asr, wav)
 
 
 def clean(text):

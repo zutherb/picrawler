@@ -15,7 +15,7 @@ import time
 import urllib.error
 import urllib.request
 
-from .missions import LABELS_DE, spoken_label, texts
+from .missions import LABELS_DE, spoken_label, spoken_texts, texts
 from .tools import ALL_SCHEMAS, label_of, schemas_for
 
 SYSTEM_PROMPT = (
@@ -280,9 +280,13 @@ def roomish(word):
     return word in ROOM_WORDS or word.endswith(("zimmer", "raum", "küche", "room"))
 
 
+# results whose label is a detected object, not a room name
+OBJECT_KEYS = {"search_object_started", "follow_started"}
+
+
 def say_result(result, language):
     """An English tool result (TEXTS["en"]) in `language`, or None if it has no entry."""
-    english, spoken = texts("en"), texts(language)
+    english, spoken = texts("en"), spoken_texts(language)
     for key, value in english.items():
         if isinstance(value, str) and "%" not in value and result == value and key in spoken:
             return spoken[key]
@@ -291,7 +295,7 @@ def say_result(result, language):
 
 def translate(result, language):
     """An English tool result as the spoken text of the same TEXTS entry, or None."""
-    english, spoken = texts("en"), texts(language)
+    english, spoken = texts("en"), spoken_texts(language)
     templates = sorted(((k, v) for k, v in english.items() if isinstance(v, str)), key=lambda kv: -len(kv[1]))
     for key, template in templates:                    # the longest first: "rooms_known_here" before "rooms_known"
         if "%(" not in template or key not in spoken:
@@ -303,8 +307,8 @@ def translate(result, language):
             values = m.groupdict()
             if "rooms" in values:
                 values["rooms"] = values["rooms"].replace(" and ", " %s " % spoken["and"])
-            if "label" in values and language == "de":
-                values["label"] = spoken_label(values["label"], language)   # "cat" -> "eine Katze"
+            if "label" in values and (language == "de" or key in OBJECT_KEYS):
+                values["label"] = spoken_label(values["label"], language)   # "cat" -> "eine Katze", "a cat"
             try:
                 return spoken[key] % values
             except (KeyError, TypeError, ValueError):

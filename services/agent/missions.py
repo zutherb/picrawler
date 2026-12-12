@@ -202,8 +202,43 @@ LABELS_DE = {"person": "eine Person", "cat": "eine Katze", "dog": "einen Hund", 
              "dining table": "einen Tisch", "laptop": "einen Laptop", "backpack": "einen Rucksack"}
 
 
+# English results that are tool output, not speech ("Started mission patrol."):
+# what the robot says instead when it speaks English (FunctionGemma's fixed
+# replies, the keyword brain). Keys as in TEXTS.
+SPOKEN_EN = {
+    "scan_surroundings_started": "I'm looking around.",
+    "search_object_started": "I'm searching for %(label)s.",
+    "patrol_started": "I'm doing a round.",
+    "follow_started": "I'm keeping an eye on %(label)s and following it.",
+    "follow_started_person": "I'm following you.",
+    "come_here_started": "Coming.",
+    "calibrate_step_started": "I'm measuring my step length. Please don't disturb me.",
+    "explore_room_started": "I'm exploring the room.",
+    "explore_named_started": "I'm exploring the %(label)s.",
+    "explore_home_started": "I'm exploring the whole home.",
+    "go_to_room_started": "On my way to the %(label)s.",
+    "go_room_unknown": "I don't know a room called %(room)s yet.",
+    "room_named": "Got it, this is the %(room)s.",
+    "room_not_named": "I don't know where I am on the map yet, so I couldn't name the room.",
+    "rooms_known": "I know these rooms: %(rooms)s.",
+    "rooms_known_here": "I know these rooms: %(rooms)s. We're in the %(room)s.",
+    "rooms_none": "I don't know any rooms yet.",
+    "refused_battery": "My battery is too low for that.",
+    "refused_offline": "I can't do that right now, my body isn't responding.",
+    "cancelled": "Okay, I've stopped.",
+    "no_mission": "I'm not doing anything right now.",
+}
+
+
 def texts(language):
     return TEXTS.get(language, TEXTS["en"])
+
+
+def spoken_texts(language):
+    """TEXTS as spoken: English with SPOKEN_EN for the tool-output entries."""
+    if language == "de":
+        return TEXTS["de"]
+    return {**TEXTS["en"], **SPOKEN_EN}
 
 
 def spoken_label(label, language):
@@ -802,6 +837,7 @@ class MissionRunner:
         self.forget = forget or (lambda cmd_id: None)
         self.on_change = on_change or (lambda: None)
         self.on_event = on_event or (lambda event: None)
+        self.language = language
         self.t = texts(language)
         self.speed = speed
         self.min_battery_percent = min_battery_percent
@@ -816,6 +852,12 @@ class MissionRunner:
         self._now = 0.0                        # the latest time seen, for durations on cancel()
         self._reset()
         self.last_result = None                # (name, MissionStatus, reason) of the last finished mission
+
+    def set_language(self, language):
+        """Texts of the runner's own outcomes (battery, timeout, ...); a running
+        mission keeps the language it was started in."""
+        self.language = language
+        self.t = texts(language)
 
     def _reset(self):
         self.mission = None

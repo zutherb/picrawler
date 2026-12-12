@@ -74,8 +74,13 @@ SHORT_DOCS = {
 
 
 def short(tools):
+    """The tools FunctionGemma knows, with their short docs. Tools only the
+    larger brains get (capture_frame: an image result) are left out, as in
+    services/agent/functiongemma.DECLARATIONS."""
     out = []
     for fn in tools:
+        if fn.__name__ not in SHORT_DOCS:
+            continue
         @functools.wraps(fn)
         def wrapper(*args, _fn=fn, **kwargs):
             return _fn(*args, **kwargs)

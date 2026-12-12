@@ -52,6 +52,8 @@ ACL = {
         (WRITE, "agent/ask"),
         (WRITE, "remote/state"),
         (WRITE, "map/scan"),
+        (WRITE, "config/language"),      # de/en switch, retained; read by agent, speech, voice
+        (WRITE, "config/microphone"),    # speech: auto or one forced microphone, retained
     ],
     # asks the arbiter for movement (agent/goal) and may always stop
     "agent": [
@@ -66,6 +68,7 @@ ACL = {
         (READ, "map/frontier"),          # explore_room: where to go next
         (READ, "map/route"),             # go_to_room: the way there
         (READ, "map/rooms"),             # which rooms the map knows
+        (READ, "config/language"),       # model and replies of the language chosen in the web UI
         (WRITE, "cmd/stop"),
         (WRITE, "agent/#"),
     ],
@@ -96,6 +99,7 @@ ACL = {
     ],
     "voice": [
         (READ, "agent/reply"),
+        (READ, "config/language"),       # Piper voice of the language
         (WRITE, "voice/#"),
     ],
     "display": [
@@ -144,7 +148,7 @@ ACL = {
 # Extra rights for single sensors, on top of their own subtree.
 SENSOR_EXTRA = {
     "vision": [(READ, "vision/mode"), (READ, "vision/privacy"), (READ, "sensor/ultrasonic/distance")],
-    "speech": [(READ, "voice/speaking")],
+    "speech": [(READ, "voice/speaking"), (READ, "config/language"), (READ, "config/microphone")],
     # the Robot HAT's LED shows the robot's state
     "hat": [(READ, "status"), (READ, "state/motion"), (READ, "state/battery"), (READ, "agent/status")],
 }

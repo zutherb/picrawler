@@ -1,0 +1,135 @@
+import array
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+from services.sensor_speech.audio import FRAME_SAMPLES, UtteranceDetector
+from services.sensor_speech.mics import Candidate, MicSet, MultiDetector, configured_microphones, pick
+from services.sensor_speech.monitor import UtteranceArchive
+from services.web.utterances import UtteranceStore
+
+
+def frame(amplitude):
+    return array.array("h", [amplitude if i % 2 else -amplitude for i in range(FRAME_SAMPLES)]).tobytes()
+
+
+QUIET, LOUD = frame(50), frame(5000)
+# 1 s quiet, 1 s speech, 1 s quiet
+SCRIPT = [QUIET] * 33 + [LOUD] * 33 + [QUIET] * 33
+
+
+class MultiDetectorTest(unittest.TestCase):
+
+    def test_one_microphone_cuts_like_the_single_detector(self):
+        single, multi = UtteranceDetector(), MultiDetector(["mic"])
+        a = [single.feed(f) for f in SCRIPT]
+        b = [multi.feed({"mic": f}) for f in SCRIPT]
+        self.assertEqual([x for x in a if x], [x["mic"] for x in b if x])
+        self.assertEqual(len([x for x in a if x]), 1)
+
+    def test_the_louder_microphone_opens_the_window_for_both(self):
+        det = MultiDetector(["usb", "hat"])
+        out = [det.feed({"usb": f, "hat": QUIET}) for f in SCRIPT]
+        cut = [x for x in out if x]
+        self.assertEqual(len(cut), 1)
+        self.assertEqual(len(cut[0]["usb"]), len(cut[0]["hat"]))        # same time window
+        self.assertGreater(det.last_snr["usb"], det.last_snr["hat"] + 20)
+
+
+class PickTest(unittest.TestCase):
+
+    def test_confidence_then_snr(self):
+        usb = Candidate("usb", "steh auf", 0.9, 10.0)
+        hat = Candidate("hat", "geh auf", 0.6, 20.0)
+        self.assertEqual(pick([usb, hat]), (usb, False))
+        close = Candidate("hat", "steh auf", 0.88, 20.0)               # within CONF_TIE: SNR decides
+        self.assertEqual(pick([usb, close]), (close, True))
+        self.assertEqual(pick([Candidate("usb", "", None, 30.0), hat])[0], hat)   # words beat silence
+        whisper = [Candidate("usb", "a", None, 5.0), Candidate("hat", "b", None, 9.0)]
+        self.assertEqual(pick(whisper)[0].mic, "hat")
+
+    def test_forced_microphone(self):
+        usb, hat = Candidate("usb", "steh auf", 0.9, 10.0), Candidate("hat", "", None, 3.0)
+        self.assertEqual(pick([usb, hat], "hat")[0], hat)
+        self.assertEqual(pick([usb, hat], "gone")[0], usb)
+
+
+class MicSetTest(unittest.TestCase):
+
+    def test_missing_second_microphone_is_left_out(self):
+        class Mic:
+            def __init__(self, index):
+                self.index, self.name = index, "dev%d" % index
+
+            def read(self):
+                return QUIET
+
+            def close(self):
+                pass
+
+        def opener(device, taken):
+            if device == "fusion":
+                raise RuntimeError("no input device matching 'fusion'")
+            return Mic(len(taken))
+
+        mics = MicSet([{"name": "usb", "device": ""}, {"name": "hat", "device": "fusion"}], opener)
+        self.assertEqual((mics.order, list(mics.missing)), (["usb"], ["hat"]))
+        self.assertEqual(set(mics.read()), {"usb"})
+        self.assertFalse(mics.status()["hat"]["ok"])
+        mics.close()
+        with self.assertRaises(RuntimeError):
+            MicSet([{"name": "hat", "device": "fusion"}], opener)
+
+    def test_configuration(self):
+        self.assertEqual(configured_microphones({"device_name": "USB"}), [{"name": "mic", "device": "USB"}])
+        self.assertEqual(configured_microphones({"microphones": [{"name": "USB", "device": "x"}]}),
+                         [{"name": "usb", "device": "x"}])
+        with self.assertRaises(ValueError):
+            configured_microphones({"microphones": [{"name": "a"}, {"name": "a"}]})
+
+
+class TracksAndStatsTest(unittest.TestCase):
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def record(self, ts, mics, chosen, label=None):
+        archive = UtteranceArchive(self.root)
+        wav = b"RIFF" + b"\0" * 100
+        meta = {"text": dict((m, t) for m, t, _ in mics)[chosen], "mic": chosen, "ts": ts,
+                "agree": len({t for _, t, _ in mics if t}) == 1,
+                "mics": [{"mic": m, "text": t, "conf": c, "snr_db": 10.0} for m, t, c in mics]}
+        path = archive.save(wav, meta, extra={m: wav for m, _, _ in mics})
+        if label:
+            with open(path[:-4] + ".label.json", "w") as fh:
+                json.dump(label, fh)
+        return path
+
+    def test_tracks_are_kept_listed_and_deleted(self):
+        path = self.record(1796754817.0, [("usb", "steh auf", 0.9), ("hat", "geh auf", 0.5)], "usb")
+        self.assertTrue(os.path.isfile(path[:-4] + ".hat.wav"))
+        store = UtteranceStore(self.root)
+        item = store.list("all")["items"][0]
+        self.assertEqual((item["mic"], item["audio"]), ("usb", ["usb", "hat"]))
+        self.assertTrue(store.wav_path(item["id"], "hat").endswith(".hat.wav"))
+        from services.web.utterances import UtteranceError
+        with self.assertRaises(UtteranceError):
+            store.wav_path(item["id"], "../x")
+        store.delete(item["id"])
+        self.assertEqual(os.listdir(os.path.dirname(path)) if os.path.isdir(os.path.dirname(path)) else [], [])
+
+    def test_stats_against_labels(self):
+        ok = {"verdict": "ok", "text": "steh auf"}
+        self.record(1796754817.0, [("usb", "steh auf", 0.9), ("hat", "geh auf", 0.5)], "usb", ok)
+        self.record(1796754818.0, [("usb", "geh auf", 0.7), ("hat", "steh auf", 0.6)], "usb",
+                    {"verdict": "fixed", "text": "Steh auf!"})
+        self.record(1796754819.0, [("usb", "", None), ("hat", "", None)], "usb", {"verdict": "noise", "text": ""})
+        self.record(1796754820.0, [("usb", "x", 0.9), ("hat", "y", 0.5)], "usb", {"verdict": "unclear", "text": ""})
+        stats = UtteranceStore(self.root).mic_stats()
+        self.assertEqual(stats["choice"], {"n": 3, "right": 2, "oracle": 3, "agree": 0, "agree_right": 0})
+        self.assertEqual((stats["mics"]["usb"]["right"], stats["mics"]["hat"]["right"]), (2, 2))
+        self.assertEqual((stats["mics"]["usb"]["chosen"], stats["mics"]["usb"]["chosen_right"]), (3, 2))
+        self.assertEqual(stats["mics"]["usb"]["mean_conf"], 0.8)

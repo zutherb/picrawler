@@ -1,7 +1,10 @@
 """Archived utterances of the speech sensor, for listening and labelling.
 
 The speech sensor writes <root>/<YYYY-MM-DD>/<HHMMSS-mmm>.wav + .json
-(services/sensor_speech/monitor.py, with record_dir set). This page adds
+(services/sensor_speech/monitor.py, with record_dir set); with several
+microphones also <HHMMSS-mmm>.<mic>.wav per microphone, and the JSON lists
+what each one heard ("mics": [{mic, text, conf, snr_db}], "mic": the one
+chosen). mic_stats() compares them against the labels. This page adds
 <HHMMSS-mmm>.label.json with what was really said:
 
     {"verdict": "ok" | "fixed" | "noise" | "unclear", "text", "user", "ts"}
@@ -23,10 +26,16 @@ import zipfile
 ID = re.compile(r"^(\d{4}-\d{2}-\d{2})/(\d{6}-\d{3})$")
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 NAME = re.compile(r"^(\d{6}-\d{3})\.wav$")
+MIC = re.compile(r"^[a-z0-9_-]{1,16}$")
 VERDICTS = ("ok", "fixed", "noise", "unclear")
 FILTERS = ("all", "unlabeled", "labeled")
 MAX_TEXT = 500
 FILE_MODE = 0o660
+
+
+def norm(text):
+    """Words only, lower case: how transcripts and labels are compared."""
+    return " ".join(re.findall(r"[\w']+", str(text or "").lower()))
 
 
 class UtteranceError(Exception):
@@ -111,13 +120,20 @@ class UtteranceStore:
             size = os.path.getsize(base + ".wav")
         except OSError:
             size = None
-        keys = ("text", "asr", "language", "duration_s", "asr_s", "ts", "peak_db", "noise_db")
+        keys = ("text", "asr", "language", "duration_s", "asr_s", "ts", "peak_db", "noise_db", "mic", "mode", "agree")
         item = {k: meta.get(k) for k in keys}
+        mics = meta.get("mics") if isinstance(meta.get("mics"), list) else []
+        item["mics"] = [{k: m.get(k) for k in ("mic", "text", "conf", "snr_db")} for m in mics if isinstance(m, dict)]
+        item["audio"] = [m["mic"] for m in item["mics"]
+                         if isinstance(m["mic"], str) and MIC.match(m["mic"]) and os.path.isfile("%s.%s.wav" % (base, m["mic"]))]
         item.update(id=utt_id, size=size, label=read_json(base + ".label.json"))
         return item
 
-    def wav_path(self, utt_id):
-        path = self._base(utt_id) + ".wav"
+    def wav_path(self, utt_id, mic=None):
+        """The chosen recording, or with `mic` that microphone's track."""
+        if mic is not None and not MIC.match(mic):
+            raise UtteranceError(404, "no such microphone")
+        path = self._base(utt_id) + (".%s.wav" % mic if mic else ".wav")
         if not os.path.isfile(path):
             raise UtteranceError(404, "no such utterance")
         return path
@@ -159,7 +175,10 @@ class UtteranceStore:
         base = self._base(utt_id)
         if not os.path.isfile(base + ".wav"):
             raise UtteranceError(404, "no such utterance")
-        for ext in (".wav", ".json", ".label.json"):
+        folder, stem = os.path.split(base)
+        tracks = [name[len(stem):] for name in os.listdir(folder)
+                  if name.startswith(stem + ".") and name.endswith(".wav") and name.count(".") == 2]
+        for ext in [".wav", ".json", ".label.json"] + tracks:
             try:
                 os.remove(base + ext)
             except FileNotFoundError:
@@ -172,6 +191,44 @@ class UtteranceStore:
                 os.rmdir(folder)
         except OSError:
             pass
+
+    def mic_stats(self):
+        """How each microphone and the automatic choice did on the labeled
+        utterances that have several tracks. A track counts as right when its
+        words equal the label's (noise: when it heard nothing); unclear ones
+        are left out. oracle: at least one microphone was right."""
+        mics, policy = {}, {"n": 0, "right": 0, "oracle": 0, "agree": 0, "agree_right": 0}
+        for utt_id, labeled in self._ids():
+            if not labeled:
+                continue
+            item = self.get(utt_id)
+            label = item["label"] or {}
+            if len(item["mics"]) < 2 or label.get("verdict") not in ("ok", "fixed", "noise"):
+                continue
+            truth = "" if label["verdict"] == "noise" else norm(label.get("text") or item.get("text"))
+            right = {m["mic"]: norm(m["text"]) == truth for m in item["mics"]}
+            for m in item["mics"]:
+                s = mics.setdefault(m["mic"], {"n": 0, "right": 0, "chosen": 0, "chosen_right": 0,
+                                               "snr": [], "conf": []})
+                s["n"] += 1
+                s["right"] += right[m["mic"]]
+                if m["mic"] == item.get("mic"):
+                    s["chosen"] += 1
+                    s["chosen_right"] += right[m["mic"]]
+                for key, value in (("snr", m.get("snr_db")), ("conf", m.get("conf"))):
+                    if isinstance(value, (int, float)):
+                        s[key].append(value)
+            policy["n"] += 1
+            policy["right"] += right.get(item.get("mic"), False)
+            policy["oracle"] += any(right.values())
+            if item.get("agree"):
+                policy["agree"] += 1
+                policy["agree_right"] += right.get(item.get("mic"), False)
+        for s in mics.values():
+            for key in ("snr", "conf"):
+                values = s.pop(key)
+                s["mean_" + key] = round(sum(values) / len(values), 2) if values else None
+        return {"mics": mics, "choice": policy}
 
     def export(self, fileobj):
         """ZIP of every labelled utterance: <id>.wav plus manifest.jsonl
@@ -189,7 +246,12 @@ class UtteranceStore:
                     continue
                 audio = utt_id + ".wav"
                 zf.write(self._base(utt_id) + ".wav", audio, compress_type=zipfile.ZIP_STORED)
+                tracks = {}
+                for mic in item["audio"]:
+                    tracks[mic] = "%s.%s.wav" % (utt_id, mic)
+                    zf.write(self.wav_path(utt_id, mic), tracks[mic], compress_type=zipfile.ZIP_STORED)
                 lines.append(json.dumps({"audio": audio, "text": label.get("text", ""), "verdict": label["verdict"],
+                                         "mic": item.get("mic"), "tracks": tracks, "mics": item["mics"],
                                          "asr_text": item.get("text"), "asr": item.get("asr"),
                                          "language": item.get("language"), "duration_s": item.get("duration_s"),
                                          "ts": item.get("ts")}, ensure_ascii=False))
@@ -207,6 +269,9 @@ def make_demo(root, wall=time.time):
     phrases = [("krabbler steh auf", None), ("krabbler geh zwei schritte vor", None), ("hallo zusammen", None),
                ("krabbler wink mal", {"verdict": "ok", "text": "krabbler wink mal"}),
                ("", None), ("krabbler such die katze", {"verdict": "fixed", "text": "krabbler such die tasse"})]
+    # what the second microphone ("hat") heard, for the two-microphone view
+    other = {0: ("krabbler steh auf", 0.92, 0.95, 18.0, 12.5), 1: ("krabbler geh drei schritte vor", 0.81, 0.64, 14.0, 6.0),
+             3: ("roboter wink", 0.88, 0.71, 16.5, 9.0), 5: ("krabbler such die tasse", 0.62, 0.9, 8.5, 15.0)}
     now = wall()
     for i, (text, label) in enumerate(phrases):
         ts = now - 3600 * i - 17.25
@@ -222,11 +287,22 @@ def make_demo(root, wall=time.time):
             w.setsampwidth(2)
             w.setframerate(16000)
             w.writeframes(samples.tobytes())
+        meta = {"text": text, "asr": "fake", "language": "de", "duration_s": round(len(samples) / 16000, 2),
+                "asr_s": 0.2, "ts": ts, "peak_db": -21.0, "noise_db": -60.0}
+        if i in other:
+            hat_text, usb_conf, hat_conf, usb_snr, hat_snr = other[i]
+            mics = [{"mic": "usb", "text": text, "conf": usb_conf, "snr_db": usb_snr},
+                    {"mic": "hat", "text": hat_text, "conf": hat_conf, "snr_db": hat_snr}]
+            chosen = max(mics, key=lambda m: m["conf"])
+            meta.update(mics=mics, mic=chosen["mic"], text=chosen["text"], mode="auto",
+                        agree=norm(text) == norm(hat_text))
+            for m in mics:
+                with open("%s.%s.wav" % (base, m["mic"]), "wb") as fh:
+                    fh.write(out.getvalue())
         with open(base + ".wav", "wb") as fh:
             fh.write(out.getvalue())
         with open(base + ".json", "w", encoding="utf-8") as fh:
-            json.dump({"text": text, "asr": "fake", "language": "de", "duration_s": round(len(samples) / 16000, 2),
-                       "asr_s": 0.2, "ts": ts, "peak_db": -21.0, "noise_db": -60.0}, fh)
+            json.dump(meta, fh)
         if label:
             with open(base + ".label.json", "w", encoding="utf-8") as fh:
                 json.dump(dict(label, user="demo", ts=ts + 60), fh)

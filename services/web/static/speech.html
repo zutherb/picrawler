@@ -10,6 +10,28 @@
 </head>
 <body>
   <main>
+    <section class="panel hidden" id="mics-panel">
+      <div class="row">
+        <h2>Microphones</h2>
+        <span class="muted" id="mics-state"></span>
+        <span class="row speech-filters" id="mic-mode" title="auto: the speech sensor keeps, per utterance, what the most confident microphone heard; a microphone forces it (to compare)"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="mic-table">
+          <thead><tr><th>Microphone</th><th>Level now</th><th>Noise</th><th>Margin</th>
+            <th title="labeled recordings where this microphone heard exactly the label's words">Right (labeled)</th>
+            <th title="how often auto took this microphone, and how often that was right">Chosen</th>
+            <th>Mean SNR</th><th>Mean confidence</th></tr></thead>
+          <tbody id="mics-rows"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="mics-summary"></p>
+      <p class="muted small">
+        Label recordings below: then this table shows which microphone hears better and whether auto picks well.
+        Margin = level minus noise floor; speech needs about 10 dB. Each recording below lists what every microphone heard,
+        ▶ plays that microphone's track, ★ marks the one auto kept.
+      </p>
+    </section>
     <section class="panel">
       <div class="row">
         <h2>Speech</h2>

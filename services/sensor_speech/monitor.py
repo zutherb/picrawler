@@ -129,8 +129,10 @@ class UtteranceArchive:
         self.clock = clock
         self._last_prune = None
 
-    def save(self, wav, meta):
-        """Write one utterance; returns the WAV path or None on error."""
+    def save(self, wav, meta, extra=None):
+        """Write one utterance; returns the WAV path or None on error.
+        extra: {microphone: wav} of every microphone, kept as
+        <base>.<microphone>.wav next to the chosen one (<base>.wav)."""
         ts = meta.get("ts") or self.wall()
         local = time.localtime(ts)
         day = os.path.join(self.root, time.strftime("%Y-%m-%d", local))
@@ -142,8 +144,9 @@ class UtteranceArchive:
                     os.chmod(folder, DIR_MODE)     # explicit: the umask would drop the group bits
             # JSON first, WAV last, each via a temporary name: a crash or
             # power loss mid-write leaves no empty .wav in the Speech page
-            for path, data in ((base + ".json", json.dumps(meta, ensure_ascii=False, sort_keys=True).encode("utf-8")),
-                               (base + ".wav", wav)):
+            files = [(base + ".json", json.dumps(meta, ensure_ascii=False, sort_keys=True).encode("utf-8"))]
+            files += [("%s.%s.wav" % (base, name), data) for name, data in sorted((extra or {}).items())]
+            for path, data in files + [(base + ".wav", wav)]:
                 tmp = path + ".part"
                 fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, FILE_MODE)
                 with os.fdopen(fd, "wb") as fh:

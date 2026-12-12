@@ -23,10 +23,12 @@ Base model: `unsloth/functiongemma-270m-it` (same weights as
 `google/functiongemma-270m-it`, not gated; the Gemma terms apply).
 
 Published (public, Gemma terms): https://huggingface.co/zutherb/picrawler-functiongemma,
-tags `round4` and `round5c`, each with the int8 `.litertlm` and the float
-weights (`model/`, without `eval_conversations.jsonl`). The deploy downloads
-the `.litertlm` at a pinned commit (`picrawler_agent_command_model_url`).
-German only: prompt and data are German, English was never trained.
+tags `<language>-round<n>` (`de-round4`, `de-round5c`, `en-round1`), each
+with the int8 `.litertlm` and the float weights (`model/`, without
+`eval_conversations.jsonl`); German at the top level, English under `en/`.
+The deploy downloads each language's `.litertlm` at a pinned commit
+(`picrawler_agent_command_models`). One model per language, see "English"
+below.
 Follows Google's notebook "Finetune FunctionGemma 270M for Mobile Actions"
 (google-gemma/cookbook, `.archive/FunctionGemma`), with these changes:
 
@@ -445,6 +447,29 @@ check and the seven-tool prompt took ~2.2 s on the hot Pi, so the longer
 mission prompt costs nothing noticeable once the prefix is cached.
 
 Still open: mission + movement sequences.
+
+## English (en-round1)
+
+Same pipeline with `LANGUAGE=en ./run_round.sh <round>`: `gen_data_en.py`
+(English templates with the German families and weights, mission replies
+from `missions.SPOKEN_EN`), `fresh_cases_en.py` (BENCH_EN, FRESH_EN with
+idioms, MISSIONS_EN; overlap with the training data is checked),
+`evaluate.py --lang en`, Vosk grammar `phrase_asr.py --lang en`
+(`services/sensor_speech/vosk_grammar_en.json`). 500 steps, batch 4 x 4,
+9000 conversations, ~27 s/step on the Mac, final eval loss 0.022.
+
+| set | exact |
+|---|---|
+| bench_en | 20/20 |
+| missions_en | 28/28 |
+| fresh_en | 32/45 |
+| held-out | 200/200 |
+
+The misses are idioms the templates lack: "Retreat three steps" walks
+forward, "Hang a right" stands, "Cut it out" / "Hold it right there" are
+not `stop`, "Can you make me a coffee?" waves. A round 2 needs those
+phrasings (as German round 3 did). Not yet measured on the Pi.
+Results: `results/en-round1-mac/`.
 
 ## Setup (Mac, Apple Silicon)
 

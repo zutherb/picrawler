@@ -5,5 +5,20 @@
 [sensor]
 name = "{{ sensor }}"
 {% for key, value in (picrawler_sensor_settings[sensor] | default({})).items() %}
+{% if value is sequence and value is not string and value | length > 0 and value[0] is mapping %}
+{# a list of tables (microphones): TOML inline tables, not JSON objects #}
+{{ key }} = [{% for t in value %}{ {% for k, v in t.items() %}{{ k }} = {{ v | to_json }}{{ ", " if not loop.last }}{% endfor %} }{{ ", " if not loop.last }}{% endfor %}]
+{% else %}
 {{ key }} = {{ value | to_json }}
+{% endif %}
 {% endfor %}
+{% if sensor == 'speech' %}
+{% for language, l in picrawler_languages.items() %}
+
+# switched to at run time from the web UI (config/language)
+[languages.{{ language }}]
+vosk_model = "{{ picrawler_speech_dir }}/{{ l.vosk_model_url | basename | regex_replace('\\.zip$', '') }}"
+vosk_words = "{{ picrawler_src_dir }}/services/sensor_speech/{{ l.vosk_words }}"
+whisper_prompt = {{ l.whisper_prompt | to_json }}
+{% endfor %}
+{% endif %}

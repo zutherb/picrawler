@@ -33,6 +33,8 @@ mosquitto_acl:
     - {access: write, topic: "agent/ask"}
     - {access: write, topic: "remote/state"}
     - {access: write, topic: "map/scan"}
+    - {access: write, topic: "config/language"}
+    - {access: write, topic: "config/microphone"}
   agent:
     - {access: read, topic: "status"}
     - {access: read, topic: "arbiter/status"}
@@ -45,6 +47,7 @@ mosquitto_acl:
     - {access: read, topic: "map/frontier"}
     - {access: read, topic: "map/route"}
     - {access: read, topic: "map/rooms"}
+    - {access: read, topic: "config/language"}
     - {access: write, topic: "cmd/stop"}
     - {access: write, topic: "agent/#"}
   mcp:
@@ -67,6 +70,7 @@ mosquitto_acl:
     - {access: write, topic: "cli/status"}
   voice:
     - {access: read, topic: "agent/reply"}
+    - {access: read, topic: "config/language"}
     - {access: write, topic: "voice/#"}
   display:
     - {access: read, topic: "state/battery"}
@@ -111,6 +115,8 @@ mosquitto_acl_sensor:
     - {access: read, topic: "sensor/ultrasonic/distance"}
   speech:
     - {access: read, topic: "voice/speaking"}
+    - {access: read, topic: "config/language"}
+    - {access: read, topic: "config/microphone"}
   hat:
     - {access: read, topic: "status"}
     - {access: read, topic: "state/motion"}

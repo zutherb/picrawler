@@ -62,24 +62,31 @@
     group: "{{ picrawler_user }}"
     mode: "0644"
 
-- name: Download the Vosk model
+# every language's model: the web UI switches between them at run time
+- name: Download the Vosk models
   ansible.builtin.get_url:
-    url: "{{ picrawler_vosk_model_url }}"
-    dest: "{{ picrawler_speech_dir }}/{{ picrawler_vosk_model_url | basename }}"
-    checksum: "sha256:{{ picrawler_vosk_model_sha256 }}"
+    url: "{{ item.value.vosk_model_url }}"
+    dest: "{{ picrawler_speech_dir }}/{{ item.value.vosk_model_url | basename }}"
+    checksum: "sha256:{{ item.value.vosk_model_sha256 }}"
     owner: "{{ picrawler_user }}"
     group: "{{ picrawler_user }}"
     mode: "0644"
+  loop: "{{ picrawler_languages | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
   when: picrawler_speech_asr == 'vosk'
 
-- name: Unpack the Vosk model
+- name: Unpack the Vosk models
   ansible.builtin.unarchive:
-    src: "{{ picrawler_speech_dir }}/{{ picrawler_vosk_model_url | basename }}"
+    src: "{{ picrawler_speech_dir }}/{{ item.value.vosk_model_url | basename }}"
     dest: "{{ picrawler_speech_dir }}"
     remote_src: true
     owner: "{{ picrawler_user }}"
     group: "{{ picrawler_user }}"
-    creates: "{{ picrawler_speech_dir }}/{{ picrawler_vosk_model_url | basename | regex_replace('\\.zip$', '') }}/conf"
+    creates: "{{ picrawler_speech_dir }}/{{ item.value.vosk_model_url | basename | regex_replace('\\.zip$', '') }}/conf"
+  loop: "{{ picrawler_languages | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
   when: picrawler_speech_asr == 'vosk'
   notify: Restart picrawler
 
@@ -91,7 +98,7 @@
     creates: "{{ picrawler_install_dir }}/piper/piper"
 
 # Checksums, so a voice of the same name but another version is replaced.
-- name: Download the Piper voice and its config
+- name: Download the Piper voices and their configs
   ansible.builtin.get_url:
     url: "{{ item.url }}"
     dest: "{{ picrawler_speech_dir }}/{{ item.url | basename }}"
@@ -99,9 +106,15 @@
     owner: "{{ picrawler_user }}"
     group: "{{ picrawler_user }}"
     mode: "0644"
-  loop:
-    - {url: "{{ picrawler_piper_voice_url }}", sha256: "{{ picrawler_piper_voice_sha256 }}"}
-    - {url: "{{ picrawler_piper_voice_url }}.json", sha256: "{{ picrawler_piper_voice_json_sha256 }}"}
+  loop: "{{ _piper_files }}"
+  vars:
+    _piper_files: >-
+      {%- set out = [] -%}
+      {%- for l in picrawler_languages.values() -%}
+      {%- set _ = out.append({'url': l.piper_voice_url, 'sha256': l.piper_voice_sha256}) -%}
+      {%- set _ = out.append({'url': l.piper_voice_url ~ '.json', 'sha256': l.piper_voice_json_sha256}) -%}
+      {%- endfor -%}
+      {{ out }}
   loop_control:
     label: "{{ item.url | basename }}"
 
@@ -116,24 +129,30 @@
     timeout: 60
   when: picrawler_agent_model_url | length > 0
 
-- name: Download the FunctionGemma command model
+- name: Download the FunctionGemma command models
   ansible.builtin.get_url:
-    url: "{{ picrawler_agent_command_model_url }}"
-    dest: "{{ picrawler_agent_dir }}/{{ picrawler_agent_command_model_file }}"
-    checksum: "{{ ('sha256:' + picrawler_agent_command_model_sha256) if picrawler_agent_command_model_sha256 | length > 0 else omit }}"
+    url: "{{ item.value.url }}"
+    dest: "{{ picrawler_agent_dir }}/{{ item.key }}-{{ item.value.url | basename }}"
+    checksum: "{{ ('sha256:' + item.value.sha256) if item.value.sha256 | default('') | length > 0 else omit }}"
     owner: "{{ picrawler_user }}"
     group: "{{ picrawler_user }}"
     mode: "0644"
     timeout: 60
-  when: picrawler_agent_command_model_url | length > 0
+  loop: "{{ picrawler_agent_command_models | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value.url | default('') | length > 0
   notify: Restart picrawler
 
-- name: Copy the FunctionGemma command model
+- name: Copy the FunctionGemma command models
   ansible.builtin.copy:
-    src: "{{ picrawler_agent_command_model_src }}"
-    dest: "{{ picrawler_agent_dir }}/{{ picrawler_agent_command_model_file }}"
+    src: "{{ item.value.src }}"
+    dest: "{{ picrawler_agent_dir }}/{{ item.key }}-{{ item.value.src | basename }}"
     owner: "{{ picrawler_user }}"
     group: "{{ picrawler_user }}"
     mode: "0644"
-  when: picrawler_agent_command_model_url | length == 0 and picrawler_agent_command_model_src | length > 0
+  loop: "{{ picrawler_agent_command_models | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value.url | default('') | length == 0 and item.value.src | default('') | length > 0
   notify: Restart picrawler

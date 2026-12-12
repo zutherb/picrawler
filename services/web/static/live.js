@@ -268,6 +268,7 @@ PC.on("status", (s) => {
     const text = online(a) ? (a.busy ? "thinking…" : "ready") : "offline";
     tiles.append(tile("Agent", text, !online(a) ? "bad" : a.busy ? "warn" : "ok"));
     document.getElementById("agent-state").textContent = online(a) ? `${text} · ${(a.brains || []).join(" → ")}` : "agent offline";
+    showLanguage(a);
   }
 });
 
@@ -283,6 +284,31 @@ PC.on("agent", (r) => {
     PC.el("span", { class: "tag" }, meta)));
   while (agentReplies.children.length > 20) agentReplies.lastChild.remove();
 });
+// speech language: agent, recognizer and voice switch together (config/language)
+const language = document.getElementById("agent-language");
+let languagePending = false;
+language.addEventListener("change", async () => {
+  languagePending = true;
+  language.disabled = true;
+  try {
+    await PC.api("POST", "/api/language", { language: language.value });
+  } catch (err) {
+    PC.toast("Language: " + err.message, true);
+  }
+  languagePending = false;
+});
+
+function showLanguage(a) {
+  if (languagePending) return;
+  const ok = online(a) && a.language;
+  const choices = (a.languages || []);
+  for (const option of language.options) option.disabled = !choices.includes(option.value);
+  if (ok) language.value = a.language;
+  language.disabled = !ok || choices.length < 2;
+  document.getElementById("agent-language-label").title = !ok ? "agent offline"
+    : `preset (Ansible): ${a.preset || "?"}; switching loads the other models, a few seconds`;
+}
+
 document.getElementById("agent-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = document.getElementById("agent-text");

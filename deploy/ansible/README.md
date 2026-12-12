@@ -79,12 +79,15 @@ sudo systemctl stop picrawler.target
 | `picrawler_vision_download_models` | `true` | fetch the Coral test model and COCO labels |
 | `picrawler_speech_enabled` | `true` | voice stack: builds whisper.cpp, installs Piper and litert-lm-api, runs whisper/agent/voice and the speech sensor |
 | `picrawler_agent_model_url` | `""` | `.litertlm` download URL (Gemma 4 E2B); empty = keyword parser only |
-| `picrawler_agent_command_model_src` | `""` | local path of the fine-tuned FunctionGemma `.litertlm` (`spikes/functiongemma/`), copied to the Pi; fast command brain tried before Gemma 4 |
+| `picrawler_agent_command_models` | `{}` | fine-tuned FunctionGemma per language, `{de: {url, sha256, missions}, en: {src, missions}}` (url from Hugging Face, or src copied from `spikes/functiongemma/`); fast command brain tried before Gemma 4 |
 | `picrawler_agent_remote_url` | `""` | optional OpenAI-compatible server in the LAN, tried first |
 | `vault_anthropic_api_key` | unset | Claude Console API key; turns on the Claude brain (after FunctionGemma, needs internet, billed per token) |
 | `picrawler_agent_claude_model` | `claude-opus-5-5` | model of the Claude brain, `picrawler_agent_claude_effort` (`low`) sets its effort |
 | `picrawler_claude_code` | `true` | installs Claude Code (`claude`) for the login user; run `claude` once on the Pi to sign in |
-| `picrawler_speech_asr` | `vosk` | recognizer of the speech sensor: `vosk` (Vosk small German model with the sentence grammar `services/sensor_speech/vosk_grammar_de.json`, 0.17 s per command) or `whisper` (whisper-server) |
+| `picrawler_speech_microphones` | USB, plus `hat` on a Fusion HAT+ | `[{name, device}]` for the speech sensor; `picrawler_speech_usb_device` / `picrawler_speech_hat_device` are substrings of the ALSA device names (`arecord -l`); a microphone that does not open is left out |
+| `picrawler_speech_language` | `de` | language the agent, speech sensor and voice start with; the web UI (Live, agent panel) switches between all `picrawler_languages` at run time and that choice is kept (retained `config/language`) |
+| `picrawler_languages` | de, en | per language: Vosk model, its sentence grammar, whisper prompt, Piper voice; every language is installed |
+| `picrawler_speech_asr` | `vosk` | recognizer of the speech sensor: `vosk` (Vosk small model of the language with the sentence grammar `services/sensor_speech/vosk_grammar_<lang>.json`, 0.17 s per command) or `whisper` (whisper-server) |
 | `picrawler_whisper_model_url` | ggml-base | `ggml-small.bin` for better German, about 3x slower |
 | `mosquitto_users` | body, arbiter, sensors, ui | MQTT accounts with role → ACL |
 | `mosquitto_listen_address` | `127.0.0.1` | non-local only with `mosquitto_allow_plaintext_remote: true` (no TLS yet) |

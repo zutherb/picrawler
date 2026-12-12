@@ -57,7 +57,7 @@ MESSAGES = {
 
 class Agent:
 
-    def __init__(self, publish, brains, cfg=None, world=None, runner=None, fast_path=None,
+    def __init__(self, publish, brains, cfg=None, world=None, runner=None, fast_path=None, switch=None,
                  wall=time.time, mono=time.monotonic):
         cfg = cfg or {}
         self.publish = publish
@@ -71,7 +71,13 @@ class Agent:
             runner.on_event = self.mission_event
         self.wake_words = [w.lower() for w in cfg.get("wake_words", ["crawler", "krabbler", "roboter"])]
         self.require_wake_word = cfg.get("require_wake_word", True)
-        self.messages = MESSAGES.get(cfg.get("language", "de"), MESSAGES["en"])
+        # language: the Ansible preset at start, switched at run time by the
+        # retained config/language (web UI). switch(language) -> (brains, fast_path)
+        self.language = self.preset = cfg.get("language", "de")
+        self.languages = list(cfg.get("languages", [self.language]))
+        self.switch = switch
+        self._want_language = None
+        self.messages = MESSAGES.get(self.language, MESSAGES["en"])
         self.listen_s = cfg.get("listen_s", LISTEN_S)
         self._wall = wall
         self._mono = mono
@@ -84,6 +90,11 @@ class Agent:
     # --- incoming (network thread) ---
 
     def on_message(self, suffix, payload, retain=False):
+        if suffix == "config/language":            # retained too: the choice survives restarts
+            language = payload.get("language") if isinstance(payload, dict) else None
+            if language in self.languages:
+                self._want_language = language
+            return
         self.world.on_message(suffix, payload, retain)
         if retain or not isinstance(payload, dict):
             return
@@ -187,6 +198,7 @@ class Agent:
     def run(self):
         self.status()
         while not self._stopping.is_set():
+            self.apply_language()
             try:
                 text, source = self._queue.get(timeout=0.5)
             except queue.Empty:
@@ -199,6 +211,26 @@ class Agent:
             self.busy = False
             self.reply(reply, text, source, used, time.monotonic() - started)
             self.status()
+
+    def apply_language(self):
+        """Switch to the language config/language asked for (worker thread,
+        between requests: loading another model takes a few seconds)."""
+        want, self._want_language = self._want_language, None
+        if want is None or want == self.language:
+            return False
+        if self.switch is not None:
+            try:
+                self.brains, self.fast_path = self.switch(want)
+            except Exception:
+                traceback.print_exc()
+                return False
+        self.language = want
+        self.messages = MESSAGES.get(want, MESSAGES["en"])
+        if self.runner is not None:
+            self.runner.set_language(want)
+        print("agent: language %s, brains %s" % (want, ", ".join(b.name for b in self.brains)), flush=True)
+        self.status()
+        return True
 
     def think(self, text):
         if self.fast_path:
@@ -265,4 +297,5 @@ class Agent:
         self.publish("agent/status", {"status": "online", "busy": self.busy or mission is not None,
                                       "listening": self.listening, "mission": mission,
                                       "brains": [b.name for b in self.brains], "last_brain": self.last_brain,
-                                      "ts": self._wall()}, 1, True)
+                                      "language": self.language, "languages": self.languages,
+                                      "preset": self.preset, "ts": self._wall()}, 1, True)

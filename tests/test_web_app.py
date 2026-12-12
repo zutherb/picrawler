@@ -127,7 +127,10 @@ if AioHTTPTestCase is not None:
             self.assertEqual((export.status, export.headers["X-Utterances"]), (200, "3"))
             with zipfile.ZipFile(io.BytesIO(await export.read())) as zf:
                 manifest = [json.loads(line) for line in zf.read("manifest.jsonl").decode().splitlines()]
-                self.assertEqual(len([n for n in zf.namelist() if n.endswith(".wav")]), 3)
+                chosen = [n for n in zf.namelist() if n.endswith(".wav") and n.count(".") == 1]
+                self.assertEqual(len(chosen), 3)
+                tracks = [t for m in manifest for t in m["tracks"].values()]
+                self.assertTrue(tracks and all(t in zf.namelist() for t in tracks))
             self.assertIn({"text": "krabbler sitz", "verdict": "fixed"},
                           [{"text": m["text"], "verdict": m["verdict"]} for m in manifest])
             resp = await self.post("/api/utterances/%s/delete" % first["id"], {}, csrf)
@@ -199,6 +202,29 @@ if AioHTTPTestCase is not None:
             self.assertEqual((await self.post("/api/vision/privacy", {"blur_faces": "off"}, csrf)).status, 400)
             self.assertEqual((await self.post("/api/vision/privacy", {"blur_faces": False}, csrf)).status, 200)
             self.assertIs(self.bus.sent[-1][1]["blur_faces"], False)
+
+        async def test_language_switch_is_retained_and_admin_only(self):
+            csrf = await self.login("gus")
+            self.assertEqual((await self.post("/api/language", {"language": "en"}, csrf)).status, 403)
+            csrf = await self.login("anna")
+            self.assertEqual((await self.post("/api/language", {"language": "fr"}, csrf)).status, 400)
+            self.assertEqual((await self.post("/api/language", {"language": "en"}, csrf)).status, 200)
+            self.assertEqual(self.bus.sent[-1][0], "config/language")
+            self.assertEqual(self.bus.sent[-1][1]["language"], "en")
+
+        async def test_microphone_mode_and_stats(self):
+            mics = {"usb": {"ok": True}, "hat": {"ok": True}}
+            self.webapp.state.on_message("sensor/speech/status", {"status": "online", "mode": "auto", "microphones": mics})
+            csrf = await self.login("gus")
+            self.assertEqual((await self.post("/api/speech/microphone", {"mode": "hat"}, csrf)).status, 403)
+            csrf = await self.login("anna")
+            self.assertEqual((await self.post("/api/speech/microphone", {"mode": "fusion"}, csrf)).status, 400)
+            self.assertEqual((await self.post("/api/speech/microphone", {"mode": "hat"}, csrf)).status, 200)
+            self.assertEqual(self.bus.sent[-1][:2], ("config/microphone", self.bus.sent[-1][1]))
+            self.assertEqual(self.bus.sent[-1][1]["mode"], "hat")
+            data = await (await self.client.get("/api/speech/mics")).json()
+            self.assertEqual((data["mode"], sorted(data["microphones"])), ("auto", ["hat", "usb"]))
+            self.assertIn("choice", data["stats"])
 
         async def test_recordings_admin_only(self):
             csrf = await self.login("gus")

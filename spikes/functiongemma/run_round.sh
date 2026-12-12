@@ -6,6 +6,7 @@
 #
 #   ./run_round.sh round3            # outputs in work/round3/
 #   STEPS=400 BATCH=16 ACCUM=1 ./run_round.sh round3
+#   LANGUAGE=en N=9000 ./run_round.sh en1   # English model (gen_data_en.py, fresh_cases_en.py)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -15,6 +16,7 @@ STEPS=${STEPS:-300}
 BATCH=${BATCH:-16}
 ACCUM=${ACCUM:-1}
 N=${N:-7000}
+LANGUAGE=${LANGUAGE:-de}
 # speech transcripts mixed in (asr_noise.py): whisper and Vosk
 ASR=${ASR:-data/asr_heard.jsonl}
 # convert.py options; round 5 (mission tools, ~850-token prompt) needs
@@ -57,12 +59,17 @@ fi
   "from huggingface_hub import snapshot_download; snapshot_download('unsloth/functiongemma-270m-it', local_dir='work/base')"
 
 .venv-train/bin/python make_tools.py
-.venv-train/bin/python gen_data.py --n "$N" --llm data/llm_phrases.jsonl --asr $ASR --out "$OUT/data.jsonl"
-.venv-train/bin/python fresh_cases.py "$OUT/data.jsonl"
+if [ "$LANGUAGE" = en ]; then
+  .venv-train/bin/python gen_data_en.py --n "$N" --out "$OUT/data.jsonl"
+  .venv-train/bin/python fresh_cases_en.py "$OUT/data.jsonl"
+else
+  .venv-train/bin/python gen_data.py --n "$N" --llm data/llm_phrases.jsonl --asr $ASR --out "$OUT/data.jsonl"
+  .venv-train/bin/python fresh_cases.py "$OUT/data.jsonl"
+fi
 
 .venv-train/bin/python -u train.py --data "$OUT/data.jsonl" --out "$OUT/model" --epochs 1 --max-steps "$STEPS" \
   --batch "$BATCH" --accum "$ACCUM" --eval-every 50
-.venv-train/bin/python evaluate.py --model "$OUT/model" --held-out 200 > "$OUT/eval.json"
+.venv-train/bin/python evaluate.py --model "$OUT/model" --held-out 200 --lang "$LANGUAGE" > "$OUT/eval.json"
 
 .venv-convert/bin/python convert.py --model "$OUT/model" --out "$OUT/litertlm" $CONVERT_ARGS
 sha256sum "$OUT"/litertlm/*.litertlm 2>/dev/null || shasum -a 256 "$OUT"/litertlm/*.litertlm

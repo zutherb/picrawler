@@ -3,8 +3,8 @@ import unittest
 
 from services.agent.agent import Agent
 from services.agent.brains import BrainUnavailable, KeywordBrain
-from services.agent.functiongemma import (NOT_SURE, FunctionGemmaBrain, confirmation, declaration, parse, prefix,
-                                          response_turn, user_turn)
+from services.agent.functiongemma import (NOT_SURE, PROMPT_EN, REPLIES, FunctionGemmaBrain, confirmation, declaration,
+                                          parse, prefix, response_turn, user_turn)
 from services.agent.missions import MissionRunner
 from services.agent.tools import build_tools
 from tests.test_agent import make_world
@@ -197,3 +197,34 @@ class FunctionGemmaBrainTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnglishModelTest(unittest.TestCase):
+    """language = "en": the English prompt is prefilled, fixed replies are English."""
+
+    setUp = FunctionGemmaBrainTest.setUp
+    brain = FunctionGemmaBrainTest.brain
+
+    def test_english_prompt_and_replies(self):
+        brain = self.brain([("model\n", call("walk", direction="forward", steps=2))], language="en")
+        self.assertEqual(brain.ask("Walk two steps forward."), "I walked two steps forward.")
+        self.assertTrue(self.engine.decoded[0].startswith(prefix(PROMPT_EN)))
+        self.assertIn("Commands come in English.", self.engine.decoded[0])
+
+    def test_english_unsure_and_missions(self):
+        brain = self.brain([("model\n", call("turn", direction="left", steps=1))], language="en")
+        self.engine.score = -2.0
+        self.assertEqual(brain.ask("Hang a left."), REPLIES["en"]["not_sure"])
+        self.assertEqual(self.body.actions(), [])
+        self.assertEqual(confirmation([("search_object", {"label": "cat"})],
+                                      ["Started mission search_object for cat."], "en"), "I'm searching for a cat.")
+        self.assertEqual(confirmation([("go_to_room", {"name": "kitchen"})],
+                                      ["Started mission go_to_room: on the way to kitchen."], "en"),
+                         "On my way to the kitchen.")
+        self.assertEqual(confirmation([("stop", {})], ["Stopped."], "en"), "Stopping.")
+        self.assertEqual(confirmation([("stop", {})], ["Stopped."]), "Ich stoppe.")
+
+    def test_every_language_has_the_same_reply_keys(self):
+        self.assertEqual(REPLIES["de"].keys(), REPLIES["en"].keys())
+        for key in ("steps", "walk", "turn", "action"):
+            self.assertEqual(REPLIES["de"][key].keys(), REPLIES["en"][key].keys(), key)

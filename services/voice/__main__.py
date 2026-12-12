@@ -136,7 +136,15 @@ class Piper:
         raise error
 
 
+def voice_model(models, language, current):
+    """Piper model of `language` from [voice.models], else the current one."""
+    model = models.get(language) if isinstance(models, dict) else None
+    return model if isinstance(model, str) and model else current
+
+
 class FakeVoice:
+    model = "fake"
+
     def say(self, text):
         print("voice: (would say) %s" % text)
         time.sleep(min(3.0, 0.06 * len(text)))
@@ -155,8 +163,24 @@ def main():
             enable_board_speaker(cfg.get("board", "auto"))
         voice = Piper(v.get("piper", "piper"), v["model"], v.get("device", ""), v.get("bluetooth_speaker", ""))
     replies = queue.Queue(maxsize=2)
+    # [voice] model is the preset language's voice; [voice.models] one per
+    # language, picked by the retained config/language (web UI)
+    models = v.get("models", {})
+    state = {"language": v.get("language", "de")}
+
+    def status():
+        bus.publish_status("online", language=state["language"])
 
     def on_message(suffix, payload, retain):
+        if suffix == "config/language" and isinstance(payload, dict):
+            language = payload.get("language")
+            model = voice_model(models, language, None)
+            if model and model != voice.model:
+                voice.model = model
+                state["language"] = language
+                print("voice: language %s, %s" % (language, os.path.basename(model)), flush=True)
+                status()
+            return
         if suffix != "agent/reply" or retain or not isinstance(payload, dict):
             return
         text = payload.get("text")
@@ -173,8 +197,9 @@ def main():
                     pass
 
     bus.subscribe("agent/reply")
+    bus.subscribe("config/language")
     bus.on_message = on_message
-    bus.on_connect = lambda: bus.publish_status("online")
+    bus.on_connect = status
 
     stopping = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())

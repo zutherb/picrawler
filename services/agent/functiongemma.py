@@ -1,7 +1,9 @@
 """Fast command brain: FunctionGemma 270M fine-tuned on the robot's tools.
 
-The model comes from spikes/functiongemma/ (synthetic German commands, int8
-.litertlm with prefill signatures 32 and 512). On the Pi 5 it turns a
+The model comes from spikes/functiongemma/ (synthetic commands, int8
+.litertlm with prefill signatures 32 and 512). There is one model per
+language (German rounds 1-5c, English en1); `language` picks the matching
+developer prompt and fixed replies, it must match the model. On the Pi 5 it turns a
 command into a tool call in 0.5-1 s; Gemma 4 E2B needs ~20 s.
 
 Speed comes from three things:
@@ -12,11 +14,11 @@ Speed comes from three things:
 - The model only picks the tool. When every call succeeded with a plain
   movement, the spoken reply comes from a table, not from a second model
   pass. Only results that need words (look, distance, search, refusals,
-  stops) go back to the model for one short German sentence.
+  stops) go back to the model for one short sentence.
 - The prompt is written here in FunctionGemma's own format with the short
   tool descriptions it was trained on, bypassing LiteRT-LM's chat template.
 
-The model is German-only and weak at free conversation; with
+Each model knows one language and is weak at free conversation; with
 chat = "next" in [functiongemma] a request without a tool call is handed to
 the next brain (e.g. Gemma 4 or a server in the LAN).
 
@@ -34,6 +36,9 @@ from .brains import BrainUnavailable, say_result
 
 PROMPT = ("You control PiCrawler, a small four-legged robot. Commands come in German. "
           "Call the matching tool, then answer in one short German sentence.")
+PROMPT_EN = ("You control PiCrawler, a small four-legged robot. Commands come in English. "
+             "Call the matching tool, then answer in one short English sentence.")
+PROMPTS = {"de": PROMPT, "en": PROMPT_EN}
 
 # The short tool declarations the model was trained on (spikes/functiongemma/
 # fg_tools.py): name, description, [(parameter, description, type[, optional])].
@@ -73,18 +78,34 @@ MISSION_TOOLS = {d[0] for d in MISSION_DECLARATIONS}
 CALL = re.compile(r"<start_function_call>call:(\w+)\{(.*?)\}<end_function_call>", re.S)
 ARG = re.compile(r"(\w+):(?:<escape>(.*?)<escape>|([^,}]*))", re.S)
 
-# Spoken confirmations for movements that went through (data, German only:
-# the model is trained on German commands).
-STEPS = {1: "einen Schritt", 2: "zwei Schritte", 3: "drei Schritte", 4: "vier Schritte", 5: "fünf Schritte"}
-WALK = {"forward": "Ich bin %s vorwärts gegangen.", "backward": "Ich bin %s zurückgegangen."}
-TURN = {"left": "Ich habe mich nach links gedreht.", "right": "Ich habe mich nach rechts gedreht."}
-ACTION = {"stand": "Ich stehe.", "sit": "Ich sitze.", "wave": "Hallo!", "push up": "Liegestütze erledigt.",
-          "dance": "Das war mein Tanz.", "look left": "Ich schaue nach links.",
-          "look right": "Ich schaue nach rechts.", "look up": "Ich schaue nach oben.",
-          "look down": "Ich schaue nach unten.", "nod": "Ja!", "shake head": "Nein.", "excited": "Juhu!"}
+# Spoken confirmations for movements that went through (data, per language).
+REPLIES = {
+    "de": {
+        "steps": {1: "einen Schritt", 2: "zwei Schritte", 3: "drei Schritte", 4: "vier Schritte", 5: "fünf Schritte"},
+        "walk": {"forward": "Ich bin %s vorwärts gegangen.", "backward": "Ich bin %s zurückgegangen."},
+        "turn": {"left": "Ich habe mich nach links gedreht.", "right": "Ich habe mich nach rechts gedreht."},
+        "action": {"stand": "Ich stehe.", "sit": "Ich sitze.", "wave": "Hallo!", "push up": "Liegestütze erledigt.",
+                   "dance": "Das war mein Tanz.", "look left": "Ich schaue nach links.",
+                   "look right": "Ich schaue nach rechts.", "look up": "Ich schaue nach oben.",
+                   "look down": "Ich schaue nach unten.", "nod": "Ja!", "shake head": "Nein.", "excited": "Juhu!"},
+        "stop": "Ich stoppe.", "done": "Erledigt.",
+        "not_sure": "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders.",
+    },
+    "en": {
+        "steps": {1: "one step", 2: "two steps", 3: "three steps", 4: "four steps", 5: "five steps"},
+        "walk": {"forward": "I walked %s forward.", "backward": "I walked %s back."},
+        "turn": {"left": "I turned left.", "right": "I turned right."},
+        "action": {"stand": "I'm standing.", "sit": "I'm sitting.", "wave": "Hello!", "push up": "Push-ups done.",
+                   "dance": "That was my dance.", "look left": "I'm looking left.",
+                   "look right": "I'm looking right.", "look up": "I'm looking up.",
+                   "look down": "I'm looking down.", "nod": "Yes!", "shake head": "No.", "excited": "Yay!"},
+        "stop": "Stopping.", "done": "Done.",
+        "not_sure": "I'm not sure I understood that. Please say it another way.",
+    },
+}
 DONE_PREFIXES = ("Walked ", "Turned ", "Did ", "Stopped.")
 MOVES = ("walk", "turn", "do_action")
-NOT_SURE = "Das habe ich nicht sicher verstanden. Sag es bitte noch einmal anders."
+NOT_SURE = REPLIES["de"]["not_sure"]
 
 
 def _escape(text):
@@ -141,13 +162,14 @@ def parse(output):
     return calls, text
 
 
-def confirmation(calls, results):
-    """Fixed German reply if every call was a movement that went through or
-    a mission tool whose result has a German text, else None."""
+def confirmation(calls, results, language="de"):
+    """Fixed reply if every call was a movement that went through or a
+    mission tool whose result has a spoken text, else None."""
     if not calls:
         return None
+    words = REPLIES.get(language, REPLIES["en"])
     if all(name in MISSION_TOOLS for name, _ in calls):
-        spoken = [say_result(str(r), "de") for r in results]
+        spoken = [say_result(str(r), language) for r in results]
         return " ".join(spoken) if all(spoken) else None
     if not all(str(r).startswith(DONE_PREFIXES) for r in results):
         return None
@@ -157,13 +179,14 @@ def confirmation(calls, results):
             steps = args.get("steps")
             steps = max(1, min(5, steps)) if isinstance(steps, int) else 1
             direction = args.get("direction")
-            parts.append(WALK[direction] % STEPS[steps] if direction in WALK else "Erledigt.")
+            parts.append(words["walk"][direction] % words["steps"][steps] if direction in words["walk"]
+                         else words["done"])
         elif name == "turn":
-            parts.append(TURN.get(args.get("direction"), "Erledigt."))
+            parts.append(words["turn"].get(args.get("direction"), words["done"]))
         elif name == "do_action":
-            parts.append(ACTION.get(args.get("name"), "Erledigt."))
+            parts.append(words["action"].get(args.get("name"), words["done"]))
         elif name == "stop":
-            parts.append("Ich stoppe.")
+            parts.append(words["stop"])
         else:
             return None
     return " ".join(parts)
@@ -175,7 +198,7 @@ class FunctionGemmaBrain:
     name = "functiongemma"
 
     def __init__(self, model_path, tools, cache_dir=None, chat="self", max_calls=3, min_score=-0.3,
-                 unsure="ask", engine=None, missions=False):
+                 unsure="ask", engine=None, missions=False, language="de"):
         try:
             if engine is None:
                 try:
@@ -188,7 +211,7 @@ class FunctionGemmaBrain:
                 engine = litert_lm.Engine(model_path, **kwargs)
             self._engine = engine
             self._base = self._engine.create_session(apply_prompt_template=False, max_output_tokens=96)
-            self._base.run_prefill([prefix(missions=missions)])
+            self._base.run_prefill([prefix(PROMPTS.get(language, PROMPT_EN), missions=missions)])
         except BrainUnavailable:
             raise
         except Exception as e:
@@ -198,6 +221,7 @@ class FunctionGemmaBrain:
         self.max_calls = max_calls
         self.min_score = min_score        # None: never check
         self.unsure = unsure
+        self.language = language
         self.last_score = None
 
     def _generate(self, text):
@@ -234,9 +258,9 @@ class FunctionGemmaBrain:
             if self.last_score < self.min_score:
                 if self.unsure == "next":
                     raise BrainUnavailable("unsure about %s (score %.2f)" % (calls, self.last_score))
-                return NOT_SURE
+                return REPLIES.get(self.language, REPLIES["en"])["not_sure"]
         results = [(name, self.run_tool(name, args)) for name, args in calls]
-        fixed = confirmation(calls, [r for _, r in results])
+        fixed = confirmation(calls, [r for _, r in results], self.language)
         if fixed:
             return fixed
         _, reply = parse(self._generate(turn + output + response_turn(results)))

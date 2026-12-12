@@ -73,6 +73,7 @@ class FakeFeed:
         self.detector = FakeDetector()
         self.mode = "detect"
         self.blur_faces = True
+        self.agent_language = "de"
         bus.publish = self.publish
 
     def publish(self, suffix, payload, qos=0, retain=False):
@@ -87,6 +88,12 @@ class FakeFeed:
             self.inject("agent/reply", {"text": "(fake) Okay: %s" % payload.get("text"), "request": payload.get("text"),
                                         "source": payload.get("user"), "brain": "fake", "seconds": 0.1,
                                         "ts": time.time()})
+        elif suffix == "config/microphone":
+            self.mic_mode = payload.get("mode", "auto")
+            self.speech_status()
+        elif suffix == "config/language":
+            self.agent_language = payload.get("language", self.agent_language)
+            self.agent_status()
         elif suffix == "vision/privacy":
             self.blur_faces = payload.get("blur_faces") is True
             self.vision_status()
@@ -95,6 +102,19 @@ class FakeFeed:
                 self.mode = payload["mode"]
             self.vision_status(error=None if payload.get("mode") in ("detect", "off")
                                else "mode %s is not implemented yet" % payload.get("mode"))
+
+    def speech_status(self):
+        self.inject("sensor/speech/status", {"status": "online", "recording": True, "mode": self.mic_mode,
+                                             "microphones": {"usb": {"device": "Fake USB microphone", "ok": True},
+                                                             "hat": {"device": "Fake Fusion HAT+ microphone",
+                                                                     "ok": True}}})
+        level = {"usb": {"rms_db": -52.0, "peak_db": -40.0, "noise_db": -58.5, "threshold_db": -52.5},
+                 "hat": {"rms_db": -47.0, "peak_db": -38.0, "noise_db": -49.0, "threshold_db": -43.0}}
+        self.inject("sensor/speech/level", dict(level["usb"], mics=level, ts=time.time()))
+
+    def agent_status(self):
+        self.inject("agent/status", {"status": "online", "busy": False, "brains": ["fake"],
+                                     "language": self.agent_language, "languages": ["de", "en"], "preset": "de"})
 
     def remote_step(self, payload):
         """Pretend the arbiter and body ran one step for the remote (mock only)."""
@@ -203,8 +223,10 @@ class FakeFeed:
         self.inject("display/status", {"status": "online"}, retain=True)
         self.inject("state/motion", {"status": "idle", "queue_len": 0})
         self.inject("sensor/ultrasonic/status", {"status": "online"})
+        self.mic_mode = "auto"
+        self.speech_status()
         self.inject("sensor/gamepad/status", {"status": "online", "connected": True, "name": "Fake gamepad"})
-        self.inject("agent/status", {"status": "online", "busy": False, "brains": ["fake"]})
+        self.agent_status()
         self.inject("sensor/imu/status", {"status": "online"}, retain=True)
         self.vision_status()
         from services.sensor_imu.__main__ import FakeImu

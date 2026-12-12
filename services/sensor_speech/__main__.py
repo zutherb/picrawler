@@ -22,9 +22,9 @@ import time
 from services.common import config
 from services.common.mqtt import make_bus
 
-from .asr import AsrError, FakeAsr, VoskAsr, WhisperServer, load_words
-from .audio import (FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, HighPass, UtteranceDetector, downsample, fade_edges, rms,
-                    to_wav)
+from .asr import AsrError, FakeAsr, LanguageAsr, VoskAsr, WhisperServer, load_words
+from .audio import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, HighPass, downsample, fade_edges, rms, to_wav
+from .mics import Candidate, MicSet, MultiDetector, configured_microphones, pick
 from .monitor import LevelMeter, StallWatchdog, UtteranceArchive, dbfs
 
 TEXT_TOPIC = "sensor/speech/text"
@@ -41,16 +41,20 @@ class Microphone:
     only 44.1/48 kHz, and no resampling plug device may be listed.
     """
 
-    def __init__(self, device_name=""):
+    def __init__(self, device_name="", pa=None, taken=()):
         import pyaudio
-        self._pa = pyaudio.PyAudio()
+        self._own_pa = pa is None
+        self._pa = pa or pyaudio.PyAudio()
         index = None
         for i in range(self._pa.get_device_count()):
             info = self._pa.get_device_info_by_index(i)
+            if i in taken:
+                continue
             if info.get("maxInputChannels", 0) > 0 and (not device_name or device_name.lower() in info["name"].lower()):
                 index = i
                 self.name = info["name"]
                 break
+        self.index = index
         if index is None:
             raise RuntimeError("no input device%s" % (" matching %r" % device_name if device_name else ""))
         self._factor = None
@@ -75,7 +79,8 @@ class Microphone:
     def close(self):
         self._stream.stop_stream()
         self._stream.close()
-        self._pa.terminate()
+        if self._own_pa:
+            self._pa.terminate()
 
 
 class FakeMicrophone:
@@ -83,12 +88,12 @@ class FakeMicrophone:
 
     name = "fake microphone"
 
-    def __init__(self):
+    def __init__(self, gain=1.0):
         import array
         import math
         self._t0 = time.monotonic()
         self._silence = bytes(FRAME_BYTES)
-        tone = array.array("h", (int(4000 * math.sin(2 * math.pi * 220 * i / SAMPLE_RATE))
+        tone = array.array("h", (int(4000 * gain * math.sin(2 * math.pi * 220 * i / SAMPLE_RATE))
                                  for i in range(FRAME_SAMPLES)))
         self._voice = tone.tobytes()
 
@@ -111,29 +116,50 @@ def make_asr(s):
                          prompt=s.get("whisper_prompt", ""))
 
 
+def open_microphone(pa_holder):
+    """opener for MicSet: Microphone(device, skipping indices already taken), one PyAudio."""
+    def opener(device, taken):
+        if "pa" not in pa_holder:
+            import pyaudio
+            pa_holder["pa"] = pyaudio.PyAudio()
+        return Microphone(device, pa=pa_holder["pa"], taken=taken)
+    return opener
+
+
 def main():
     args = config.arg_parser("PiCrawler speech sensor").parse_args()
     cfg = config.load(args.config)
     s = cfg.get("sensor", {})
 
     bus = make_bus(cfg, "picrawler-sensor-speech", STATUS_TOPIC, fake=args.fake)
-    mic = FakeMicrophone() if args.fake else Microphone(s.get("device_name", ""))
-    asr = FakeAsr() if args.fake else make_asr(s)
-    detector = UtteranceDetector(ratio=s.get("vad_ratio", 2.0), min_level=s.get("vad_min_level", 300.0),
-                                 end_ms=s.get("end_ms", 700))
+    configured = configured_microphones(s)
+    if args.fake:
+        fakes = iter(range(len(configured)))
+        mics = MicSet(configured, lambda device, taken: FakeMicrophone(gain=1.0 / (1 + next(fakes))))
+    else:
+        mics = MicSet(configured, open_microphone({}))
+    for name, reason in mics.missing.items():
+        print("sensor-speech: microphone %s left out: %s" % (name, reason), flush=True)
+    # [sensor] holds the preset language; [languages.<code>] what differs per language
+    asr = LanguageAsr(s, cfg.get("languages", {}), (lambda _: FakeAsr()) if args.fake else make_asr)
+    detector = MultiDetector(mics.order, ratio=s.get("vad_ratio", 2.0), min_level=s.get("vad_min_level", 300.0),
+                             end_ms=s.get("end_ms", 700))
     # hum below the cutoff is no speech; 0 turns the filter off
     highpass_hz = s.get("highpass_hz", 100.0)
-    highpass = HighPass(highpass_hz) if highpass_hz else None
-    meter = LevelMeter(s.get("level_period_s", 1.0))
+    highpass = {n: HighPass(highpass_hz) for n in mics.order} if highpass_hz else None
+    meters = {n: LevelMeter(s.get("level_period_s", 1.0)) for n in mics.order}
     archive = UtteranceArchive(s["record_dir"], s.get("record_keep_days", 30), s.get("record_max_mb", 2048)) \
         if s.get("record_dir") else None
     record_empty = bool(s.get("record_empty", False))
     muted_until = [0.0]
-    state = {"error": None}
+    # mode: "auto" picks per utterance, a microphone's name forces it (retained
+    # config/microphone from the web UI's Speech page, for comparing)
+    state = {"error": None, "mode": "auto"}
 
     def status():
-        bus.publish_status("online", microphone=mic.name, asr=asr.name, error=state["error"],
-                           recording=archive is not None)
+        bus.publish_status("online", microphone=mics.name, asr=asr.name, error=state["error"],
+                           recording=archive is not None, language=asr.language,
+                           microphones=mics.status(), mode=state["mode"])
 
     def on_message(suffix, payload, retain):
         # Ignore our own voice while the speaker talks (plus a short echo tail).
@@ -142,6 +168,13 @@ def main():
                 muted_until[0] = float("inf")
             else:
                 muted_until[0] = time.monotonic() + 0.5
+        elif suffix == "config/language" and isinstance(payload, dict):
+            asr.request(payload.get("language"))
+        elif suffix == "config/microphone" and isinstance(payload, dict):
+            mode = payload.get("mode")
+            if mode == "auto" or mode in mics.order:
+                state["mode"] = mode
+                status()
 
     def on_stall(waited_s):
         # A blocked PyAudio read cannot be interrupted and closing a stuck
@@ -155,6 +188,8 @@ def main():
             os._exit(STALL_EXIT_CODE)
 
     bus.subscribe("voice/speaking", qos=0)
+    bus.subscribe("config/language", qos=1)
+    bus.subscribe("config/microphone", qos=1)
     bus.on_message = on_message
     bus.on_connect = status
 
@@ -165,49 +200,71 @@ def main():
     watchdog = StallWatchdog(s.get("stall_s", 5.0), on_stall)
     threading.Thread(target=watchdog.run, args=(stopping,), name="mic-watchdog", daemon=True).start()
 
+    def publish_levels(levels):
+        """sensor/speech/level: the first microphone's fields at the top (as
+        before, the System tab graphs them), every microphone under "mics"."""
+        if levels.get(mics.order[0]) is None:
+            return
+        payload = dict(levels[mics.order[0]], ts=time.time())
+        if len(mics.order) > 1:
+            payload["mics"] = {n: v for n, v in levels.items() if v is not None}
+        bus.publish(LEVEL_TOPIC, payload, 0)
+
     bus.start()
-    print("sensor-speech: listening on %s, asr %s%s" % (mic.name, asr.name,
+    print("sensor-speech: listening on %s, asr %s%s" % (mics.name, asr.name,
                                                          ", archive %s" % archive.root if archive else ""))
     while not stopping.is_set():
+        if asr.apply():
+            print("sensor-speech: language %s, asr %s" % (asr.language, asr.name), flush=True)
+            status()
         with watchdog.reading():
-            frame = mic.read()
+            frames = mics.read()
         if highpass:
-            frame = highpass.filter(frame)
+            frames = {n: highpass[n].filter(f) for n, f in frames.items()}
         muted = time.monotonic() < muted_until[0]
         if muted:
-            # keep the meter going so the level shows the microphone is alive
-            level = meter.feed(rms(frame), detector.noise, detector.threshold(), False, True)
-            if level:
-                bus.publish(LEVEL_TOPIC, dict(level, ts=time.time()), 0)
+            # keep the meters going so the levels show the microphones are alive
+            publish_levels({n: meters[n].feed(rms(frames[n]), detector.floors[n].noise, detector.threshold(n),
+                                              False, True) for n in mics.order})
             continue
-        pcm = detector.feed(frame)
-        level = meter.feed(detector.level, detector.noise, detector.threshold(), detector.speaking)
-        if level:
-            bus.publish(LEVEL_TOPIC, dict(level, ts=time.time()), 0)
-        if pcm is None:
+        pcms = detector.feed(frames)
+        publish_levels({n: meters[n].feed(detector.floors[n].level, detector.floors[n].noise, detector.threshold(n),
+                                          detector.speaking) for n in mics.order})
+        if pcms is None:
             continue
         started = time.monotonic()
-        wav = to_wav(fade_edges(pcm))     # no click at either end when played back
+        wavs = {n: to_wav(fade_edges(pcm)) for n, pcm in pcms.items()}     # no click at either end
+        candidates = []
         try:
-            text = asr.transcribe(wav)
+            for name in mics.order:
+                text, conf = asr.transcribe_scored(wavs[name])
+                candidates.append(Candidate(name, text, conf, detector.last_snr.get(name)))
             state["error"] = None
         except AsrError as e:
             state["error"] = str(e)
             print("sensor-speech: %s" % e)
             status()
             continue
-        meta = {"text": text, "language": s.get("language", "de"),
+        chosen, agree = pick(candidates, state["mode"])
+        pcm = pcms[chosen.mic]
+        meta = {"text": chosen.text, "language": asr.language, "mic": chosen.mic, "mode": state["mode"],
                 "duration_s": round(len(pcm) / 2 / SAMPLE_RATE, 2),
                 "asr_s": round(time.monotonic() - started, 2), "ts": time.time()}
-        print("sensor-speech: heard %r (%.1f s of audio, %s took %.2f s)" % (text, meta["duration_s"], asr.name,
-                                                                         meta["asr_s"]), flush=True)
-        if text:
+        if len(candidates) > 1:
+            meta["agree"] = agree
+            meta["mics"] = [c._asdict() for c in candidates]
+        print("sensor-speech: heard %r from %s (%.1f s of audio, %s took %.2f s%s)" % (
+            chosen.text, chosen.mic, meta["duration_s"], asr.name, meta["asr_s"],
+            "".join(", %s: %r conf %s snr %s" % c for c in candidates) if len(candidates) > 1 else ""), flush=True)
+        if chosen.text:
             bus.publish(TEXT_TOPIC, meta, 1)
-        if archive and (text or record_empty):
-            archive.save(wav, dict(meta, asr=asr.name, noise_db=dbfs(detector.noise or 0),
-                                   peak_db=dbfs(max(rms(pcm[i:i + FRAME_BYTES])
-                                                    for i in range(0, len(pcm), FRAME_BYTES)))))
-    mic.close()
+        if archive and (any(c.text for c in candidates) or record_empty):
+            floor = detector.floors[chosen.mic].noise
+            archive.save(wavs[chosen.mic], dict(meta, asr=asr.name, noise_db=dbfs(floor or 0),
+                                                peak_db=dbfs(max(rms(pcm[i:i + FRAME_BYTES])
+                                                                 for i in range(0, len(pcm), FRAME_BYTES)))),
+                         extra=wavs if len(wavs) > 1 else None)
+    mics.close()
     bus.stop()
 
 if __name__ == "__main__":

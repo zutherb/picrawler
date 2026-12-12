@@ -9,6 +9,8 @@ FunctionGemma).
 
     python phrase_asr.py phrases                     # -> data/vosk_phrases_de.json
     python phrase_asr.py grammar --model vosk-model-small-de-0.15   # -> services/sensor_speech/vosk_grammar_de.json
+    python phrase_asr.py --lang en phrases                          # -> data/vosk_phrases_en.json (gen_data_en.py)
+    python phrase_asr.py --lang en grammar --model vosk-model-small-en-us-0.15   # -> .../vosk_grammar_en.json
     python phrase_asr.py run --model vosk-model-small-de-0.15 \\
         --cases work/voice/<stamp>.jsonl --fallback results/brain-r3/vkpi-clean-r3.json \\
         --out results/phrases/<name>.json [--min-conf 0.8]
@@ -35,23 +37,42 @@ import wave
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.environ.get("PICRAWLER_SRC", os.path.join(HERE, "..", "..")))
 sys.path.insert(0, os.path.join(HERE, "..", "agent"))
-DIGITS = {"1": "eins", "2": "zwei", "3": "drei", "4": "vier", "5": "fünf"}
-WAKE_WORDS = ["krabbler", "krabbeler", "krabble", "krabbel", "picrawler", "crawler", "roboter"]
+LANGS = {
+    "de": {"digits": {"1": "eins", "2": "zwei", "3": "drei", "4": "vier", "5": "fünf"},
+           "wake": ["krabbler", "krabbeler", "krabble", "krabbel", "picrawler", "crawler", "roboter"],
+           "prefix": ["roboter", "krabbler", "crawler"], "word": r"[a-zäöüß]+", "gen": "gen_data"},
+    "en": {"digits": {"1": "one", "2": "two", "3": "three", "4": "four", "5": "five"},
+           "wake": ["crawler", "picrawler", "robot"],
+           "prefix": ["robot", "crawler"], "word": r"[a-z]+(?:'[a-z]+)?", "gen": "gen_data_en"},
+}
+LANG = LANGS["de"]
+WAKE_WORDS = LANG["wake"]
+
+
+def use_language(language):
+    global LANG, WAKE_WORDS
+    LANG = LANGS[language]
+    WAKE_WORDS = LANG["wake"]
+
+
+def gen():
+    import importlib
+    return importlib.import_module(LANG["gen"])
 
 
 def normalize(text):
-    text = text.lower()
-    text = re.sub(r"\b([1-5])\b", lambda m: DIGITS[m.group(1)], text)
-    return " ".join(re.findall(r"[a-zäöüß]+", text))
+    text = text.lower().replace("-", " ")
+    text = re.sub(r"\b([1-5])\b", lambda m: LANG["digits"][m.group(1)], text)
+    return " ".join(re.findall(LANG["word"], text))
 
 
 def phrases(args):
-    import gen_data
+    gen_data = gen()
     with tempfile.TemporaryDirectory() as tmp:
         data = os.path.join(tmp, "data.jsonl")
         # fixed hash seed: gen_data.py draws from sets, so the output is only
         # reproducible with it
-        subprocess.run([sys.executable, os.path.join(HERE, "gen_data.py"), "--n", str(args.n), "--out", data],
+        subprocess.run([sys.executable, os.path.join(HERE, LANG["gen"] + ".py"), "--n", str(args.n), "--out", data],
                        check=True, stdout=subprocess.DEVNULL, env=dict(os.environ, PYTHONHASHSEED="0"))
         table, conflict = {}, set()
         for line in open(data, encoding="utf-8"):
@@ -103,7 +124,10 @@ def grammar(args):
     table = json.load(open(args.phrases, encoding="utf-8"))
     entries = WAKE_WORDS + sorted(table)
     if not args.no_bench:
-        from bench_agent import CASES
+        if LANG is LANGS["en"]:
+            from fresh_cases_en import BENCH_EN as CASES
+        else:
+            from bench_agent import CASES
         entries += sorted({normalize(text) for text, _ in CASES} - set(table))
     oov = unknown_words(args.model, entries)
     cleaned = []
@@ -117,7 +141,7 @@ def grammar(args):
     # every sentence again behind each wake word the agent listens for: with the
     # wake words only as single entries Vosk does not expect one at the start
     # and turned a soft "roboter" into "vor" or dropped it (2026-12-11, real mic)
-    prefixes = [w for w in args.wake_prefix if w not in oov]
+    prefixes = [w for w in (args.wake_prefix if args.wake_prefix is not None else LANG["prefix"]) if w not in oov]
     sentences = [e for e in entries if e not in WAKE_WORDS]
     entries += ["%s %s" % (w, e) for w in prefixes for e in sentences]
     print("wake word prefixes: %s" % " ".join(prefixes))
@@ -193,17 +217,18 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--lang", default="de", choices=sorted(LANGS))
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("phrases")
     p.add_argument("--n", type=int, default=7000)
-    p.add_argument("--out", default=os.path.join(HERE, "data", "vosk_phrases_de.json"))
+    p.add_argument("--out")
     p = sub.add_parser("grammar")
-    p.add_argument("--phrases", default=os.path.join(HERE, "data", "vosk_phrases_de.json"))
+    p.add_argument("--phrases")
     p.add_argument("--model", required=True, help="Vosk model, to drop words it does not know")
     p.add_argument("--no-bench", action="store_true", help="leave the bench commands out (clean voice tests)")
-    p.add_argument("--wake-prefix", nargs="*", default=["roboter", "krabbler", "crawler"],
+    p.add_argument("--wake-prefix", nargs="*",
                    help="wake words put in front of every sentence (the agent's wake_words); none to skip")
-    p.add_argument("--out", default=os.path.join(HERE, "..", "..", "services", "sensor_speech", "vosk_grammar_de.json"))
+    p.add_argument("--out")
     p = sub.add_parser("run")
     p.add_argument("--model", required=True)
     p.add_argument("--phrases", default=os.path.join(HERE, "data", "vosk_phrases_de.json"))
@@ -213,6 +238,13 @@ def main():
     p.add_argument("--min-conf", type=float, default=0.8)
     p.add_argument("--out", required=True)
     args = parser.parse_args()
+    use_language(args.lang)
+    phrases_file = os.path.join(HERE, "data", "vosk_phrases_%s.json" % args.lang)
+    if args.cmd in ("phrases", "grammar") and not args.out:
+        args.out = phrases_file if args.cmd == "phrases" else os.path.join(
+            HERE, "..", "..", "services", "sensor_speech", "vosk_grammar_%s.json" % args.lang)
+    if getattr(args, "phrases", "x") is None:
+        args.phrases = phrases_file
     {"phrases": phrases, "grammar": grammar, "run": run}[args.cmd](args)
 
 

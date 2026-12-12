@@ -7,7 +7,7 @@ import unittest
 import wave
 from array import array
 
-from services.voice.__main__ import Piper, playback_devices, to_stereo
+from services.voice.__main__ import Piper, playback_devices, to_stereo, voice_model
 
 
 def write_wav(path, samples, rate=22050, channels=1):
@@ -87,3 +87,13 @@ class PlaybackTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VoiceModelTest(unittest.TestCase):
+
+    def test_model_per_language(self):
+        models = {"de": "/v/de.onnx", "en": "/v/en.onnx"}
+        self.assertEqual(voice_model(models, "en", "/v/de.onnx"), "/v/en.onnx")
+        self.assertEqual(voice_model(models, "fr", "/v/de.onnx"), "/v/de.onnx")
+        self.assertEqual(voice_model({}, "en", "/v/de.onnx"), "/v/de.onnx")
+

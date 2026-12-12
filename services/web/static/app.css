@@ -500,6 +500,11 @@ kbd { font-family: var(--font-mono); font-size: 0.75em; padding: 1px 5px; border
 .utterance q { color: var(--text); }
 .tag.verdict-ok, .tag.verdict-fixed { border-color: var(--ok); background: transparent; }
 .tag.verdict-noise, .tag.verdict-unclear { border-color: var(--muted); background: transparent; }
+.candidates { display: flex; flex-direction: column; gap: 4px; border-left: 2px solid var(--border); padding-left: 8px; }
+.candidate { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.candidate.chosen q { font-weight: 600; }
+.small-button { padding: 2px 8px; font-size: 0.8rem; }
+.tag.bad { border-color: var(--bad); color: var(--bad); background: transparent; }
 
 .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .video-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 8px; }

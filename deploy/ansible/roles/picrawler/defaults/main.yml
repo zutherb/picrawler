@@ -317,19 +317,18 @@ picrawler_sensor_settings:
     device_name: ""        # substring of the pad name; empty = first gamepad found
     deadzone: 0.15
   speech:
-    device_name: ""        # substring of the microphone name; empty = first input device
+    # every microphone is recorded; per utterance the speech sensor keeps
+    # what the most confident one heard (services/sensor_speech/mics.py;
+    # compare them on the web UI's Speech page)
+    microphones: "{{ picrawler_speech_microphones }}"
+    # the preset language's model, grammar and prompt; the other languages
+    # follow as [languages.<code>] (sensor.toml.j2, picrawler_languages)
     language: "{{ picrawler_speech_language }}"
     asr: "{{ picrawler_speech_asr }}"
-    vosk_model: "{{ picrawler_speech_dir }}/{{ picrawler_vosk_model_url | basename | regex_replace('\\.zip$', '') }}"
-    # whole command sentences from the training templates (Vosk hears
-    # "such die katze", not "sorge katze"); regenerate with
-    # spikes/functiongemma/phrase_asr.py grammar. vosk_words_de.json is the
-    # older plain word list.
-    vosk_words: "{{ picrawler_src_dir }}/services/sensor_speech/vosk_grammar_de.json"
+    vosk_model: "{{ picrawler_speech_dir }}/{{ picrawler_languages[picrawler_speech_language].vosk_model_url | basename | regex_replace('\\.zip$', '') }}"
+    vosk_words: "{{ picrawler_src_dir }}/services/sensor_speech/{{ picrawler_languages[picrawler_speech_language].vosk_words }}"
     whisper_url: http://127.0.0.1:8082/inference
-    # the robot's names as context, so whisper writes the wake word right
-    # (no command words here, they get hallucinated into short utterances)
-    whisper_prompt: "Krabbler, PiCrawler, Roboter."
+    whisper_prompt: "{{ picrawler_languages[picrawler_speech_language].whisper_prompt }}"
     # speech starts this many times above the noise floor; 3.0 missed most
     # commands from the quiet USB microphone (speech only 8-14 dB above noise)
     vad_ratio: 2.0
@@ -344,14 +343,52 @@ picrawler_sensor_settings:
     record_max_mb: 2048
     record_empty: false    # also keep utterances the recognizer heard nothing in (misses)
 
+# Microphones of the speech sensor: [{name, device}], device = substring of
+# the input device's name (`arecord -l`), empty = the first one not taken by
+# a named one. The Fusion HAT+'s MEMS microphone is added when that board was
+# found at deploy time; a microphone that does not open is left out (Speech
+# page: "missing"), so a wrong name costs nothing but that microphone.
+picrawler_speech_usb_device: ""
+picrawler_speech_hat_device: fusion
+picrawler_speech_microphones: >-
+  {{ [{'name': 'usb', 'device': picrawler_speech_usb_device}]
+     + ([{'name': 'hat', 'device': picrawler_speech_hat_device}]
+        if (picrawler_board_found | default('')) == 'fusion_hat' else []) }}
+
 # Speech (Vosk or whisper.cpp) and voice (Piper)
+# picrawler_speech_language is only the preset the services start with: the
+# web UI (Live, agent panel) switches between all picrawler_languages at run
+# time, and that choice is kept (retained config/language) across restarts.
 picrawler_speech_language: de
+# Per language: Vosk model, its sentence grammar (whole command sentences
+# from the training templates, so Vosk hears "such die katze", not "sorge
+# katze"; regenerate with spikes/functiongemma/phrase_asr.py [--lang en]
+# grammar), whisper's prompt (the robot's names, so it writes the wake word
+# right; no command words, they get hallucinated into short utterances) and
+# the Piper voice. Voices pinned to v1.0.0: the voices on main are retrained
+# for Piper 1.5 (phonemes like "aɪ" as one symbol), which the Piper binary
+# below aborts on.
+picrawler_languages:
+  de:
+    vosk_model_url: https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip
+    vosk_model_sha256: b7e53c90b1f0a38456f4cd62b366ecd58803cd97cd42b06438e2c131713d5e43
+    vosk_words: vosk_grammar_de.json
+    whisper_prompt: "Krabbler, PiCrawler, Roboter."
+    piper_voice_url: https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx
+    piper_voice_sha256: 7e64762d8e5118bb578f2eea6207e1a35a8e0c30595010b666f983fc87bb7819
+    piper_voice_json_sha256: 974adee790533adb273a1ac88f49027d2a1b8f0f2cf4905954a4791e79264e85
+  en:
+    vosk_model_url: https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+    vosk_model_sha256: 30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498
+    vosk_words: vosk_grammar_en.json
+    whisper_prompt: "Crawler, PiCrawler, robot."
+    piper_voice_url: https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium/en_US-lessac-medium.onnx
+    piper_voice_sha256: 5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f
+    piper_voice_json_sha256: efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0
 # Recognizer of sensor-speech. vosk: 0.17 s per command on the Pi with a word
 # list, more command words right than whisper base (2.6 s); whisper: whisper-server.
 # whisper-server keeps running either way, so switching back is one variable.
 picrawler_speech_asr: vosk
-picrawler_vosk_model_url: https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip
-picrawler_vosk_model_sha256: b7e53c90b1f0a38456f4cd62b366ecd58803cd97cd42b06438e2c131713d5e43
 picrawler_speech_dir: "{{ picrawler_state_dir }}/speech"
 # Utterance archive (picrawler_speech_dir/utterances/<day>/, mode 2770; the
 # web user reads it as a member of picrawler_user's group, see the base role):
@@ -364,11 +401,6 @@ picrawler_whisper_version: v1.7.4
 # base: fast; small: better German, about 3x slower
 picrawler_whisper_model_url: https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
 picrawler_piper_url: https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_aarch64.tar.gz
-# Pinned to v1.0.0: the voices on main are retrained for Piper 1.5 (phonemes
-# like "aɪ" as one symbol), which the Piper binary above aborts on.
-picrawler_piper_voice_url: https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx
-picrawler_piper_voice_sha256: 7e64762d8e5118bb578f2eea6207e1a35a8e0c30595010b666f983fc87bb7819
-picrawler_piper_voice_json_sha256: 974adee790533adb273a1ac88f49027d2a1b8f0f2cf4905954a4791e79264e85
 # Bluetooth speaker for the voice (MAC). Pair it once (web admin page or
 # bluetoothctl); the voice plays to it while it is connected and falls back
 # to the default ALSA device (Robot HAT speaker) otherwise. Empty: none.
@@ -382,20 +414,17 @@ picrawler_agent_model_url: ""
 picrawler_agent_model_sha256: ""
 picrawler_agent_dir: "{{ picrawler_state_dir }}/agent"
 # Fast command brain: the fine-tuned FunctionGemma 270M .litertlm built in
-# spikes/functiongemma/, tried before Gemma 4. Either downloaded (url, pin a
-# commit: https://huggingface.co/zutherb/picrawler-functiongemma, tags
-# round4 / round5c) or copied from the control machine (src, e.g. a round
-# not published yet). url wins; both empty: off.
-picrawler_agent_command_model_url: ""
-picrawler_agent_command_model_sha256: ""
-picrawler_agent_command_model_src: ""
-picrawler_agent_command_model_file: "{{ (picrawler_agent_command_model_url or picrawler_agent_command_model_src) | basename }}"
+# spikes/functiongemma/, one per language, tried before Gemma 4:
+#   {de: {url, sha256, missions}, en: {src, missions}}
+# url: downloaded (pin a commit, https://huggingface.co/zutherb/picrawler-functiongemma);
+# src: copied from the control machine (a round not published yet); url wins.
+# missions: true only for a model trained on the mission tools (round 5 or
+# later, en1); older models keep the seven-tool prompt. A language without a
+# model runs on the other brains. Stored as <language>-<file name>.
+picrawler_agent_command_models: {}
 # What FunctionGemma does with requests that call no tool: "next" hands them
 # to the next brain (remote server, Gemma 4, keywords), "self" answers itself.
 picrawler_agent_command_chat: "{{ 'next' if (picrawler_agent_model_url | length > 0 or picrawler_agent_remote_url | length > 0 or picrawler_agent_claude_api_key | length > 0) else 'self' }}"
-# The model knows the mission tools (explore, rooms, follow, ...): true only
-# for a round 5 model or later; older models keep the seven-tool prompt.
-picrawler_agent_command_missions: false
 # Optional stronger brain in the LAN (OpenAI-compatible, e.g. llama-server
 # or Ollama on a Mac); tried first, skipped while unreachable.
 picrawler_agent_remote_url: ""
@@ -409,7 +438,7 @@ picrawler_agent_claude_model: claude-opus-5-5
 picrawler_agent_claude_effort: low
 # Claude Code (`claude`) for the login user, to work on the robot itself
 picrawler_claude_code: true
-picrawler_agent_wake_words: [crawler, krabbler, roboter]
+picrawler_agent_wake_words: [crawler, krabbler, roboter, robot]
 # Missions (scan, search, patrol): aborted below this charge or after this long
 picrawler_agent_mission_min_battery_percent: 20
 # missions also stop when the learned walking runtime (state/battery) is shorter

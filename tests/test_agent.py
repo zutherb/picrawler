@@ -980,3 +980,49 @@ class ClaudeBrainTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LanguageSwitchTest(unittest.TestCase):
+    """config/language (retained, from the web UI) switches brains, fixed
+    replies and the mission runner between requests."""
+
+    def test_switch_between_requests(self):
+        sent, built = [], []
+
+        class Named:
+            def __init__(self, name):
+                self.name = name
+
+        def switch(language):
+            built.append(language)
+            return [Named("fg-" + language)], None
+
+        runner = MissionRunner(lambda *a: "x", lambda cmd_id: None, lambda *a: None, language="de")
+        agent = Agent(lambda *m: sent.append(m), [Named("fg-de")], {"language": "de", "languages": ["de", "en"]},
+                      world=World(lambda *m: None), runner=runner, switch=switch)
+        agent.on_message("config/language", {"language": "fr"}, retain=True)
+        self.assertFalse(agent.apply_language())                      # not offered: ignored
+        agent.on_message("config/language", {"language": "en"}, retain=True)
+        self.assertEqual(agent.language, "de")                         # only the worker switches
+        self.assertTrue(agent.apply_language())
+        self.assertEqual((agent.language, [b.name for b in agent.brains], built), ("en", ["fg-en"], ["en"]))
+        self.assertEqual(agent.messages["stopping"], "Stopping.")
+        self.assertEqual(runner.language, "en")
+        status = [m[1] for m in sent if m[0] == "agent/status"][-1]
+        self.assertEqual((status["language"], status["languages"], status["preset"]), ("en", ["de", "en"], "de"))
+        agent.on_message("config/language", {"language": "en"}, retain=False)
+        self.assertFalse(agent.apply_language())                       # already there
+
+    def test_mission_tools_speak_the_current_language(self):
+        body, world, _ = make_world()
+        current = {"language": "de"}
+        runner = MissionRunner(world.send_goal, world.take_outcome, world.stop, language="de")
+        tools = {fn.__name__: fn for fn in build_tools(world, runner=runner, language=lambda: current["language"])}
+        world.on_message("sensor/ultrasonic/distance", {"cm": 120})
+        tools["patrol"]()
+        self.assertEqual(runner.mission.t["patrol_done"], "Meine Runde ist beendet.")
+        runner.cancel("test")
+        current["language"] = "en"
+        tools["patrol"]()
+        self.assertEqual(runner.mission.t["patrol_done"], "Patrol finished.")
+

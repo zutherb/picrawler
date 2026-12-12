@@ -69,6 +69,9 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
     defaulting to a plain urllib GET of the vision service's own local
     endpoint (services/vision/stream.py)."""
 
+    # language: "de"/"en" or a callable returning the current one (switched at run time)
+    lang = language if callable(language) else (lambda: language)
+
     def note(text):
         if log:
             log(text)
@@ -195,7 +198,7 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
 
     def scan_surroundings() -> str:
         """Turn once around and report everything the camera recognizes. Runs on its own; returns at once."""
-        return start(ScanSurroundingsMission(language), "scan_surroundings_started")
+        return start(ScanSurroundingsMission(lang()), "scan_surroundings_started")
 
     def search_object(label: str) -> str:
         """Search the room for an object: look around, move elsewhere and look again. Runs on its own.
@@ -206,11 +209,11 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         label = label_of(label)
         if not label:
             return note("label must not be empty")
-        return start(SearchObjectMission(label, language), "search_object_started", label=label)
+        return start(SearchObjectMission(label, lang()), "search_object_started", label=label)
 
     def patrol() -> str:
         """Walk a short round through the room, turning away from obstacles. Runs on its own."""
-        return start(PatrolMission(language), "patrol_started")
+        return start(PatrolMission(lang()), "patrol_started")
 
     def follow(label: str = "person") -> str:
         """Walk after a person or object the camera sees, keeping a little distance, until told to stop.
@@ -220,15 +223,15 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         """
         label = label_of(label) or "person"
         key = "follow_started_person" if label == "person" else "follow_started"
-        return start(FollowMission(label, language, stay=True), key, label=label)
+        return start(FollowMission(label, lang(), stay=True), key, label=label)
 
     def come_here() -> str:
         """Walk to the person in view and stop in front of them."""
-        return start(FollowMission("person", language, stay=False), "come_here_started")
+        return start(FollowMission("person", lang(), stay=False), "come_here_started")
 
     def calibrate_step() -> str:
         """Measure the step length by walking to and from the wall ahead (needs a wall 50 to 150 cm ahead)."""
-        return start(CalibrateStepMission(language), "calibrate_step_started")
+        return start(CalibrateStepMission(lang()), "calibrate_step_started")
 
     def explore_room(name: str = "") -> str:
         """Map the room by walking to the edges of what is known yet, until nothing reachable is left.
@@ -238,12 +241,12 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         """
         name = room_label(name)
         if name:
-            return start(ExploreRoomMission(language, label=name), "explore_named_started", label=name)
-        return start(ExploreRoomMission(language), "explore_room_started")
+            return start(ExploreRoomMission(lang(), label=name), "explore_named_started", label=name)
+        return start(ExploreRoomMission(lang()), "explore_room_started")
 
     def explore_home() -> str:
         """Map the whole home: every room that can be reached from here. Takes a while."""
-        return start(ExploreHomeMission(language), "explore_home_started")
+        return start(ExploreHomeMission(lang()), "explore_home_started")
 
     def go_to_room(name: str) -> str:
         """Walk to a room the map knows by name.
@@ -258,7 +261,7 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         if name.lower() not in known:
             return note(english["go_room_unknown"] % {"room": name})
         name = known[name.lower()]
-        return start(GoToRoomMission(name, language), "go_to_room_started", label=name)
+        return start(GoToRoomMission(name, lang()), "go_to_room_started", label=name)
 
     go_to_room.known_rooms = room_names              # for the keyword brain: "geh in die Werkstatt"
 

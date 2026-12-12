@@ -3,7 +3,8 @@
 {% include '_mqtt.toml.j2' %}
 
 [agent]
-language = "{{ picrawler_speech_language }}"
+language = "{{ picrawler_speech_language }}"     # preset; the web UI switches (config/language)
+languages = {{ picrawler_languages.keys() | list | to_json }}
 wake_words = {{ picrawler_agent_wake_words | to_json }}
 require_wake_word = true
 speed = 60
@@ -12,14 +13,21 @@ speed = 60
 min_battery_percent = {{ picrawler_agent_mission_min_battery_percent }}
 min_battery_minutes = {{ picrawler_agent_mission_min_battery_minutes }}
 max_duration_s = {{ picrawler_agent_mission_max_duration_s }}
-{% if picrawler_agent_command_model_file | length > 0 %}
+{% if picrawler_agent_command_models | length > 0 %}
 
 [functiongemma]
-model = "{{ picrawler_agent_dir }}/{{ picrawler_agent_command_model_file }}"
 cache_dir = "{{ picrawler_agent_dir }}/cache"
 chat = "{{ picrawler_agent_command_chat }}"
-# true only for a model trained on the mission tools (round 5, spikes/functiongemma)
-missions = {{ picrawler_agent_command_missions | bool | lower }}
+{% for language, m in picrawler_agent_command_models.items() %}
+{% set file = (m.url | default('') or m.src | default('')) | basename %}
+{% if file | length > 0 %}
+
+[functiongemma.{{ language }}]
+model = "{{ picrawler_agent_dir }}/{{ language }}-{{ file }}"
+# true only for a model trained on the mission tools (spikes/functiongemma)
+missions = {{ m.missions | default(false) | bool | lower }}
+{% endif %}
+{% endfor %}
 {% endif %}
 {% if picrawler_agent_model_url | length > 0 %}
 

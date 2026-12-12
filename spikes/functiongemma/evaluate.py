@@ -14,6 +14,7 @@ which is what decides the tool call.
 
     .venv-train/bin/python evaluate.py --model work/model
     .venv-train/bin/python evaluate.py --model work/base      # untrained, for comparison
+    .venv-train/bin/python evaluate.py --model work/en1/model --lang en   # English: bench_en, fresh_en, missions_en
 """
 import argparse
 import json
@@ -28,6 +29,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "agent"))
 from bench_agent import CASES, score  # noqa: E402
 from fresh_cases import FRESH, FRESH2, FRESH3  # noqa: E402
 from gen_data import PROMPT  # noqa: E402
+from gen_data_en import PROMPT as PROMPT_EN  # noqa: E402
+from fresh_cases_en import BENCH_EN, FRESH_EN, MISSIONS_EN  # noqa: E402
 
 
 def pick_device(torch, wanted="auto"):
@@ -64,7 +67,11 @@ def main():
     parser.add_argument("--held-out", type=int, default=200, help="how many held-out conversations to score")
     parser.add_argument("--show", action="store_true", help="print every test case")
     parser.add_argument("--device", default="auto")
+    parser.add_argument("--lang", default="de", choices=["de", "en"], help="prompt and test sets")
     args = parser.parse_args()
+    system_prompt = PROMPT_EN if args.lang == "en" else PROMPT
+    test_sets = ((("bench_en", BENCH_EN), ("fresh_en", FRESH_EN), ("missions_en", MISSIONS_EN)) if args.lang == "en"
+                 else (("bench", CASES), ("fresh", FRESH), ("fresh2", FRESH2), ("fresh3", FRESH3)))
 
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -76,7 +83,7 @@ def main():
     stop_ids = [tokenizer.convert_tokens_to_ids(t) for t in ("<start_function_response>", "<end_of_turn>")]
 
     def first_turn(text):
-        messages = [{"role": "developer", "content": PROMPT}, {"role": "user", "content": text}]
+        messages = [{"role": "developer", "content": system_prompt}, {"role": "user", "content": text}]
         prompt = tokenizer.apply_chat_template(messages, tools=tools, tokenize=False, add_generation_prompt=True)
         ids = tokenizer(prompt, return_tensors="pt", add_special_tokens=False).to(device)
         with torch.no_grad():
@@ -84,7 +91,7 @@ def main():
         return tokenizer.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=False)
 
     sets = {}
-    for set_name, cases in (("bench", CASES), ("fresh", FRESH), ("fresh2", FRESH2), ("fresh3", FRESH3)):
+    for set_name, cases in test_sets:
         rows = []
         for text, expected in cases:
             output = first_turn(text)

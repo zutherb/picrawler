@@ -24,6 +24,7 @@ LOGIN_CSRF_COOKIE = "picrawler_login_csrf"
 LOGIN_CSRF_MAX_AGE_S = 300
 PUBLIC_PATHS = ("/login", "/ca.crt")
 VISION_MODES = ("detect", "pose", "imprint", "off")
+LANGUAGES = ("de", "en")          # speech languages with a model set (config/language)
 BT_ACTIONS = ("pair", "connect", "disconnect", "remove")
 REMOTE_ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
                   "nod", "shake head", "excited")
@@ -120,6 +121,8 @@ class WebApp:
         r.add_get("/utterances/{day}/{name}.wav", self.utterance_wav)
         r.add_post("/api/utterances/{day}/{name}/label", self.utterance_label)
         r.add_post("/api/utterances/{day}/{name}/delete", self.utterance_delete)
+        r.add_get("/api/speech/mics", self.speech_mics)
+        r.add_post("/api/speech/microphone", self.speech_microphone)
         r.add_get("/api/metrics", self.metrics_json)
         r.add_get("/recordings/{name}", self.recording_file)
         r.add_get("/api/recordings", self.recordings)
@@ -138,6 +141,7 @@ class WebApp:
         r.add_post("/api/vision/mode", self.vision_mode)
         r.add_post("/api/vision/privacy", self.vision_privacy)
         r.add_post("/api/agent/ask", self.agent_ask)
+        r.add_post("/api/language", self.language)
         r.add_post("/api/remote", self.remote)
         r.add_post("/api/map/scan", self.map_scan)
         r.add_get("/api/bluetooth", self.bt_devices)
@@ -446,14 +450,40 @@ class WebApp:
     @requires_admin
     async def utterance_wav(self, request):
         try:
-            path = self.utterances.wav_path(self._utt_id(request))
+            path = self.utterances.wav_path(self._utt_id(request), request.query.get("mic") or None)
         except UtteranceError as e:
             return json_error(e.status, str(e))
         headers = {"Cache-Control": "private, max-age=3600", "Content-Type": "audio/wav"}
         if request.query.get("download"):
-            headers["Content-Disposition"] = 'attachment; filename="utterance-%s.wav"' % (
-                self._utt_id(request).replace("/", "_"))
+            headers["Content-Disposition"] = 'attachment; filename="utterance-%s%s.wav"' % (
+                self._utt_id(request).replace("/", "_"), "-" + request.query["mic"] if request.query.get("mic") else "")
         return web.FileResponse(path, headers=headers)
+
+    @requires_admin
+    async def speech_mics(self, request):
+        """Microphones of the speech sensor: live levels, the forced/auto mode
+        and how each did on the labeled recordings (utterances.mic_stats)."""
+        speech = self.state.snapshot["sensors"].get("speech") or {}
+        levels = self.state.mic_levels[-1][1] if self.state.mic_levels else {}
+        try:
+            stats = await asyncio.get_running_loop().run_in_executor(None, self.utterances.mic_stats)
+        except UtteranceError as e:
+            return json_error(e.status, str(e))
+        return web.json_response({"sensor": speech.get("status"), "mode": speech.get("mode", "auto"),
+                                  "microphones": speech.get("microphones") or {},
+                                  "levels": levels.get("mics") or {}, "stats": stats})
+
+    @requires_admin
+    async def speech_microphone(self, request):
+        """auto: the speech sensor picks per utterance; a name forces that microphone (retained)."""
+        mode = (await read_json(request)).get("mode")
+        speech = self.state.snapshot["sensors"].get("speech") or {}
+        names = list((speech.get("microphones") or {}).keys())
+        if mode != "auto" and mode not in names:
+            return json_error(400, "mode must be auto or one of %s" % ", ".join(names or ["(no microphones)"]))
+        self.bus.publish("config/microphone", {"mode": mode, "user": request[SESSION]["user"], "ts": time.time()},
+                         1, True)
+        return web.json_response({"ok": True})
 
     @requires_admin
     async def utterance_label(self, request):
@@ -555,6 +585,17 @@ class WebApp:
             return json_error(403, "admin only")
         self.bus.publish("vision/privacy", {"id": os.urandom(8).hex(), "blur_faces": blur,
                                             "user": request[SESSION]["user"], "ts": time.time()}, 1, False)
+        return web.json_response({"ok": True})
+
+    @requires_admin
+    async def language(self, request):
+        """Speech language of agent, recognizer and voice (de/en). Retained, so
+        it survives restarts; Ansible only sets the language they start with."""
+        language = (await read_json(request)).get("language")
+        if language not in LANGUAGES:
+            return json_error(400, "language must be one of %s" % ", ".join(LANGUAGES))
+        self.bus.publish("config/language", {"language": language, "user": request[SESSION]["user"],
+                                             "ts": time.time()}, 1, True)
         return web.json_response({"ok": True})
 
     @requires_admin

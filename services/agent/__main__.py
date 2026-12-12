@@ -4,12 +4,18 @@
 
 Brains in order of preference, from agent.toml:
   [functiongemma]  fine-tuned FunctionGemma 270M, commands in ~1 s
-                   (chat = "next" hands requests without a tool call on)
+                   (chat = "next" hands requests without a tool call on);
+                   one model per language: [functiongemma.de] / [functiongemma.en]
+                   model, missions
   [claude]         Claude via the Anthropic API (needs internet and a key)
   [remote]         OpenAI-compatible server in the LAN (optional, e.g. a Mac)
   [litert]         Gemma 4 E2B on the Pi via LiteRT-LM
   keyword parser, always last
 --fake uses only the keyword parser.
+
+[agent] language is the preset; languages lists what the web UI may switch
+to (retained config/language). Shared brains stay loaded, the FunctionGemma
+of a language is loaded the first time it is used and kept.
 
 [missions] (optional): min_battery_percent, min_battery_minutes, max_duration_s, max_steps,
 max_retries; missions run on their own thread (agent.mission_loop).
@@ -29,23 +35,43 @@ from .world import World
 
 SUBSCRIPTIONS = ("status", "arbiter/status", "state/motion", "state/battery", "event/rejected", "arbiter/rejected",
                  "event/stop", "sensor/vision/detections", "sensor/ultrasonic/distance", "sensor/gamepad/state",
-                 "sensor/speech/text", "agent/ask", "map/frontier", "map/route", "map/rooms")
+                 "sensor/speech/text", "agent/ask", "map/frontier", "map/route", "map/rooms", "config/language")
 
 
-def make_brains(cfg, tools, fake, language="de"):
+def command_models(cfg, language):
+    """[functiongemma.<language>] model/missions, or the older single
+    [functiongemma] model (then for the preset language only)."""
+    commands = cfg.get("functiongemma", {})
+    per_language = commands.get(language)
+    if isinstance(per_language, dict):
+        return per_language
+    if commands.get("model") and language == cfg.get("agent", {}).get("language", "de"):
+        return commands
+    return {}
+
+
+def command_brain(cfg, tools, language):
+    """The FunctionGemma model of `language`, or None."""
+    commands = cfg.get("functiongemma", {})
+    model = command_models(cfg, language)
+    if not model.get("model"):
+        return None
+    try:
+        brain = FunctionGemmaBrain(model["model"], tools, cache_dir=commands.get("cache_dir"),
+                                   chat=commands.get("chat", "self"), min_score=commands.get("min_score", -0.3),
+                                   unsure=commands.get("unsure", "ask"), missions=model.get("missions", False),
+                                   language=language)
+        print("agent: loaded %s" % model["model"])
+        return brain
+    except BrainUnavailable as e:
+        print("agent: FunctionGemma (%s) not available: %s" % (language, e))
+        return None
+
+
+def shared_brains(cfg, tools, fake):
+    """Brains that answer in the language of the request (Claude, a server, Gemma 4): loaded once."""
     brains = []
     if not fake:
-        commands = cfg.get("functiongemma", {})
-        if commands.get("model"):
-            try:
-                brains.append(FunctionGemmaBrain(commands["model"], tools, cache_dir=commands.get("cache_dir"),
-                                                 chat=commands.get("chat", "self"),
-                                                 min_score=commands.get("min_score", -0.3),
-                                                 unsure=commands.get("unsure", "ask"),
-                                                 missions=commands.get("missions", False)))
-                print("agent: loaded %s" % commands["model"])
-            except BrainUnavailable as e:
-                print("agent: FunctionGemma not available: %s" % e)
         claude = cfg.get("claude", {})
         if claude.get("api_key_file"):
             try:
@@ -68,8 +94,34 @@ def make_brains(cfg, tools, fake, language="de"):
                 print("agent: loaded %s" % litert["model"])
             except BrainUnavailable as e:
                 print("agent: LiteRT-LM not available, keyword parser only: %s" % e)
-    brains.append(KeywordBrain(tools, language))
     return brains
+
+
+class Languages:
+    """Brains per language, built on first use and kept: [FunctionGemma of the
+    language] + shared brains + [keywords of the language]."""
+
+    def __init__(self, cfg, tools, fake):
+        self.cfg, self.tools, self.fake = cfg, tools, fake
+        self.shared = shared_brains(cfg, tools, fake)
+        self._built = {}
+
+    def __call__(self, language):
+        if language not in self._built:
+            command = None if self.fake else command_brain(self.cfg, self.tools, language)
+            keywords = KeywordBrain(self.tools, language)
+            self._built[language] = ([command] if command else []) + self.shared + [keywords]
+        brains = self._built[language]
+        return list(brains), brains[-1].mission
+
+    def close(self):
+        seen = set()
+        for brains in self._built.values():
+            for brain in brains:
+                close = getattr(brain, "close", None)
+                if close and id(brain) not in seen:
+                    seen.add(id(brain))
+                    close()
 
 
 def main():
@@ -87,11 +139,18 @@ def main():
                            min_battery_minutes=missions.get("min_battery_minutes", 5.0),
                            max_duration_s=missions.get("max_duration_s", 300.0),
                            max_steps=missions.get("max_steps", 40), max_retries=missions.get("max_retries", 3))
+    current = {"language": language}
     tools = build_tools(world, speed=agent_cfg.get("speed", 60), log=lambda t: print("tool:", t), runner=runner,
-                        language=language)
-    brains = make_brains(cfg, tools, args.fake, language)
-    keywords = next(b for b in brains if isinstance(b, KeywordBrain))
-    agent = Agent(bus.publish, brains, agent_cfg, world=world, runner=runner, fast_path=keywords.mission)
+                        language=lambda: current["language"])
+    languages = Languages(cfg, tools, args.fake)
+
+    def switch(new):
+        built = languages(new)
+        current["language"] = new
+        return built
+
+    brains, fast_path = languages(language)
+    agent = Agent(bus.publish, brains, agent_cfg, world=world, runner=runner, fast_path=fast_path, switch=switch)
     for topic in SUBSCRIPTIONS:
         bus.subscribe(topic, qos=0 if topic.startswith("sensor/vision") else 1)
     bus.on_message = agent.on_message
@@ -112,10 +171,7 @@ def main():
     agent.stop()
     worker.join(5)
     ticker.join(1)
-    for brain in agent.brains:
-        close = getattr(brain, "close", None)
-        if close:
-            close()
+    languages.close()
     bus.stop()
 
 

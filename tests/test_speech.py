@@ -364,3 +364,32 @@ class UtteranceArchiveTest(unittest.TestCase):
 def time_of(*parts):
     import time
     return time.mktime(parts + (0, 0, 0, -1))
+
+
+class LanguageAsrTest(unittest.TestCase):
+    """config/language switches the recognizer between utterances."""
+
+    def test_switch(self):
+        from services.sensor_speech.asr import LanguageAsr
+        built = []
+
+        def factory(s):
+            if s.get("vosk_model") == "broken":
+                raise OSError("no model")
+            built.append((s["language"], s.get("vosk_model"), s.get("whisper_prompt")))
+            return types.SimpleNamespace(name="vosk", transcribe=lambda wav: s["language"])
+
+        asr = LanguageAsr({"language": "de", "vosk_model": "de-model", "whisper_prompt": "Krabbler."},
+                          {"en": {"vosk_model": "en-model", "whisper_prompt": "Crawler."},
+                           "fr": {"vosk_model": "broken"}}, factory)
+        self.assertEqual(asr.available(), ["de", "en", "fr"])
+        asr.request("xx")
+        self.assertFalse(asr.apply())
+        asr.request("en")
+        self.assertEqual(asr.transcribe(b""), "de")              # only apply() switches
+        self.assertTrue(asr.apply())
+        self.assertEqual((asr.language, asr.transcribe(b"")), ("en", "en"))
+        asr.request("fr")
+        self.assertFalse(asr.apply())                            # a missing model keeps the old one
+        self.assertEqual(asr.language, "en")
+        self.assertEqual(built, [("de", "de-model", "Krabbler."), ("en", "en-model", "Crawler.")])
