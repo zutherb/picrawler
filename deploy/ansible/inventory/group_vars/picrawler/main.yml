@@ -31,13 +31,19 @@ picrawler_agent_model_sha256: 181938105e0eefd105961417e8da75903eacda102c4fce9ce9
 # FunctionGemma 270M fine-tuned on our tools (spikes/functiongemma/README.md),
 # one per language, tried before Gemma 4, published at
 # huggingface.co/zutherb/picrawler-functiongemma.
-# de: round 5c (mission tools, tag round5c); back to round 4: commit
+# Tags <language>-round<n>, the URLs pin the commit.
+# de: tag de-round5c (mission tools); back to de-round4: commit
 # f01bfcc179080a85351acdcaf222109010560fd7, file
 # picrawler-functiongemma_q8_ekv1024.litertlm, sha256 2e1b7d8e..., missions false.
+# en: tag en-round1 (movement and mission tools), files under en/.
 picrawler_agent_command_models:
   de:
     url: https://huggingface.co/zutherb/picrawler-functiongemma/resolve/45237571326fc3d7094ab6f089abf497ed562d29/picrawler-functiongemma_q8_ekv1536.litertlm
     sha256: b9f472a7789273a47d41ff2fc4b2fb21c8db208c92a062ac9b64bc0f43238a19
+    missions: true
+  en:
+    url: https://huggingface.co/zutherb/picrawler-functiongemma/resolve/8a2c03e38039a8cccbeea6b5f3054bd7a33b8eaa/en/picrawler-functiongemma-en_q8_ekv1536.litertlm
+    sha256: ca795268ab7bed45c7cd3aa96485648301a315b3825c827baddce535f1f322c8
     missions: true
 # Requests FunctionGemma cannot map to a tool go on to Claude (when
 # vault_anthropic_api_key is set; offline: Gemma 4, then keywords). Without
