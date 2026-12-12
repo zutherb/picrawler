@@ -116,12 +116,24 @@
     timeout: 60
   when: picrawler_agent_model_url | length > 0
 
-- name: Copy the FunctionGemma command model
-  ansible.builtin.copy:
-    src: "{{ picrawler_agent_command_model_src }}"
-    dest: "{{ picrawler_agent_dir }}/{{ picrawler_agent_command_model_src | basename }}"
+- name: Download the FunctionGemma command model
+  ansible.builtin.get_url:
+    url: "{{ picrawler_agent_command_model_url }}"
+    dest: "{{ picrawler_agent_dir }}/{{ picrawler_agent_command_model_file }}"
+    checksum: "{{ ('sha256:' + picrawler_agent_command_model_sha256) if picrawler_agent_command_model_sha256 | length > 0 else omit }}"
     owner: "{{ picrawler_user }}"
     group: "{{ picrawler_user }}"
     mode: "0644"
-  when: picrawler_agent_command_model_src | length > 0
+    timeout: 60
+  when: picrawler_agent_command_model_url | length > 0
+  notify: Restart picrawler
+
+- name: Copy the FunctionGemma command model
+  ansible.builtin.copy:
+    src: "{{ picrawler_agent_command_model_src }}"
+    dest: "{{ picrawler_agent_dir }}/{{ picrawler_agent_command_model_file }}"
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0644"
+  when: picrawler_agent_command_model_url | length == 0 and picrawler_agent_command_model_src | length > 0
   notify: Restart picrawler

@@ -21,6 +21,12 @@ on the Pi with the same `bench_agent.py`.
 
 Base model: `unsloth/functiongemma-270m-it` (same weights as
 `google/functiongemma-270m-it`, not gated; the Gemma terms apply).
+
+Published (public, Gemma terms): https://huggingface.co/zutherb/picrawler-functiongemma,
+tags `round4` and `round5c`, each with the int8 `.litertlm` and the float
+weights (`model/`, without `eval_conversations.jsonl`). The deploy downloads
+the `.litertlm` at a pinned commit (`picrawler_agent_command_model_url`).
+German only: prompt and data are German, English was never trained.
 Follows Google's notebook "Finetune FunctionGemma 270M for Mobile Actions"
 (google-gemma/cookbook, `.archive/FunctionGemma`), with these changes:
 

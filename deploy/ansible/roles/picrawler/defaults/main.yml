@@ -381,10 +381,15 @@ picrawler_agent_model_url: ""
 # sha256 of the model file; empty skips the check
 picrawler_agent_model_sha256: ""
 picrawler_agent_dir: "{{ picrawler_state_dir }}/agent"
-# Fast command brain: path on the control machine of the fine-tuned
-# FunctionGemma 270M .litertlm built in spikes/functiongemma/ (not published
-# anywhere, so it is copied, not downloaded). Tried before Gemma 4; empty: off.
+# Fast command brain: the fine-tuned FunctionGemma 270M .litertlm built in
+# spikes/functiongemma/, tried before Gemma 4. Either downloaded (url, pin a
+# commit: https://huggingface.co/zutherb/picrawler-functiongemma, tags
+# round4 / round5c) or copied from the control machine (src, e.g. a round
+# not published yet). url wins; both empty: off.
+picrawler_agent_command_model_url: ""
+picrawler_agent_command_model_sha256: ""
 picrawler_agent_command_model_src: ""
+picrawler_agent_command_model_file: "{{ (picrawler_agent_command_model_url or picrawler_agent_command_model_src) | basename }}"
 # What FunctionGemma does with requests that call no tool: "next" hands them
 # to the next brain (remote server, Gemma 4, keywords), "self" answers itself.
 picrawler_agent_command_chat: "{{ 'next' if (picrawler_agent_model_url | length > 0 or picrawler_agent_remote_url | length > 0 or picrawler_agent_claude_api_key | length > 0) else 'self' }}"
