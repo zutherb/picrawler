@@ -13,7 +13,7 @@ sudo pip3 install . --break-system-packages            # on the Pi
 python3 -m unittest discover -s tests -t .             # anywhere, no hardware
 ```
 
-Runtime dependency `robot_hat` (2.5.x, installed from source) is only needed by `picrawler/picrawler.py`. Examples additionally need `readchar` (`pip install .[examples]`).
+Runtime dependency `robot_hat` (2.5.x, installed from source) is only needed for a Robot HAT (`picrawler/board.py` loads it lazily); a Fusion HAT+ needs only its kernel driver (DKMS, sysfs). Examples additionally need `readchar` (`pip install .[examples]`).
 
 ## Architecture
 
@@ -22,13 +22,14 @@ picrawler/
   __init__.py     # exports kinematics, MoveList, __version__; Picrawler lazily (PEP 562)
   kinematics.py   # pure functions: coord2polar, polar2coord, leg_servo_angles, limit_angle
   gaits.py        # MoveList(dict): gaits as @property, frames of 4 [x, y, z] leg tips
-  picrawler.py    # Picrawler(robot_hat.Robot): do_step, do_action, iter_action, set_angle, calibration
+  board.py        # servo board: detect() Robot HAT (I2C 0x14) or Fusion HAT+ (0x17, sysfs driver), ServoBank = robot_hat.Robot's servo_move/offsets on either
+  picrawler.py    # Picrawler (servos from board.open_servos, or injected): do_step, do_action, iter_action, set_angle, calibration
   executor.py     # MotionExecutor: sole owner of the crawler, priorities GOAL<REFLEX<SAFETY
 services/         # python -m services.<name> --config x.toml [--fake]; needs Python 3.11 (tomllib)
   common/         # config, paho wrapper (Bus), schema validation
   body/           # BodyAdapter: MQTT <-> executor, watchdog
   arbiter/        # Arbiter: rules, heartbeat, Manual > Scan (scan.py, local map) > AgentGoals > Wander
-  sensor_ultrasonic/, sensor_gamepad/, sensor_imu/ (BNO085, attitude.py = pure quaternion math + compass diagnosis, System tab, BumpDetector), sensor_hat/ (HAT buttons + status LED, logic.py)
+  sensor_ultrasonic/, sensor_gamepad/, sensor_imu/ (BNO085, attitude.py = pure quaternion math + compass diagnosis, System tab, BumpDetector), sensor_hat/ (HAT buttons + status LED, logic.py; Robot HAT GPIOs or Fusion HAT+ sysfs)
   vision/         # camera, MJPEG on 127.0.0.1:8081, Edge TPU detector; geometry.py + floor.py (floor edge for the map); depth.py (MiDaS on the TPU -> 8x8 ToF-like grid, sensor/vision/depth, plus a 32x32 point cloud on sensor/vision/points); privacy.py blurs faces before encoding, fail-closed
   web/            # aiohttp UI: login, SSE, object log, admin (+ hardware.py check), recorder.py (stream -> ffmpeg -> MP4 + box and map track, Videos tab), metrics.py (in-memory history for the System tab), utterances.py (speech archive: listen, label, ZIP export; Speech tab); static/ has no inline JS (CSP); --fake --demo replays rl_coral/demo_kitchen.py
   cli/            # `picrawler` command on the Pi (SSH): status, logs, drive, chat; logic.py is pure, MQTT user "cli"
@@ -39,7 +40,7 @@ services/         # python -m services.<name> --config x.toml [--fake]; needs Py
   power/          # hold the HAT's RST button: cmd/stop sit, then systemctl poweroff (logic.py, own user + polkit rule)
 deploy/ansible/   # Pi provisioning; unit names/configs must match services/; TLS certs from a local CA kept on the control machine (credentials/ca/, tasks/ca.yml); optional tailscale role (tailscale serve for services/mcp)
 deploy/mast3r/    # standalone MCP server for a GPU machine: reconstruct_3d (MASt3R, 2-4 JPEGs -> .ply); no robot code, an MCP client pairs it with services/mcp's capture_frame
-tests/            # unittest; tests/fake_robot_hat.py stands in for the hardware; aiohttp/numpy tests skip if missing
+tests/            # unittest; tests/fake_board.py stands in for the servo board; aiohttp/numpy tests skip if missing
 examples/         # motion demos, must run on the robot with sudo
 rl_coral/         # sim-to-real RL gait: PyBullet env, PPO -> int8 TFLite, 50 Hz loop on the Coral; bypasses MQTT
 spikes/coral/     # Coral TPU environment check + benchmark (spike M-V0)
@@ -72,4 +73,8 @@ Before touching any colour, logo, icon or the mascot, read `docs/STYLE_GUIDE.md`
 
 ## Calibration data
 
-Servo offsets are stored at `~/.config/.picrawler.config`, read/written by `robot_hat.Robot` via the `db` parameter.
+Servo offsets are stored at `~/.config/.picrawler.config` (robot_hat's file format, line `picrawler_servo_offset_list = [...]`), read/written by `board.OffsetStore`; both boards map -90..90 deg to 500..2500 us, so offsets carry over a board swap.
+
+## Servo board
+
+`board = "auto"` (every service config, Ansible `picrawler_board`) detects the board at service start: HAT EEPROM, Fusion driver sysfs, then I2C 0x17/0x14. No board found (usually no battery): the body exits with the reason and systemd retries. On a Fusion HAT+ never touch Robot HAT pins: GPIO26 is its power-off detect, GPIO20 its I2S audio. D0-D3 are GPIO 17/4/27/22 on both boards.

@@ -22,6 +22,17 @@ picrawler_git_repo: ""
 picrawler_git_version: motion-framework
 
 # Pin to a commit SHA for reproducible installs.
+# Servo board: "auto" detects Robot HAT or Fusion HAT+ at every service
+# start (HAT EEPROM, driver, I2C 0x14/0x17), "robot_hat" / "fusion_hat"
+# fixes it. Both boards' software is installed, so a swap needs no deploy;
+# only the Fusion HAT+ overlay line in config.txt follows the board found
+# at deploy time (see tasks/board.yml).
+picrawler_board: auto
+picrawler_fusion_hat_repo: https://github.com/sunfounder/fusion-hat.git
+picrawler_fusion_hat_version: v1.9.0
+picrawler_fusion_hat_install: true
+picrawler_kernel_headers: "{{ pcie_kernel_headers | default('linux-headers-rpi-v8') }}"
+picrawler_boot_config: "{{ pcie_config_file | default('/boot/firmware/config.txt') }}"
 picrawler_robot_hat_repo: https://github.com/sunfounder/robot-hat.git
 picrawler_robot_hat_version: 2.5.x
 picrawler_robot_hat_install_overlays: true

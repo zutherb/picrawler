@@ -1,6 +1,11 @@
 """Body service: the only process that drives the servos.
 
     python -m services.body --config /etc/picrawler/body.toml [--fake]
+
+The servo board (Robot HAT or Fusion HAT+) comes from `board` in the
+config: "auto" (default) detects it, see picrawler/board.py. Without a
+board the service exits with the reason; systemd starts it again, so it
+comes up once the battery is in.
 """
 import signal
 import threading
@@ -16,12 +21,12 @@ BATTERY_EVERY_S = 5.0
 POWER_EVERY_S = 2.0               # vcgencmd get_throttled, a few ms
 
 
-def make_crawler(fake):
+def make_crawler(fake, board="auto"):
     if fake:
-        from tests import fake_robot_hat
-        fake_robot_hat.install()
+        from tests import fake_board
+        fake_board.install()
     from picrawler import Picrawler
-    return Picrawler()
+    return Picrawler(board=board)
 
 
 def main():
@@ -31,13 +36,20 @@ def main():
 
     from picrawler.executor import MotionExecutor
 
-    from .battery import FakeBattery, HatBattery
+    from picrawler.board import BoardError
+
+    from .battery import FakeBattery, make_battery
     from .power import FakeSupply, Vcgencmd
 
     bus = Bus(cfg, client_id="picrawler-body")
     adapter = None
     io_lock = threading.Lock()   # servo frames and ADC reads share the HAT's MCU
-    crawler = make_crawler(args.fake)
+    try:
+        crawler = make_crawler(args.fake, cfg.get("board", "auto"))
+    except BoardError as e:
+        print("body: %s" % e, flush=True)
+        raise SystemExit(1)
+    print("body: servo board %s" % crawler.board.describe(), flush=True)
     executor = MotionExecutor(
         crawler,
         on_state=lambda state: adapter and adapter.on_state(state),
@@ -46,6 +58,7 @@ def main():
         io_lock=io_lock,
     )
     adapter = BodyAdapter(executor, bus.publish, cfg)
+    adapter.board = crawler.board.board
 
     for topic in adapter.topics:
         bus.subscribe(topic, qos=1 if topic.startswith("cmd/") and topic != "cmd/heartbeat" else 0)
@@ -57,7 +70,8 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
 
-    battery = FakeBattery(time.monotonic) if args.fake else HatBattery(cfg.get("battery", {}).get("channel", "A4"))
+    battery = FakeBattery(time.monotonic) if args.fake else make_battery(
+        crawler.board.board, cfg.get("battery", {}).get("channel", "A4"))
 
     def watch_battery():
         while not stopping.wait(BATTERY_EVERY_S):

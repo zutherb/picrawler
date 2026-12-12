@@ -19,8 +19,11 @@ MAX_CM = 400.0
 
 class RealSonar:
     def __init__(self, trig="D2", echo="D3", timeout=0.02):
+        # D0-D3 are the same Pi GPIOs on the Robot HAT and the Fusion HAT+;
+        # robot_hat's Pin/Ultrasonic only use lgpio here, not the HAT's MCU
         from robot_hat import Pin, Ultrasonic
-        self._sonar = Ultrasonic(Pin(trig), Pin(echo), timeout=timeout)
+        from picrawler.board import digital_pin
+        self._sonar = Ultrasonic(Pin(digital_pin(trig)), Pin(digital_pin(echo)), timeout=timeout)
 
     def read(self):
         # One attempt per tick: robot_hat busy-waits on the echo pin, and its

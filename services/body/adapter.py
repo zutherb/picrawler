@@ -68,6 +68,7 @@ class BodyAdapter:
 
     def __init__(self, executor, publish, cfg=None, wall=time.time, mono=time.monotonic):
         cfg = cfg or {}
+        self.board = None       # servo board name, for state/battery (picrawler/board.py)
         watchdog = cfg.get("watchdog", {})
         self.executor = executor
         self.publish = publish            # fn(suffix, payload, qos, retain)
@@ -211,13 +212,13 @@ class BodyAdapter:
             # the HAT sensor also learns from it that its button readings are meaningless
             if self._battery_present is not False:
                 self._battery_present = False
-                self.publish("state/battery", dict(state, ts=self._wall()), 1, True)
+                self.publish("state/battery", dict(state, board=self.board, ts=self._wall()), 1, True)
             return
         self._battery_present = True
         self.runtime.feed(state["voltage"], self.executor.state.status == "running", self._mono())
         if self.runtime.changed and self.runtime_store is not None:
             self.runtime_store.save(self.runtime.to_dict())
-        self.publish("state/battery", dict(state, **self.runtime.state(), ts=self._wall()), 1, True)
+        self.publish("state/battery", dict(state, **self.runtime.state(), board=self.board, ts=self._wall()), 1, True)
         if changed is None:
             return
         self._event("battery", "battery %s at %.2f V" % (changed, state["voltage"]))

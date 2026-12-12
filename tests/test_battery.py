@@ -164,8 +164,8 @@ class ExecutorIoLockTest(unittest.TestCase):
 
     def test_frames_hold_the_io_lock(self):
         from unittest import mock
-        from tests import fake_robot_hat
-        fake_robot_hat.install()
+        from tests import fake_board
+        fake_board.install()
         from picrawler import Picrawler
         from picrawler.executor import Command, MotionExecutor
         with mock.patch("time.sleep"):

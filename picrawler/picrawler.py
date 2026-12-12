@@ -1,9 +1,7 @@
-from robot_hat import Robot, utils
-
 import copy
 import os
-import time
 
+from . import board as boards
 from . import kinematics
 from .gaits import MoveList
 
@@ -12,7 +10,24 @@ from .gaits import MoveList
 ALTERNATING_GAITS = ("forward", "backward", "turn left", "turn right", "turn left angle", "turn right angle")
 
 
-class Picrawler(Robot):
+# Servo direction per channel in PIN_LIST order (mirrored legs).
+DIRECTION = [
+    1, 1, -1,
+    1, 1, 1,
+    1, 1, -1,
+    1, 1, 1,
+]
+
+
+class Picrawler:
+    """The crawler's 12 servos as legs.
+
+    The servos come from picrawler.board: Robot HAT or Fusion HAT+, found by
+    board="auto" or fixed by name. Tests pass `servos` (anything with
+    servo_move, servo_positions, offset and set_offset). Attributes the
+    crawler does not have itself (servo_move, offset, ...) are the bank's,
+    as they were when this class extended robot_hat.Robot.
+    """
     A = kinematics.A
     B = kinematics.B
     C = kinematics.C
@@ -22,12 +37,14 @@ class Picrawler(Robot):
     # Kept as an attribute for backward compatibility (Picrawler.MoveList).
     MoveList = MoveList
 
-    def __init__(self, pin_list=PIN_LIST, init_angles=None):
-
-        utils.reset_mcu()
-        time.sleep(0.2)
-
-        super().__init__(pin_list, db=self.OFFSET_FILE, name='picrawler', init_angles=init_angles)
+    def __init__(self, pin_list=PIN_LIST, init_angles=None, board="auto", servos=None):
+        if servos is None:
+            servos, self.board = boards.open_servos(pin_list, self.OFFSET_FILE, name="picrawler",
+                                                    init_angles=init_angles, direction=DIRECTION, board=board)
+        else:
+            self.board = boards.Detection(getattr(servos, "board", None), "injected")
+        self.servos = servos
+        self.servos.direction = list(DIRECTION)
 
         self.move_list = self.MoveList()
         self.move_list_add = {}
@@ -38,15 +55,19 @@ class Picrawler(Robot):
         }
 
         self.stand_position = 0
-        self.direction = [
-            1,1,-1,
-            1,1,1,
-            1,1,-1,
-            1,1,1,
-        ]
 
         self.current_coord = [[60, 0, -30], [60, 0, -30], [60, 0, -30], [60, 0, -30]]
         self.coord_temp = [[60, 0, -30], [60, 0, -30], [60, 0, -30], [60, 0, -30]]
+
+    def __getattr__(self, name):
+        # only reached for attributes the crawler lacks: servo_move, offset, ...
+        if name == "servos":
+            raise AttributeError(name)
+        return getattr(self.servos, name)
+
+    @property
+    def direction(self):
+        return self.servos.direction
 
     # --- kinematics (thin wrappers kept for backward compatibility) ---
 

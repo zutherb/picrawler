@@ -8,8 +8,9 @@ __all__ = ["Picrawler", "MoveList", "kinematics", "__version__"]
 
 
 def __getattr__(name):
-    # Import the hardware class lazily so kinematics and gaits can be used
-    # (and tested) on machines without robot_hat installed.
+    # Import the hardware class lazily (it pulls in picrawler.board, which
+    # loads robot_hat only for a Robot HAT) so kinematics and gaits stay
+    # usable anywhere.
     if name == "Picrawler":
         from .picrawler import Picrawler
         return Picrawler

@@ -89,6 +89,8 @@ sudo systemctl stop picrawler.target
 | `mosquitto_users` | body, arbiter, sensors, ui | MQTT accounts with role → ACL |
 | `mosquitto_listen_address` | `127.0.0.1` | non-local only with `mosquitto_allow_plaintext_remote: true` (no TLS yet) |
 | `picrawler_robot_hat_version` | `2.5.x` | pin to a commit SHA for reproducible installs |
+| `picrawler_board` | `auto` | servo board: detected at every service start, or `robot_hat` / `fusion_hat`; the deploy switches `dtoverlay=sunfounder-fusionhat` in config.txt for the board it finds (reboot afterwards) |
+| `picrawler_fusion_hat_version` | `v1.9.0` | Fusion HAT+ kernel driver (DKMS) and overlay, installed with either board so a swap needs no deploy |
 | `base_reboot_allowed` | `true` | automatic reboot after enabling I2C (and, via `pcie_reboot_allowed`, after PCIe changes) |
 | `pcie_coral_enabled` | `true` | 4K page kernel + gasket driver for the Coral; `false` keeps only PCIe for the NVMe |
 | `pcie_gasket_version` | fork commit | gasket driver commit, tested with kernel 6.18 |

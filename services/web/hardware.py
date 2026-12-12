@@ -5,8 +5,9 @@ Two sources, combined per component by assess():
   and the camera list. Nothing touches I2C or GPIO: the web user has no
   access to them on purpose (it could drive the servos past the arbiter).
 - live MQTT facts the web service sees anyway (LiveState.facts): the
-  battery voltage comes through the Robot HAT's ADC, distance readings from
-  the ultrasonic sensor, frames from the OLED and the camera services.
+  battery voltage comes through the servo board (Robot HAT ADC or Fusion
+  HAT+ driver), distance readings from the ultrasonic sensor, frames from
+  the OLED and the camera services.
   Fresh data there is the proof that the part works.
 """
 import glob
@@ -95,20 +96,24 @@ def component(name, status, detail):
     return {"name": name, "status": status, "detail": detail}
 
 
+BOARD_NAMES = {"robot_hat": "Robot HAT", "fusion_hat": "Fusion HAT+"}
+
+
 def assess(local, facts, now):
     """[{name, status: ok|warn|bad|unknown, detail}] for the admin page."""
     out = []
 
     body_on, _ = _online(facts, "status", now)
     battery = _fresh(facts, "state/battery", now)
+    name = BOARD_NAMES.get((battery or {}).get("board"), "servo board")
     if not local.get("i2c_bus", True):
-        out.append(component("Robot HAT & servos", "bad", "no I2C bus (/dev/i2c-1): enable I2C"))
+        out.append(component("Servo board", "bad", "no I2C bus (/dev/i2c-1): enable I2C"))
     elif not body_on:
-        out.append(component("Robot HAT & servos", "bad", "body service offline: servos not driven"))
+        out.append(component("Servo board", "bad", "body service offline: no board found, or servos not driven"))
     elif battery is None or not battery.get("present"):
-        out.append(component("Robot HAT & servos", "warn", "body online, but no battery reading from the HAT"))
+        out.append(component("Servo board", "warn", "%s: body online, but no battery reading" % name))
     else:
-        out.append(component("Robot HAT & servos", "ok", "body online, HAT answers (battery ADC)"))
+        out.append(component("Servo board", "ok", "%s: body online, battery read" % name))
 
     if battery is None:
         out.append(component("Battery", "unknown", "no reading"))

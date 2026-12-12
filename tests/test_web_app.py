@@ -403,7 +403,7 @@ if AioHTTPTestCase is not None:
             await self.login("anna")
             data = await (await self.client.get("/api/system/hardware?fresh=1")).json()
             parts = {c["name"]: c for c in data["components"]}
-            self.assertEqual(parts["Robot HAT & servos"]["status"], "ok")
+            self.assertEqual(parts["Servo board"]["status"], "ok")
             self.assertEqual(parts["Battery"]["detail"], "7.90 V · 75 %")
             self.assertEqual(parts["Ultrasonic"]["status"], "warn")          # online, no readings yet
             self.assertEqual(parts["Camera"]["status"], "warn")              # found, vision offline

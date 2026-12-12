@@ -8,3 +8,7 @@
     name: picrawler.target
     state: restarted
   when: picrawler_services_start | bool
+
+- name: Reboot needed for the board overlay
+  ansible.builtin.debug:
+    msg: "config.txt changed for the {{ picrawler_board_found }}: reboot the Pi (sudo reboot)."

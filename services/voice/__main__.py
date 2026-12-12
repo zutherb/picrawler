@@ -37,14 +37,25 @@ def playback_devices(device="", bluetooth_speaker=""):
     return devices
 
 
-def enable_robot_hat_speaker():
-    """The Robot HAT amplifier is switched by a GPIO; robot_hat knows which."""
+def enable_board_speaker(board_setting="auto", fusion_root=None):
+    """Switch on the board's amplifier.
+
+    Robot HAT: a GPIO that robot_hat knows. Fusion HAT+: its driver's
+    `speaker` file; robot_hat's GPIO 20 must not be touched there (I2S).
+    """
     try:
-        from robot_hat.utils import enable_speaker
-        enable_speaker()
+        from picrawler.board import FUSION_HAT, FUSION_SYSFS, resolve
+        board = resolve(board_setting).board
+        if board == FUSION_HAT:
+            import os
+            with open(os.path.join(fusion_root or FUSION_SYSFS, "speaker"), "w") as f:
+                f.write("1")
+        else:
+            from robot_hat.utils import enable_speaker
+            enable_speaker()
         return True
-    except Exception as e:   # not on the robot, or robot_hat without this helper
-        print("voice: could not enable the Robot HAT speaker: %s" % e)
+    except Exception as e:   # not on the robot, no board, or robot_hat without this helper
+        print("voice: could not enable the board speaker: %s" % e)
         return False
 
 
@@ -140,8 +151,8 @@ def main():
     if args.fake:
         voice = FakeVoice()
     else:
-        if v.get("robot_hat_speaker", True):
-            enable_robot_hat_speaker()
+        if v.get("robot_hat_speaker", True):     # name kept: also the Fusion HAT+ speaker
+            enable_board_speaker(cfg.get("board", "auto"))
         voice = Piper(v.get("piper", "piper"), v["model"], v.get("device", ""), v.get("bluetooth_speaker", ""))
     replies = queue.Queue(maxsize=2)
 

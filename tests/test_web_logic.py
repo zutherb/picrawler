@@ -361,7 +361,7 @@ class HardwareTest(unittest.TestCase):
     def test_services_offline(self):
         facts = self.facts(status={"status": "offline"}, **{"sensor/vision/status": {"status": "offline"}})
         result = self.status(self.LOCAL, facts)
-        self.assertEqual(result["Robot HAT & servos"], "bad")
+        self.assertEqual(result["Servo board"], "bad")
         self.assertEqual(result["Camera"], "warn")
         self.assertEqual(result["Coral Edge TPU"], "warn")
         nothing = self.status({}, {})

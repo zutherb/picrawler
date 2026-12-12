@@ -3,9 +3,9 @@ import io
 import unittest
 from unittest import mock
 
-from tests import fake_robot_hat
+from tests import fake_board
 
-fake_robot_hat.install()
+fake_board.install()
 
 from picrawler import Picrawler  # noqa: E402
 

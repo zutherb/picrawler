@@ -1,0 +1,79 @@
+---
+# Fusion HAT+ kernel driver (DKMS) and its overlay, installed whatever board
+# is on the Pi now, so swapping boards needs no deploy. The services talk to
+# the driver's sysfs files (picrawler/board.py); SunFounder's fusion_hat
+# Python library is not needed. Same pattern as the Coral driver (pcie role).
+
+- name: Install DKMS, the device tree compiler and kernel headers
+  ansible.builtin.apt:
+    name: [dkms, device-tree-compiler, "{{ picrawler_kernel_headers }}"]
+    state: present
+
+- name: Fetch the Fusion HAT+ source
+  ansible.builtin.git:
+    repo: "{{ picrawler_fusion_hat_repo }}"
+    dest: "{{ picrawler_install_dir }}/fusion-hat"
+    version: "{{ picrawler_fusion_hat_version }}"
+    depth: 1
+    force: true
+  register: picrawler_fusion_src
+
+- name: Read the driver version
+  ansible.builtin.command: >-
+    awk '/^#define VERSION/ {gsub(/"/, "", $3); print $3}' {{ picrawler_install_dir }}/fusion-hat/driver/main.h
+  register: picrawler_fusion_version
+  changed_when: false
+  check_mode: false
+
+- name: Copy the driver source for DKMS
+  ansible.builtin.copy:
+    src: "{{ picrawler_install_dir }}/fusion-hat/driver/"
+    dest: "/usr/src/fusion_hat-{{ picrawler_fusion_version.stdout }}/"
+    remote_src: true
+    mode: preserve
+  register: picrawler_fusion_copy
+
+- name: Set the DKMS package version
+  ansible.builtin.lineinfile:
+    path: "/usr/src/fusion_hat-{{ picrawler_fusion_version.stdout }}/dkms.conf"
+    regexp: '^PACKAGE_VERSION='
+    line: 'PACKAGE_VERSION="{{ picrawler_fusion_version.stdout }}"'
+  register: picrawler_fusion_conf
+
+- name: Read the DKMS state
+  ansible.builtin.command: dkms status -m fusion_hat -v {{ picrawler_fusion_version.stdout }} -k {{ ansible_facts.kernel }}
+  register: picrawler_fusion_dkms
+  changed_when: false
+  check_mode: false
+
+- name: Remove an outdated DKMS build
+  ansible.builtin.command: dkms remove fusion_hat/{{ picrawler_fusion_version.stdout }} --all
+  when: >-
+    (picrawler_fusion_copy is changed or picrawler_fusion_conf is changed)
+    and picrawler_fusion_dkms.stdout | length > 0
+  changed_when: true
+
+- name: Build and install the driver with DKMS
+  ansible.builtin.command: dkms install fusion_hat/{{ picrawler_fusion_version.stdout }} -k {{ ansible_facts.kernel }}
+  when: >-
+    'installed' not in picrawler_fusion_dkms.stdout
+    or picrawler_fusion_copy is changed or picrawler_fusion_conf is changed
+  changed_when: true
+
+- name: Find the boot overlay directory
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: [/boot/firmware/overlays, /boot/overlays]
+  register: picrawler_fusion_overlay_dirs
+
+- name: Look for the compiled overlay
+  ansible.builtin.stat:
+    path: "{{ (picrawler_fusion_overlay_dirs.results | selectattr('stat.exists') | first).item }}/sunfounder-fusionhat.dtbo"
+  register: picrawler_fusion_dtbo
+
+- name: Compile the Fusion HAT+ overlay
+  ansible.builtin.command: >-
+    dtc -@ -I dts -O dtb -o {{ picrawler_fusion_dtbo.stat.path }}
+    {{ picrawler_install_dir }}/fusion-hat/driver/sunfounder-fusionhat-overlay.dts
+  when: picrawler_fusion_src is changed or not picrawler_fusion_dtbo.stat.exists
+  changed_when: true

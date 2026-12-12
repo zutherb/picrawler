@@ -10,7 +10,7 @@ this (units from `deploy/ansible`). Background: `docs/target-architecture.md`.
 | `services.arbiter` | sensor readings and requests → commands: rules, heartbeat, gamepad/remote, look-around scan (local map), agent goals, optional "wander". Safety rules from the config: obstacle stop, tipped over, nose dipping while walking forward (`picrawler_nose_down_deg`), the floor ending ahead in the camera's depth grid (`cliff_stop`, `picrawler_cliff_stop_cm`; a guess from the image, no cliff sensor) | `arbiter` |
 | `services.sensor_ultrasonic` | measures and publishes the distance | `sensor-ultrasonic` |
 | `services.sensor_imu` | BNO085 9-DOF IMU: roll, pitch, yaw, tilt, gyro, acceleration, `bump_ms2` (a jolt against walking forward beyond the gait's shaking; the arbiter's `bump_stop` stops on it, `picrawler_bump_stop_ms2`) (off by default) | `sensor-imu` |
-| `services.sensor_hat` | Robot HAT USR and RST buttons as facts (press, release, long press), the HAT's LED as status light (off by default) | `sensor-hat` |
+| `services.sensor_hat` | the board's buttons as facts (press, release, long press; Robot HAT: USR and RST, Fusion HAT+: USR), its LED as status light (off by default) | `sensor-hat` |
 | `services.sensor_gamepad` | reads any Bluetooth/USB gamepad via evdev, publishes both sticks, D-pad and buttons (raw HID for pads whose D-pad evdev misses, e.g. the Nimbus) | `sensor-gamepad` |
 | `services.vision` | camera, MJPEG stream on 127.0.0.1:8081 with faces blurred before encoding (also the head end of "person" detections, for faces the face model misses; blanked if face detection fails), object detection on the Coral (with bearing and floor distance), free floor ahead for the local map; with `[depth]` an 8 × 8 depth grid (`sensor/vision/depth`): scale from the floor, anchored to the ultrasonic echo when it fits (`echo_anchor`), floor pixels that do not fit left out (a step down must not bend the plane), and `drop`/`drop_cm` where the floor ends | `sensor-vision` |
 | `services.web` | login, live video with boxes and a face-blur switch (off: admins only), video recording to MP4 with a Videos tab (admins only; the detections are kept as a box track and drawn over the video), System tab (last hour of CPU, temperatures, TPU busy, memory, network, battery, vision, microphone level, under-voltage and Robot HAT I2C timeouts; in memory only), Speech tab (admins only: play archived utterances, correct the transcript or mark noise, export labelled WAVs as ZIP with manifest.jsonl), object log, emergency stop, agent input, admin (Bluetooth, vision mode, services, metrics), MQTT debug page | `ui` |
@@ -156,6 +156,18 @@ dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=17,i2c_gpio_scl=4
 wire SDA to D0 and SCL to D1, reboot, check with `i2cdetect -y 3` and set
 `bus: 3` in `picrawler_sensor_settings.imu`. (D2/D3 are taken by the
 ultrasonic sensor.)
+
+## Servo board
+
+The body, the HAT node, the ultrasonic node and the voice service find the
+board themselves (`board = "auto"`, `picrawler/board.py`): Robot HAT or
+Fusion HAT+. Robot HAT: servos and battery through `robot_hat`. Fusion HAT+:
+everything through its kernel driver's sysfs files (PWM channels, `button`,
+`led`, `speaker`, `/sys/class/power_supply/fusion-hat`). Its power button is
+handled by the driver (hold 2 s: orderly shutdown, the body sits down on
+SIGTERM); there is no RST button, so the display mode button and
+`services.power` only work on a Robot HAT. `picrawler status` shows the board
+(from `state/battery`), the web's hardware check lists it as "Servo board".
 
 ## Robot HAT buttons and LED
 

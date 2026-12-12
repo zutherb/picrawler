@@ -65,6 +65,10 @@
   ansible.builtin.include_tasks: overlays.yml
   when: picrawler_robot_hat_install_overlays | bool
 
+- name: Install the Fusion HAT+ driver and overlay
+  ansible.builtin.include_tasks: fusion_hat.yml
+  when: picrawler_fusion_hat_install | bool
+
 - name: Create virtualenv
   ansible.builtin.command: python3 -m venv --system-site-packages {{ picrawler_venv }}
   args:
@@ -117,6 +121,9 @@
   loop_control:
     loop_var: pkg
     label: "{{ pkg.name }}"
+
+- name: Detect the servo board
+  ansible.builtin.include_tasks: board.yml
 
 - name: Write service configs
   ansible.builtin.template:

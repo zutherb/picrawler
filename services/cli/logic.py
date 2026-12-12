@@ -169,6 +169,9 @@ def render_status(facts, services, info, components, interfaces, now=None, color
     out.append(paint(head, "bold", color))
     out.append("")
     rows = [("Battery", battery_line(facts, color)), ("Motion", motion_line(facts, color))]
+    board = (facts.get("state/battery") or {}).get("board")
+    if board:
+        rows.insert(0, ("Board", {"robot_hat": "Robot HAT", "fusion_hat": "Fusion HAT+"}.get(board, board)))
     distance = facts.get("sensor/ultrasonic/distance")
     if distance is not None:
         cm = distance.get("cm")

@@ -843,7 +843,7 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
 
 ## 10. Tests
 
-- **Executor** (without hardware, with `tests/fake_robot_hat.py`): order,
+- **Executor** (without hardware, with `tests/fake_board.py`): order,
   abort by higher priority between frames, upper limit of the
   queue, lockout period, errors in the worker, `shutdown` sits down.
 - **Schema**: all rejection reasons from 4.3.

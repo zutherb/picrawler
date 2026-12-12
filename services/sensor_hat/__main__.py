@@ -13,6 +13,12 @@ which picrawler-netwatch takes as "toggle the Wi-Fi hotspot".
 
 Buttons are polled (50 Hz, a GPIO read each), not interrupt-driven, so
 nothing busy-waits and a missed edge cannot leave a button stuck.
+
+The board comes from `board` in the config (picrawler/board.py). Robot HAT:
+USR and RST on GPIOs, the LED on GPIO26. Fusion HAT+: only USR, read from
+its driver's sysfs like the LED; its power button is the driver's own
+business (hold 2 s: orderly shutdown). Never touch the Robot HAT pins on a
+Fusion HAT+: GPIO26 is its power-off detect, GPIO20 its I2S audio.
 """
 import signal
 import threading
@@ -45,6 +51,33 @@ class RealHat:
     def led(self, on):
         if self._led is not None and on != self._lit:
             self._led.value(1 if on else 0)
+            self._lit = on
+
+    def close(self):
+        self.led(False)
+
+
+class FusionHat:
+    """Fusion HAT+: USR button and LED through the driver (sysfs)."""
+
+    def __init__(self, pressed_level=0, root=None):
+        from picrawler.board import FUSION_SYSFS
+        import os
+        root = root or FUSION_SYSFS
+        self._button = os.path.join(root, "button")
+        self._led_path = os.path.join(root, "led")
+        self._pressed, self._released = pressed_level, 1 - pressed_level
+        self._lit = None
+
+    def levels(self):
+        with open(self._button) as f:
+            pressed = f.read().strip() == "1"
+        return {"usr": self._pressed if pressed else self._released}
+
+    def led(self, on):
+        if on != self._lit:
+            with open(self._led_path, "w") as f:
+                f.write("1" if on else "0")
             self._lit = on
 
     def close(self):
@@ -88,8 +121,22 @@ def main():
     sensor_cfg = cfg.get("sensor", {})
     pins = dict(zip(sensor_cfg.get("button_names", ["usr", "rst"]), sensor_cfg.get("button_pins", ["SW", "RST"])))
     level = sensor_cfg.get("pressed_level", 0)
+    if args.fake:
+        hat = FakeHat(pins)
+    else:
+        from picrawler.board import FUSION_HAT, BoardError, resolve
+        try:
+            found = resolve(cfg.get("board", "auto"))
+        except BoardError as e:
+            print("sensor-hat: %s" % e, flush=True)
+            raise SystemExit(1)
+        print("sensor-hat: board %s" % found.describe(), flush=True)
+        if found.board == FUSION_HAT:
+            pins = {"usr": "sysfs"}         # no RST button on the Fusion HAT+
+            hat = FusionHat(level)
+        else:
+            hat = RealHat(pins, level, sensor_cfg.get("led_pin", "LED"))
     buttons = [Button(name, level, long_press_s=sensor_cfg.get("long_press_s", 2.0)) for name in pins]
-    hat = FakeHat(pins) if args.fake else RealHat(pins, level, sensor_cfg.get("led_pin", "LED"))
 
     bus = make_bus(cfg, "picrawler-sensor-hat", status_topic="sensor/hat/status", fake=args.fake)
     hotspot_path = sensor_cfg.get("hotspot_request", "/run/picrawler/requests/hotspot")

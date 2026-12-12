@@ -1,3 +1,5 @@
+# Robot HAT only. The Fusion HAT+ has a ZERO button for this: press it twice
+# and every PWM channel goes to 1500 us (servo centre).
 from robot_hat import Servo
 from robot_hat.utils import reset_mcu
 from time import sleep

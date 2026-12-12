@@ -37,7 +37,8 @@ class StatusTest(unittest.TestCase):
     def test_overview(self):
         f = facts(status={"status": "online"},
                   state__motion={"status": "running", "name": "forward", "priority": "goal", "queue_len": 0},
-                  state__battery={"present": True, "voltage": 7.31, "percent": 31, "level": "ok"},
+                  state__battery={"present": True, "voltage": 7.31, "percent": 31, "level": "ok",
+                                  "board": "fusion_hat"},
                   sensor__ultrasonic__distance={"cm": 42.0},
                   sensor__speech__status={"status": "online", "recording": True, "error": "stalled"},
                   sensor__speech__level={"rms_db": -57.0, "threshold_db": -50.0, "ts": 999.0},
@@ -46,6 +47,7 @@ class StatusTest(unittest.TestCase):
                                         {"unit": "picrawler-sensor@speech.service", "active": "failed"}],
                            components=[{"name": "Battery", "status": "ok", "detail": "7.31 V"}])
         self.assertIn("up 1h01", text)
+        self.assertIn("Fusion HAT+", text)
         self.assertIn("under-voltage since boot", text)
         self.assertIn("7.31 V  31 %", text)
         self.assertIn("running forward (goal)", text)

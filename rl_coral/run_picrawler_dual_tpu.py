@@ -225,8 +225,8 @@ def main(argv=None):
                  % ", ".join(running))
     if args.dry_run:
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests"))
-        import fake_robot_hat
-        fake_robot_hat.install()
+        import fake_board
+        fake_board.install()
 
     policy = GaitPolicy(args.policy, args.policy_device)
     print("policy %s on %s" % (os.path.basename(args.policy), args.policy_device))

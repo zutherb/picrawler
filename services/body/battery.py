@@ -1,8 +1,10 @@
-"""Battery voltage of the Robot HAT, smoothed, with charge estimate and levels.
+"""Battery voltage of the servo board, smoothed, with charge estimate and levels.
 
-The HAT measures the battery on ADC channel A4 through a 20k/10k divider:
-V = A4 / 4095 * 3.3 V * 3 (SunFounder Robot HAT docs). A4 is read directly
-because robot_hat's get_battery_voltage() is broken in some versions.
+Robot HAT: ADC channel A4 through a 20k/10k divider, V = A4 / 4095 * 3.3 V * 3
+(SunFounder docs). A4 is read directly because robot_hat's
+get_battery_voltage() is broken in some versions.
+Fusion HAT+: its driver is a power_supply device,
+/sys/class/power_supply/fusion-hat/voltage_now in microvolts.
 
 The PiCrawler runs on two Li-ion cells in series (2S, 6.0-8.4 V). Walking
 makes the voltage sag, so readings are smoothed and a level only changes
@@ -206,6 +208,22 @@ class HatBattery:
 
     def read(self):
         return adc_to_volts(self._adc.read())
+
+
+class FusionBattery:
+    def __init__(self, path="/sys/class/power_supply/fusion-hat/voltage_now"):
+        self.path = path
+
+    def read(self):
+        with open(self.path) as f:
+            value = float(f.read().strip())
+        # microvolts by the power_supply convention; millivolts in early drivers
+        return value / 1e6 if value > 100000 else value / 1000
+
+
+def make_battery(board, channel="A4"):
+    from picrawler.board import FUSION_HAT
+    return FusionBattery() if board == FUSION_HAT else HatBattery(channel)
 
 
 class FakeBattery:
