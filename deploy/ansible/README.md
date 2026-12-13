@@ -57,6 +57,11 @@ features:
 | Gemma 4 E2B | MemTotal >= `picrawler_agent_model_min_mem_mb` (3500 MB; peaks at 1.5 GB) |
 | FunctionGemma | MemTotal >= `picrawler_agent_command_models_min_mem_mb` (1500 MB; 0.7 GB each) |
 
+Both language models also need a CPU with the ARMv8 crypto extensions
+(`aes` in /proc/cpuinfo): LiteRT-LM's wheel is built with them and dies
+with SIGILL on a Pi 4 (BCM2711), so a Pi 4 gets neither.
+
+
 Set a feature to `true` or `false` in the inventory to override it. The
 run prints what it found ("Raspberry Pi 4 Model B Rev 1.4, 1843 MB RAM;
 PCIe off, ...") and which models it left out. Without a Coral the vision

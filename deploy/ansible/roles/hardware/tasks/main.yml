@@ -12,6 +12,12 @@
   changed_when: false
   check_mode: false
 
+- name: Read the CPU features
+  ansible.builtin.shell: "grep -m1 ^Features /proc/cpuinfo | cut -d: -f2"
+  register: hardware_cpu_features
+  changed_when: false
+  check_mode: false
+
 - name: Look for the NVMe
   ansible.builtin.stat:
     path: "{{ storage_device | default('/dev/nvme0n1') }}"
@@ -24,6 +30,9 @@
     hw_mem_mb: "{{ ansible_facts.memtotal_mb | int }}"
     hw_coral: "{{ hardware_coral_found.stdout | trim | length > 0 }}"
     hw_nvme: "{{ hardware_nvme_found.stat.exists }}"
+    # LiteRT-LM's wheel is built with the ARMv8 crypto extensions; a CPU
+    # without them (Pi 4, BCM2711) dies with SIGILL loading any model
+    hw_litert: "{{ 'aes' in (hardware_cpu_features.stdout | split) }}"
     # what the inventory asked for, kept for the pcie role's second look after its reboot
     hw_coral_setting: "{{ pcie_coral_enabled | default('auto') | string | lower }}"
   vars:
@@ -37,7 +46,7 @@
 - name: Show what was found
   ansible.builtin.debug:
     msg: >-
-      {{ hw_model }}, {{ hw_mem_mb }} MB RAM;
+      {{ hw_model }}, {{ hw_mem_mb }} MB RAM{{ '' if hw_litert | bool else ', no AES (no LiteRT-LM models)' }};
       PCIe {{ 'on' if pcie_enabled | bool else 'off' }},
       Coral {{ 'found' if hw_coral | bool else 'not found' }}{{ ' (setup after PCIe is on)' if pcie_enabled | bool and not hw_coral | bool and hw_coral_setting == 'auto' else '' }},
       NVMe {{ 'found' if hw_nvme | bool else 'not found' }}

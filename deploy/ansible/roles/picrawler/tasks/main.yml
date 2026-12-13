@@ -1,19 +1,28 @@
 ---
-- name: Leave out the language models this Pi has no RAM for
+- name: Decide which language models this Pi can run
   ansible.builtin.set_fact:
-    picrawler_agent_model_url: >-
-      {{ picrawler_agent_model_url if _mem >= (picrawler_agent_model_min_mem_mb | int) else '' }}
-    picrawler_agent_command_models: >-
-      {{ picrawler_agent_command_models if _mem >= (picrawler_agent_command_models_min_mem_mb | int) else {} }}
-    picrawler_agent_models_left_out: >-
-      {{ ([] if _mem >= (picrawler_agent_model_min_mem_mb | int) or picrawler_agent_model_url | length == 0 else ['Gemma 4 (agent model)'])
-         + ([] if _mem >= (picrawler_agent_command_models_min_mem_mb | int) or picrawler_agent_command_models | length == 0 else ['FunctionGemma (command models)']) }}
+    picrawler_agent_gemma_ok: "{{ _litert and _mem >= (picrawler_agent_model_min_mem_mb | int) }}"
+    picrawler_agent_command_ok: "{{ _litert and _mem >= (picrawler_agent_command_models_min_mem_mb | int) }}"
   vars:
     _mem: "{{ hw_mem_mb | default(ansible_facts.memtotal_mb) | int }}"
+    _litert: "{{ hw_litert | default(true) | bool }}"
+
+- name: Note the models left out
+  ansible.builtin.set_fact:
+    picrawler_agent_models_left_out: >-
+      {{ ([] if picrawler_agent_gemma_ok | bool or picrawler_agent_model_url | length == 0 else ['Gemma 4 (agent model)'])
+         + ([] if picrawler_agent_command_ok | bool or picrawler_agent_command_models | length == 0 else ['FunctionGemma (command models)']) }}
+
+- name: Leave them out
+  ansible.builtin.set_fact:
+    picrawler_agent_model_url: "{{ picrawler_agent_model_url if picrawler_agent_gemma_ok | bool else '' }}"
+    picrawler_agent_command_models: "{{ picrawler_agent_command_models if picrawler_agent_command_ok | bool else {} }}"
 
 - name: Say which models were left out
   ansible.builtin.debug:
-    msg: "{{ hw_mem_mb | default(ansible_facts.memtotal_mb) }} MB RAM: not installing {{ picrawler_agent_models_left_out | join(', ') }}"
+    msg: >-
+      {{ hw_mem_mb | default(ansible_facts.memtotal_mb) }} MB RAM{{ '' if hw_litert | default(true) | bool else ', CPU without AES' }}:
+      not installing {{ picrawler_agent_models_left_out | join(', ') }}
   when: picrawler_agent_models_left_out | length > 0
 
 - name: Check that every service and sensor has an MQTT account
