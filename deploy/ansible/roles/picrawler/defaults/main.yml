@@ -421,6 +421,12 @@ picrawler_agent_model_url: ""
 # sha256 of the model file; empty skips the check
 picrawler_agent_model_sha256: ""
 picrawler_agent_dir: "{{ picrawler_state_dir }}/agent"
+# Models are left out on a Pi with less RAM (MemTotal, MB; a 2 GB Pi reports
+# about 1850, a 4 GB one about 3900): Gemma 4 E2B peaks at 1.5 GB, a
+# FunctionGemma command model at 0.7 GB (spikes/agent). The other brains
+# (Claude, LAN server, keywords) take over. 0 always installs.
+picrawler_agent_model_min_mem_mb: 3500
+picrawler_agent_command_models_min_mem_mb: 1500
 # Fast command brain: the fine-tuned FunctionGemma 270M .litertlm built in
 # spikes/functiongemma/, one per language, tried before Gemma 4:
 #   {de: {url, sha256, missions}, en: {src, missions}}

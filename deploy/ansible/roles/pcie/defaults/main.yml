@@ -6,7 +6,8 @@ pcie_config_file: /boot/firmware/config.txt
 pcie_gen: 2
 
 # Coral Edge TPU: 4K page kernel, MSI overlay, gasket/apex driver via DKMS.
-pcie_coral_enabled: true
+# auto: only when a Coral shows up on the PCIe bus (hardware role).
+pcie_coral_enabled: auto
 # Community fork of google/gasket-driver that builds on kernel 6.13+
 # (tested here with 6.18.65+rpt-rpi-v8). Pin a commit for reproducibility.
 pcie_gasket_repo: https://github.com/feranick/gasket-driver.git

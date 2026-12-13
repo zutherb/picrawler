@@ -1,0 +1,43 @@
+---
+# Detect the board, RAM, Coral and NVMe and resolve the "auto" features, so
+# one playbook installs on a Pi 5 robot and on a smaller Pi with fewer features.
+- name: Read the board model
+  ansible.builtin.slurp:
+    src: /proc/device-tree/model
+  register: hardware_model_raw
+
+- name: Look for a Coral on the PCIe bus
+  ansible.builtin.shell: grep -lx '{{ hardware_coral_vendor }}' /sys/bus/pci/devices/*/vendor 2>/dev/null || true
+  register: hardware_coral_found
+  changed_when: false
+  check_mode: false
+
+- name: Look for the NVMe
+  ansible.builtin.stat:
+    path: "{{ storage_device | default('/dev/nvme0n1') }}"
+  register: hardware_nvme_found
+
+- name: Resolve hardware facts and the auto features
+  ansible.builtin.set_fact:
+    hw_model: "{{ _model }}"
+    hw_pi5: "{{ _model is search('Raspberry Pi (5|Compute Module 5)') }}"
+    hw_mem_mb: "{{ ansible_facts.memtotal_mb | int }}"
+    hw_coral: "{{ hardware_coral_found.stdout | trim | length > 0 }}"
+    hw_nvme: "{{ hardware_nvme_found.stat.exists }}"
+    # what the inventory asked for, kept for the pcie role's second look after its reboot
+    hw_coral_setting: "{{ pcie_coral_enabled | default('auto') | string | lower }}"
+  vars:
+    _model: "{{ hardware_model_raw.content | b64decode | replace('\u0000', '') | trim }}"
+
+- name: Turn auto into true or false
+  ansible.builtin.set_fact:
+    pcie_enabled: "{{ hw_pi5 if (pcie_enabled | default('auto') | string | lower) == 'auto' else (pcie_enabled | bool) }}"
+    pcie_coral_enabled: "{{ hw_coral if hw_coral_setting == 'auto' else (hw_coral_setting | bool) }}"
+
+- name: Show what was found
+  ansible.builtin.debug:
+    msg: >-
+      {{ hw_model }}, {{ hw_mem_mb }} MB RAM;
+      PCIe {{ 'on' if pcie_enabled | bool else 'off' }},
+      Coral {{ 'found' if hw_coral | bool else 'not found' }}{{ ' (setup after PCIe is on)' if pcie_enabled | bool and not hw_coral | bool and hw_coral_setting == 'auto' else '' }},
+      NVMe {{ 'found' if hw_nvme | bool else 'not found' }}

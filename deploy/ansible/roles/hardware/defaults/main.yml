@@ -1,0 +1,8 @@
+---
+# Hardware detection; changes nothing on the Pi. Each feature below is
+# true, false or auto (decided from what is found); set one in the
+# inventory to override the detection.
+#   pcie_enabled         auto: on a Raspberry Pi 5 (external PCIe for the HatDrive)
+#   pcie_coral_enabled   auto: when a Coral (PCI vendor 0x1ac1) shows up on the bus
+#   storage_enabled      auto: when the NVMe (storage_device) exists (decided in the storage role, after PCIe is on)
+hardware_coral_vendor: "0x1ac1"

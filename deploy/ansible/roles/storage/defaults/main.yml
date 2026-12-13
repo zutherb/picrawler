@@ -2,7 +2,8 @@
 # Put everything that writes or is large on the NVMe; the SD card keeps only
 # the system (/, /boot, /etc, /usr). Booting from the NVMe behind the
 # HatDrive! AI's PCIe switch is not possible, so the SD card stays.
-storage_enabled: true
+# auto: when storage_device exists (after PCIe is on); true: required; false: SD card only
+storage_enabled: auto
 storage_device: /dev/nvme0n1
 storage_label: picrawler-data
 storage_mount: /mnt/picrawler-data

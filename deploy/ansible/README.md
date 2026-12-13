@@ -37,8 +37,32 @@ ansible-playbook site.yml --ask-vault-pass -e storage_allow_format=true
 
 It only formats a disk with no partition table and no filesystem; a disk
 with data but without the `picrawler-data` label is left alone. Existing
-directories on the SD card are copied to the NVMe once. Without NVMe set
-`storage_enabled: false`. `/tmp` in RAM takes effect after the next reboot.
+directories on the SD card are copied to the NVMe once. Without NVMe there is
+nothing to do: `storage_enabled: auto` skips it. `/tmp` in RAM (part of the
+storage role) takes effect after the next reboot.
+
+## Other Pis (hardware detection)
+
+The `hardware` role runs first and changes nothing: it reads the board
+model, the RAM, the PCIe bus and the NVMe and turns the `auto` features
+into true or false, so the same playbook installs on the Pi 5 robot and on
+a smaller Pi (for example a Pi 4 as a microphone test box) with fewer
+features:
+
+| feature | `auto` means |
+|---|---|
+| `pcie_enabled` | Raspberry Pi 5 (or CM5): external PCIe on in config.txt |
+| `pcie_coral_enabled` | a Coral (PCI vendor 0x1ac1) is on the bus, looked for again after PCIe was switched on; then 4K page kernel and driver |
+| `storage_enabled` | `storage_device` exists once PCIe is on |
+| Gemma 4 E2B | MemTotal >= `picrawler_agent_model_min_mem_mb` (3500 MB; peaks at 1.5 GB) |
+| FunctionGemma | MemTotal >= `picrawler_agent_command_models_min_mem_mb` (1500 MB; 0.7 GB each) |
+
+Set a feature to `true` or `false` in the inventory to override it. The
+run prints what it found ("Raspberry Pi 4 Model B Rev 1.4, 1843 MB RAM;
+PCIe off, ...") and which models it left out. Without a Coral the vision
+service streams but detects nothing (no CPU fallback, by design). Two Pis
+must not share a hostname: `picrawler.local` then resolves to both and
+Ansible loses the host after a reboot.
 
 ## Running
 
@@ -78,7 +102,7 @@ sudo systemctl stop picrawler.target
 | `picrawler_manual_buttons` | SOUTH stand, EAST sit, NORTH wave | gamepad button → action; names shown on the admin page |
 | `picrawler_vision_download_models` | `true` | fetch the Coral test model and COCO labels |
 | `picrawler_speech_enabled` | `true` | voice stack: builds whisper.cpp, installs Piper and litert-lm-api, runs whisper/agent/voice and the speech sensor |
-| `picrawler_agent_model_url` | `""` | `.litertlm` download URL (Gemma 4 E2B); empty = keyword parser only |
+| `picrawler_agent_model_url` | `""` | `.litertlm` download URL (Gemma 4 E2B); empty = keyword parser only; left out below `picrawler_agent_model_min_mem_mb` (3500) MB RAM |
 | `picrawler_agent_command_models` | `{}` | fine-tuned FunctionGemma per language, `{de: {url, sha256, missions}, en: {src, missions}}` (url from Hugging Face, or src copied from `spikes/functiongemma/`); fast command brain tried before Gemma 4 |
 | `picrawler_agent_remote_url` | `""` | optional OpenAI-compatible server in the LAN, tried first |
 | `vault_anthropic_api_key` | unset | Claude Console API key; turns on the Claude brain (after FunctionGemma, needs internet, billed per token) |
@@ -97,7 +121,8 @@ sudo systemctl stop picrawler.target
 | `picrawler_board` | `auto` | servo board: detected at every service start, or `robot_hat` / `fusion_hat`; the deploy switches `dtoverlay=sunfounder-fusionhat` in config.txt for the board it finds (reboot afterwards) |
 | `picrawler_fusion_hat_version` | `v1.9.0` | Fusion HAT+ kernel driver (DKMS) and overlay, installed with either board so a swap needs no deploy |
 | `base_reboot_allowed` | `true` | automatic reboot after enabling I2C (and, via `pcie_reboot_allowed`, after PCIe changes) |
-| `pcie_coral_enabled` | `true` | 4K page kernel + gasket driver for the Coral; `false` keeps only PCIe for the NVMe |
+| `pcie_enabled` | `auto` | external PCIe in config.txt (may reboot); auto: on a Pi 5 |
+| `pcie_coral_enabled` | `auto` | 4K page kernel + gasket driver for the Coral; auto: when one is on the PCIe bus; `false` keeps only PCIe for the NVMe |
 | `pcie_gasket_version` | fork commit | gasket driver commit, tested with kernel 6.18 |
 | `network_hotspot_enabled` | `true` | hotspot fallback; password in `vault_hotspot_psk` (8-63 characters) |
 | `network_hotspot_request` | `/run/picrawler/requests/hotspot` | holding the HAT's USR button 2 s creates it: hotspot on now, held again: back to the known networks |
@@ -108,7 +133,7 @@ sudo systemctl stop picrawler.target
 | `picrawler_display_modes` | `[status, network, voice, temps, off]` | display modes, switched by a short press of `picrawler_display_mode_button` (default: the power button) |
 | `picrawler_power_button` | `rst` | with `picrawler_hat_enabled`: hold it `picrawler_power_hold_s` (3 s) to sit down and power off (`picrawler-power`, MQTT password generated in `credentials/` unless `vault_mqtt_password_power` is set) |
 | `picrawler_battery_low_v` / `_critical_v` | `7.0` / `6.6` | 2S Li-ion: warn / sit down and refuse motion |
-| `storage_enabled` | `true` | use the NVMe (`storage_device`, default `/dev/nvme0n1`) |
+| `storage_enabled` | `auto` | use the NVMe (`storage_device`, default `/dev/nvme0n1`); auto: when it exists, true: fail without it |
 | `storage_allow_format` | `false` | allow formatting an empty NVMe (erases it) |
 | `storage_swap_mb` | `2048` | swap file on the NVMe; 0 leaves swap alone |
 

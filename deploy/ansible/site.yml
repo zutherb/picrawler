@@ -3,6 +3,8 @@
   hosts: picrawler
   become: true
   roles:
+    # detects board, RAM, Coral and NVMe; turns the "auto" features into true/false
+    - hardware
     - base
     - role: network
       when: network_hotspot_enabled | default(true) | bool
@@ -10,11 +12,12 @@
     # services/mcp from outside the home LAN); independent of the hotspot.
     - role: tailscale
       when: tailscale_enabled | default(false) | bool
-    # config.txt for NVMe + Coral (may reboot), Coral driver; before storage
+    # config.txt for NVMe + Coral (may reboot), Coral driver; before storage.
+    # Pi 5 only (pcie_enabled: auto)
     - role: pcie
-      when: pcie_enabled | default(true) | bool
+      when: pcie_enabled | bool
     - mosquitto
     # after the packages and users exist, before the robot stack is installed
-    - role: storage
-      when: storage_enabled | default(true) | bool
+    # NVMe when there is one (storage_enabled: auto)
+    - storage
     - picrawler

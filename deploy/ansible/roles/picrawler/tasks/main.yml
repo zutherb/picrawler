@@ -1,4 +1,21 @@
 ---
+- name: Leave out the language models this Pi has no RAM for
+  ansible.builtin.set_fact:
+    picrawler_agent_model_url: >-
+      {{ picrawler_agent_model_url if _mem >= (picrawler_agent_model_min_mem_mb | int) else '' }}
+    picrawler_agent_command_models: >-
+      {{ picrawler_agent_command_models if _mem >= (picrawler_agent_command_models_min_mem_mb | int) else {} }}
+    picrawler_agent_models_left_out: >-
+      {{ ([] if _mem >= (picrawler_agent_model_min_mem_mb | int) or picrawler_agent_model_url | length == 0 else ['Gemma 4 (agent model)'])
+         + ([] if _mem >= (picrawler_agent_command_models_min_mem_mb | int) or picrawler_agent_command_models | length == 0 else ['FunctionGemma (command models)']) }}
+  vars:
+    _mem: "{{ hw_mem_mb | default(ansible_facts.memtotal_mb) | int }}"
+
+- name: Say which models were left out
+  ansible.builtin.debug:
+    msg: "{{ hw_mem_mb | default(ansible_facts.memtotal_mb) }} MB RAM: not installing {{ picrawler_agent_models_left_out | join(', ') }}"
+  when: picrawler_agent_models_left_out | length > 0
+
 - name: Check that every service and sensor has an MQTT account
   ansible.builtin.assert:
     that:
@@ -95,7 +112,7 @@
   ansible.builtin.pip:
     name: "{{ picrawler_vision_pip_packages }}"
     virtualenv: "{{ picrawler_venv }}"
-  when: pcie_coral_enabled | default(true) | bool
+  when: pcie_coral_enabled | default(false) | bool
 
 - name: Install agent python dependencies
   ansible.builtin.pip:
@@ -348,7 +365,7 @@
     owner: root
     group: root
     mode: "0755"
-  when: pcie_coral_enabled | default(true) | bool
+  when: pcie_coral_enabled | default(false) | bool
 
 # The Edge TPU opens for one process only: while picrawler-vision holds it
 # the check cannot run (the vision service then reports itself).
@@ -357,7 +374,7 @@
   register: picrawler_tpu_busy
   changed_when: false
   failed_when: false
-  when: pcie_coral_enabled | default(true) | bool and picrawler_vision_download_models | bool
+  when: pcie_coral_enabled | default(false) | bool and picrawler_vision_download_models | bool
 
 - name: Run the test model once on the Edge TPU
   ansible.builtin.command:
@@ -369,7 +386,7 @@
   register: picrawler_tpu_test
   changed_when: false
   when:
-    - pcie_coral_enabled | default(true) | bool and picrawler_vision_download_models | bool
+    - pcie_coral_enabled | default(false) | bool and picrawler_vision_download_models | bool
     - picrawler_tpu_busy.rc | default(1) != 0
 
 # HTTPS for the web UI and the MCP server: certificates from a local CA on the

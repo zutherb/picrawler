@@ -1,0 +1,10 @@
+---
+- name: Reboot for the PCIe settings
+  ansible.builtin.reboot:
+    msg: "Reboot for PCIe / Coral settings in config.txt"
+  when: pcie_reboot_allowed | bool
+
+- name: Stop when a manual reboot is needed
+  ansible.builtin.fail:
+    msg: "config.txt changed; reboot the Pi and run the playbook again."
+  when: not (pcie_reboot_allowed | bool)
