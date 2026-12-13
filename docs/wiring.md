@@ -59,13 +59,42 @@ for the Pi's GPIO. Other pins: `picrawler_sensor_settings.ultrasonic`
 (`trig_pin`, `echo_pin`; D0-D3 or a GPIO number) and `picrawler test
 ultrasonic --trig ... --echo ...`.
 
-## I2C devices (IMU, OLED display)
+## I2C devices (IMU, OLED display, more)
 
-The BNO085 IMU and the OLED display use the Pi's I2C bus 1 (3V3, GND, SDA,
-SCL); both boards bring it out on an I2C header and a 4-pin connector. The
-servo controller sits on the same bus (Robot HAT 0x14, Fusion HAT+ 0x17).
-If the IMU disturbs it, give the IMU its own bus on D2/D3 (see
-`services/README.md`, IMU).
+The BNO085 IMU and the OLED display use the Pi's I2C bus 1 (3.3 V), the
+same bus as the servo controller. Each board brings it out twice:
+
+| | Robot HAT V4 | Fusion HAT+ |
+|---|---|---|
+| 4-pin connector | `I2C Port`, next to the RST/USR buttons | white connector at the board edge, labelled GND, 3V3, SDA, SCL |
+| Pin header | `I2C Pin` (SCL, SDA, 3V3, GND), next to the SPI header | `3V3 SDA SCL` block with a GND row, next to the UART header |
+
+Addresses already taken on bus 1:
+
+| Address | Device |
+|---|---|
+| 0x14 / 0x17 | servo controller: Robot HAT / Fusion HAT+ |
+| 0x3C | OLED display |
+| 0x4A or 0x4B | BNO085 IMU |
+
+More devices:
+
+- **Same bus:** I2C is a bus, so any number of devices can share the four
+  wires (a small I2C hub board, or modules with a pass-through connector),
+  as long as every address is unique. Check with `i2cdetect -y 1`.
+- **Second bus on D2/D3:** with the ultrasonic on D1/D0, D2 and D3 (Fusion
+  HAT+: 27 and 22) are free for a software I2C bus 3, for a device whose
+  address clashes or that should stay off the servo controller's bus (the
+  IMU stretches the clock, see `services/README.md`, IMU). In
+  `/boot/firmware/config.txt`:
+  `dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=27,i2c_gpio_scl=22`, then SDA on
+  D2 / 27, SCL on D3 / 22, power from that header's 3V3 and GND rows, and
+  `i2cdetect -y 3`.
+- **Not:** bus 0 (GPIO0/1) belongs to the HAT's ID EEPROM.
+
+Use 3.3 V modules (or ones with 3.3 V logic) and short cables. The HATs
+already have pull-ups; many modules with their own pull-ups can make the
+bus too stiff.
 
 ## Fusion HAT+ only
 
