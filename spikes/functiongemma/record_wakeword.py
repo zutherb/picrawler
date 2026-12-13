@@ -14,9 +14,15 @@ work/wake/<session>/<mic>/, described in work/wake/<session>.jsonl.
 
     .venv-train/bin/python record_wakeword.py --pi picrawler@picrawler.local --mac Jabra
     .venv-train/bin/python record_wakeword.py --pi picrawler@picrawler.local --only negative
+    .venv-train/bin/python record_wakeword.py --mac MacBook --background 60 --room wohnzimmer
 
 Keys per take: Enter = record, r = record the previous take again,
 s = skip, q = quit (everything so far is kept).
+
+--background N records N one-minute negative takes in a row without any
+key presses: leave the microphone in the room during an ordinary evening
+(talk, TV, cooking). Nobody should say "Roboter" meanwhile. Ctrl-C stops,
+the minutes so far are kept.
 """
 import argparse
 import json
@@ -145,6 +151,44 @@ def save(path, pcm):
         w.writeframes(pcm)
 
 
+def background(streams, base, log_path, args):
+    print("\nNehme %d Minuten Hintergrund auf (Ctrl-C beendet). Bitte nicht 'Roboter' sagen.\n" % args.background)
+    for s in streams:
+        s.trim(s.mark())
+    done = 0
+    with open(log_path, "a", encoding="utf-8") as log:
+        try:
+            for i in range(args.background):
+                starts = {s.name: s.mark() for s in streams}
+                time.sleep(60)
+                files, levels = {}, {}
+                for s in streams:
+                    pcm = s.take(starts[s.name], s.mark())
+                    if len(pcm) < RATE * 2 * 40:
+                        print("\a   !!! %s liefert keinen Ton mehr, verbinde neu" % s.name, flush=True)
+                        s.stop()
+                        s.start()
+                        continue
+                    path = os.path.join(base, s.name, "%03d-negative.wav" % i)
+                    save(path, pcm)
+                    files[s.name] = os.path.relpath(path, HERE)
+                    levels[s.name] = level(pcm)
+                    s.trim(s.mark())
+                if files:
+                    row = {"kind": "negative", "text": "", "say": "background", "style": args.room, "seconds": 60,
+                           "index": i, "speaker": args.speaker, "files": files, "time": time.time()}
+                    log.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    log.flush()
+                    done += 1
+                print("   %d/%d min, Pegel %s" % (i + 1, args.background,
+                                                ", ".join("%s %d" % kv for kv in levels.items()) or "-"), flush=True)
+        except KeyboardInterrupt:
+            pass
+    for s in streams:
+        s.stop()
+    print("\n%d Minuten -> %s" % (done, log_path))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pi", help="user@host of a Pi with a microphone (arecord over SSH)")
@@ -156,6 +200,9 @@ def main():
                         default=["positive", "confusable", "negative"])
     parser.add_argument("--speaker", default="", help="who speaks (kept in the jsonl, for a per-voice split)")
     parser.add_argument("--seed", type=int)
+    parser.add_argument("--background", type=int, metavar="MIN",
+                        help="record MIN one-minute negative takes back to back, no prompts")
+    parser.add_argument("--room", default="", help="where the background takes were made")
     args = parser.parse_args()
     if not (args.pi or args.mac):
         sys.exit("give --pi and/or --mac")
@@ -170,6 +217,9 @@ def main():
     base = os.path.join(HERE, "work", "wake", session)
     log_path = base + ".jsonl"
     os.makedirs(os.path.dirname(base), exist_ok=True)
+    if args.background:
+        background(streams, base, log_path, args)
+        return
     todo = tasks(args.alone, args.command, args.only)
     print("\n%d Aufnahmen. Enter = aufnehmen, r = letzte nochmal, s = überspringen, q = Ende.\n" % len(todo))
     done, i, last = 0, 0, None

@@ -1,0 +1,26 @@
+# openwakeword.train config; paths inside the container (/w = ~/picrawler-wake)
+model_name: roboter
+output_dir: /w/work
+target_phrase: ["roboter"]
+custom_negative_phrases: []
+piper_sample_generator_path: /w/repo/spikes/wakeword/stub
+n_samples: 20000
+n_samples_val: 1500
+tts_batch_size: 1
+rir_paths: [/w/data/rir]
+background_paths: [/w/data/bg/audioset, /w/data/bg/servo]   # servo: stretch_noise.py from 7 s of walking servos (phone video)
+background_paths_duplication_rate: [1, 2]
+augmentation_rounds: 1
+augmentation_batch_size: 16
+model_type: dnn
+layer_size: 32
+steps: 50000
+max_negative_weight: 1500
+target_false_positives_per_hour: 0.2
+batch_n_per_class:
+  ACAV100M_sample: 1024
+  adversarial_negative: 50
+  positive: 50
+feature_data_files:
+  ACAV100M_sample: /w/data/openwakeword_features_ACAV100M_2000_hrs_16bit.npy
+false_positive_validation_data_path: /w/data/validation_set_features.npy
