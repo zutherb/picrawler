@@ -9,6 +9,18 @@ wake_words = {{ picrawler_agent_wake_words | to_json }}
 require_wake_word = true
 speed = 60
 
+{% if picrawler_location.latitude is defined and picrawler_location.longitude is defined %}
+[location]
+latitude = {{ picrawler_location.latitude | float }}
+longitude = {{ picrawler_location.longitude | float }}
+name = {{ picrawler_location.name | default('') | to_json }}
+
+{% elif picrawler_location.auto | default(false) %}
+[location]
+auto = true
+name = {{ picrawler_location.name | default('') | to_json }}
+
+{% endif %}
 [missions]
 min_battery_percent = {{ picrawler_agent_mission_min_battery_percent }}
 min_battery_minutes = {{ picrawler_agent_mission_min_battery_minutes }}
@@ -26,6 +38,8 @@ chat = "{{ picrawler_agent_command_chat }}"
 model = "{{ picrawler_agent_dir }}/{{ language }}-{{ file }}"
 # true only for a model trained on the mission tools (spikes/functiongemma)
 missions = {{ m.missions | default(false) | bool | lower }}
+# true only for a model trained on calculate/current_time/weather
+info = {{ m.info | default(false) | bool | lower }}
 {% endif %}
 {% endfor %}
 {% endif %}

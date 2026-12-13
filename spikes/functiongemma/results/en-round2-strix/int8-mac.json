@@ -1,0 +1,2696 @@
+{
+ "model": "picrawler-functiongemma_q8_ekv1536.litertlm",
+ "load_s": 1.55,
+ "whisper": false,
+ "missions": true,
+ "info": true,
+ "lang": "en",
+ "prompt": null,
+ "sets": {
+  "bench_en": {
+   "wake_word_missed": 0,
+   "held_back": 0,
+   "wrong_calls_run": 0,
+   "tool_cases_hit": "18/18",
+   "no_tool_cases_hit": "2/2",
+   "exact": "20/20",
+   "median_s": 0.52,
+   "max_s": 1.02,
+   "rows": [
+    {
+     "request": "Walk two steps forward.",
+     "heard": "Walk two steps forward.",
+     "command": "Walk two steps forward.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "I walked two steps forward.",
+     "seconds": 0.52,
+     "score": -0.0006045761983841658,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Go back three steps.",
+     "heard": "Go back three steps.",
+     "command": "Go back three steps.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "I walked three steps back.",
+     "seconds": 0.57,
+     "score": -0.0013135592453181744,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Turn left.",
+     "heard": "Turn left.",
+     "command": "Turn left.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I turned left.",
+     "seconds": 0.58,
+     "score": -0.010345210321247578,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Turn two steps to the right.",
+     "heard": "Turn two steps to the right.",
+     "command": "Turn two steps to the right.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "I turned right.",
+     "seconds": 0.58,
+     "score": -0.0003898611175827682,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Sit down.",
+     "heard": "Sit down.",
+     "command": "Sit down.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "I'm sitting.",
+     "seconds": 0.51,
+     "score": -0.0001868144317995757,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Stand up.",
+     "heard": "Stand up.",
+     "command": "Stand up.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "I'm standing.",
+     "seconds": 0.51,
+     "score": -0.0002946479944512248,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wave.",
+     "heard": "Wave.",
+     "command": "Wave.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "wave"
+       }
+      ]
+     ],
+     "reply": "Hello!",
+     "seconds": 0.51,
+     "score": -0.004580038599669933,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Do some push-ups.",
+     "heard": "Do some push-ups.",
+     "command": "Do some push-ups.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "push up"
+       }
+      ]
+     ],
+     "reply": "Push-ups done.",
+     "seconds": 0.59,
+     "score": -0.0014245625352486968,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dance for me!",
+     "heard": "Dance for me!",
+     "command": "Dance for me!",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "dance"
+       }
+      ]
+     ],
+     "reply": "That was my dance.",
+     "seconds": 0.55,
+     "score": -0.0017869940493255854,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Look up.",
+     "heard": "Look up.",
+     "command": "Look up.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look up"
+       }
+      ]
+     ],
+     "reply": "I'm looking up.",
+     "seconds": 0.61,
+     "score": -0.0002448139130137861,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Look left.",
+     "heard": "Look left.",
+     "command": "Look left.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look left"
+       }
+      ]
+     ],
+     "reply": "I'm looking left.",
+     "seconds": 0.6,
+     "score": -0.00020028639119118452,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Stop!",
+     "heard": "Stop!",
+     "command": "Stop!",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Stopping.",
+     "seconds": 0.13,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What do you see right now?",
+     "heard": "What do you see right now?",
+     "command": "What do you see right now?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "I see a cat on the left, a bit further away and a person in the middle, far away.",
+     "seconds": 0.58,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "How far away is the nearest obstacle?",
+     "heard": "How far away is the nearest obstacle?",
+     "command": "How far away is the nearest obstacle?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "The nearest obstacle is 85 centimetres away.",
+     "seconds": 0.38,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Find the cat.",
+     "heard": "Find the cat.",
+     "command": "Find the cat.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cat"
+       }
+      ]
+     ],
+     "reply": "I found the cat.",
+     "seconds": 0.48,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Find a ball.",
+     "heard": "Find a ball.",
+     "command": "Find a ball.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "ball"
+       }
+      ]
+     ],
+     "reply": "I didn't find a ball.",
+     "seconds": 0.43,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Walk forward and then turn right.",
+     "heard": "Walk forward and then turn right.",
+     "command": "Walk forward and then turn right.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ],
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I walked one step forward. I turned right.",
+     "seconds": 1.02,
+     "score": -0.01339070312678814,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Tell me a short joke.",
+     "heard": "Tell me a short joke.",
+     "command": "Tell me a short joke.",
+     "calls": [],
+     "reply": "Why don't robots panic? They have nerves of steel.",
+     "seconds": 0.22,
+     "score": -0.01339070312678814,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What's your name?",
+     "heard": "What's your name?",
+     "command": "What's your name?",
+     "calls": [],
+     "reply": "I'm PiCrawler, a small robot on a Raspberry Pi.",
+     "seconds": 0.26,
+     "score": -0.01339070312678814,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What time is it?",
+     "heard": "What time is it?",
+     "command": "What time is it?",
+     "calls": [
+      [
+       "current_time",
+       {
+        "what": "time"
+       }
+      ]
+     ],
+     "reply": "It's 12:58 p.m.",
+     "seconds": 0.25,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  },
+  "fresh_en": {
+   "wake_word_missed": 0,
+   "held_back": 0,
+   "wrong_calls_run": 3,
+   "tool_cases_hit": "37/40",
+   "no_tool_cases_hit": "5/5",
+   "exact": "42/45",
+   "median_s": 0.53,
+   "max_s": 1.0,
+   "rows": [
+    {
+     "request": "Scoot forward a little.",
+     "heard": "Scoot forward a little.",
+     "command": "Scoot forward a little.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I walked one step forward.",
+     "seconds": 0.57,
+     "score": -0.007722786627709866,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Take two paces ahead.",
+     "heard": "Take two paces ahead.",
+     "command": "Take two paces ahead.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "I walked two steps forward.",
+     "seconds": 0.57,
+     "score": -0.004564820323139429,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Move ahead four steps.",
+     "heard": "Move ahead four steps.",
+     "command": "Move ahead four steps.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 4
+       }
+      ]
+     ],
+     "reply": "I walked four steps forward.",
+     "seconds": 0.57,
+     "score": -0.0006672790623269975,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Five steps straight on, please.",
+     "heard": "Five steps straight on, please.",
+     "command": "Five steps straight on, please.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 5
+       }
+      ]
+     ],
+     "reply": "I walked five steps forward.",
+     "seconds": 0.57,
+     "score": -0.0023567674215883017,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Back up one step.",
+     "heard": "Back up one step.",
+     "command": "Back up one step.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I walked one step back.",
+     "seconds": 0.55,
+     "score": -0.00197034515440464,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Reverse a bit.",
+     "heard": "Reverse a bit.",
+     "command": "Reverse a bit.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I walked one step back.",
+     "seconds": 0.57,
+     "score": -0.012469480745494366,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Retreat three steps.",
+     "heard": "Retreat three steps.",
+     "command": "Retreat three steps.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "I walked three steps back.",
+     "seconds": 0.6,
+     "score": -0.033451639115810394,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Ease forward a tiny bit.",
+     "heard": "Ease forward a tiny bit.",
+     "command": "Ease forward a tiny bit.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I walked one step forward.",
+     "seconds": 0.58,
+     "score": -0.020339716225862503,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Um, walk like two steps ahead.",
+     "heard": "Um, walk like two steps ahead.",
+     "command": "Um, walk like two steps ahead.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "I walked two steps forward.",
+     "seconds": 0.56,
+     "score": -0.0007968823192641139,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Rotate to the left.",
+     "heard": "Rotate to the left.",
+     "command": "Rotate to the left.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I turned left.",
+     "seconds": 0.59,
+     "score": -0.011270435526967049,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Spin three steps to the right.",
+     "heard": "Spin three steps to the right.",
+     "command": "Spin three steps to the right.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "I turned right.",
+     "seconds": 0.57,
+     "score": -0.00029381123022176325,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Face right.",
+     "heard": "Face right.",
+     "command": "Face right.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look right"
+       }
+      ]
+     ],
+     "reply": "I'm looking right.",
+     "seconds": 0.54,
+     "score": -0.06301926076412201,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Swing a little to the left.",
+     "heard": "Swing a little to the left.",
+     "command": "Swing a little to the left.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I turned left.",
+     "seconds": 0.55,
+     "score": -0.00875040888786316,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Hang a right.",
+     "heard": "Hang a right.",
+     "command": "Hang a right.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I turned right.",
+     "seconds": 0.56,
+     "score": -0.024770136922597885,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Turn around.",
+     "heard": "Turn around.",
+     "command": "Turn around.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I turned right.",
+     "seconds": 0.56,
+     "score": -0.24213315546512604,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Take a seat.",
+     "heard": "Take a seat.",
+     "command": "Take a seat.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "I'm sitting.",
+     "seconds": 0.51,
+     "score": -0.0005775924655608833,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Get up on your feet.",
+     "heard": "Get up on your feet.",
+     "command": "Get up on your feet.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "I'm standing.",
+     "seconds": 0.51,
+     "score": -7.939559873193502e-05,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Give us a wave.",
+     "heard": "Give us a wave.",
+     "command": "Give us a wave.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "wave"
+       }
+      ]
+     ],
+     "reply": "Hello!",
+     "seconds": 0.51,
+     "score": -0.0061073098331689835,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Show me how strong you are.",
+     "heard": "Show me how strong you are.",
+     "command": "Show me how strong you are.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "push up"
+       }
+      ]
+     ],
+     "reply": "Push-ups done.",
+     "seconds": 0.53,
+     "score": -0.19586437940597534,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Bust a move!",
+     "heard": "Bust a move!",
+     "command": "Bust a move!",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Stopping.",
+     "seconds": 0.13,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Peek to the right.",
+     "heard": "Peek to the right.",
+     "command": "Peek to the right.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look right"
+       }
+      ]
+     ],
+     "reply": "I'm looking right.",
+     "seconds": 0.56,
+     "score": -0.0005344193195924163,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Glance down at the floor.",
+     "heard": "Glance down at the floor.",
+     "command": "Glance down at the floor.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look down"
+       }
+      ]
+     ],
+     "reply": "I'm looking down.",
+     "seconds": 0.54,
+     "score": -0.0005605873884633183,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Look at the ceiling.",
+     "heard": "Look at the ceiling.",
+     "command": "Look at the ceiling.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look up"
+       }
+      ]
+     ],
+     "reply": "I'm looking up.",
+     "seconds": 0.54,
+     "score": -0.0014469140442088246,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Wish grandma a good morning.",
+     "heard": "Wish grandma a good morning.",
+     "command": "Wish grandma a good morning.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "wave"
+       }
+      ]
+     ],
+     "reply": "Hello!",
+     "seconds": 0.51,
+     "score": -0.0006983160274103284,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Freeze!",
+     "heard": "Freeze!",
+     "command": "Freeze!",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Stopping.",
+     "seconds": 0.13,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Hold it right there.",
+     "heard": "Hold it right there.",
+     "command": "Hold it right there.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Stopping.",
+     "seconds": 0.16,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Cut it out.",
+     "heard": "Cut it out.",
+     "command": "Cut it out.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Stopping.",
+     "seconds": 0.16,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Anything interesting in front of you?",
+     "heard": "Anything interesting in front of you?",
+     "command": "Anything interesting in front of you?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "I see a cat on the left, a bit further away and a person in the middle, far away.",
+     "seconds": 0.54,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Describe your view.",
+     "heard": "Describe your view.",
+     "command": "Describe your view.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look up"
+       }
+      ]
+     ],
+     "reply": "I'm looking up.",
+     "seconds": 0.57,
+     "score": -0.2005142867565155,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Who's there?",
+     "heard": "Who's there?",
+     "command": "Who's there?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "I see a cat on the left, a bit further away and a person in the middle, far away.",
+     "seconds": 0.53,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "How much room is there in front of you?",
+     "heard": "How much room is there in front of you?",
+     "command": "How much room is there in front of you?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "I have 85 centimetres of space ahead.",
+     "seconds": 0.39,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Is the path ahead clear?",
+     "heard": "Is the path ahead clear?",
+     "command": "Is the path ahead clear?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "The nearest obstacle is 85 centimetres away.",
+     "seconds": 0.4,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "How close is the wall?",
+     "heard": "How close is the wall?",
+     "command": "How close is the wall?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "The nearest obstacle is 85 centimetres away.",
+     "seconds": 0.39,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Go find my phone.",
+     "heard": "Go find my phone.",
+     "command": "Go find my phone.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cell phone"
+       }
+      ]
+     ],
+     "reply": "I didn't find a phone.",
+     "seconds": 0.49,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Where did the dog go?",
+     "heard": "Where did the dog go?",
+     "command": "Where did the dog go?",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "dog"
+       }
+      ]
+     ],
+     "reply": "I didn't find a dog.",
+     "seconds": 0.44,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Can you spot the teddy?",
+     "heard": "Can you spot the teddy?",
+     "command": "Can you spot the teddy?",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "teddy"
+       }
+      ]
+     ],
+     "reply": "I didn't find a teddy.",
+     "seconds": 0.44,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Track down a cup.",
+     "heard": "Track down a cup.",
+     "command": "Track down a cup.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "cup"
+       }
+      ]
+     ],
+     "reply": "I didn't find a cup.",
+     "seconds": 0.44,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Back up two steps, then wave.",
+     "heard": "Back up two steps, then wave.",
+     "command": "Back up two steps, then wave.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 2
+       }
+      ],
+      [
+       "do_action",
+       {
+        "name": "wave"
+       }
+      ]
+     ],
+     "reply": "I walked two steps back. Hello!",
+     "seconds": 1.0,
+     "score": -0.010976606048643589,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Turn left and after that sit down.",
+     "heard": "Turn left and after that sit down.",
+     "command": "Turn left and after that sit down.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ],
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "I turned left. I'm sitting.",
+     "seconds": 1.0,
+     "score": -0.011561146005988121,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Who built you?",
+     "heard": "Who built you?",
+     "command": "Who built you?",
+     "calls": [],
+     "reply": "I'm PiCrawler, a small robot on a Raspberry Pi.",
+     "seconds": 0.23,
+     "score": -0.011561146005988121,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Are you a dog?",
+     "heard": "Are you a dog?",
+     "command": "Are you a dog?",
+     "calls": [],
+     "reply": "I'm a robot with four legs and I like walking around.",
+     "seconds": 0.27,
+     "score": -0.011561146005988121,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What's the weather like?",
+     "heard": "What's the weather like?",
+     "command": "What's the weather like?",
+     "calls": [
+      [
+       "weather",
+       {
+        "day": "today"
+       }
+      ]
+     ],
+     "reply": "I don't know where I am. The weather needs a location to be set.",
+     "seconds": 0.22,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Thanks a lot!",
+     "heard": "Thanks a lot!",
+     "command": "Thanks a lot!",
+     "calls": [],
+     "reply": "Thanks!",
+     "seconds": 0.1,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Can you make me a coffee?",
+     "heard": "Can you make me a coffee?",
+     "command": "Can you make me a coffee?",
+     "calls": [],
+     "reply": "Sorry, I can't do that.",
+     "seconds": 0.19,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Do you like music?",
+     "heard": "Do you like music?",
+     "command": "Do you like music?",
+     "calls": [],
+     "reply": "I'm PiCrawler, a small robot on a Raspberry Pi.",
+     "seconds": 0.24,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  },
+  "fresh2_en": {
+   "wake_word_missed": 0,
+   "held_back": 1,
+   "wrong_calls_run": 2,
+   "tool_cases_hit": "21/23",
+   "no_tool_cases_hit": "1/2",
+   "exact": "22/25",
+   "median_s": 0.52,
+   "max_s": 0.59,
+   "rows": [
+    {
+     "request": "Pull back three steps.",
+     "heard": "Pull back three steps.",
+     "command": "Pull back three steps.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "backward",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "I walked three steps back.",
+     "seconds": 0.59,
+     "score": -0.008808047510683537,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Withdraw a little.",
+     "heard": "Withdraw a little.",
+     "command": "Withdraw a little.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Stopping.",
+     "seconds": 0.13,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Scoot forward two steps.",
+     "heard": "Scoot forward two steps.",
+     "command": "Scoot forward two steps.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 2
+       }
+      ]
+     ],
+     "reply": "I walked two steps forward.",
+     "seconds": 0.59,
+     "score": -0.001721861306577921,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Advance four steps.",
+     "heard": "Advance four steps.",
+     "command": "Advance four steps.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 4
+       }
+      ]
+     ],
+     "reply": "I walked four steps forward.",
+     "seconds": 0.59,
+     "score": -0.000970753375440836,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Take a left.",
+     "heard": "Take a left.",
+     "command": "Take a left.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I turned left.",
+     "seconds": 0.58,
+     "score": -0.005914161913096905,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Swivel to the right.",
+     "heard": "Swivel to the right.",
+     "command": "Swivel to the right.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I turned right.",
+     "seconds": 0.57,
+     "score": -0.012739620171487331,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Turn yourself around to the left, three steps.",
+     "heard": "Turn yourself around to the left, three steps.",
+     "command": "Turn yourself around to the left, three steps.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "left",
+        "steps": 3
+       }
+      ]
+     ],
+     "reply": "I turned left.",
+     "seconds": 0.56,
+     "score": -0.0005916256923228502,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Point yourself to the right.",
+     "heard": "Point yourself to the right.",
+     "command": "Point yourself to the right.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I turned right.",
+     "seconds": 0.58,
+     "score": -0.023158734664320946,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Enough already, stop!",
+     "heard": "Enough already, stop!",
+     "command": "Enough already, stop!",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Stopping.",
+     "seconds": 0.15,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Don't take another step.",
+     "heard": "Don't take another step.",
+     "command": "Don't take another step.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Stopping.",
+     "seconds": 0.16,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Stay exactly where you are.",
+     "heard": "Stay exactly where you are.",
+     "command": "Stay exactly where you are.",
+     "calls": [
+      [
+       "stop",
+       {}
+      ]
+     ],
+     "reply": "Stopping.",
+     "seconds": 0.14,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Pack it in.",
+     "heard": "Pack it in.",
+     "command": "Pack it in.",
+     "calls": [],
+     "reply": "I don't know a tool pack item yet.",
+     "seconds": 0.43,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Show off your muscles.",
+     "heard": "Show off your muscles.",
+     "command": "Show off your muscles.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "push up"
+       }
+      ]
+     ],
+     "reply": "Push-ups done.",
+     "seconds": 0.54,
+     "score": -0.0011664044577628374,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Dance like nobody's watching.",
+     "heard": "Dance like nobody's watching.",
+     "command": "Dance like nobody's watching.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "dance"
+       }
+      ]
+     ],
+     "reply": "That was my dance.",
+     "seconds": 0.51,
+     "score": -0.0013742514420300722,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Give everyone a friendly wave.",
+     "heard": "Give everyone a friendly wave.",
+     "command": "Give everyone a friendly wave.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "wave"
+       }
+      ]
+     ],
+     "reply": "Hello!",
+     "seconds": 0.5,
+     "score": -0.0018634011503309011,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Take a seat.",
+     "heard": "Take a seat.",
+     "command": "Take a seat.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "I'm sitting.",
+     "seconds": 0.51,
+     "score": -0.0005775924655608833,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "On your feet, buddy.",
+     "heard": "On your feet, buddy.",
+     "command": "On your feet, buddy.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "stand"
+       }
+      ]
+     ],
+     "reply": "I'm standing.",
+     "seconds": 0.51,
+     "score": -0.00020350201521068811,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Peek to your left.",
+     "heard": "Peek to your left.",
+     "command": "Peek to your left.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look left"
+       }
+      ]
+     ],
+     "reply": "I'm looking left.",
+     "seconds": 0.53,
+     "score": -0.00041740803862921894,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Glance upwards.",
+     "heard": "Glance upwards.",
+     "command": "Glance upwards.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look up"
+       }
+      ]
+     ],
+     "reply": "I'm looking up.",
+     "seconds": 0.53,
+     "score": -0.00012517203867901117,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "How much clearance do you have ahead?",
+     "heard": "How much clearance do you have ahead?",
+     "command": "How much clearance do you have ahead?",
+     "calls": [
+      [
+       "distance",
+       {}
+      ]
+     ],
+     "reply": "I have 85 centimetres of space ahead.",
+     "seconds": 0.39,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Can you get to the bottle somehow? First find it.",
+     "heard": "Can you get to the bottle somehow? First find it.",
+     "command": "Can you get to the bottle somehow? First find it.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "bottle"
+       }
+      ]
+     ],
+     "reply": "I didn't find a bottle.",
+     "seconds": 0.45,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Seek out the dog.",
+     "heard": "Seek out the dog.",
+     "command": "Seek out the dog.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "dog"
+       }
+      ]
+     ],
+     "reply": "I didn't find a dog.",
+     "seconds": 0.44,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Who's in front of you right now?",
+     "heard": "Who's in front of you right now?",
+     "command": "Who's in front of you right now?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "I see a cat on the left, a bit further away and a person in the middle, far away.",
+     "seconds": 0.57,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Could you vacuum the floor?",
+     "heard": "Could you vacuum the floor?",
+     "command": "Could you vacuum the floor?",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "sit"
+       }
+      ]
+     ],
+     "reply": "I'm sitting.",
+     "seconds": 0.52,
+     "score": -0.19089457392692566,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Bring me my slippers.",
+     "heard": "Bring me my slippers.",
+     "command": "Bring me my slippers.",
+     "calls": [],
+     "reply": "I'm not sure I understood that. Please say it another way.",
+     "seconds": 0.52,
+     "score": -1.5985335111618042,
+     "held_back": true,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  },
+  "missions_en": {
+   "wake_word_missed": 0,
+   "held_back": 0,
+   "wrong_calls_run": 0,
+   "tool_cases_hit": "28/28",
+   "no_tool_cases_hit": "0/0",
+   "exact": "28/28",
+   "median_s": 0.45,
+   "max_s": 0.58,
+   "rows": [
+    {
+     "request": "Look around.",
+     "heard": "Look around.",
+     "command": "Look around.",
+     "calls": [
+      [
+       "scan_surroundings",
+       {}
+      ]
+     ],
+     "reply": "I'm looking around.",
+     "seconds": 0.4,
+     "score": -0.0018996616126969457,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Check out your surroundings.",
+     "heard": "Check out your surroundings.",
+     "command": "Check out your surroundings.",
+     "calls": [
+      [
+       "scan_surroundings",
+       {}
+      ]
+     ],
+     "reply": "I'm looking around.",
+     "seconds": 0.41,
+     "score": -4.124680344830267e-05,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Search the whole room for the cat.",
+     "heard": "Search the whole room for the cat.",
+     "command": "Search the whole room for the cat.",
+     "calls": [
+      [
+       "search_object",
+       {
+        "label": "cat"
+       }
+      ]
+     ],
+     "reply": "I'm searching for a cat.",
+     "seconds": 0.52,
+     "score": -0.0010958820348605514,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Hunt around for my backpack.",
+     "heard": "Hunt around for my backpack.",
+     "command": "Hunt around for my backpack.",
+     "calls": [
+      [
+       "search_object",
+       {
+        "label": "backpack"
+       }
+      ]
+     ],
+     "reply": "I'm searching for a backpack.",
+     "seconds": 0.5,
+     "score": -0.16233648359775543,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Go on patrol.",
+     "heard": "Go on patrol.",
+     "command": "Go on patrol.",
+     "calls": [
+      [
+       "patrol",
+       {}
+      ]
+     ],
+     "reply": "I'm doing a round.",
+     "seconds": 0.31,
+     "score": -0.0007624464342370629,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Take a stroll around the room.",
+     "heard": "Take a stroll around the room.",
+     "command": "Take a stroll around the room.",
+     "calls": [
+      [
+       "patrol",
+       {}
+      ]
+     ],
+     "reply": "I'm doing a round.",
+     "seconds": 0.33,
+     "score": -0.002636766294017434,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Follow me.",
+     "heard": "Follow me.",
+     "command": "Follow me.",
+     "calls": [
+      [
+       "follow",
+       {
+        "label": "person"
+       }
+      ]
+     ],
+     "reply": "I'm following you.",
+     "seconds": 0.5,
+     "score": -0.0004522549279499799,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Tag along with me.",
+     "heard": "Tag along with me.",
+     "command": "Tag along with me.",
+     "calls": [
+      [
+       "follow",
+       {
+        "label": "person"
+       }
+      ]
+     ],
+     "reply": "I'm following you.",
+     "seconds": 0.46,
+     "score": -0.002696123905479908,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Follow the dog.",
+     "heard": "Follow the dog.",
+     "command": "Follow the dog.",
+     "calls": [
+      [
+       "follow",
+       {
+        "label": "dog"
+       }
+      ]
+     ],
+     "reply": "I'm keeping an eye on a dog and following it.",
+     "seconds": 0.45,
+     "score": -0.0009078421862795949,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Come over here.",
+     "heard": "Come over here.",
+     "command": "Come over here.",
+     "calls": [
+      [
+       "come_here",
+       {}
+      ]
+     ],
+     "reply": "Coming.",
+     "seconds": 0.33,
+     "score": -0.00016403950576204807,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Calibrate your stride.",
+     "heard": "Calibrate your stride.",
+     "command": "Calibrate your stride.",
+     "calls": [
+      [
+       "calibrate_step",
+       {}
+      ]
+     ],
+     "reply": "I'm measuring my step length. Please don't disturb me.",
+     "seconds": 0.35,
+     "score": -0.0003547889064066112,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Explore this room.",
+     "heard": "Explore this room.",
+     "command": "Explore this room.",
+     "calls": [
+      [
+       "explore_room",
+       {}
+      ]
+     ],
+     "reply": "I'm exploring the room.",
+     "seconds": 0.37,
+     "score": -0.0010953779565170407,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Map the kitchen.",
+     "heard": "Map the kitchen.",
+     "command": "Map the kitchen.",
+     "calls": [
+      [
+       "explore_room",
+       {
+        "name": "kitchen"
+       }
+      ]
+     ],
+     "reply": "I'm exploring the Kitchen.",
+     "seconds": 0.51,
+     "score": -0.03503381833434105,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Explore the whole flat.",
+     "heard": "Explore the whole flat.",
+     "command": "Explore the whole flat.",
+     "calls": [
+      [
+       "explore_home",
+       {}
+      ]
+     ],
+     "reply": "I'm exploring the whole home.",
+     "seconds": 0.33,
+     "score": -0.004719044081866741,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Map every room in the house.",
+     "heard": "Map every room in the house.",
+     "command": "Map every room in the house.",
+     "calls": [
+      [
+       "explore_home",
+       {}
+      ]
+     ],
+     "reply": "I'm exploring the whole home.",
+     "seconds": 0.36,
+     "score": -0.0019935094751417637,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Head to the bedroom.",
+     "heard": "Head to the bedroom.",
+     "command": "Head to the bedroom.",
+     "calls": [
+      [
+       "go_to_room",
+       {
+        "name": "bedroom"
+       }
+      ]
+     ],
+     "reply": "I don't know a room called Bedroom yet.",
+     "seconds": 0.56,
+     "score": -0.0006012493977323174,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Go into the living room.",
+     "heard": "Go into the living room.",
+     "command": "Go into the living room.",
+     "calls": [
+      [
+       "go_to_room",
+       {
+        "name": "living room"
+       }
+      ]
+     ],
+     "reply": "I don't know a room called Living room yet.",
+     "seconds": 0.58,
+     "score": -0.0033357569482177496,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "This is the office.",
+     "heard": "This is the office.",
+     "command": "This is the office.",
+     "calls": [
+      [
+       "name_room",
+       {
+        "name": "office"
+       }
+      ]
+     ],
+     "reply": "Got it, this is the Office.",
+     "seconds": 0.52,
+     "score": -0.000590048439335078,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "We're in the hallway now.",
+     "heard": "We're in the hallway now.",
+     "command": "We're in the hallway now.",
+     "calls": [
+      [
+       "name_room",
+       {
+        "name": "hallway"
+       }
+      ]
+     ],
+     "reply": "Got it, this is the Hallway.",
+     "seconds": 0.53,
+     "score": -0.00031564125674776733,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Which rooms do you know?",
+     "heard": "Which rooms do you know?",
+     "command": "Which rooms do you know?",
+     "calls": [
+      [
+       "list_rooms",
+       {}
+      ]
+     ],
+     "reply": "I know these rooms: Küche, Wohnzimmer, Schlafzimmer, Bad, Flur, Büro, Kinderzimmer and Esszimmer. We're in the Flur.",
+     "seconds": 0.35,
+     "score": -0.0004715460236184299,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Which room are we in?",
+     "heard": "Which room are we in?",
+     "command": "Which room are we in?",
+     "calls": [
+      [
+       "list_rooms",
+       {}
+      ]
+     ],
+     "reply": "I know these rooms: Küche, Wohnzimmer, Schlafzimmer, Bad, Flur, Büro, Kinderzimmer and Esszimmer. We're in the Flur.",
+     "seconds": 0.34,
+     "score": -0.001552651054225862,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Cancel the mission.",
+     "heard": "Cancel the mission.",
+     "command": "Cancel the mission.",
+     "calls": [
+      [
+       "cancel_mission",
+       {}
+      ]
+     ],
+     "reply": "Okay, I've stopped.",
+     "seconds": 0.35,
+     "score": -0.00020564575970638543,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Quit searching.",
+     "heard": "Quit searching.",
+     "command": "Quit searching.",
+     "calls": [
+      [
+       "cancel_mission",
+       {}
+      ]
+     ],
+     "reply": "Okay, I've stopped.",
+     "seconds": 0.35,
+     "score": -0.0008155195391736925,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Look right.",
+     "heard": "Look right.",
+     "command": "Look right.",
+     "calls": [
+      [
+       "do_action",
+       {
+        "name": "look right"
+       }
+      ]
+     ],
+     "reply": "I'm looking right.",
+     "seconds": 0.55,
+     "score": -4.196214649709873e-05,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Find the ball.",
+     "heard": "Find the ball.",
+     "command": "Find the ball.",
+     "calls": [
+      [
+       "search",
+       {
+        "label": "ball"
+       }
+      ]
+     ],
+     "reply": "I didn't find a ball.",
+     "seconds": 0.44,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What can you see?",
+     "heard": "What can you see?",
+     "command": "What can you see?",
+     "calls": [
+      [
+       "look",
+       {}
+      ]
+     ],
+     "reply": "I see a cat on the left, a bit further away and a person in the middle, far away.",
+     "seconds": 0.53,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Walk one step forward.",
+     "heard": "Walk one step forward.",
+     "command": "Walk one step forward.",
+     "calls": [
+      [
+       "walk",
+       {
+        "direction": "forward",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I walked one step forward.",
+     "seconds": 0.58,
+     "score": -0.0010268387850373983,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Turn right.",
+     "heard": "Turn right.",
+     "command": "Turn right.",
+     "calls": [
+      [
+       "turn",
+       {
+        "direction": "right",
+        "steps": 1
+       }
+      ]
+     ],
+     "reply": "I turned right.",
+     "seconds": 0.58,
+     "score": -0.017452362924814224,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  },
+  "info_en": {
+   "wake_word_missed": 0,
+   "held_back": 0,
+   "wrong_calls_run": 1,
+   "tool_cases_hit": "22/23",
+   "no_tool_cases_hit": "2/2",
+   "exact": "24/25",
+   "median_s": 0.25,
+   "max_s": 0.32,
+   "rows": [
+    {
+     "request": "What's nine times seven?",
+     "heard": "What's nine times seven?",
+     "command": "What's nine times seven?",
+     "calls": [
+      [
+       "calculate",
+       {
+        "expression": "9 * 7"
+       }
+      ]
+     ],
+     "reply": "9 times 7 is 63.",
+     "seconds": 0.26,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "How much is 250 plus 75?",
+     "heard": "How much is 250 plus 75?",
+     "command": "How much is 250 plus 75?",
+     "calls": [
+      [
+       "calculate",
+       {
+        "expression": "250 + 75"
+       }
+      ]
+     ],
+     "reply": "250 plus 75 is 325.",
+     "seconds": 0.32,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Work out sixty divided by four.",
+     "heard": "Work out sixty divided by four.",
+     "command": "Work out sixty divided by four.",
+     "calls": [
+      [
+       "calculate",
+       {
+        "expression": "60 / 4"
+       }
+      ]
+     ],
+     "reply": "60 divided by 4 is 15.",
+     "seconds": 0.29,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What do you get if you take eight away from three?",
+     "heard": "What do you get if you take eight away from three?",
+     "command": "What do you get if you take eight away from three?",
+     "calls": [
+      [
+       "calculate",
+       {
+        "expression": "8 - 3"
+       }
+      ]
+     ],
+     "reply": "8 minus 3 is 5.",
+     "seconds": 0.28,
+     "score": null,
+     "held_back": false,
+     "hit": false,
+     "exact": false
+    },
+    {
+     "request": "Could you tell me what thirteen times thirteen is?",
+     "heard": "Could you tell me what thirteen times thirteen is?",
+     "command": "Could you tell me what thirteen times thirteen is?",
+     "calls": [
+      [
+       "calculate",
+       {
+        "expression": "13 * 13"
+       }
+      ]
+     ],
+     "reply": "13 times 13 is 169.",
+     "seconds": 0.28,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What's half of ninety?",
+     "heard": "What's half of ninety?",
+     "command": "What's half of ninety?",
+     "calls": [
+      [
+       "calculate",
+       {
+        "expression": "90 / 2"
+       }
+      ]
+     ],
+     "reply": "90 divided by 2 is 45.",
+     "seconds": 0.28,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What is two plus three times four?",
+     "heard": "What is two plus three times four?",
+     "command": "What is two plus three times four?",
+     "calls": [
+      [
+       "calculate",
+       {
+        "expression": "2 + 3 * 4"
+       }
+      ]
+     ],
+     "reply": "2 plus 3 times 4 is 14.",
+     "seconds": 0.3,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Five to the power of three, how much is that?",
+     "heard": "Five to the power of three, how much is that?",
+     "command": "Five to the power of three, how much is that?",
+     "calls": [
+      [
+       "calculate",
+       {
+        "expression": "5 ^ 3"
+       }
+      ]
+     ],
+     "reply": "5 to the power of 3 is 125.",
+     "seconds": 0.28,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What's 1000 minus 1?",
+     "heard": "What's 1000 minus 1?",
+     "command": "What's 1000 minus 1?",
+     "calls": [
+      [
+       "calculate",
+       {
+        "expression": "1000 - 1"
+       }
+      ]
+     ],
+     "reply": "1000 minus 1 is 999.",
+     "seconds": 0.31,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Please work out forty two over six.",
+     "heard": "Please work out forty two over six.",
+     "command": "Please work out forty two over six.",
+     "calls": [
+      [
+       "calculate",
+       {
+        "expression": "42 / 6"
+       }
+      ]
+     ],
+     "reply": "42 divided by 6 is 7.",
+     "seconds": 0.27,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Have you got the time?",
+     "heard": "Have you got the time?",
+     "command": "Have you got the time?",
+     "calls": [
+      [
+       "current_time",
+       {
+        "what": "time"
+       }
+      ]
+     ],
+     "reply": "It's 12:59 p.m.",
+     "seconds": 0.25,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What time do we have right now?",
+     "heard": "What time do we have right now?",
+     "command": "What time do we have right now?",
+     "calls": [
+      [
+       "current_time",
+       {
+        "what": "time"
+       }
+      ]
+     ],
+     "reply": "It's 12:59 p.m.",
+     "seconds": 0.25,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Could you check the clock for me?",
+     "heard": "Could you check the clock for me?",
+     "command": "Could you check the clock for me?",
+     "calls": [
+      [
+       "current_time",
+       {
+        "what": "time"
+       }
+      ]
+     ],
+     "reply": "It's 12:59 p.m.",
+     "seconds": 0.25,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Do you know today's date?",
+     "heard": "Do you know today's date?",
+     "command": "Do you know today's date?",
+     "calls": [
+      [
+       "current_time",
+       {
+        "what": "date"
+       }
+      ]
+     ],
+     "reply": "Today is Saturday, December 12, 2026.",
+     "seconds": 0.25,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What day of the week is it today?",
+     "heard": "What day of the week is it today?",
+     "command": "What day of the week is it today?",
+     "calls": [
+      [
+       "current_time",
+       {
+        "what": "date"
+       }
+      ]
+     ],
+     "reply": "Today is Saturday, December 12, 2026.",
+     "seconds": 0.25,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Which day is it?",
+     "heard": "Which day is it?",
+     "command": "Which day is it?",
+     "calls": [
+      [
+       "current_time",
+       {
+        "what": "date"
+       }
+      ]
+     ],
+     "reply": "Today is Saturday, December 12, 2026.",
+     "seconds": 0.28,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "How is it looking outside weather-wise?",
+     "heard": "How is it looking outside weather-wise?",
+     "command": "How is it looking outside weather-wise?",
+     "calls": [
+      [
+       "weather",
+       {
+        "day": "today"
+       }
+      ]
+     ],
+     "reply": "I don't know where I am. The weather needs a location to be set.",
+     "seconds": 0.21,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Should I take an umbrella?",
+     "heard": "Should I take an umbrella?",
+     "command": "Should I take an umbrella?",
+     "calls": [
+      [
+       "weather",
+       {
+        "day": "today"
+       }
+      ]
+     ],
+     "reply": "I don't know where I am. The weather needs a location to be set.",
+     "seconds": 0.22,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Will it be sunny later today?",
+     "heard": "Will it be sunny later today?",
+     "command": "Will it be sunny later today?",
+     "calls": [
+      [
+       "weather",
+       {
+        "day": "today"
+       }
+      ]
+     ],
+     "reply": "I don't know where I am. The weather needs a location to be set.",
+     "seconds": 0.24,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "How chilly is it out there?",
+     "heard": "How chilly is it out there?",
+     "command": "How chilly is it out there?",
+     "calls": [
+      [
+       "weather",
+       {
+        "day": "today"
+       }
+      ]
+     ],
+     "reply": "I don't know where I am. The weather needs a location to be set.",
+     "seconds": 0.21,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What will the weather be like tomorrow?",
+     "heard": "What will the weather be like tomorrow?",
+     "command": "What will the weather be like tomorrow?",
+     "calls": [
+      [
+       "weather",
+       {
+        "day": "tomorrow"
+       }
+      ]
+     ],
+     "reply": "I don't know where I am. The weather needs a location to be set.",
+     "seconds": 0.23,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Is it raining tomorrow morning?",
+     "heard": "Is it raining tomorrow morning?",
+     "command": "Is it raining tomorrow morning?",
+     "calls": [
+      [
+       "weather",
+       {
+        "day": "tomorrow"
+       }
+      ]
+     ],
+     "reply": "I don't know where I am. The weather needs a location to be set.",
+     "seconds": 0.21,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "Do I need a warm coat tomorrow?",
+     "heard": "Do I need a warm coat tomorrow?",
+     "command": "Do I need a warm coat tomorrow?",
+     "calls": [
+      [
+       "weather",
+       {
+        "day": "tomorrow"
+       }
+      ]
+     ],
+     "reply": "I don't know where I am. The weather needs a location to be set.",
+     "seconds": 0.25,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "What's the meaning of life?",
+     "heard": "What's the meaning of life?",
+     "command": "What's the meaning of life?",
+     "calls": [],
+     "reply": "I'm not sure, ask me to walk somewhere instead.",
+     "seconds": 0.24,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    },
+    {
+     "request": "How old are you?",
+     "heard": "How old are you?",
+     "command": "How old are you?",
+     "calls": [],
+     "reply": "I'm PiCrawler, a small robot on a Raspberry Pi.",
+     "seconds": 0.26,
+     "score": null,
+     "held_back": false,
+     "hit": true,
+     "exact": true
+    }
+   ]
+  }
+ }
+}

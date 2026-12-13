@@ -42,7 +42,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "agent"))
 from bench_agent import CASES, FakeWorld, score  # noqa: E402
 from fresh_cases import FRESH, FRESH2, FRESH3  # noqa: E402
 from services.agent.agent import Agent  # noqa: E402
-from services.agent.functiongemma import NOT_SURE, FunctionGemmaBrain  # noqa: E402
+from services.agent.functiongemma import REPLIES, FunctionGemmaBrain  # noqa: E402
 from services.agent.tools import build_tools  # noqa: E402
 
 
@@ -130,22 +130,38 @@ def main():
     parser.add_argument("--wake-word", default="Krabbler")
     parser.add_argument("--cases", nargs="+", help="voice files from record_commands.py instead of the built-in sets")
     parser.add_argument("--missions", action="store_true", help="mission tools in the prompt (round 5 models)")
+    parser.add_argument("--info", action="store_true",
+                        help="calculate/current_time/weather in the prompt (de-round6, en-round2): info test set")
+    parser.add_argument("--lang", default="de", choices=["de", "en"], help="prompt, replies and test sets")
     args = parser.parse_args()
 
     calls = []
     t0 = time.monotonic()
     tools = build_tools(MissionWorld(), runner=StubRunner()) if args.missions else build_tools(FakeWorld())
     brain = FunctionGemmaBrain(args.model, recording(tools, calls), cache_dir=args.cache_dir, chat=args.chat,
-                               min_score=None if args.no_check else args.min_score, missions=args.missions)
+                               min_score=None if args.no_check else args.min_score, missions=args.missions,
+                               info=args.info, language=args.lang)
+    not_sure = REPLIES[args.lang]["not_sure"]
     load_s = time.monotonic() - t0
     transcribe = transcriber(args.whisper, args.piper, args.voice, args.prompt, args.wake_word) if args.whisper else None
 
     report = {"model": os.path.basename(args.model), "load_s": round(load_s, 2), "whisper": bool(transcribe),
-              "missions": args.missions,
+              "missions": args.missions, "info": args.info, "lang": args.lang,
               "prompt": args.prompt if transcribe else None, "sets": {}}
-    sets = [("voice", load_voice(args.cases))] if args.cases else [("bench", CASES), ("fresh", FRESH), ("fresh2", FRESH2)]
-    if args.missions and not args.cases:
-        sets.append(("fresh3", FRESH3))
+    from evaluate import comparable, remapped
+    if args.cases:
+        sets = [("voice", load_voice(args.cases))]
+    elif args.lang == "en":
+        from fresh_cases_en import BENCH_EN, FRESH2_EN, FRESH_EN, INFO_EN, INFO_REMAP, MISSIONS_EN
+        remap = INFO_REMAP if args.info else {}
+        sets = [("bench_en", remapped(BENCH_EN, remap)), ("fresh_en", remapped(FRESH_EN, remap)),
+                ("fresh2_en", FRESH2_EN)] + ([("missions_en", MISSIONS_EN)] if args.missions else []) \
+            + ([("info_en", INFO_EN)] if args.info else [])
+    else:
+        from fresh_cases import INFO_DE, INFO_REMAP
+        remap = INFO_REMAP if args.info else {}
+        sets = [("bench", remapped(CASES, remap)), ("fresh", FRESH), ("fresh2", FRESH2)] \
+            + ([("fresh3", FRESH3)] if args.missions else []) + ([("info", INFO_DE)] if args.info else [])
     for set_name, cases in sets:
         rows = []
         for case in cases:
@@ -165,8 +181,8 @@ def main():
                     reply = "<%s>" % e
             seconds = time.monotonic() - t
             row = {"request": text, "heard": heard, "command": command, "calls": list(calls), "reply": reply,
-                   "seconds": round(seconds, 2), "score": brain.last_score, "held_back": reply == NOT_SURE}
-            row.update(score(expected, row["calls"]))
+                   "seconds": round(seconds, 2), "score": brain.last_score, "held_back": reply == not_sure}
+            row.update(score(expected, comparable(row["calls"])))
             rows.append(row)
             print(json.dumps(row, ensure_ascii=False), file=sys.stderr, flush=True)
         tool = [r for r, c in zip(rows, cases) if c[1]]

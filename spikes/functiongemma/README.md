@@ -471,6 +471,91 @@ not `stop`, "Can you make me a coffee?" waves. A round 2 needs those
 phrasings (as German round 3 did). Not yet measured on the Pi.
 Results: `results/en-round1-mac/`.
 
+## Training on the Strix Halo (bf16)
+
+`strix_train.sh` trains and evaluates in a throwaway ROCm PyTorch
+container on an AMD Strix Halo (Radeon 8060S, gfx1151; PyTorch 2.10 +
+ROCm 7.2); data, `tools.json` and the conversion stay on the Mac.
+Cross-check: en-round1 retrained there in bf16 autocast (weights and
+optimizer fp32) scores as the Mac's float32 run (bench_en 20/20,
+missions_en 28/28, fresh_en 33/45 vs 32/45, held-out 200/200; final eval
+loss 0.0235 vs 0.0218) in 18 min instead of 3 h 45 min: 2.05 s per step of
+4 x 4 against 27 s on MPS (`results/en-round1-strix/`).
+
+## Round 6 / en-round2: calculate, current_time, weather
+
+Three information tools (`services/agent/info.py`): `calculate`
+(+ - * / ^ and parentheses, parsed with `ast`, never `eval`),
+`current_time` (time or date) and `weather` (today or tomorrow, Open-Meteo
+for the configured `[location]`). The spoken reply is built by a table per
+language from the tool's result (`info.spoken`), not by the model, so the
+270M model never writes numbers. The chat answers of rounds 1-5 ("Ich habe
+keine Uhr", "Dafür habe ich keinen Sensor") are gone, also from the speech
+transcripts (`gen_data.info_chat`); `--no-info` brings them back for the
+old rounds. English also gets idioms (retreat, back up, hang a right,
+knock it off, track down, ...): FRESH_EN's misses in other words, so
+FRESH_EN is no fair test for en-round2 any more; FRESH2_EN (25 new idioms)
+is. New held-out sets: INFO_DE and INFO_EN (25 each). Vosk chains grammar
+entries ("was ist" + "siebzehn" + "mal" + "drei" comes out whole), so the
+grammar gets number words, operators and the question starts as pieces
+(`phrase_asr.calc_pieces`); the small German model knows few compounds
+above 100 and splits 308 into "drei hundertacht", which the data has too.
+
+600 steps of 4 x 4, bf16 on the Strix (27 min each; de: 10,224 examples,
+en: 9,000), `results/de-round6-strix/`, `results/en-round2-strix/`:
+
+| set | de-round5c | de-round6 | en-round1 | en-round2 |
+|---|---|---|---|---|
+| bench | 20/20 | 20/20 | 20/20 | 20/20 |
+| fresh / fresh_en | 49/50 | 48/50 | 32/45 | 41/45 (trained on its misses) |
+| fresh2 / fresh2_en | 28/34 | 29/34 | - | 21/25 |
+| fresh3 / missions_en | 27/37 | 30/37 | 28/28 | 28/28 |
+| info / info_en | - | 20/25, **22/25** | - | 23/25, **24/25** |
+| held-out | 185/200 | 184/200 | 200/200 | 193/200 |
+
+The model misreads number words ("zweiundvierzig durch sieben" ->
+`24 / 7`, "half of ninety" -> `9 / 2`); the bold scores are with
+`numwords.math_digits`, which the agent applies before the model when a
+calculation is asked (`evaluate.py --digits`): number words become digits
+by rule, every calculation of both sets is then right except "take eight
+away from three" (`8 - 3`). The other sets do not change. Left over:
+"Kannst du auf die Uhr schauen?" (look up), "Den Wievielten haben wir?"
+(list_rooms; Vosk does not know "wievielte" anyway), "am morgigen Tag"
+(today). The prompt is 1001 tokens with the info tools (850 before):
+still inside the 1024 prefill and the 1536 KV cache.
+
+## Round 7-8 / en-round3-4: the misses, then a real voice
+
+de-round7 and en-round3 add patterns behind the misses of round 6 /
+en-round2 (not the test sentences): household wishes the robot cannot do
+(round 6 mapped them to a random action), general knowledge questions (no
+tool), "wo ist ..." (search) and subtraction/division said the other way
+round ("zieh 8 von 3 ab" is 3 - 8). New held-out sets FRESH4_DE/FRESH4_EN
+(28 each). de-round8 adds what a real voice through the Vosk grammar got
+wrong (`work/voice/20261212-155203`: "warte" heard as "wackel", "zu
+trinken" as "zur linken"); en-round4 drops "turn around" from the scan
+phrasings (en-round3 scanned on "Turn around."). Variants: `-lr4` learning
+rate 4e-5, `-s2` another seed. 1200 steps of 4 x 4, bf16 on the Strix
+(held-out 200 each, info and fresh4 with `--digits`):
+
+| set | de-round7 | de-round8 | de-round8-lr4 | de-round8-s2 | en-round3 | en-round4 | en-round4-lr4 |
+|---|---|---|---|---|---|---|---|
+| bench | 20/20 | 20/20 | 18/20 | 20/20 | 20/20 | 20/20 | 20/20 |
+| fresh | 49/50 | 48/50 | 47/50 | 48/50 | 43/45 | 45/45 | 45/45 |
+| fresh2 | 33/34 | 31/34 | 30/34 | 32/34 | 24/25 | 24/25 | 24/25 |
+| fresh3 / missions_en | 35/37 | 36/37 | 32/37 | 33/37 | 28/28 | 27/28 | 28/28 |
+| info | 24/25 | 23/25 | 23/25 | 24/25 | 25/25 | 25/25 | 24/25 |
+| fresh4 | 24/28 | 26/28 | 24/28 | 23/28 | 26/28 | 26/28 | 27/28 |
+| held-out | 196/200 | 196/200 | 194/200 | 197/200 | 198/200 | 198/200 | 199/200 |
+
+End to end on real recordings (`live_test.py --replay`, Vosk small model
+with the grammar, int8 .litertlm): de-round7 50/58 on the clean session,
+de-round8 50, the variants 51; on the older sessions all 35-36/89 (quiet
+or cut-off recordings). The differences are within noise, so de-round7
+stays the German model. Published: de-round7 and en-round4-lr4 (tag
+`en-round4`) on Hugging Face, results in `results/de-round7-strix/` and
+`results/en-round4-strix/`.
+
 ## Setup (Mac, Apple Silicon)
 
 ```bash

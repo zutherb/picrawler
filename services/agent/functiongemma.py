@@ -33,6 +33,8 @@ kept 7 of 13 wrong calls from running and held back 4 of 81 right ones.
 import re
 
 from .brains import BrainUnavailable, say_result
+from .info import spoken as info_spoken
+from .numwords import math_digits
 
 PROMPT = ("You control PiCrawler, a small four-legged robot. Commands come in German. "
           "Call the matching tool, then answer in one short German sentence.")
@@ -74,6 +76,26 @@ MISSION_DECLARATIONS = [
     ("cancel_mission", "Cancel the running mission.", []),
 ]
 MISSION_TOOLS = {d[0] for d in MISSION_DECLARATIONS}
+# Information tools (services/agent/info.py), trained from de-round6 /
+# en-round2 on; like the missions only in the prompt with info = true.
+INFO_DECLARATIONS = [
+    ("calculate", "Work out arithmetic.", [("expression", "Digits and + - * / ^, e.g. 17 * 3.", "STRING")]),
+    ("current_time", "The time or the date.", [("what", "time or date.", "STRING", True)]),
+    ("weather", "The weather forecast.", [("day", "today or tomorrow.", "STRING", True)]),
+]
+INFO_TOOLS = {d[0] for d in INFO_DECLARATIONS}
+
+# Allowed values of the enum-like parameters, as the declarations say them.
+# A call outside these (an invented tool, "turn up") does not run: the model
+# would otherwise explain the tool's error message in its own words.
+CHOICES = {
+    ("walk", "direction"): ("forward", "backward"),
+    ("turn", "direction"): ("left", "right"),
+    ("do_action", "name"): ("stand", "sit", "wave", "push up", "dance", "look left", "look right", "look up",
+                            "look down"),
+    ("current_time", "what"): ("time", "date"),
+    ("weather", "day"): ("today", "tomorrow"),
+}
 
 CALL = re.compile(r"<start_function_call>call:(\w+)\{(.*?)\}<end_function_call>", re.S)
 ARG = re.compile(r"(\w+):(?:<escape>(.*?)<escape>|([^,}]*))", re.S)
@@ -125,9 +147,9 @@ def declaration(name, description, params):
             % (name, _escape(description), parameters))
 
 
-def prefix(prompt=PROMPT, missions=False):
+def prefix(prompt=PROMPT, missions=False, info=False):
     """System turn with the tool declarations, prefilled once."""
-    declarations = DECLARATIONS + (MISSION_DECLARATIONS if missions else [])
+    declarations = DECLARATIONS + (MISSION_DECLARATIONS if missions else []) + (INFO_DECLARATIONS if info else [])
     return "<start_of_turn>developer\n%s%s<end_of_turn>\n" % (prompt, "".join(declaration(*d) for d in declarations))
 
 
@@ -162,12 +184,40 @@ def parse(output):
     return calls, text
 
 
+def declared(missions=False, info=False):
+    """{tool: (required parameters, all parameters)} of the prompt's declarations."""
+    declarations = DECLARATIONS + (MISSION_DECLARATIONS if missions else []) + (INFO_DECLARATIONS if info else [])
+    return {name: ({p[0] for p in params if len(p) < 4 or not p[3]}, {p[0] for p in params})
+            for name, _, params in declarations}
+
+
+def invalid(calls, tools):
+    """Why the calls must not run (unknown tool, missing/unknown parameter,
+    value outside the declared choices), or None. tools: declared()."""
+    for name, args in calls:
+        if name not in tools:
+            return "unknown tool %s" % name
+        required, allowed = tools[name]
+        if not required <= set(args) or not set(args) <= allowed:
+            return "bad parameters for %s: %s" % (name, sorted(args))
+        for key, value in args.items():
+            choices = CHOICES.get((name, key))
+            if choices and value not in choices:
+                return "%s %s=%r not in %s" % (name, key, value, choices)
+            if key == "steps" and not isinstance(value, int):
+                return "%s steps=%r is not a number" % (name, value)
+    return None
+
+
 def confirmation(calls, results, language="de"):
     """Fixed reply if every call was a movement that went through or a
     mission tool whose result has a spoken text, else None."""
     if not calls:
         return None
     words = REPLIES.get(language, REPLIES["en"])
+    if all(name in INFO_TOOLS for name, _ in calls):
+        said = [info_spoken(r, language) for r in results]
+        return " ".join(said) if all(said) else None
     if all(name in MISSION_TOOLS for name, _ in calls):
         spoken = [say_result(str(r), language) for r in results]
         return " ".join(spoken) if all(spoken) else None
@@ -198,7 +248,7 @@ class FunctionGemmaBrain:
     name = "functiongemma"
 
     def __init__(self, model_path, tools, cache_dir=None, chat="self", max_calls=3, min_score=-0.3,
-                 unsure="ask", engine=None, missions=False, language="de"):
+                 unsure="ask", engine=None, missions=False, language="de", info=False):
         try:
             if engine is None:
                 try:
@@ -211,7 +261,7 @@ class FunctionGemmaBrain:
                 engine = litert_lm.Engine(model_path, **kwargs)
             self._engine = engine
             self._base = self._engine.create_session(apply_prompt_template=False, max_output_tokens=96)
-            self._base.run_prefill([prefix(PROMPTS.get(language, PROMPT_EN), missions=missions)])
+            self._base.run_prefill([prefix(PROMPTS.get(language, PROMPT_EN), missions=missions, info=info)])
         except BrainUnavailable:
             raise
         except Exception as e:
@@ -222,7 +272,10 @@ class FunctionGemmaBrain:
         self.min_score = min_score        # None: never check
         self.unsure = unsure
         self.language = language
+        self.info = info
+        self._declared = declared(missions, info)
         self.last_score = None
+        self.last_invalid = None
 
     def _generate(self, text):
         session = self._base.clone()
@@ -244,6 +297,8 @@ class FunctionGemmaBrain:
     def ask(self, text, context=""):
         # context (robot state) is ignored: the model was trained without it
         # and uses look/distance when it needs to know.
+        if self.info:
+            text = math_digits(text, self.language)     # the model copies digits, it misreads number words
         turn = user_turn(text)
         output = self._generate(turn)
         calls, reply = parse(output)
@@ -253,6 +308,11 @@ class FunctionGemmaBrain:
             return reply
         calls = calls[:self.max_calls]
         self.last_score = None
+        self.last_invalid = invalid(calls, self._declared)
+        if self.last_invalid:
+            if self.unsure == "next":
+                raise BrainUnavailable("invalid call %s: %s" % (calls, self.last_invalid))
+            return REPLIES.get(self.language, REPLIES["en"])["not_sure"]
         if self.min_score is not None and any(name in MOVES or name in MISSION_TOOLS for name, _ in calls):
             self.last_score = self._score(turn, output)
             if self.last_score < self.min_score:
@@ -271,7 +331,8 @@ class FunctionGemmaBrain:
         if fn is None:
             return "unknown tool %s" % name
         try:
-            return str(fn(**args))
+            result = fn(**args)
+            return result if isinstance(result, str) else str(result)    # keeps an InfoResult
         except TypeError as e:
             return "bad arguments: %s" % e
 

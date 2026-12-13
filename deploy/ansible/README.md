@@ -84,6 +84,8 @@ sudo systemctl stop picrawler.target
 | `vault_anthropic_api_key` | unset | Claude Console API key; turns on the Claude brain (after FunctionGemma, needs internet, billed per token) |
 | `picrawler_agent_claude_model` | `claude-opus-5-5` | model of the Claude brain, `picrawler_agent_claude_effort` (`low`) sets its effort |
 | `picrawler_claude_code` | `true` | installs Claude Code (`claude`) for the login user; run `claude` once on the Pi to sign in |
+| `picrawler_location` | `{auto: true}` | where the robot is, for the agent's weather tool (Open-Meteo, no key): `{auto: true}` looks the city up once from the public IP (ipinfo.io sees the robot's IP), `{latitude, longitude, name}` sets it; `{}`: no weather, nothing sent |
+| `picrawler_speech_usb_capture_percent` | `100` | capture volume set on every USB microphone (amixer, stored with alsactl); some ship at 0 dB, too quiet for the VAD |
 | `picrawler_speech_microphones` | USB, plus `hat` on a Fusion HAT+ | `[{name, device}]` for the speech sensor; `picrawler_speech_usb_device` / `picrawler_speech_hat_device` are substrings of the ALSA device names (`arecord -l`); a microphone that does not open is left out |
 | `picrawler_speech_language` | `de` | language the agent, speech sensor and voice start with; the web UI (Live, agent panel) switches between all `picrawler_languages` at run time and that choice is kept (retained `config/language`) |
 | `picrawler_languages` | de, en | per language: Vosk model, its sentence grammar, whisper prompt, Piper voice; every language is installed |

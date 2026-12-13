@@ -16,13 +16,14 @@ import argparse
 import json
 import os
 import random
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 
-from fresh_cases_en import BENCH_EN, FRESH_EN, MISSIONS_EN  # noqa: E402
+from fresh_cases_en import BENCH_EN, FRESH2_EN, FRESH4_EN, FRESH_EN, INFO_EN, MISSIONS_EN  # noqa: E402
 from services.agent.missions import spoken_texts, texts  # noqa: E402
 
 # must equal services/agent/functiongemma.PROMPT_EN
@@ -58,7 +59,7 @@ def norm(text):
     return " ".join(text.lower().replace(",", " ").split()).rstrip(".!? ")
 
 
-HELD_OUT_NORM = {norm(t) for t, _ in BENCH_EN + FRESH_EN + MISSIONS_EN}
+HELD_OUT_NORM = {norm(t) for t, _ in BENCH_EN + FRESH_EN + MISSIONS_EN + INFO_EN + FRESH2_EN + FRESH4_EN}
 
 
 def strip_wrapping(text):
@@ -207,7 +208,11 @@ WALK_WHERE = {"forward": ["forward", "forwards", "ahead", "straight ahead", "to 
 WALK_FREE = {"forward": ["forward march", "go forward", "keep going", "a bit forward", "a little forward",
                          "move up a bit", "onwards", "a few steps forward"],
              "backward": ["step back", "move back", "go back a bit", "a little back", "a bit backwards",
-                          "not so close, go back", "back off", "get away from me", "move away a bit"]}
+                          "not so close, go back", "back off", "get away from me", "move away a bit",
+                          "retreat", "retreat a bit", "back up", "back up a little", "reverse", "reverse a bit",
+                          "fall back", "back it up", "move in reverse"]}
+# backward-only verbs that take a count: "retreat two steps", "back up three steps"
+BACK_VERBS = ["retreat", "back up", "reverse", "fall back", "back away"]
 
 
 def gen_walk(r):
@@ -223,12 +228,18 @@ def gen_walk(r):
         count = count_phrase(r, n)
         core = r.choice(["%s %s %s" % (verb, count, where), "%s %s %s" % (verb, where, count),
                          "%s %s" % (count, where), "%s, %s" % (where, count),
-                         "%s %s for %s %s" % (verb, where, r.choice(NUM_WORDS[n]), "step" if n == 1 else "steps")])
+                         "%s %s for %s %s" % (verb, where, r.choice(NUM_WORDS[n]), "step" if n == 1 else "steps")]
+                        + (["%s %s" % (r.choice(BACK_VERBS), count)] * 2 if direction == "backward" else []))
     res, reply = result_walk(r, direction, steps)
     return phrase(r, core), [call("walk", direction=direction, steps=steps)], [("walk", res)], reply
 
 
 TURN_VERBS = ["turn", "turn yourself", "turn your body", "pivot", "turn a bit", "go ahead and turn"]
+# turning, said otherwise (en-round2): not walking sideways, not looking
+TURN_IDIOMS = ["hang a %s", "bear %s", "veer %s", "veer to the %s", "swing %s", "swing to the %s", "spin %s",
+               "spin to the %s", "rotate %s", "rotate to the %s", "face %s", "face to the %s", "face your %s",
+               "take a hard %s", "pivot %s", "make a %s", "do a %s turn"]
+TURN_COUNT_VERBS = ["spin", "rotate", "swing", "veer", "pivot"]
 
 
 def gen_turn(r):
@@ -240,7 +251,8 @@ def gen_turn(r):
         core = r.choice(["%s %s" % (verb, direction), "%s to the %s" % (verb, direction),
                          "%s to your %s" % (verb, direction), "%s towards the %s" % (verb, direction),
                          "take a %s turn" % direction, "make a %s turn" % direction, "%s turn" % direction,
-                         "turn %s a little" % direction, "turn to the %s side" % direction])
+                         "turn %s a little" % direction, "turn to the %s side" % direction]
+                        + [i % direction for i in TURN_IDIOMS])
         if r.random() < 0.08:
             steps, core = 5, r.choice(["turn all the way around", "do a u-turn", "about face",
                                        "turn round once", "make a full turn"])
@@ -248,7 +260,9 @@ def gen_turn(r):
         steps = n
         count = count_phrase(r, n)
         core = r.choice(["%s %s to the %s" % (verb, count, direction), "%s %s %s" % (verb, direction, count),
-                         "%s to the %s, %s" % (verb, direction, count)])
+                         "%s to the %s, %s" % (verb, direction, count),
+                         "%s %s to the %s" % (r.choice(TURN_COUNT_VERBS), count, direction),
+                         "%s %s %s" % (r.choice(TURN_COUNT_VERBS), direction, count)])
     res, reply = result_turn(r, direction, steps)
     return phrase(r, core), [call("turn", direction=direction, steps=steps)], [("turn", res)], reply
 
@@ -261,9 +275,12 @@ ACTION_PHRASES = {
     "wave": ["wave", "wave at me", "say hello", "say hi", "greet me", "wave goodbye", "say goodbye", "give me a paw",
              "lift a leg to say hi", "greet our guest", "say bye", "wave hello"],
     "push up": ["do push-ups", "do a few push ups", "show me push-ups", "push-ups", "pushups", "work out",
-                "show your muscles", "exercise a bit", "pump some iron", "do your push-ups"],
+                "show your muscles", "exercise a bit", "pump some iron", "do your push-ups",
+                "show me your strength", "flex your muscles", "how strong are you, show me", "get some exercise"],
     "dance": ["dance", "dance for us", "show me a dance", "can you dance", "do a dance", "dance a little",
-              "party time", "move to the music", "boogie", "do a little dance", "shake it"],
+              "party time", "move to the music", "boogie", "do a little dance", "shake it",
+              "show me your moves", "let's see your moves", "groove", "get your groove on", "cut a rug",
+              "show us your dance moves"],
     "look left": ["look left", "look to the left", "turn your head left", "look over to the left",
                   "look to your left", "look leftwards"],
     "look right": ["look right", "look to the right", "turn your head right", "look over to the right",
@@ -295,7 +312,8 @@ def gen_posture(r):
 PEOPLE = ["grandpa", "grandma", "mom", "dad", "the kids", "our visitor", "our guests", "Lisa", "Tom", "the neighbour",
           "everyone", "Anna"]
 GREET = {"wave": ["say hello to {p}", "say hi to {p}", "greet {p}", "wave to {p}", "wave at {p}",
-                  "say goodbye to {p}", "say good morning to {p}", "wave hello to {p}"],
+                  "say goodbye to {p}", "say good morning to {p}", "wave hello to {p}",
+                  "wish {p} a nice day", "wish {p} good night", "give {p} a wave", "send {p} a greeting"],
          "dance": ["dance for {p}", "do a dance for {p}", "show {p} a dance", "dance a round for {p}",
                    "dance a little for {p}"]}
 
@@ -310,7 +328,9 @@ def gen_greet(r):
 def gen_stop(r):
     core = r.choice(["stop", "halt", "stop it", "stop right there", "stop moving", "stay where you are", "don't move",
                      "that's enough", "stop now", "no further", "hold on", "wait", "pause", "enough", "stand still",
-                     "quit moving", "stop stop", "stop immediately"])
+                     "quit moving", "stop stop", "stop immediately", "knock it off", "quit it", "cut that out",
+                     "hold it", "hold still", "freeze", "stay put", "that'll do", "stop that", "hold up",
+                     "whoa", "stay right there", "hold your horses", "easy, stop"])
     return phrase(r, core), [call("stop")], [("stop", "Stopped.")], r.choice(["Stopping.", "Okay, I'm stopping."])
 
 
@@ -334,7 +354,9 @@ def gen_distance(r):
                      "how near is the obstacle", "is anything in the way", "can you get through there",
                      "how far can you walk straight", "are you about to bump into something",
                      "check the distance ahead", "how much distance do you have", "measure the distance to the wall",
-                     "do you have enough space in front"])
+                     "do you have enough space in front", "how much space is ahead of you",
+                     "how much room do you have ahead", "is there room to walk forward", "how close is the wall",
+                     "how far to the next thing in front", "is the way ahead clear"])
     if r.random() < 0.08:
         return phrase(r, core, question=True), [call("distance")], [("distance", "No distance reading.")], \
             "I can't measure the distance right now."
@@ -349,7 +371,9 @@ def gen_search(r):
     core = r.choice(["find the {w}", "find a {w}", "find my {w}", "where is the {w}", "where's my {w}",
                      "search for the {w}", "search for a {w}", "look for the {w}", "look for a {w}",
                      "can you find the {w}", "keep an eye out for a {w}", "see if you can find a {w}",
-                     "help me find the {w}", "where is my {w}", "search for my {w}"]).format(w=word)
+                     "help me find the {w}", "where is my {w}", "search for my {w}", "track down the {w}",
+                     "hunt for the {w}", "locate the {w}", "spot the {w}", "go find the {w}",
+                     "try to spot a {w}"]).format(w=word)
     found = "sports ball" if label == "ball" else label
     if r.random() < 0.6:
         scene = random_scene(r, must=found)
@@ -378,8 +402,6 @@ CHAT = [
      ["I'm PiCrawler, a small robot with four legs.", "My name is PiCrawler."]),
     (["tell me a joke", "do you know a joke", "say something funny", "make me laugh"],
      ["Why don't robots panic? They have nerves of steel.", "What does a robot do at the beach? It collects microchips."]),
-    (["what time is it", "what's the date today", "what day is it", "what's the time"],
-     ["I don't know, I don't have a clock.", "Sorry, I have no clock."]),
     (["how are you", "are you okay", "how do you feel", "are you tired", "are you hungry", "are you happy"],
      ["I'm fine, thanks!", "All good, my servos are ready."]),
     (["thank you", "thanks", "well done", "good job", "great", "good robot", "nice work"],
@@ -389,12 +411,12 @@ CHAT = [
       "Try saying: walk two steps forward, turn left or find the cat."]),
     (["good night", "goodbye", "see you later", "hello", "good morning", "hi there"],
      ["Hello!", "Bye, see you soon!"]),
-    (["how's the weather", "is it raining outside", "how warm is it"],
-     ["I can't see that from here.", "I don't have a sensor for that."]),
-    (["fly to the moon", "jump over the table", "cook dinner", "turn on the light", "sing a song", "clean the kitchen"],
+    (["fly to the moon", "jump over the table", "cook dinner", "turn on the light", "sing a song", "clean the kitchen",
+      "make me a tea", "bring me a beer", "make me a sandwich", "do the dishes", "water the plants",
+      "fetch me a drink"],
      ["Sorry, I can't do that.", "I'm not built for that."]),
     (["what's your favourite colour", "what's your favourite food", "what's the meaning of life",
-      "what's two plus two", "what's your hobby"],
+      "what's your hobby"],
      ["I don't have a good answer for that, I'm just a small walking robot.",
       "I'm not sure, ask me to walk somewhere instead."]),
     (["you're great", "I like you", "you're awesome", "you're so cute", "you're funny", "I love you"],
@@ -592,9 +614,292 @@ def gen_cancel(r):
     return phrase(r, r.choice(CANCEL)), [call("cancel_mission")], [("cancel_mission", res)], reply
 
 
+# --- information tools (en-round2): results and replies from services/agent/info.py
+
+from services.agent import info  # noqa: E402
+from services.agent.numwords import en_words  # noqa: E402
+
+OPS_EN = {"+": ["plus", "plus", "and", "added to"], "-": ["minus", "minus", "take away"],
+          "*": ["times", "times", "multiplied by", "x"], "/": ["divided by", "divided by", "over"],
+          "^": ["to the power of"]}
+CALC_EN = ["what is {x}", "what's {x}", "what's {x}", "how much is {x}", "calculate {x}", "work out {x}",
+           "what does {x} make", "what do you get for {x}", "{x}", "{x} equals what", "can you calculate {x}",
+           "tell me what {x} is", "do you know what {x} is", "what's the answer to {x}", "figure out {x}",
+           "what's the result of {x}", "how much does {x} make", "solve {x}"]
+# the words around the numbers, for the Vosk grammar (phrase_asr.py)
+CALC_WORDS = ["double", "half of", "squared", "twice", "a third of", "point five", "hundred", "thousand"]
+NUMBER_WORDS = [en_words(n) for n in range(100)]
+PLACES = ["London", "Manchester", "Berlin", "Dublin", "Edinburgh", "Boston", "Seattle", "Hamburg", ""]
+
+
+def say_number(r, n):
+    return en_words(n) if r.random() < 0.6 else str(n)
+
+
+def operand(r):
+    x = r.random()
+    if x < 0.55:
+        return r.randint(0, 20)
+    if x < 0.85:
+        return r.randint(21, 100)
+    return r.randint(101, 1000)
+
+
+def calc_case(r):
+    x = r.random()
+    if x < 0.08:
+        n = operand(r)
+        word = say_number(r, n)
+        return r.choice([("double %s" % word, "%d * 2" % n), ("half of %s" % word, "%d / 2" % n),
+                         ("%s squared" % word, "%d ^ 2" % n), ("twice %s" % word, "%d * 2" % n),
+                         ("a third of %s" % word, "%d / 3" % n)])
+    if x < 0.18:
+        ops = [r.choice("+-*"), r.choice("+-")]
+        nums = [r.randint(1, 20) for _ in range(3)]
+        words = "%s %s %s %s %s" % (say_number(r, nums[0]), r.choice(OPS_EN[ops[0]]), say_number(r, nums[1]),
+                                    r.choice(OPS_EN[ops[1]]), say_number(r, nums[2]))
+        return words, "%d %s %d %s %d" % (nums[0], ops[0], nums[1], ops[1], nums[2])
+    if x < 0.24:
+        a, b = r.randint(1, 20), r.choice([2, 4, 5])
+        op = r.choice("+*")
+        spoken = "%s point five" % en_words(a) if r.random() < 0.5 else "%d.5" % a
+        return "%s %s %d" % (spoken, r.choice(OPS_EN[op]), b), "%d.5 %s %d" % (a, op, b)
+    op = r.choices("+-*/^", [30, 25, 25, 18, 2])[0]
+    a, b = operand(r), operand(r)
+    if op == "/":
+        b = r.randint(1, 20)
+        a = b * r.randint(0, 30) if r.random() < 0.8 else a
+    if op == "^":
+        a, b = r.randint(2, 12), r.randint(2, 4)
+    return "%s %s %s" % (say_number(r, a), r.choice(OPS_EN[op]), say_number(r, b)), "%d %s %d" % (a, op, b)
+
+
+def gen_calc(r):
+    words, expr = calc_case(r)
+    result = info.calculate(expr)
+    core = r.choice(CALC_EN).format(x=words)
+    return phrase(r, core, question=True), [call("calculate", expression=expr)], [("calculate", result)], \
+        info.spoken(result, "en")
+
+
+TIME_EN = ["what time is it", "what's the time", "do you have the time", "tell me the time", "what time is it now",
+           "do you know what time it is", "what's the time right now", "can you tell me the time", "time please",
+           "what does the clock say", "how late is it", "what hour is it"]
+DATE_EN = ["what day is it", "what's the date today", "what's today's date", "what day is it today",
+           "what's the date", "which day of the week is it", "what date is it", "tell me the date",
+           "what's today", "do you know what day it is", "which date is today"]
+
+
+def random_now(r):
+    import datetime
+    return datetime.datetime(2026, 1, 1) + datetime.timedelta(minutes=r.randint(0, 365 * 24 * 60 - 1))
+
+
+def gen_time(r):
+    what = "date" if r.random() < 0.4 else "time"
+    result = info.current_time(what, random_now(r))
+    return phrase(r, r.choice(DATE_EN if what == "date" else TIME_EN), question=True), \
+        [call("current_time", what=what)], [("current_time", result)], info.spoken(result, "en")
+
+
+WEATHER_EN = {"today": ["how's the weather", "what's the weather like", "what's the weather today",
+                        "is it raining", "is it raining outside", "how warm is it outside", "how cold is it today",
+                        "do I need an umbrella", "do I need a jacket today", "is it sunny today",
+                        "what's the forecast", "what's the weather forecast", "how warm will it get today",
+                        "will it rain today", "is it snowing", "is it cold outside", "how many degrees is it outside",
+                        "what's the weather doing"],
+              "tomorrow": ["what's the weather tomorrow", "how's the weather tomorrow", "will it rain tomorrow",
+                           "is it going to rain tomorrow", "how warm will it be tomorrow", "will it be sunny tomorrow",
+                           "do I need an umbrella tomorrow", "how cold will it be tomorrow",
+                           "what's the forecast for tomorrow", "will it snow tomorrow", "will tomorrow be nice"]}
+
+
+def random_forecast(r):
+    code = r.choice(list(info.WMO))
+    low = r.randint(-12, 22)
+    high = low + r.randint(1, 12)
+    return {"current": {"temperature_2m": r.uniform(low, high), "weather_code": code},
+            "daily": {"weather_code": [code, r.choice(list(info.WMO))],
+                      "temperature_2m_max": [high, high + r.randint(-4, 4)],
+                      "temperature_2m_min": [low, low + r.randint(-4, 4)],
+                      "precipitation_probability_max": [r.randint(0, 100), r.randint(0, 100)]}}
+
+
+def weather_result(r, day):
+    x = r.random()
+    if x < 0.06:
+        return info.Weather()(day)
+    if x < 0.12:
+        def down(url):
+            raise OSError("timed out")
+        return info.Weather(51.5, -0.1, fetch=down)(day)
+    forecast = random_forecast(r)
+    return info.Weather(51.5, -0.1, r.choice(PLACES), fetch=lambda url: forecast)(day)
+
+
+def gen_weather(r):
+    day = "tomorrow" if r.random() < 0.35 else "today"
+    result = weather_result(r, day)
+    return phrase(r, r.choice(WEATHER_EN[day]), question=True), [call("weather", day=day)], [("weather", result)], \
+        info.spoken(result, "en")
+
+
+INFO_FAMILIES = [(gen_calc, 10), (gen_time, 4), (gen_weather, 5)]
+NO_INFO_CHAT = [
+    (["what time is it", "what's the date today", "what day is it", "what's the time"],
+     ["I don't know, I don't have a clock.", "Sorry, I have no clock."]),
+    (["how's the weather", "is it raining outside", "how warm is it"],
+     ["I can't see that from here.", "I don't have a sensor for that."]),
+    (["what's two plus two"], ["I don't have a good answer for that, I'm just a small walking robot."]),
+]
+
+
 MISSION_FAMILIES = [(gen_scan, 4), (gen_search_object, 4), (gen_patrol, 3), (gen_follow, 4), (gen_come, 3),
                     (gen_calibrate, 1.5), (gen_explore_room, 4), (gen_explore_home, 2), (gen_go_room, 4),
                     (gen_name_room, 3), (gen_list_rooms, 1.5), (gen_cancel, 2)]
+
+
+# --- en-round3: patterns behind the misses of en-round2 (results/en-round2).
+# Patterns, not the test sentences: held_out() still drops every test text.
+
+# household wishes the robot cannot do: round 2 mapped them to a random action or an invented tool
+REFUSE_VERBS = ["bring me {x}", "fetch {x}", "fetch me {x}", "get me {x}", "hand me {x}", "carry {x} away",
+                "tidy up {x}", "wash {x}", "clean {x}", "pick up {x}", "put {x} on the table", "hide {x}",
+                "go get {x}", "grab {x} for me"]
+REFUSE_THINGS = ["my slippers", "the newspaper", "a glass of water", "the remote", "my glasses", "the keys",
+                 "a beer", "the mail", "my jacket", "the toys", "the laundry", "the dishes", "my socks", "my phone",
+                 "a plate", "the bag", "my shoes", "the cookies"]
+REFUSE_FIXED = ["vacuum the floor", "do the vacuuming", "mop the floor", "clean the windows", "turn on the light",
+                "switch off the light", "turn on the TV", "switch the TV off", "put on some music",
+                "turn up the heating", "open the door", "close the window", "shut the door", "cook me something",
+                "make me a coffee", "make me a sandwich", "set the table", "do the dishes", "wash up",
+                "iron my shirt", "feed the cat", "water the plants", "take out the trash", "take the bins out",
+                "call mom", "text dad", "order a pizza", "buy some milk", "bake a cake", "do the laundry",
+                "tidy your room", "make the beds", "climb onto the shelf", "jump on the sofa", "catch the ball",
+                "kick the ball", "go for a swim", "fly", "draw a picture", "write a letter", "read me a story",
+                "mow the lawn", "walk the dog"]
+REFUSE_REPLIES = ["Sorry, I can't do that.", "I'm not built for that.",
+                  "I can't do that, I can walk, look around and find things.",
+                  "Sorry, I don't have hands for that."]
+
+
+def gen_refuse(r):
+    core = r.choice(REFUSE_VERBS).format(x=r.choice(REFUSE_THINGS)) if r.random() < 0.5 else r.choice(REFUSE_FIXED)
+    return phrase(r, core), [], [], r.choice(REFUSE_REPLIES)
+
+
+KNOWLEDGE = ["how many rooms does a house have", "how many rooms does a flat usually have", "how big is a kitchen",
+             "what is a basement", "what's a hallway for", "how many legs does a spider have",
+             "what's the capital of France", "who invented the telephone", "how tall is the Eiffel Tower",
+             "how old is the earth", "how far away is the moon", "why is the sky blue", "how many days are in a year",
+             "what do cats eat", "how fast can a dog run", "how many people live in London",
+             "who is the president", "how does an engine work", "what is a robot", "how many continents are there",
+             "what's the highest mountain in the world", "what colour is a banana", "how many rooms does a hotel have"]
+KNOWLEDGE_REPLIES = ["I don't know that, I'm just a small walking robot.",
+                     "I don't have a good answer for that, ask me to walk somewhere instead."]
+
+
+def gen_knowledge(r):
+    return phrase(r, r.choice(KNOWLEDGE), question=True), [], [], r.choice(KNOWLEDGE_REPLIES)
+
+
+WHERE = ["where did the {w} go", "where has the {w} gone", "have you seen the {w}", "do you know where the {w} is",
+         "where's the {w} hiding", "where could my {w} be", "where did my {w} go", "I can't find my {w}",
+         "I lost my {w}", "where on earth is the {w}", "any idea where the {w} is", "do you see the {w} anywhere",
+         "where did the {w} get to"]
+
+
+def gen_where(r):
+    word = r.choice(list(LABELS))
+    label = LABELS[word]
+    found = "sports ball" if label == "ball" else label
+    core = r.choice(WHERE).format(w=word)
+    if r.random() < 0.6:
+        scene = random_scene(r, must=found)
+        res = "Found %s after %d turn(s). %s" % (found, r.randint(0, 8), scene_text(scene))
+        reply = r.choice(["I found the %s." % word, "Found it! " + scene_reply(scene)])
+    else:
+        res = "Did not find %s after a full turn." % found
+        reply = "I didn't find %s." % a_word(word)
+    return phrase(r, core, question=True), [call("search", label=label)], [("search", res)], reply
+
+
+# the second number comes first: "take 8 away from 3" is 3 - 8
+ORDER_EN = [("take {b} away from {a}", "-"), ("subtract {b} from {a}", "-"), ("what's {b} less than {a}", "-"),
+            ("what's left if you take {b} from {a}", "-"), ("what do you get if you take {b} from {a}", "-"),
+            ("deduct {b} from {a}", "-"), ("{a} take away {b}", "-"), ("the difference between {a} and {b}", "-"),
+            ("divide {a} by {b}", "/"), ("how many times does {b} go into {a}", "/"), ("add {b} to {a}", "+"),
+            ("the sum of {a} and {b}", "+"), ("multiply {a} by {b}", "*"), ("what's {a} multiplied by {b}", "*")]
+
+
+def gen_calc_order(r):
+    template, op = r.choice(ORDER_EN)
+    a, b = operand(r), operand(r)
+    if op == "/":
+        b = r.randint(1, 20)
+        a = b * r.randint(0, 30)
+    expr = "%d %s %d" % (a, op, b)
+    result = info.calculate(expr)
+    core = template.format(a=say_number(r, a), b=say_number(r, b))
+    return phrase(r, core, question=True), [call("calculate", expression=expr)], [("calculate", result)], \
+        info.spoken(result, "en")
+
+
+ACTION_PHRASES["dance"] += ["bust a move", "show us your moves", "throw some shapes", "cut a rug", "get your groove on",
+                            "hit the dance floor", "dance it out"]
+ACTION_PHRASES["push up"] += ["do some exercise", "show me how fit you are", "do a workout", "get your workout in"]
+TURN_IDIOMS += ["face to your %s", "rotate yourself %s", "point yourself %s", "swivel %s", "swivel to the %s"]
+WALK_FREE["backward"] += ["withdraw", "withdraw a bit", "pull back", "pull back a little", "give me some room",
+                          "give me some space", "step away", "move off a bit", "ease back"]
+gen_stop_extra = ["wait a second", "hang on", "one moment", "just a sec", "stay there", "give it a rest",
+                  "that's it, stop", "call it a day", "pack it up", "hold on a sec", "wait there", "steady"]
+FOLLOW_ME += ["stick with me", "stay close to me", "tag along", "shadow me", "stay on my heels", "keep close to me",
+              "trail me", "come after me"]
+CANCEL += ["you can stop following me now", "quit following me", "don't follow me anymore", "you can stop searching",
+           "stop looking for it", "you can stop exploring", "forget about following me", "no need to follow me"]
+# en-round4: no "turn around"/"spin around" here, en-round3 then took "Turn around." for a scan
+SCAN += ["get an overview", "have a good look around", "check out your surroundings",
+         "look around once and tell me what's there", "take in your surroundings"]
+PATROL += ["do a patrol", "make your rounds", "do a security round", "check the room", "walk the perimeter"]
+CALIBRATE += ["find out how long your steps are", "test your step length", "check how far one step goes",
+              "work out your stride length"]
+TIME_EN += ["check the clock", "look at the clock", "can you check the time", "what does your clock say",
+            "got the time", "what time have we got"]
+DATE_EN += ["what's the date today again", "which day is it", "what day of the month is it", "what's today's date again"]
+WEATHER_EN["tomorrow"] += ["what will the weather be like tomorrow", "tomorrow's weather", "the forecast for tomorrow",
+                           "what's the weather doing tomorrow", "will it be warm tomorrow afternoon",
+                           "how's tomorrow looking weather-wise", "is it going to be cold tomorrow morning",
+                           "what will it be like outside tomorrow", "weather for tomorrow please"]
+LOOK_EXTRA = ["describe the view", "describe what's in front of you", "tell me about your view", "what's in view",
+              "what's in your field of view", "what do your eyes see", "report what you see"]
+
+
+def gen_stop2(r):
+    return phrase(r, r.choice(gen_stop_extra)), [call("stop")], [("stop", "Stopped.")], \
+        r.choice(["Stopping.", "Okay, I'm stopping."])
+
+
+def gen_look2(r):
+    scene = random_scene(r)
+    return phrase(r, r.choice(LOOK_EXTRA), question=True), [call("look")], [("look", scene_text(scene))], \
+        scene_reply(scene)
+
+
+ROUND3_FAMILIES = [(gen_refuse, 6), (gen_knowledge, 3), (gen_where, 4), (gen_stop2, 1.5), (gen_look2, 1.5)]
+ROUND3_INFO_FAMILIES = [(gen_calc_order, 3)]
+
+
+VOSK_STYLE = 0.25        # share of user turns written like Vosk (en-round4)
+
+
+def vosk_style(text, calls):
+    """The user turn as Vosk writes it: lower case, no punctuation, numbers as
+    words; calculations keep digits (numwords.math_digits runs first)."""
+    calc = any(c["function"]["name"] == "calculate" for c in calls)
+    text = re.sub(r"(?<!\d)[.,!?;:]|[.,!?;:](?!\d)", " ", text.lower())
+    if not calc:
+        text = re.sub(r"\b\d+\b", lambda m: en_words(int(m.group(0))) if int(m.group(0)) < 10000 else m.group(0), text)
+    return " ".join(text.replace("-", " ").split())
 
 
 def example(r, families):
@@ -603,6 +908,8 @@ def example(r, families):
         text, calls, results, reply = r.choices(fams, weights)[0](r)
         if not held_out(text):
             break
+    if r.random() < VOSK_STYLE:
+        text = vosk_style(text, calls)
     messages = [{"role": "developer", "content": PROMPT}, {"role": "user", "content": text}]
     if calls:
         messages.append({"role": "assistant", "tool_calls": calls})
@@ -612,8 +919,10 @@ def example(r, families):
     return {"messages": messages}
 
 
-def families(missions=True):
-    out = list(FAMILIES)
+def families(missions=True, info=True):
+    out = list(FAMILIES) + ROUND3_FAMILIES + (INFO_FAMILIES + ROUND3_INFO_FAMILIES if info else [])
+    if not info and NO_INFO_CHAT[0] not in CHAT:
+        CHAT.extend(NO_INFO_CHAT)
     if missions:
         total = sum(w for _, w in MISSION_FAMILIES)
         out += [(f, w * MISSION_WEIGHT / total) for f, w in MISSION_FAMILIES]
@@ -626,9 +935,10 @@ def main():
     parser.add_argument("--n", type=int, default=9000)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--no-missions", action="store_true", help="the seven tools only")
+    parser.add_argument("--no-info", action="store_true", help="no calculate/current_time/weather (en-round1)")
     args = parser.parse_args()
     r = random.Random(args.seed)
-    fams = families(not args.no_missions)
+    fams = families(not args.no_missions, not args.no_info)
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     seen = set()
     with open(args.out, "w", encoding="utf-8") as f:

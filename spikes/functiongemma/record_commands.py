@@ -11,6 +11,12 @@ move: nothing is published, only whisper on the Pi is used.
     python3 record_commands.py                    # 30 tasks, Jabra or built-in mic
     python3 record_commands.py --device "MacBook Air Microphone" --seconds 5
     python3 record_commands.py --say              # tasks read aloud, beep = speak now
+    python3 record_commands.py --offline --tasks new   # no Pi: only WAVs + tasks, transcribed later
+
+--tasks: old (the 30 of round 3), new (missions, information tools,
+refusals; de-round7) or all (default). The tasks describe the intent, not
+the words: the speaker phrases them freely, so they are a test set no
+template was written from.
 
 Output: work/voice/<timestamp>.jsonl (+ the WAV files). bench_brain.py
 --cases <file> runs the model on it.
@@ -71,6 +77,39 @@ TASKS = [
     ("Sag ihm, dass er das gut gemacht hat.", []),
 ]
 
+# de-round7: missions, information tools, refusals
+NEW_TASKS = [
+    ("Er soll sich einmal im Kreis umschauen und erzählen, was da ist.", [["scan_surroundings", {}]]),
+    ("Er soll den ganzen Raum nach der Katze absuchen.", [["search_object", {"label": ["cat"]}]]),
+    ("Er soll eine Runde durch das Zimmer drehen.", [["patrol", {}]]),
+    ("Er soll dir folgen.", [["follow", {}]]),
+    ("Er soll aufhören, dir zu folgen.", [["cancel_mission", {}]]),
+    ("Er soll zu dir herkommen.", [["come_here", {}]]),
+    ("Er soll die Suche abbrechen.", [["cancel_mission", {}]]),
+    ("Er soll in die Küche gehen.", [["go_to_room", {"name": ["küche", "Küche"]}]]),
+    ("Sag ihm, dass das hier das Wohnzimmer ist.", [["name_room", {"name": ["wohnzimmer", "Wohnzimmer"]}]]),
+    ("Frag ihn, welche Räume er kennt.", [["list_rooms", {}]]),
+    ("Er soll die Wohnung erkunden.", [["explore_home", {}]]),
+    ("Er soll seine Schrittlänge messen.", [["calibrate_step", {}]]),
+    ("Frag ihn, wie spät es ist.", [["current_time", {"what": ["time"]}]]),
+    ("Frag ihn, welches Datum heute ist.", [["current_time", {"what": ["date"]}]]),
+    ("Frag ihn nach dem Wetter heute.", [["weather", {"day": ["today"]}]]),
+    ("Frag ihn, ob es morgen regnet.", [["weather", {"day": ["tomorrow"]}]]),
+    ("Lass ihn 17 mal 3 ausrechnen.", [["calculate", {"expression": ["17*3"]}]]),
+    ("Lass ihn 8 von 50 abziehen.", [["calculate", {"expression": ["50-8"]}]]),
+    ("Lass ihn 144 durch 12 teilen.", [["calculate", {"expression": ["144/12"]}]]),
+    ("Frag ihn, wo dein Handy ist.", [["search", {"label": ["cell phone", "phone"]}]]),
+    ("Er soll kurz warten / innehalten.", [["stop", {}]]),
+    ("Er soll dir etwas zu trinken bringen (kann er nicht).", []),
+    ("Er soll das Licht anmachen (kann er nicht).", []),
+    ("Er soll den Boden saugen (kann er nicht).", []),
+    ("Frag ihn eine Wissensfrage, z. B. über Tiere oder Städte.", []),
+    ("Er soll sich umdrehen.", [["turn", {}]]),
+    ("Er soll ein paar Schritte zurück und dann nach rechts schauen.",
+     [["walk", {"direction": B}], ["do_action", {"name": ["look right"]}]]),
+    ("Er soll dir zeigen, wie sportlich er ist.", [["do_action", {"name": ["push up"]}]]),
+]
+
 
 def record(device, seconds, path, beep=False):
     """Record `seconds` after the start signal. ffmpeg needs ~0.2 s to open the microphone, so it starts
@@ -112,7 +151,10 @@ def main():
     parser.add_argument("--seconds", type=float, default=4.0)
     parser.add_argument("--host", default="picrawler@picrawler.local")
     parser.add_argument("--wake-word", default="Krabbler")
-    parser.add_argument("--n", type=int, default=len(TASKS))
+    parser.add_argument("--tasks", choices=["old", "new", "all"], default="all")
+    parser.add_argument("--offline", action="store_true",
+                        help="no Pi: keep only the WAVs and tasks (transcribe later with any recognizer)")
+    parser.add_argument("--n", type=int, default=0, help="how many tasks (default all of --tasks)")
     parser.add_argument("--min-peak", type=float, default=0.03, help="quieter clips are recorded again")
     parser.add_argument("--say", action="store_true", help="read each task aloud (macOS say) and beep before recording")
     args = parser.parse_args()
@@ -121,11 +163,15 @@ def main():
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     folder = os.path.join(HERE, "work", "voice", stamp)
     os.makedirs(folder, exist_ok=True)
-    tunnel = subprocess.Popen(["ssh", "-N", "-o", "ExitOnForwardFailure=yes", "-L", "18082:127.0.0.1:8082", args.host])
-    time.sleep(2)
-    asr = WhisperServer("http://127.0.0.1:18082/inference", "de", timeout=60, prompt="Krabbler, PiCrawler, Roboter.")
+    tunnel = asr = None
+    if not args.offline:
+        tunnel = subprocess.Popen(["ssh", "-N", "-o", "ExitOnForwardFailure=yes", "-L", "18082:127.0.0.1:8082",
+                                   args.host])
+        time.sleep(2)
+        asr = WhisperServer("http://127.0.0.1:18082/inference", "de", timeout=60, prompt="Krabbler, PiCrawler, Roboter.")
     agent = Agent(lambda *a: None, [], world=object())
-    tasks = random.sample(TASKS, min(args.n, len(TASKS)))
+    pool_tasks = {"old": TASKS, "new": NEW_TASKS, "all": TASKS + NEW_TASKS}[args.tasks]
+    tasks = random.sample(pool_tasks, min(args.n or len(pool_tasks), len(pool_tasks)))
     out_path = os.path.join(HERE, "work", "voice", stamp + ".jsonl")
     print("Mikrofon: %s. %d Aufgaben, je %.1f s Aufnahme. Strg-C bricht ab.\n" % (name, len(tasks), args.seconds))
     print("Sag jedes Mal zuerst \"%s\" und dann den Befehl so, wie du ihn natürlich sagen würdest.\n" % args.wake_word)
@@ -133,10 +179,11 @@ def main():
     pending = []
 
     def transcribe(task, expected, wav):
-        heard = asr.transcribe(open(wav, "rb").read()).strip()
+        heard = asr.transcribe(open(wav, "rb").read()).strip() if asr else ""
         command = agent.strip_wake_word(heard)
-        print("   gehört (%s): %s%s" % (os.path.basename(wav), heard or "(nichts)",
-                                       "" if command else "   [Weckwort nicht erkannt]"), flush=True)
+        if asr:
+            print("   gehört (%s): %s%s" % (os.path.basename(wav), heard or "(nichts)",
+                                           "" if command else "   [Weckwort nicht erkannt]"), flush=True)
         return {"task": task, "expected": expected, "heard": heard, "command": command,
                 "wav": os.path.relpath(wav, HERE)}
 
@@ -169,7 +216,8 @@ def main():
                 out.write(json.dumps(f.result(), ensure_ascii=False) + "\n")
             except Exception as e:      # one failed request is not fatal
                 print("whisper failed:", e)
-    tunnel.terminate()
+    if tunnel:
+        tunnel.terminate()
     print("gespeichert:", out_path)
 
 

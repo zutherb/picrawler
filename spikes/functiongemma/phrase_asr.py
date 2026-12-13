@@ -45,6 +45,11 @@ LANGS = {
            "wake": ["crawler", "picrawler", "robot"],
            "prefix": ["robot", "crawler"], "word": r"[a-z]+(?:'[a-z]+)?", "gen": "gen_data_en"},
 }
+# Stop words always in the grammar, also those the data holds back as test
+# sentences ("Warte!" is in FRESH2): with "warte" missing, Vosk heard
+# "wackel" and the robot walked (real voice, 2026-12-12).
+LANGS["de"]["always"] = ["warte", "stopp", "halt", "stop", "anhalten", "hör auf", "aufhören", "moment", "nicht bewegen"]
+LANGS["en"]["always"] = ["wait", "stop", "halt", "hold on", "freeze", "don't move", "stop it", "pack it in"]
 LANG = LANGS["de"]
 WAKE_WORDS = LANG["wake"]
 
@@ -77,11 +82,13 @@ def phrases(args):
         table, conflict = {}, set()
         for line in open(data, encoding="utf-8"):
             msgs = json.loads(line)["messages"]
-            calls = next((m["tool_calls"] for m in msgs if m.get("tool_calls")), None)
-            if not calls:
-                continue
+            # turns without calls (chat, refusals, knowledge questions) go in as [] like
+            # the chat questions: else Vosk forces "saug den boden" into a command
+            calls = next((m["tool_calls"] for m in msgs if m.get("tool_calls")), [])
             text = normalize(gen_data.strip_wrapping(msgs[1]["content"]))
             calls = [[c["function"]["name"], c["function"]["arguments"]] for c in calls]
+            if any(name == "calculate" for name, _ in calls):
+                continue      # numbers vary: the grammar gets their pieces instead (calc_pieces)
             if not text or text in conflict:
                 continue
             if text in table and table[text] != calls:
@@ -111,7 +118,40 @@ def unknown_words(model_path, entries):
             "KaldiRecognizer(Model(sys.argv[1]), 16000, sys.stdin.read())\n")
     out = subprocess.run([sys.executable, "-c", code, model_path], input=json.dumps(entries, ensure_ascii=False),
                          capture_output=True, text=True, check=True).stderr
-    return set(re.findall(r"Ignoring word missing in vocabulary: '([^']+)'", out))
+    # greedy to the line end: "that'll" has an apostrophe of its own
+    return set(re.findall(r"Ignoring word missing in vocabulary: '(.+)'$", out, re.M))
+
+
+def calc_templates():
+    """Calculation templates with "{x}" for the whole term, and the round 7
+    ones with "{a}"/"{b}" in reverse order ("zieh {b} von {a} ab")."""
+    g = gen()
+    order = getattr(g, "ORDER_DE", None) or getattr(g, "ORDER_EN", None) or []
+    return (getattr(g, "CALC_DE", None) or getattr(g, "CALC_EN", None) or []) + [t for t, _ in order]
+
+
+def template_parts(template):
+    return re.split(r"\{[xab]\}", template)
+
+
+def calc_pieces():
+    """Arithmetic as grammar pieces: number words, operators, the words of
+    the question around the numbers. Vosk chains grammar entries ("was ist"
+    + "siebzehn" + "mal" + "drei" was recognized as the whole sentence,
+    2026-12-12), so every calculation does not need its own sentence."""
+    g = gen()
+    if not hasattr(g, "CALC_WORDS"):
+        return []
+    ops = g.OPS_DE if hasattr(g, "OPS_DE") else g.OPS_EN
+    templates = calc_templates()
+    pieces = list(g.NUMBER_WORDS) + [w for words in ops.values() for w in words] + list(g.CALC_WORDS)
+    pieces += [part for t in templates for part in template_parts(t)]
+    out = []
+    for piece in pieces:
+        piece = normalize(piece)
+        if piece and piece not in out:
+            out.append(piece)
+    return out
 
 
 def grammar(args):
@@ -123,6 +163,8 @@ def grammar(args):
     the robot must understand them."""
     table = json.load(open(args.phrases, encoding="utf-8"))
     entries = WAKE_WORDS + sorted(table)
+    entries += [w for w in LANG["always"] if w not in table]
+    entries += [p for p in calc_pieces() if p not in table]
     if not args.no_bench:
         if LANG is LANGS["en"]:
             from fresh_cases_en import BENCH_EN as CASES
@@ -142,8 +184,12 @@ def grammar(args):
     # wake words only as single entries Vosk does not expect one at the start
     # and turned a soft "roboter" into "vor" or dropped it (2026-12-11, real mic)
     prefixes = [w for w in (args.wake_prefix if args.wake_prefix is not None else LANG["prefix"]) if w not in oov]
-    sentences = [e for e in entries if e not in WAKE_WORDS]
+    # numbers and operators only ever follow a question start, never a wake word
+    middle = set(calc_pieces()) - {normalize(template_parts(t)[0]) for t in calc_templates()}
+    sentences = [e for e in entries if e not in WAKE_WORDS and e not in middle]
     entries += ["%s %s" % (w, e) for w in prefixes for e in sentences]
+    # phrases that already start with a wake word ("roboter aufrichten") would come twice
+    entries = list(dict.fromkeys(entries))
     print("wake word prefixes: %s" % " ".join(prefixes))
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(entries, fh, ensure_ascii=False, indent=0)

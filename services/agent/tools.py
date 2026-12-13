@@ -12,6 +12,8 @@ With a MissionRunner, four macro tools start or cancel missions
 import urllib.error
 import urllib.request
 
+from . import info
+
 from .missions import (CalibrateStepMission, ExploreHomeMission, ExploreRoomMission, FollowMission, GoToRoomMission,
                        PatrolMission, ScanSurroundingsMission, SearchObjectMission, join_words, texts)
 
@@ -62,13 +64,16 @@ def label_of(label):
 
 
 def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_url="http://127.0.0.1:8081/snapshot.jpg",
-                fetch_snapshot=None):
+                fetch_snapshot=None, weather=None, now=None):
     """Return the tool functions bound to a World (plus the mission tools
     when a MissionRunner is given). snapshot_url/fetch_snapshot back
     capture_frame; fetch_snapshot(url, timeout) -> jpeg bytes or None,
     defaulting to a plain urllib GET of the vision service's own local
-    endpoint (services/vision/stream.py)."""
+    endpoint (services/vision/stream.py). weather: an info.Weather for the
+    configured place (None: weather says no place is set); now: a clock
+    returning a datetime (tests)."""
 
+    weather_source = weather          # the inner tool function below takes the name
     # language: "de"/"en" or a callable returning the current one (switched at run time)
     lang = language if callable(language) else (lambda: language)
 
@@ -180,6 +185,32 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
             return note("Failed: no camera frame available.")
         return note(ImageResult(frame, "image/jpeg", "Captured one camera frame."))
     tools.append(capture_frame)
+
+    def calculate(expression: str) -> str:
+        """Work out plain arithmetic and give the result.
+
+        Args:
+            expression: The calculation with digits and + - * / ^ and parentheses, e.g. 17 * 3 or (2 + 3) / 4.
+        """
+        return note(info.calculate(expression))
+
+    def current_time(what: str = "time") -> str:
+        """The current local time, or today's date.
+
+        Args:
+            what: time or date.
+        """
+        return note(info.current_time(what, now() if now else None))
+
+    def weather(day: str = "today") -> str:
+        """The weather forecast for where the robot is, from the internet.
+
+        Args:
+            day: today or tomorrow.
+        """
+        return note((weather_source or info.Weather())(day))
+
+    tools += [calculate, current_time, weather]
     if runner is None:
         return tools
     english = texts("en")
@@ -326,6 +357,13 @@ TOOL_SCHEMAS = [
     _tool("distance", "Distance to the nearest obstacle straight ahead, from the ultrasonic sensor."),
     _tool("search", "Turn step by step until an object is in view, then stop.",
           {"label": _string("Object class, e.g. person, cat, dog, ball, chair, bottle, cup.")}, ["label"]),
+    _tool("calculate", "Work out plain arithmetic and give the result.",
+          {"expression": _string("The calculation with digits and + - * / ^ and parentheses, e.g. 17 * 3.")},
+          ["expression"]),
+    _tool("current_time", "The current local time, or today's date.",
+          {"what": _string("What to tell.", ("time", "date"))}),
+    _tool("weather", "The weather forecast for where the robot is, from the internet.",
+          {"day": _string("Which day.", ("today", "tomorrow"))}),
     _tool("capture_frame", "Take one still JPEG image from the camera right now, as an image result "
                            "(not a text description). Does not move or reconstruct anything."),
 ]

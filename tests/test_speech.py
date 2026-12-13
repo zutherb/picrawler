@@ -187,6 +187,7 @@ def fake_vosk():
     class KaldiRecognizer:
         def __init__(self, model, rate, grammar=None):
             seen["rate"], seen["grammar"] = rate, grammar
+            seen["built"] = seen.get("built", 0) + 1
 
         def AcceptWaveform(self, data):
             seen["bytes"] = len(data)
@@ -212,6 +213,17 @@ class VoskTest(unittest.TestCase):
             with self.assertRaises(AsrError):
                 asr.transcribe(b"not a wav")
 
+    def test_recognizer_is_built_once_per_rate(self):
+        """Building a recognizer compiles the grammar: kept between utterances."""
+        module, seen = fake_vosk()
+        with mock.patch.dict(sys.modules, {"vosk": module}):
+            asr = VoskAsr("/models/de", ["dreh", "links"])
+            for _ in range(3):
+                self.assertEqual(asr.transcribe(to_wav(VOICE)), "krabbler dreh dich nach links")
+            self.assertEqual(seen["built"], 1)
+            asr.transcribe(to_wav(VOICE, rate=8000))
+            self.assertEqual((seen["built"], seen["rate"]), (2, 8000))
+
     def test_make_asr_from_config(self):
         module, seen = fake_vosk()
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
@@ -235,7 +247,7 @@ class VoskTest(unittest.TestCase):
         # wake word forms the small model knows, commands and chat questions
         for word in ("krabble", "krabbel", "roboter"):
             self.assertIn(word, entries)
-        for entry in ("schau nach unten", "such den hund", "halt",
+        for entry in ("schau nach unten", "such den hund", "halt", "wo steckt die katze", "saug den boden",
                       "mach liegestütze", "wie geht es dir", "steh auf", "erkunde die wohnung", "geh in die küche",
                       "das hier ist der flur", "welche räume kennst du", "folge mir", "brich ab"):
             self.assertIn(entry, entries)
@@ -303,6 +315,23 @@ class StallWatchdogTest(unittest.TestCase):
             clock.t += 1
             self.assertFalse(dog.check())
         self.assertEqual(fired, [6])
+
+
+class NormalizeTest(unittest.TestCase):
+
+    def test_quiet_speech_is_raised_loud_is_kept(self):
+        from services.sensor_speech.audio import normalize
+        quiet = array.array("h", [1000, -500, 250, 0]).tobytes()
+        out = array.array("h")
+        out.frombytes(normalize(quiet, peak=0.5))
+        self.assertEqual(list(out), [16383, -8191, 4095, 0])
+        capped = array.array("h")
+        capped.frombytes(normalize(quiet, peak=0.5, max_gain=10))
+        self.assertEqual(list(capped), [10000, -5000, 2500, 0])
+        loud = array.array("h", [30000, -20000]).tobytes()
+        self.assertEqual(normalize(loud), loud)                   # never quieter
+        self.assertEqual(normalize(b"\0\0" * 4), b"\0\0" * 4)    # silence stays silence
+        self.assertEqual(len(normalize(b"\x01\x00\x02")), 2)       # odd byte dropped as in fade_edges
 
 
 class FadeEdgesTest(unittest.TestCase):

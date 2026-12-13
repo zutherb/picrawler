@@ -23,7 +23,7 @@ from services.common import config
 from services.common.mqtt import make_bus
 
 from .asr import AsrError, FakeAsr, LanguageAsr, VoskAsr, WhisperServer, load_words
-from .audio import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, HighPass, downsample, fade_edges, rms, to_wav
+from .audio import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, HighPass, downsample, fade_edges, normalize, rms, to_wav
 from .mics import Candidate, MicSet, MultiDetector, configured_microphones, pick
 from .monitor import LevelMeter, StallWatchdog, UtteranceArchive, dbfs
 
@@ -142,10 +142,15 @@ def main():
         print("sensor-speech: microphone %s left out: %s" % (name, reason), flush=True)
     # [sensor] holds the preset language; [languages.<code>] what differs per language
     asr = LanguageAsr(s, cfg.get("languages", {}), (lambda _: FakeAsr()) if args.fake else make_asr)
+    # speech starts after vad_start_ms above the threshold: 150 ms lost a quick
+    # "Roboter" from a distant USB microphone (61 of 100 found, 90 ms: 80, with
+    # no more false starts; 2026-12-12)
     detector = MultiDetector(mics.order, ratio=s.get("vad_ratio", 2.0), min_level=s.get("vad_min_level", 300.0),
-                             end_ms=s.get("end_ms", 700))
+                             start_ms=s.get("vad_start_ms", 90), end_ms=s.get("end_ms", 700))
     # hum below the cutoff is no speech; 0 turns the filter off
     highpass_hz = s.get("highpass_hz", 100.0)
+    # loudest sample of an utterance before the recognizer, share of full scale; 0: as recorded
+    normalize_peak = s.get("normalize_peak", 0.5)
     highpass = {n: HighPass(highpass_hz) for n in mics.order} if highpass_hz else None
     meters = {n: LevelMeter(s.get("level_period_s", 1.0)) for n in mics.order}
     archive = UtteranceArchive(s["record_dir"], s.get("record_keep_days", 30), s.get("record_max_mb", 2048)) \
@@ -233,7 +238,10 @@ def main():
         if pcms is None:
             continue
         started = time.monotonic()
-        wavs = {n: to_wav(fade_edges(pcm)) for n, pcm in pcms.items()}     # no click at either end
+        # no click at either end; the recognizer gets every utterance at the
+        # same level (quiet microphones), the archive keeps what was recorded
+        wavs = {n: to_wav(normalize(fade_edges(pcm), normalize_peak) if normalize_peak else fade_edges(pcm))
+                for n, pcm in pcms.items()}
         candidates = []
         try:
             for name in mics.order:

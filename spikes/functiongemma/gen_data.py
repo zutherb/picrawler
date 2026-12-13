@@ -65,8 +65,8 @@ try:
 except Exception:  # bench_agent imports services.*; fine to run without
     HELD_OUT = set()
 sys.path.insert(0, HERE)
-from fresh_cases import FRESH, FRESH2, FRESH3  # noqa: E402
-HELD_OUT |= {text.strip().lower().rstrip(".!?") for text, _ in FRESH + FRESH2 + FRESH3}
+from fresh_cases import FRESH, FRESH2, FRESH3, FRESH4, INFO_DE  # noqa: E402
+HELD_OUT |= {text.strip().lower().rstrip(".!?") for text, _ in FRESH + FRESH2 + FRESH3 + INFO_DE + FRESH4}
 
 
 def norm(text):
@@ -390,8 +390,6 @@ CHAT = [
      ["Ich bin PiCrawler, ein kleiner Roboter mit vier Beinen.", "Ich heiße PiCrawler."]),
     (["erzähl mir einen Witz", "erzähl einen kurzen Witz", "kennst du einen Witz", "sag was Lustiges"],
      ["Warum laufen Roboter nie weg? Sie haben keine Lust auf Kurzschluss.", "Was macht ein Roboter am Strand? Er sammelt Mikrochips."]),
-    (["wie spät ist es", "wie viel Uhr ist es", "welcher Tag ist heute", "welches Datum haben wir"],
-     ["Das weiß ich leider nicht, ich habe keine Uhr.", "Eine Uhr habe ich leider nicht."]),
     (["wie geht es dir", "alles gut bei dir", "wie fühlst du dich", "bist du müde", "hast du Hunger", "bist du glücklich"],
      ["Mir geht es gut, danke!", "Alles bestens, meine Servos sind bereit."]),
     (["danke", "vielen Dank", "super gemacht", "gut gemacht", "toll", "braver Roboter"],
@@ -401,13 +399,11 @@ CHAT = [
       "Sag mir zum Beispiel: lauf zwei Schritte nach vorne, dreh dich nach links oder such die Katze."]),
     (["gute Nacht", "tschüss", "bis später", "auf Wiedersehen", "hallo", "guten Morgen"],
      ["Hallo!", "Tschüss, bis bald!"]),
-    (["wie ist das Wetter", "regnet es draußen", "wie warm ist es"],
-     ["Das kann ich von hier nicht sehen.", "Dafür habe ich leider keinen Sensor."]),
     (["fliege zum Mond", "spring über den Tisch", "koch mir einen Kaffee", "mach das Licht an", "sing ein Lied",
       "putz die Küche"],
      ["Das kann ich leider nicht.", "Dafür bin ich nicht gebaut."]),
     (["was ist deine Lieblingsfarbe", "was ist dein Lieblingsessen", "was ist der Sinn des Lebens",
-      "was ist zwei plus zwei", "was ist dein Hobby"],
+      "was ist dein Hobby"],
      ["Darauf habe ich keine gute Antwort, ich bin nur ein kleiner Laufroboter.",
       "Das weiß ich nicht so genau, frag mich lieber, ob ich laufen soll."]),
     (["du bist super", "ich mag dich", "du bist toll", "du bist echt süß", "das finde ich gut", "du bist klasse",
@@ -690,6 +686,309 @@ MISSION_FAMILIES = [(gen_scan, 4), (gen_search_object, 4), (gen_patrol, 3), (gen
                     (gen_calibrate, 1.5), (gen_explore_room, 4), (gen_explore_home, 2), (gen_go_room, 4),
                     (gen_name_room, 3), (gen_list_rooms, 1.5), (gen_cancel, 2)]
 
+# --- information tools (de-round6): calculate, current_time, weather. The
+# results and replies come from services/agent/info.py, as on the robot
+# (the reply there is info.spoken(), not the model's).
+
+from services.agent import info  # noqa: E402
+from services.agent.numwords import DE_ONES, de_words  # noqa: E402
+
+# what rounds 1-5 answered as chat; with --no-info they stay chat
+NO_INFO_CHAT = [
+    (["wie spät ist es", "wie viel Uhr ist es", "welcher Tag ist heute", "welches Datum haben wir"],
+     ["Das weiß ich leider nicht, ich habe keine Uhr.", "Eine Uhr habe ich leider nicht."]),
+    (["wie ist das Wetter", "regnet es draußen", "wie warm ist es"],
+     ["Das kann ich von hier nicht sehen.", "Dafür habe ich leider keinen Sensor."]),
+    (["was ist zwei plus zwei"], ["Darauf habe ich keine gute Antwort, ich bin nur ein kleiner Laufroboter."]),
+]
+INFO_QUESTIONS = {norm(q) for questions, _ in NO_INFO_CHAT for q in questions}
+
+OPS_DE = {"+": ["plus", "plus", "und", "addiert mit"], "-": ["minus", "minus", "weniger"],
+          "*": ["mal", "mal", "mal", "multipliziert mit"], "/": ["geteilt durch", "geteilt durch", "durch"],
+          "^": ["hoch"]}
+CALC_DE = ["was ist {x}", "was ist {x}", "wie viel ist {x}", "wie viel sind {x}", "rechne {x}", "rechne mal {x}",
+           "rechne {x} aus", "was ergibt {x}", "was gibt {x}", "was macht {x}", "{x}", "{x} ist wie viel",
+           "kannst du {x} rechnen", "sag mir was {x} ist", "weißt du was {x} ist", "rechne mir {x} aus",
+           "wie viel macht {x}", "was kommt bei {x} raus", "{x} gleich", "was ist das Ergebnis von {x}"]
+# the words around the numbers, for the Vosk grammar (phrase_asr.py)
+CALC_WORDS = ["das Doppelte von", "die Hälfte von", "zum Quadrat", "hoch zwei", "ein Drittel von", "komma", "fünf"]
+NUMBER_WORDS = [de_words(n) for n in range(1001)] + [DE_ONES[h] + "hundert" for h in range(2, 10)] + ["hundert"]
+PLACES = ["Berlin", "Hamburg", "München", "Köln", "Leipzig", "Dresden", "Stuttgart", "Bremen", "Kiel", ""]
+
+
+def spoken_number_de(r, n):
+    """Vosk writes words, whisper digits."""
+    if r.random() >= 0.6:
+        return str(n)
+    if 200 <= n < 1000 and n % 100 and r.random() < 0.3:
+        # how Vosk chained 308 with the grammar: "drei hundertacht" (2026-12-12)
+        return "%s %s" % (DE_ONES[n // 100], de_words(100 + n % 100))
+    return de_words(n, split=n > 100 and r.random() < 0.5)
+
+
+def operand(r):
+    x = r.random()
+    if x < 0.55:
+        return r.randint(0, 20)
+    if x < 0.85:
+        return r.randint(21, 100)
+    return r.randint(101, 1000)
+
+
+def calc_case(r):
+    """(spoken German, expression) for one calculation."""
+    x = r.random()
+    if x < 0.08:                                   # Doppelte, Hälfte, Quadrat
+        n = operand(r)
+        word = spoken_number_de(r, n)
+        return r.choice([("das Doppelte von %s" % word, "%d * 2" % n), ("die Hälfte von %s" % word, "%d / 2" % n),
+                         ("%s zum Quadrat" % word, "%d ^ 2" % n), ("%s hoch zwei" % word, "%d ^ 2" % n),
+                         ("ein Drittel von %s" % word, "%d / 3" % n)])
+    if x < 0.18:                                   # three numbers
+        ops = [r.choice("+-*"), r.choice("+-")]
+        nums = [r.randint(1, 20) for _ in range(3)]
+        words = "%s %s %s %s %s" % (spoken_number_de(r, nums[0]), r.choice(OPS_DE[ops[0]]),
+                                    spoken_number_de(r, nums[1]), r.choice(OPS_DE[ops[1]]),
+                                    spoken_number_de(r, nums[2]))
+        return words, "%d %s %d %s %d" % (nums[0], ops[0], nums[1], ops[1], nums[2])
+    if x < 0.24:                                   # decimals (whisper: "2,5")
+        a, b = r.randint(1, 20), r.choice([2, 4, 5])
+        op = r.choice("+*")
+        return ("%d,5 %s %d" % (a, r.choice(OPS_DE[op]), b),
+                "%d.5 %s %d" % (a, op, b))
+    op = r.choices("+-*/^", [30, 25, 25, 18, 2])[0]
+    a, b = operand(r), operand(r)
+    if op == "/":
+        b = r.randint(1, 20)
+        a = b * r.randint(0, 30) if r.random() < 0.8 else a
+    if op == "^":
+        a, b = r.randint(2, 12), r.randint(2, 4)
+    return "%s %s %s" % (spoken_number_de(r, a), r.choice(OPS_DE[op]), spoken_number_de(r, b)), "%d %s %d" % (a, op, b)
+
+
+def gen_calc(r):
+    words, expr = calc_case(r)
+    result = info.calculate(expr)
+    core = r.choice(CALC_DE).format(x=words)
+    return phrase(r, core, question=True), [call("calculate", expression=expr)], [("calculate", result)], \
+        info.spoken(result, "de")
+
+
+TIME_DE = ["wie spät ist es", "wie viel Uhr ist es", "wie viel Uhr haben wir", "welche Uhrzeit haben wir",
+           "hast du die Uhrzeit", "sag mir die Uhrzeit", "weißt du wie spät es ist", "wie spät haben wir es",
+           "was sagt die Uhr", "wie spät ist es jetzt", "kannst du mir sagen wie spät es ist", "Uhrzeit bitte",
+           "wie viel Uhr ist es gerade", "sag mal wie spät ist es"]
+DATE_DE = ["welcher Tag ist heute", "welches Datum haben wir", "der wievielte ist heute", "was für ein Tag ist heute",
+           "welcher Wochentag ist heute", "was ist heute für ein Datum", "welches Datum ist heute",
+           "den wievielten haben wir heute", "sag mir das Datum", "welchen Tag haben wir heute",
+           "was haben wir heute für einen Tag", "weißt du welcher Tag heute ist"]
+
+
+def random_now(r):
+    import datetime
+    return datetime.datetime(2026, 1, 1) + datetime.timedelta(minutes=r.randint(0, 365 * 24 * 60 - 1))
+
+
+def gen_time(r):
+    what = "date" if r.random() < 0.4 else "time"
+    core = r.choice(DATE_DE if what == "date" else TIME_DE)
+    result = info.current_time(what, random_now(r))
+    return phrase(r, core, question=True), [call("current_time", what=what)], [("current_time", result)], \
+        info.spoken(result, "de")
+
+
+WEATHER_DE = {"today": ["wie ist das Wetter", "wie ist das Wetter heute", "wie wird das Wetter heute",
+                        "regnet es heute", "regnet es draußen", "wie warm ist es draußen", "wie kalt ist es heute",
+                        "brauche ich heute einen Regenschirm", "brauche ich eine Jacke", "scheint heute die Sonne",
+                        "wie ist die Wettervorhersage", "was sagt der Wetterbericht", "wie warm wird es heute",
+                        "gibt es heute Regen", "schneit es heute", "ist es heute kalt draußen",
+                        "wie viel Grad hat es draußen", "wie ist das Wetter gerade", "was macht das Wetter"],
+              "tomorrow": ["wie wird das Wetter morgen", "wie ist das Wetter morgen", "regnet es morgen",
+                           "wird es morgen regnen", "wie warm wird es morgen", "scheint morgen die Sonne",
+                           "brauche ich morgen einen Regenschirm", "wie kalt wird es morgen",
+                           "wie ist die Wettervorhersage für morgen", "schneit es morgen", "was sagt der Wetterbericht für morgen",
+                           "wird es morgen schön"]}
+
+
+def random_forecast(r):
+    code = r.choice(list(info.WMO))
+    low = r.randint(-12, 22)
+    high = low + r.randint(1, 12)
+    return {"current": {"temperature_2m": r.uniform(low, high), "weather_code": code},
+            "daily": {"weather_code": [code, r.choice(list(info.WMO))], "temperature_2m_max": [high, high + r.randint(-4, 4)],
+                      "temperature_2m_min": [low, low + r.randint(-4, 4)],
+                      "precipitation_probability_max": [r.randint(0, 100), r.randint(0, 100)]}}
+
+
+def weather_result(r, day):
+    x = r.random()
+    if x < 0.06:
+        return info.Weather()(day)
+    if x < 0.12:
+        def down(url):
+            raise OSError("timed out")
+        return info.Weather(52.5, 13.4, fetch=down)(day)
+    forecast = random_forecast(r)
+    return info.Weather(52.5, 13.4, r.choice(PLACES), fetch=lambda url: forecast)(day)
+
+
+def gen_weather(r):
+    day = "tomorrow" if r.random() < 0.35 else "today"
+    result = weather_result(r, day)
+    return phrase(r, r.choice(WEATHER_DE[day]), question=True), [call("weather", day=day)], [("weather", result)], \
+        info.spoken(result, "de")
+
+
+INFO_FAMILIES = [(gen_calc, 10), (gen_time, 4), (gen_weather, 5)]
+INFO = True
+
+
+# --- de-round7: patterns behind the misses of de-round6 (results/de-round6).
+# Patterns, not the test sentences: held_out() still drops every test text.
+
+# household wishes the robot cannot do: round 6 mapped them to a random action
+REFUSE_VERBS = ["bring mir {acc}", "hol mir {acc}", "hol {acc}", "gib mir {acc}", "trag {acc} weg",
+                "räum {acc} auf", "wasch {acc}", "putz {acc}", "hol {acc} her", "bring {acc} zu Mama",
+                "versteck {acc}", "heb {acc} auf", "leg {acc} auf den Tisch"]
+REFUSE_THINGS = ["meine Hausschuhe", "die Zeitung", "ein Glas Wasser", "die Fernbedienung", "meine Brille",
+                 "den Schlüssel", "ein Bier", "die Post", "meine Jacke", "das Spielzeug", "die Wäsche", "das Geschirr",
+                 "die Socken", "mein Handy", "einen Teller", "die Tasche", "die Schuhe", "die Kekse"]
+REFUSE_FIXED = ["saug den Boden", "staubsaugen", "saug mal Staub", "wisch den Boden", "putz das Fenster",
+                "mach das Licht an", "mach das Licht aus", "schalte den Fernseher ein", "mach den Fernseher aus",
+                "mach Musik an", "dreh die Heizung auf", "mach die Tür auf", "mach das Fenster zu",
+                "öffne die Tür", "schließ die Tür", "koch mir was", "mach mir einen Kaffee", "mach mir ein Brot",
+                "deck den Tisch", "spül ab", "wasch ab", "bügel mein Hemd", "füttere die Katze", "gieß die Blumen",
+                "bring den Müll raus", "ruf Mama an", "schreib Papa eine Nachricht", "bestell eine Pizza",
+                "kauf Milch", "back einen Kuchen", "mach die Wäsche", "räum dein Zimmer auf", "mach die Betten",
+                "kletter auf den Schrank", "spring aufs Sofa", "fang den Ball", "kick den Ball",
+                "schwimm eine Runde", "flieg mal", "mal ein Bild", "schreib einen Brief", "lies mir was vor"]
+REFUSE_REPLIES = ["Das kann ich leider nicht.", "Dafür bin ich nicht gebaut.",
+                  "Das kann ich nicht, ich kann laufen, schauen und Dinge suchen.",
+                  "Leider nicht, dafür habe ich keine Hände."]
+
+
+def gen_refuse(r):
+    if r.random() < 0.5:
+        core = r.choice(REFUSE_VERBS).format(acc=r.choice(REFUSE_THINGS))
+    else:
+        core = r.choice(REFUSE_FIXED)
+    return phrase(r, core), [], [], r.choice(REFUSE_REPLIES)
+
+
+# general knowledge questions: no tool (round 6 answered "Wie viele Zimmer hat ..." with list_rooms)
+KNOWLEDGE = ["wie viele Zimmer hat ein Haus", "wie viele Räume hat eine Wohnung normalerweise",
+             "wie groß ist eine Küche", "was ist ein Keller", "wofür braucht man einen Flur",
+             "wie viele Beine hat eine Spinne", "was ist die Hauptstadt von Frankreich", "wer hat das Telefon erfunden",
+             "wie hoch ist der Eiffelturm", "wie alt ist die Erde", "wie weit ist der Mond weg",
+             "warum ist der Himmel blau", "wie viele Tage hat ein Jahr", "was frisst eine Katze",
+             "wie schnell kann ein Hund laufen", "wie viele Einwohner hat Berlin", "wer ist der Bundeskanzler",
+             "wie funktioniert ein Motor", "was ist ein Roboter", "wie viele Kontinente gibt es",
+             "wie heißt der höchste Berg der Welt", "welche Farbe hat eine Banane", "wie viele Zimmer hat ein Hotel"]
+KNOWLEDGE_REPLIES = ["Das weiß ich leider nicht, ich bin nur ein kleiner Laufroboter.",
+                     "Darauf habe ich keine gute Antwort, frag mich lieber, ob ich laufen soll."]
+
+
+def gen_knowledge(r):
+    return phrase(r, r.choice(KNOWLEDGE), question=True), [], [], r.choice(KNOWLEDGE_REPLIES)
+
+
+# "wo ist/steckt ..."-questions about an object: search (round 6 answered them as chat)
+WHERE = ["wo steckt {d} {w}", "wo hat sich {d} {w} versteckt", "hast du {d} {w} gesehen", "weißt du wo {d} {w} ist",
+         "wo ist denn {d} {w}", "wo könnte {d} {w} sein", "wo ist {p} {w} geblieben", "wo steckt {p} {w}",
+         "ich finde {p} {w} nicht", "ich vermisse {p} {w}", "wo ist {d} {w} abgeblieben", "siehst du {d} {w} irgendwo"]
+
+
+def gen_where(r):
+    word = r.choice(list(LABELS))
+    label, acc, _ = LABELS[word]                  # LABELS has the accusative article
+    core = r.choice(WHERE)
+    accusative = any(w in core for w in ("gesehen", "irgendwo", "finde", "vermisse"))
+    nom = {"den": "der"}.get(acc, acc)
+    poss = POSS[acc] if accusative else {"meinen": "mein"}.get(POSS[acc], POSS[acc])
+    core = core.format(d=acc if accusative else nom, w=word, p=poss)
+    found = "sports ball" if label == "ball" else label
+    if r.random() < 0.6:
+        scene = random_scene(r, must=found)
+        res = "Found %s after %d turn(s). %s" % (found, r.randint(0, 8), scene_text(scene))
+        reply = r.choice(["Gefunden! " + scene_german(scene), "Ich habe %s %s gefunden." % (acc, word)])
+    else:
+        res = "Did not find %s after a full turn." % found
+        reply = "Ich habe es leider nicht gefunden."
+    return phrase(r, core, question=True), [call("search", label=label)], [("search", res)], reply
+
+
+# subtraction and division say the numbers in reverse: "zieh 8 von 3 ab" is 3 - 8
+ORDER_DE = [("zieh {b} von {a} ab", "-"), ("nimm {b} von {a} weg", "-"), ("was bleibt wenn du {b} von {a} abziehst", "-"),
+            ("wie viel ist {a} weniger {b}", "-"), ("was ist {b} weniger als {a}", "-"),
+            ("wenn ich {b} von {a} wegnehme, was bleibt", "-"), ("teil {a} durch {b}", "/"),
+            ("wie oft passt {b} in {a}", "/"), ("addier {b} zu {a}", "+"), ("zähl {b} zu {a} dazu", "+"),
+            ("multiplizier {a} mit {b}", "*"), ("was ist die Differenz von {a} und {b}", "-"),
+            ("was ist die Summe von {a} und {b}", "+")]
+
+
+def gen_calc_order(r):
+    template, op = r.choice(ORDER_DE)
+    a, b = operand(r), operand(r)
+    if op == "/":
+        b = r.randint(1, 20)
+        a = b * r.randint(0, 30)
+    expr = "%d %s %d" % (a, op, b)
+    result = info.calculate(expr)
+    core = template.format(a=spoken_number_de(r, a), b=spoken_number_de(r, b))
+    return phrase(r, core, question=True), [call("calculate", expression=expr)], [("calculate", result)], \
+        info.spoken(result, "de")
+
+
+ACTION_PHRASES["push up"] += ["mach Sport", "mach ein bisschen Sport", "zeig wie fit du bist", "mach Krafttraining",
+                              "stemm dich hoch", "zeig deine Kraft", "trainier ein bisschen"]
+ACTION_PHRASES["dance"] += ["schwing das Tanzbein", "lass die Hüften kreisen", "zeig was du drauf hast",
+                            "mach eine Tanzeinlage", "tanz los"]
+TURN_VERBS += ["schwenk", "schwenk mal", "richte dich", "dreh mal"]
+FOLLOW_ME += ["bleib bei mir", "bleib dicht hinter mir", "heft dich an mich", "lauf hinter mir her",
+              "bleib an mir dran", "komm mir hinterher", "geh hinter mir her", "verfolg mich", "bleib mir dicht auf"]
+CANCEL += ["du kannst aufhören mir nachzulaufen", "hör auf mir hinterherzulaufen", "lauf mir nicht mehr nach",
+           "du musst mir nicht mehr hinterherlaufen", "lass das Hinterherlaufen", "folg mir nicht mehr",
+           "du kannst mit dem Suchen aufhören", "du kannst das Erkunden lassen", "nicht mehr folgen",
+           "die Suche kannst du lassen", "hör auf mir nachzulaufen"]
+SCAN += ["verschaff dir einen Überblick", "mach dir ein Bild von der Umgebung", "schau mal in die Runde",
+         "dreh dich und erzähl was du siehst", "dreh dich einmal ganz herum und sag mir was da ist",
+         "was gibt es hier alles", "schau dich mal gründlich um", "erzähl mir was um dich herum ist"]
+PATROL += ["mach einen Kontrollgang", "mach eine Kontrollrunde", "lauf Streife", "geh auf Kontrollgang",
+           "dreh eine Kontrollrunde", "mach mal einen Rundgang"]
+CALIBRATE += ["find heraus wie lang deine Schritte sind", "teste deine Schrittlänge", "ermittle deine Schrittweite",
+              "wie weit geht ein Schritt von dir, miss das", "prüf mal wie groß deine Schritte sind"]
+TIME_DE += ["schau mal auf die Uhr", "guck auf die Uhr", "kannst du mal auf die Uhr gucken", "was zeigt die Uhr",
+            "wie spät ist es eigentlich", "kannst du mir die Uhrzeit sagen", "wirf mal einen Blick auf die Uhr"]
+DATE_DE += ["den wievielten haben wir eigentlich", "der wievielte ist heute eigentlich", "welchen haben wir heute",
+            "was für ein Wochentag ist heute", "was ist heute für ein Tag", "welches Datum ist es"]
+WEATHER_DE["tomorrow"] += ["wie wird das Wetter für morgen", "wie wird's morgen", "Wetter für morgen",
+                           "was bringt das Wetter morgen", "wie wird das Wetter morgen früh", "regnet es morgen Nachmittag",
+                           "brauch ich morgen eine Jacke", "wird es morgen warm", "wie ist die Vorhersage für den morgigen Tag",
+                           "wie wird das Wetter am nächsten Tag", "wie wird es morgen draußen"]
+
+# --- de-round8: misses of a real voice through the Vosk grammar
+# (work/voice/20261212-155203): "warte" became "wackel" (walk), "...zu
+# trinken" became "zur linken" (turn), "hör auf mir zu folgen" lost "hör".
+WAIT_DE = ["warte", "warte mal", "warte kurz", "warte bitte", "moment", "moment mal", "einen moment", "halt mal",
+           "nicht bewegen", "stehen bleiben", "kurz anhalten", "warte einen moment", "bleib kurz stehen", "stillhalten"]
+
+
+def gen_wait(r):
+    return phrase(r, r.choice(WAIT_DE)), [call("stop")], [("stop", "Stopped.")], \
+        r.choice(["Ich stoppe.", "Okay, ich halte an."])
+
+
+CANCEL += ["hör auf mir zu folgen", "aufhören mir zu folgen", "du sollst mir nicht mehr folgen",
+           "hör auf hinter mir herzulaufen", "folge mir nicht mehr", "hör jetzt auf mir zu folgen"]
+REFUSE_THINGS += ["etwas zu trinken", "was zu trinken", "was zu essen", "etwas zu essen", "einen Kaffee", "ein Eis"]
+CHAT[2][0].extend(["wie geht's dir", "wie geht's", "wie geht es dir heute", "geht es dir gut"])
+CHAT.append((["was hörst du", "hörst du mich", "kannst du mich hören", "hörst du was"],
+             ["Ja, ich höre dich.", "Ich höre dich gut."]))
+
+ROUND7_FAMILIES = [(gen_refuse, 6), (gen_knowledge, 3), (gen_where, 4), (gen_wait, 2)]
+ROUND7_INFO_FAMILIES = [(gen_calc_order, 3)]
+
+
 # rows of the older data sources that round 5 maps elsewhere: "komm her" is
 # come_here now, "schau dich um" without an object is scan_surroundings
 COME_HERE = re.compile(r"\bkomm\w*\s+(?:\w+\s+)?(?:her|hier|zu mir)\b", re.I)
@@ -719,7 +1018,18 @@ def load_llm(path):
         labels = {c["arguments"].get("label") for c in row["calls"]}
         if labels & LLM_SKIP_LABELS or held_out(row["text"]) or (MISSIONS and remapped(row["text"], row["calls"])):
             continue
+        if INFO and not row["calls"] and info_chat(row["text"]):
+            continue
         LLM_ROWS.append(row)
+
+
+INFO_CHAT = re.compile(r"\b(?:uhr\w*|spät|datum|wievielte|wochentag|wetter\w*|regn\w*|warm|kalt|grad|"
+                       r"plus|minus|geteilt|rechne\w*)\b", re.I)
+
+
+def info_chat(text):
+    """A chat question of rounds 1-5 that an information tool answers now."""
+    return norm(strip_wrapping(text)) in INFO_QUESTIONS or bool(INFO_CHAT.search(text))
 
 
 def llm_text(r, text):
@@ -778,10 +1088,26 @@ def asr_examples(path):
             continue
         if MISSIONS and remapped(command, row["messages"][2].get("tool_calls") or []):
             continue
+        if INFO and not row["messages"][2].get("tool_calls") and info_chat(row["messages"][1]["content"]):
+            continue
         messages = [dict(m) for m in row["messages"]]
         messages[1]["content"] = command
         out.append({"messages": messages})
     return out
+
+
+VOSK_STYLE = 0.25        # share of user turns written like Vosk (de-round8)
+
+
+def vosk_style(text, calls):
+    """The user turn as Vosk writes it: lower case, no punctuation, numbers as
+    words; calculations keep digits (the agent turns number words into
+    digits before the model, numwords.math_digits)."""
+    calc = any(c["function"]["name"] == "calculate" for c in calls)
+    text = re.sub(r"(?<!\d)[.,!?;:]|[.,!?;:](?!\d)", " ", text.lower())
+    if not calc:
+        text = re.sub(r"\b\d+\b", lambda m: de_words(int(m.group(0))) if int(m.group(0)) < 1000 else m.group(0), text)
+    return " ".join(text.replace("-", " ").split())
 
 
 def example(r):
@@ -790,6 +1116,8 @@ def example(r):
         text, calls, results, reply = r.choices(fams, weights)[0](r)
         if not held_out(text):
             break
+    if r.random() < VOSK_STYLE:
+        text = vosk_style(text, calls)
     messages = [{"role": "developer", "content": PROMPT}, {"role": "user", "content": text}]
     if calls:
         messages.append({"role": "assistant", "tool_calls": calls})
@@ -808,10 +1136,17 @@ def main():
     parser.add_argument("--llm-weight", type=float, default=70)
     parser.add_argument("--asr", nargs="+", help="transcripts from asr_noise.py (whisper, Vosk), each added once")
     parser.add_argument("--no-missions", action="store_true", help="the seven tools only (rounds 1-4)")
+    parser.add_argument("--no-info", action="store_true", help="no calculate/current_time/weather (rounds 1-5)")
     args = parser.parse_args()
     r = random.Random(args.seed)
-    global MISSIONS
+    global MISSIONS, INFO
     MISSIONS = not args.no_missions
+    INFO = not args.no_info
+    FAMILIES.extend(ROUND7_FAMILIES)
+    if INFO:
+        FAMILIES.extend(INFO_FAMILIES + ROUND7_INFO_FAMILIES)
+    else:
+        CHAT.extend(NO_INFO_CHAT)
     if MISSIONS:
         total = sum(w for _, w in MISSION_FAMILIES)
         FAMILIES.extend((f, w * MISSION_WEIGHT / total) for f, w in MISSION_FAMILIES)

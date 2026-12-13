@@ -1,0 +1,65 @@
+== 2026-12-12T11:12:46+01:00 train en1 --max-steps 500 --batch 4 --accum 4 --eval-every 50 --bf16
+train pairs 16630, eval pairs 200, longest 993 tokens
+device cuda Radeon 8060S Graphics
+{"step": 0, "eval_loss": 2.402374610900879}
+{"step": 10, "of": 500, "loss": 0.758, "s_per_step": 2.07}
+{"step": 20, "of": 500, "loss": 0.3312, "s_per_step": 2.05}
+{"step": 30, "of": 500, "loss": 0.2334, "s_per_step": 2.04}
+{"step": 40, "of": 500, "loss": 0.2685, "s_per_step": 2.04}
+{"step": 50, "of": 500, "loss": 0.1801, "s_per_step": 2.04, "eval_loss": 0.1917}
+{"step": 60, "of": 500, "loss": 0.0708, "s_per_step": 2.16}
+{"step": 70, "of": 500, "loss": 0.1194, "s_per_step": 2.14}
+{"step": 80, "of": 500, "loss": 0.3609, "s_per_step": 2.12}
+{"step": 90, "of": 500, "loss": 0.199, "s_per_step": 2.11}
+{"step": 100, "of": 500, "loss": 0.1392, "s_per_step": 2.1, "eval_loss": 0.1241}
+{"step": 110, "of": 500, "loss": 0.0346, "s_per_step": 2.17}
+{"step": 120, "of": 500, "loss": 0.0733, "s_per_step": 2.16}
+{"step": 130, "of": 500, "loss": 0.0525, "s_per_step": 2.15}
+{"step": 140, "of": 500, "loss": 0.3067, "s_per_step": 2.14}
+{"step": 150, "of": 500, "loss": 0.1055, "s_per_step": 2.13, "eval_loss": 0.0684}
+{"step": 160, "of": 500, "loss": 0.1465, "s_per_step": 2.18}
+{"step": 170, "of": 500, "loss": 0.0882, "s_per_step": 2.17}
+{"step": 180, "of": 500, "loss": 0.0834, "s_per_step": 2.16}
+{"step": 190, "of": 500, "loss": 0.1107, "s_per_step": 2.15}
+{"step": 200, "of": 500, "loss": 0.0441, "s_per_step": 2.15, "eval_loss": 0.0604}
+{"step": 210, "of": 500, "loss": 0.0927, "s_per_step": 2.18}
+{"step": 220, "of": 500, "loss": 0.0236, "s_per_step": 2.17}
+{"step": 230, "of": 500, "loss": 0.0615, "s_per_step": 2.17}
+{"step": 240, "of": 500, "loss": 0.0573, "s_per_step": 2.16}
+{"step": 250, "of": 500, "loss": 0.1251, "s_per_step": 2.15, "eval_loss": 0.0434}
+{"step": 260, "of": 500, "loss": 0.0198, "s_per_step": 2.18}
+{"step": 270, "of": 500, "loss": 0.1118, "s_per_step": 2.17}
+{"step": 280, "of": 500, "loss": 0.0125, "s_per_step": 2.17}
+{"step": 290, "of": 500, "loss": 0.0518, "s_per_step": 2.17}
+{"step": 300, "of": 500, "loss": 0.0683, "s_per_step": 2.16, "eval_loss": 0.0653}
+{"step": 310, "of": 500, "loss": 0.0497, "s_per_step": 2.18}
+{"step": 320, "of": 500, "loss": 0.0212, "s_per_step": 2.18}
+{"step": 330, "of": 500, "loss": 0.0107, "s_per_step": 2.17}
+{"step": 340, "of": 500, "loss": 0.0271, "s_per_step": 2.17}
+{"step": 350, "of": 500, "loss": 0.0198, "s_per_step": 2.16, "eval_loss": 0.0352}
+{"step": 360, "of": 500, "loss": 0.0293, "s_per_step": 2.18}
+{"step": 370, "of": 500, "loss": 0.0766, "s_per_step": 2.18}
+{"step": 380, "of": 500, "loss": 0.0404, "s_per_step": 2.17}
+{"step": 390, "of": 500, "loss": 0.0184, "s_per_step": 2.17}
+{"step": 400, "of": 500, "loss": 0.0007, "s_per_step": 2.17, "eval_loss": 0.0254}
+{"step": 410, "of": 500, "loss": 0.0377, "s_per_step": 2.18}
+{"step": 420, "of": 500, "loss": 0.0091, "s_per_step": 2.18}
+{"step": 430, "of": 500, "loss": 0.0296, "s_per_step": 2.18}
+{"step": 440, "of": 500, "loss": 0.0251, "s_per_step": 2.17}
+{"step": 450, "of": 500, "loss": 0.0255, "s_per_step": 2.17, "eval_loss": 0.024}
+{"step": 460, "of": 500, "loss": 0.0026, "s_per_step": 2.18}
+{"step": 470, "of": 500, "loss": 0.0315, "s_per_step": 2.18}
+{"step": 480, "of": 500, "loss": 0.016, "s_per_step": 2.18}
+{"step": 490, "of": 500, "loss": 0.0374, "s_per_step": 2.18}
+{"step": 500, "of": 500, "loss": 0.0392, "s_per_step": 2.17, "eval_loss": 0.0235}
+saved to work/en1/model
+== 2026-12-12T11:31:25+01:00 evaluate
+The following generation flags are not valid and may be ignored: ['top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+/fg/spikes/functiongemma/pylib/transformers/integrations/sdpa_attention.py:96: UserWarning: Mem Efficient attention on Current AMD GPU is still experimental. Enable it with TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1. (Triggered internally at /pytorch/aten/src/ATen/native/transformers/hip/sdp_utils.cpp:377.)
+  attn_output = torch.nn.functional.scaled_dot_product_attention(
+/fg/spikes/functiongemma/pylib/transformers/integrations/sdpa_attention.py:96: UserWarning: Flash Efficient attention on Current AMD GPU is still experimental. Enable it with TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1. (Triggered internally at /pytorch/aten/src/ATen/native/transformers/hip/sdp_utils.cpp:320.)
+  attn_output = torch.nn.functional.scaled_dot_product_attention(
+bench_en {'tool_cases_hit': '17/17', 'no_tool_cases_hit': '3/3', 'exact': '20/20'}
+fresh_en {'tool_cases_hit': '28/39', 'no_tool_cases_hit': '5/6', 'exact': '33/45'}
+missions_en {'tool_cases_hit': '28/28', 'no_tool_cases_hit': '0/0', 'exact': '28/28'}
+== 2026-12-12T11:36:06+01:00 done

@@ -28,13 +28,13 @@ from services.agent.missions import MissionRunner  # noqa: E402
 from services.agent.tools import build_tools  # noqa: E402
 
 
-def same_prompt(tools, missions, tokenizer_dir):
+def same_prompt(tools, missions, tokenizer_dir, info=False):
     """The developer turn of the chat template == functiongemma.prefix()."""
     from gen_data import PROMPT
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_dir)
     rendered = tokenizer.apply_chat_template([{"role": "developer", "content": PROMPT},
                                               {"role": "user", "content": "x"}], tools=tools, tokenize=False)
-    ours = functiongemma.prefix(missions=missions)
+    ours = functiongemma.prefix(missions=missions, info=info)
     start = rendered.index("<start_of_turn>developer")
     return rendered[start:start + len(ours)] == ours, rendered[start:start + len(ours) + 40], ours
 
@@ -42,11 +42,12 @@ def same_prompt(tools, missions, tokenizer_dir):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--no-missions", action="store_true")
+    parser.add_argument("--info", action="store_true", help="with calculate/current_time/weather (de-round6, en-round2)")
     parser.add_argument("--tokenizer", default=os.path.join(HERE, "work", "base"))
     args = parser.parse_args()
     runner = None if args.no_missions else MissionRunner(lambda *a: "x", lambda cmd_id: None, lambda *a: None)
-    tools = [get_json_schema(f) for f in short(build_tools(FakeWorld(), runner=runner))]
-    ok, rendered, ours = same_prompt(tools, not args.no_missions, args.tokenizer)
+    tools = [get_json_schema(f) for f in short(build_tools(FakeWorld(), runner=runner), info=args.info)]
+    ok, rendered, ours = same_prompt(tools, not args.no_missions, args.tokenizer, info=args.info)
     if not ok:
         sys.exit("functiongemma.prefix() differs from the chat template:\n  template: %s\n  ours:     %s"
                  % (rendered, ours))

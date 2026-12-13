@@ -179,13 +179,36 @@ class FunctionGemmaBrainTest(unittest.TestCase):
         with self.assertRaises(BrainUnavailable):
             self.brain(script, chat="next").ask("Wie heißt du?")
 
-    def test_unknown_tool_and_bad_arguments_do_not_crash(self):
-        brain = self.brain([("model\n", call("fly", height=3) + call("walk", speed=9)),
-                            ("<end_function_response>", "Das kann ich nicht.")])
-        self.assertEqual(brain.ask("Flieg!"), "Das kann ich nicht.")
-        self.assertIn("unknown tool fly", self.engine.decoded[1])
-        self.assertIn("bad arguments", self.engine.decoded[1])
+    def test_invalid_calls_do_not_run(self):
+        """Invented tools, unknown parameters and values outside the declared
+        choices: nothing runs, no second pass, the robot says it is unsure."""
+        cases = [(call("fly", height=3), "unknown tool fly"),
+                 (call("pack_item"), "unknown tool pack_item"),
+                 (call("go_to_room", name="Küche"), "unknown tool go_to_room"),      # not declared without missions
+                 (call("walk", speed=9), "bad parameters for walk"),
+                 (call("turn", direction="up", steps=1), "turn direction='up'"),
+                 (call("do_action", name="fly"), "do_action name='fly'"),
+                 (call("walk", direction="forward", steps="viele"), "is not a number"),
+                 (call("stop") + call("walk", direction="sideways", steps=1), "walk direction='sideways'")]
+        for output, why in cases:
+            brain = self.brain([("model\n", output)])
+            self.assertEqual(brain.ask("x"), NOT_SURE, output)
+            self.assertIn(why, brain.last_invalid)
+            self.assertEqual(len(self.engine.decoded), 1)
+            self.assertEqual(self.engine.scored, [])
         self.assertEqual(self.body.actions(), [])
+        with self.assertRaises(BrainUnavailable):
+            self.brain([("model\n", call("pack_item"))], unsure="next").ask("Pack it in.")
+
+    def test_valid_info_and_optional_parameters_pass(self):
+        brain = self.brain([("model\n", call("weather", day="tomorrow"))], info=True)
+        brain.ask("Wie wird das Wetter morgen?")
+        self.assertIsNone(brain.last_invalid)
+        brain = self.brain([("model\n", call("weather", day="übermorgen"))], info=True)
+        self.assertEqual(brain.ask("x"), NOT_SURE)
+        brain = self.brain([("model\n", call("follow"))], missions=True)
+        brain.ask("Folge mir.")
+        self.assertIsNone(brain.last_invalid)
 
     def test_agent_falls_back_to_keywords_for_chat(self):
         brain = self.brain([("model\n", "Ich heiße PiCrawler.")], chat="next")

@@ -79,6 +79,27 @@ def fade_edges(pcm, fade_s=0.01, rate=SAMPLE_RATE):
     return samples.tobytes()
 
 
+def normalize(pcm, peak=0.5, max_gain=32.0):
+    """Scale 16-bit mono PCM so its loudest sample is `peak` of full scale,
+    amplifying at most `max_gain` times and never attenuating.
+
+    Vosk hears little in quiet input: a USB microphone left at 0 dB capture
+    gain gave speech peaks of ~80 RMS; Vosk found the wake word in 0 of 100
+    such utterances, 65 at a fixed x15.5 and 88 normalized (2026-12-12).
+    """
+    samples = array.array("h")
+    samples.frombytes(pcm[:len(pcm) - len(pcm) % 2])
+    top = max((abs(v) for v in samples), default=0)
+    if not top:
+        return pcm
+    gain = min(max_gain, peak * 32767 / top)
+    if gain <= 1.0:
+        return pcm
+    for i, v in enumerate(samples):
+        samples[i] = max(-32768, min(32767, int(v * gain)))
+    return samples.tobytes()
+
+
 def to_wav(pcm, rate=SAMPLE_RATE):
     out = io.BytesIO()
     with wave.open(out, "wb") as w:

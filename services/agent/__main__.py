@@ -6,7 +6,9 @@ Brains in order of preference, from agent.toml:
   [functiongemma]  fine-tuned FunctionGemma 270M, commands in ~1 s
                    (chat = "next" hands requests without a tool call on);
                    one model per language: [functiongemma.de] / [functiongemma.en]
-                   model, missions
+                   model, missions, info (a model trained on calculate/current_time/weather)
+  [location]       latitude, longitude, name: where the weather tool asks Open-Meteo for;
+                   or auto = true: from the public IP (geoip_url, default ipinfo.io)
   [claude]         Claude via the Anthropic API (needs internet and a key)
   [remote]         OpenAI-compatible server in the LAN (optional, e.g. a Mac)
   [litert]         Gemma 4 E2B on the Pi via LiteRT-LM
@@ -30,6 +32,7 @@ from .agent import Agent
 from .brains import BrainUnavailable, ClaudeBrain, KeywordBrain, LiteRtBrain, OpenAiBrain
 from .functiongemma import FunctionGemmaBrain
 from .missions import MissionRunner
+from .info import GEOIP_URL, Weather
 from .tools import build_tools
 from .world import World
 
@@ -60,7 +63,7 @@ def command_brain(cfg, tools, language):
         brain = FunctionGemmaBrain(model["model"], tools, cache_dir=commands.get("cache_dir"),
                                    chat=commands.get("chat", "self"), min_score=commands.get("min_score", -0.3),
                                    unsure=commands.get("unsure", "ask"), missions=model.get("missions", False),
-                                   language=language)
+                                   info=model.get("info", False), language=language)
         print("agent: loaded %s" % model["model"])
         return brain
     except BrainUnavailable as e:
@@ -140,8 +143,11 @@ def main():
                            max_duration_s=missions.get("max_duration_s", 300.0),
                            max_steps=missions.get("max_steps", 40), max_retries=missions.get("max_retries", 3))
     current = {"language": language}
+    place = cfg.get("location", {})
+    weather = Weather(place.get("latitude"), place.get("longitude"), place.get("name", ""),
+                      auto=bool(place.get("auto", False)), geoip_url=place.get("geoip_url", GEOIP_URL))
     tools = build_tools(world, speed=agent_cfg.get("speed", 60), log=lambda t: print("tool:", t), runner=runner,
-                        language=lambda: current["language"])
+                        language=lambda: current["language"], weather=weather)
     languages = Languages(cfg, tools, args.fake)
 
     def switch(new):

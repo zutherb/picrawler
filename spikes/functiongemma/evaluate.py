@@ -27,10 +27,26 @@ sys.path.insert(0, os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "agent"))
 
 from bench_agent import CASES, score  # noqa: E402
-from fresh_cases import FRESH, FRESH2, FRESH3  # noqa: E402
+from fresh_cases import FRESH, FRESH2, FRESH3, FRESH4, INFO_DE, INFO_REMAP  # noqa: E402
 from gen_data import PROMPT  # noqa: E402
 from gen_data_en import PROMPT as PROMPT_EN  # noqa: E402
-from fresh_cases_en import BENCH_EN, FRESH_EN, MISSIONS_EN  # noqa: E402
+from fresh_cases_en import BENCH_EN, FRESH2_EN, FRESH4_EN, FRESH_EN, INFO_EN, MISSIONS_EN  # noqa: E402
+from fresh_cases_en import INFO_REMAP as INFO_REMAP_EN  # noqa: E402
+
+from services.agent.numwords import math_digits  # noqa: E402
+
+ARITHMETIC = re.compile(r"^[\d\s.+\-*/^()]+$")
+
+
+def comparable(calls):
+    """Calls with arithmetic written without spaces ("17 * 3" == "17*3")."""
+    return [(name, {k: re.sub(r"\s+", "", v) if isinstance(v, str) and ARITHMETIC.match(v) else v
+                    for k, v in args.items()}) for name, args in calls]
+
+
+def remapped(cases, remap):
+    """Cases with the expectations the information tools change."""
+    return [(text, remap.get(text, expected)) for text, expected in cases]
 
 
 def pick_device(torch, wanted="auto"):
@@ -68,10 +84,20 @@ def main():
     parser.add_argument("--show", action="store_true", help="print every test case")
     parser.add_argument("--device", default="auto")
     parser.add_argument("--lang", default="de", choices=["de", "en"], help="prompt and test sets")
+    parser.add_argument("--digits", action="store_true",
+                        help="number words of calculations as digits first, as the robot's agent does with info")
+    parser.add_argument("--info", action="store_true",
+                        help="model trained on calculate/current_time/weather: their test set, remapped bench cases")
     args = parser.parse_args()
     system_prompt = PROMPT_EN if args.lang == "en" else PROMPT
-    test_sets = ((("bench_en", BENCH_EN), ("fresh_en", FRESH_EN), ("missions_en", MISSIONS_EN)) if args.lang == "en"
-                 else (("bench", CASES), ("fresh", FRESH), ("fresh2", FRESH2), ("fresh3", FRESH3)))
+    if args.lang == "en":
+        remap = INFO_REMAP_EN if args.info else {}
+        test_sets = [("bench_en", remapped(BENCH_EN, remap)), ("fresh_en", remapped(FRESH_EN, remap)),
+                     ("missions_en", MISSIONS_EN), ("fresh2_en", FRESH2_EN)] + ([("info_en", INFO_EN), ("fresh4_en", FRESH4_EN)] if args.info else [])
+    else:
+        remap = INFO_REMAP if args.info else {}
+        test_sets = [("bench", remapped(CASES, remap)), ("fresh", FRESH), ("fresh2", FRESH2), ("fresh3", FRESH3)] \
+            + ([("info", INFO_DE), ("fresh4", FRESH4)] if args.info else [])
 
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -94,9 +120,9 @@ def main():
     for set_name, cases in test_sets:
         rows = []
         for text, expected in cases:
-            output = first_turn(text)
+            output = first_turn(math_digits(text, args.lang) if args.digits else text)
             calls = parse_calls(output)
-            row = {"request": text, "calls": calls, **score(expected, calls)}
+            row = {"request": text, "calls": calls, **score(expected, comparable(calls))}
             if not calls:
                 row["text"] = re.sub(r"<[^>]+>", "", output).strip()[:80]
             rows.append(row)

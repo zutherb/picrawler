@@ -70,14 +70,34 @@ SHORT_DOCS = {
         ''',
     "list_rooms": "Which rooms are known.",
     "cancel_mission": "Cancel the running mission.",
+    # Information tools (services/agent/info.py). Trained from de-round6 /
+    # en-round2 on; last in the prompt, as functiongemma.INFO_DECLARATIONS.
+    "calculate": '''Work out arithmetic.
+
+        Args:
+            expression: Digits and + - * / ^, e.g. 17 * 3.
+        ''',
+    "current_time": '''The time or the date.
+
+        Args:
+            what: time or date.
+        ''',
+    "weather": '''The weather forecast.
+
+        Args:
+            day: today or tomorrow.
+        ''',
 }
+INFO = ("calculate", "current_time", "weather")
 
 
-def short(tools):
+def short(tools, info=False):
     """The tools FunctionGemma knows, with their short docs. Tools only the
     larger brains get (capture_frame: an image result) are left out, as in
-    services/agent/functiongemma.DECLARATIONS."""
+    services/agent/functiongemma.DECLARATIONS; the information tools only
+    with info, and then last (the prompt's order)."""
     out = []
+    tools = [fn for fn in tools if fn.__name__ not in INFO] + ([fn for fn in tools if fn.__name__ in INFO] if info else [])
     for fn in tools:
         if fn.__name__ not in SHORT_DOCS:
             continue

@@ -11,6 +11,7 @@ round 3).
 """
 import io
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -112,23 +113,40 @@ class VoskAsr:
         SetLogLevel(-1)
         self._model = Model(model_path)
         self._grammar = json.dumps(list(words) + ["[unk]"], ensure_ascii=False) if words else None
+        # one recognizer per sample rate, kept: building one compiles the
+        # grammar (~0.06 s on the Mac for 28k entries, several times that on
+        # the Pi); FinalResult() leaves it ready for the next utterance
+        self._recognizers = {}
+        self._lock = threading.Lock()
+
+    def _recognizer(self, rate):
+        from vosk import KaldiRecognizer
+        rec = self._recognizers.get(rate)
+        if rec is None:
+            rec = KaldiRecognizer(self._model, rate, self._grammar) if self._grammar else KaldiRecognizer(self._model, rate)
+            if hasattr(rec, "SetWords"):          # word confidences in the result
+                rec.SetWords(True)
+            self._recognizers[rate] = rec
+        return rec
 
     def transcribe(self, wav):
         return self.transcribe_scored(wav)[0]
 
     def transcribe_scored(self, wav):
         """(text, mean word confidence 0..1 or None if nothing was heard)."""
-        from vosk import KaldiRecognizer
         try:
             with wave.open(io.BytesIO(wav)) as w:
                 rate, frames = w.getframerate(), w.readframes(w.getnframes())
         except (wave.Error, EOFError) as e:
             raise AsrError("bad WAV: %s" % e)
-        rec = KaldiRecognizer(self._model, rate, self._grammar) if self._grammar else KaldiRecognizer(self._model, rate)
-        if hasattr(rec, "SetWords"):          # word confidences in the result
-            rec.SetWords(True)
-        rec.AcceptWaveform(frames)
-        result = json.loads(rec.FinalResult())
+        with self._lock:
+            rec = self._recognizer(rate)
+            try:
+                rec.AcceptWaveform(frames)
+                result = json.loads(rec.FinalResult())
+            except Exception:
+                self._recognizers.pop(rate, None)      # never reuse one in an unknown state
+                raise
         return " ".join(result.get("text", "").replace("[unk]", " ").split()), word_confidence(result)
 
 

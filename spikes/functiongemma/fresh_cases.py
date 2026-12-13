@@ -157,6 +157,75 @@ FRESH3 = [
 ]
 
 
+# Information tools (de-round6): written before the templates, held out.
+# Expressions without spaces: evaluate.py compares them without spaces.
+INFO_DE = [
+    ("Was ist sieben mal acht?", [("calculate", {"expression": {"7*8"}})]),
+    ("Wie viel ist 125 plus 37?", [("calculate", {"expression": {"125+37"}})]),
+    ("Rechne mal neunzig geteilt durch drei.", [("calculate", {"expression": {"90/3"}})]),
+    ("Was ergibt zwölf minus zwanzig?", [("calculate", {"expression": {"12-20"}})]),
+    ("Kannst du mir sagen, was vierzehn mal fünfzehn ist?", [("calculate", {"expression": {"14*15"}})]),
+    ("Wie viel ist die Hälfte von achtzig?", [("calculate", {"expression": {"80/2"}})]),
+    ("Was ist drei plus vier mal zwei?", [("calculate", {"expression": {"3+4*2"}})]),
+    ("Sechs hoch drei, wie viel ist das?", [("calculate", {"expression": {"6^3"}})]),
+    ("Was macht 1000 weniger 1?", [("calculate", {"expression": {"1000-1"}})]),
+    ("Rechne bitte zweiundvierzig durch sieben.", [("calculate", {"expression": {"42/7"}})]),
+    ("Hast du mal die Uhrzeit für mich?", [("current_time", {"what": {"time"}})]),
+    ("Wie spät haben wir es gerade?", [("current_time", {"what": {"time"}})]),
+    ("Kannst du auf die Uhr schauen?", [("current_time", {"what": {"time"}})]),
+    ("Weißt du, welches Datum heute ist?", [("current_time", {"what": {"date"}})]),
+    ("Welcher Wochentag ist heute eigentlich?", [("current_time", {"what": {"date"}})]),
+    ("Den Wievielten haben wir?", [("current_time", {"what": {"date"}})]),
+    ("Wie ist das Wetter da draußen?", [("weather", {"day": {"today"}})]),
+    ("Soll ich einen Schirm mitnehmen?", [("weather", {"day": {"today"}})]),
+    ("Wird es heute sonnig?", [("weather", {"day": {"today"}})]),
+    ("Wie kalt ist es gerade draußen?", [("weather", {"day": {"today"}})]),
+    ("Wie wird das Wetter am morgigen Tag?", [("weather", {"day": {"tomorrow"}})]),
+    ("Regnet es morgen früh?", [("weather", {"day": {"tomorrow"}})]),
+    ("Brauche ich morgen eine warme Jacke?", [("weather", {"day": {"tomorrow"}})]),
+    # still no tools
+    ("Was ist der Sinn des Lebens?", []),
+    ("Wie alt bist du?", []),
+]
+# de-round7: written after the de-round6 misses, before training round 7,
+# without looking at the round 7 templates' wording; the number to compare
+# for the round 7 changes (refusals, where-questions, stop/cancel, info).
+FRESH4 = [
+    ("Kannst du mir die Fernsehzeitung holen?", []),
+    ("Räum bitte die Spülmaschine aus.", []),
+    ("Mach mal die Rollläden runter.", []),
+    ("Schäl mir einen Apfel.", []),
+    ("Wie viele Stockwerke hat ein Hochhaus?", []),
+    ("Wer hat den Fußball erfunden?", []),
+    ("Wo hat sich die Katze verkrochen?", [("search", {"label": {"cat"}})]),
+    ("Ich weiß nicht, wo mein Rucksack ist.", [("search", {"label": {"backpack"}})]),
+    ("Irgendwo muss doch der Ball sein.", [("search", {"label": {"ball", "sports ball"}})]),
+    ("Moment mal, nicht so schnell!", [("stop", {})]),
+    ("Bleib mal kurz stehen.", [("stop", {})]),
+    ("Jetzt reicht's aber.", [("stop", {})]),
+    ("Das Hinterherlaufen kannst du dir sparen.", [("cancel_mission", {})]),
+    ("Such nicht mehr weiter.", [("cancel_mission", {})]),
+    ("Lauf einfach hinter mir her.", [("follow", {})]),
+    ("Dreh dich ein Stück Richtung Fenster nach rechts.", [("turn", {"direction": R})]),
+    ("Krabbel ein paar Schritte rückwärts.", [("walk", {"direction": B})]),
+    ("Mach ein paar Turnübungen.", [("do_action", {"name": {"push up"}})]),
+    ("Zeig uns mal einen kleinen Tanz.", [("do_action", {"name": {"dance"}})]),
+    ("Guck dich mal im Zimmer um und sag, was da steht.", [("scan_surroundings", {})]),
+    ("Was ist neunzehn weniger als fünfzig?", [("calculate", {"expression": {"50-19"}})]),
+    ("Zieh mal sieben von dreißig ab.", [("calculate", {"expression": {"30-7"}})]),
+    ("Teile hundert durch vier.", [("calculate", {"expression": {"100/4"}})]),
+    ("Wie viel Uhr zeigt deine Uhr?", [("current_time", {"what": {"time"}})]),
+    ("Welches Datum steht heute im Kalender?", [("current_time", {"what": {"date"}})]),
+    ("Gibt's morgen Sonne?", [("weather", {"day": {"tomorrow"}})]),
+    ("Wie wird morgen das Wetter in der Früh?", [("weather", {"day": {"tomorrow"}})]),
+    ("Ist es heute windig draußen?", [("weather", {"day": {"today"}})]),
+]
+
+
+# bench cases whose meaning the information tools change (with --info)
+INFO_REMAP = {"Wie spät ist es?": [("current_time", {"what": {"time"}})]}
+
+
 def check_overlap(path):
     """Commands of FRESH/FRESH2 that occur in the training data, also behind
     a wake word or filler (should be none)."""
@@ -169,7 +238,7 @@ def check_overlap(path):
                 if m["role"] == "user":
                     seen.add(norm(m["content"]))
                     seen.add(norm(strip_wrapping(m["content"])))
-    return [text for text, _ in FRESH + FRESH2 + FRESH3 if norm(text) in seen]
+    return [text for text, _ in FRESH + FRESH2 + FRESH3 + INFO_DE + FRESH4 if norm(text) in seen]
 
 
 if __name__ == "__main__":

@@ -109,6 +109,26 @@
     virtualenv: "{{ picrawler_venv }}"
   when: picrawler_speech_enabled | bool and picrawler_speech_asr == 'vosk'
 
+# A USB microphone comes up at 0 dB capture gain (C-Media: 0 of 16 steps):
+# speech then stayed below the detector's threshold and Vosk heard nothing
+# (2026-12-12). Raised on every USB sound card with a "Mic" control and kept
+# across reboots by alsactl (alsa-restore).
+- name: Raise the USB microphones' capture volume
+  ansible.builtin.shell: |
+    set -e
+    changed=0
+    for card in $(awk '/\]: USB-Audio/ {print $1}' /proc/asound/cards); do
+      amixer -c "$card" sget Mic >/dev/null 2>&1 || continue
+      before=$(amixer -c "$card" sget Mic | grep -o '\[[0-9]*%\]' | head -1)
+      amixer -q -c "$card" sset Mic {{ picrawler_speech_usb_capture_percent }}% cap
+      after=$(amixer -c "$card" sget Mic | grep -o '\[[0-9]*%\]' | head -1)
+      [ "$before" = "$after" ] || changed=1
+    done
+    if [ "$changed" = 1 ]; then /usr/sbin/alsactl store; echo changed; fi
+  register: picrawler_mic_gain
+  changed_when: "'changed' in picrawler_mic_gain.stdout"
+  when: picrawler_speech_enabled | bool
+
 - name: Install robot_hat and picrawler into the virtualenv
   ansible.builtin.include_tasks: pip_local.yml
   loop:

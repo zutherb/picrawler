@@ -125,6 +125,103 @@ MISSIONS_EN = [
 ]
 
 
+# Information tools (en-round2): written before the templates, held out.
+INFO_EN = [
+    ("What's nine times seven?", [("calculate", {"expression": {"9*7"}})]),
+    ("How much is 250 plus 75?", [("calculate", {"expression": {"250+75"}})]),
+    ("Work out sixty divided by four.", [("calculate", {"expression": {"60/4"}})]),
+    ("What do you get if you take eight away from three?", [("calculate", {"expression": {"3-8"}})]),
+    ("Could you tell me what thirteen times thirteen is?", [("calculate", {"expression": {"13*13"}})]),
+    ("What's half of ninety?", [("calculate", {"expression": {"90/2"}})]),
+    ("What is two plus three times four?", [("calculate", {"expression": {"2+3*4"}})]),
+    ("Five to the power of three, how much is that?", [("calculate", {"expression": {"5^3"}})]),
+    ("What's 1000 minus 1?", [("calculate", {"expression": {"1000-1"}})]),
+    ("Please work out forty two over six.", [("calculate", {"expression": {"42/6"}})]),
+    ("Have you got the time?", [("current_time", {"what": {"time"}})]),
+    ("What time do we have right now?", [("current_time", {"what": {"time"}})]),
+    ("Could you check the clock for me?", [("current_time", {"what": {"time"}})]),
+    ("Do you know today's date?", [("current_time", {"what": {"date"}})]),
+    ("What day of the week is it today?", [("current_time", {"what": {"date"}})]),
+    ("Which day is it?", [("current_time", {"what": {"date"}})]),
+    ("How is it looking outside weather-wise?", [("weather", {"day": {"today"}})]),
+    ("Should I take an umbrella?", [("weather", {"day": {"today"}})]),
+    ("Will it be sunny later today?", [("weather", {"day": {"today"}})]),
+    ("How chilly is it out there?", [("weather", {"day": {"today"}})]),
+    ("What will the weather be like tomorrow?", [("weather", {"day": {"tomorrow"}})]),
+    ("Is it raining tomorrow morning?", [("weather", {"day": {"tomorrow"}})]),
+    ("Do I need a warm coat tomorrow?", [("weather", {"day": {"tomorrow"}})]),
+    ("What's the meaning of life?", []),
+    ("How old are you?", []),
+]
+# bench/fresh cases whose meaning the information tools change (with --info)
+INFO_REMAP = {"What time is it?": [("current_time", {"what": {"time"}})],
+              "What's the weather like?": [("weather", {"day": {"today"}})]}
+
+# Idioms (en-round2), written after en-round1's misses but in other words
+# than both FRESH_EN and the templates: the fair test for round 2.
+FRESH2_EN = [
+    ("Pull back three steps.", [("walk", {"direction": B, "steps": {3}})]),
+    ("Withdraw a little.", [("walk", {"direction": B})]),
+    ("Scoot forward two steps.", [("walk", {"direction": F, "steps": {2}})]),
+    ("Advance four steps.", [("walk", {"direction": F, "steps": {4}})]),
+    ("Take a left.", [("turn", {"direction": L})]),
+    ("Swivel to the right.", [("turn", {"direction": R})]),
+    ("Turn yourself around to the left, three steps.", [("turn", {"direction": L, "steps": {3}})]),
+    ("Point yourself to the right.", [("turn", {"direction": R})]),
+    ("Enough already, stop!", [("stop", {})]),
+    ("Don't take another step.", [("stop", {})]),
+    ("Stay exactly where you are.", [("stop", {})]),
+    ("Pack it in.", [("stop", {})]),
+    ("Show off your muscles.", [("do_action", {"name": {"push up"}})]),
+    ("Dance like nobody's watching.", [("do_action", {"name": {"dance"}})]),
+    ("Give everyone a friendly wave.", [("do_action", {"name": {"wave"}})]),
+    ("Take a seat.", [("do_action", {"name": {"sit"}})]),
+    ("On your feet, buddy.", [("do_action", {"name": {"stand"}})]),
+    ("Peek to your left.", [("do_action", {"name": {"look left"}})]),
+    ("Glance upwards.", [("do_action", {"name": {"look up"}})]),
+    ("How much clearance do you have ahead?", [("distance", {})]),
+    ("Can you get to the bottle somehow? First find it.", [("search", {"label": {"bottle"}})]),
+    ("Seek out the dog.", [("search", {"label": {"dog"}})]),
+    ("Who's in front of you right now?", [("look", {})]),
+    ("Could you vacuum the floor?", []),
+    ("Bring me my slippers.", []),
+]
+
+
+# en-round3: written after the en-round2 misses, before training round 3,
+# without looking at the round 3 templates' wording.
+FRESH4_EN = [
+    ("Can you grab the TV guide for me?", []),
+    ("Unload the dishwasher, please.", []),
+    ("Pull the blinds down.", []),
+    ("Peel me an apple.", []),
+    ("How many floors does a skyscraper have?", []),
+    ("Who invented football?", []),
+    ("Where has the cat crawled off to?", [("search", {"label": {"cat"}})]),
+    ("I have no idea where my backpack is.", [("search", {"label": {"backpack"}})]),
+    ("The ball must be around here somewhere.", [("search", {"label": {"ball", "sports ball"}})]),
+    ("Whoa there, not so fast!", [("stop", {})]),
+    ("Stand still for a moment.", [("stop", {})]),
+    ("Okay, that's plenty.", [("stop", {})]),
+    ("You can quit tailing me now.", [("cancel_mission", {})]),
+    ("Don't search any further.", [("cancel_mission", {})]),
+    ("Just walk along behind me.", [("follow", {})]),
+    ("Rotate a bit towards the window on the right.", [("turn", {"direction": R})]),
+    ("Crawl a few steps backwards.", [("walk", {"direction": B})]),
+    ("Do some gymnastics.", [("do_action", {"name": {"push up"}})]),
+    ("Give us a little dance.", [("do_action", {"name": {"dance"}})]),
+    ("Glance around the room and say what's there.", [("scan_surroundings", {})]),
+    ("What's nineteen less than fifty?", [("calculate", {"expression": {"50-19"}})]),
+    ("Take seven from thirty.", [("calculate", {"expression": {"30-7"}})]),
+    ("Divide a hundred by four.", [("calculate", {"expression": {"100/4"}})]),
+    ("What does the clock on your side say?", [("current_time", {"what": {"time"}})]),
+    ("Which date is it on the calendar today?", [("current_time", {"what": {"date"}})]),
+    ("Any sunshine tomorrow?", [("weather", {"day": {"tomorrow"}})]),
+    ("What's the weather going to be tomorrow first thing?", [("weather", {"day": {"tomorrow"}})]),
+    ("Is it windy out today?", [("weather", {"day": {"today"}})]),
+]
+
+
 def check_overlap(path):
     """Test commands that occur in the training data, also behind a wake
     word or filler (should be none)."""
@@ -137,7 +234,7 @@ def check_overlap(path):
                 if m["role"] == "user":
                     seen.add(norm(m["content"]))
                     seen.add(norm(strip_wrapping(m["content"])))
-    return [text for text, _ in BENCH_EN + FRESH_EN + MISSIONS_EN if norm(text) in seen]
+    return [text for text, _ in BENCH_EN + FRESH_EN + MISSIONS_EN + INFO_EN + FRESH2_EN + FRESH4_EN if norm(text) in seen]
 
 
 if __name__ == "__main__":

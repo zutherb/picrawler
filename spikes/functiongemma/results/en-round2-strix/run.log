@@ -1,0 +1,77 @@
+== 2026-12-12T12:10:21+01:00 train en-round2 tools tools-info.json --max-steps 600 --batch 4 --accum 4 --eval-every 50 --bf16
+train pairs 16649, eval pairs 200, longest 1147 tokens
+device cuda Radeon 8060S Graphics
+{"step": 0, "eval_loss": 2.5623530638217926}
+{"step": 10, "of": 600, "loss": 0.6395, "s_per_step": 2.55}
+{"step": 20, "of": 600, "loss": 0.7897, "s_per_step": 2.51}
+{"step": 30, "of": 600, "loss": 0.1871, "s_per_step": 2.5}
+{"step": 40, "of": 600, "loss": 0.3556, "s_per_step": 2.5}
+{"step": 50, "of": 600, "loss": 0.2483, "s_per_step": 2.49, "eval_loss": 0.2194}
+{"step": 60, "of": 600, "loss": 0.3174, "s_per_step": 2.64}
+{"step": 70, "of": 600, "loss": 0.146, "s_per_step": 2.62}
+{"step": 80, "of": 600, "loss": 0.0462, "s_per_step": 2.6}
+{"step": 90, "of": 600, "loss": 0.1656, "s_per_step": 2.59}
+{"step": 100, "of": 600, "loss": 0.1905, "s_per_step": 2.58, "eval_loss": 0.1617}
+{"step": 110, "of": 600, "loss": 0.0858, "s_per_step": 2.66}
+{"step": 120, "of": 600, "loss": 0.1079, "s_per_step": 2.64}
+{"step": 130, "of": 600, "loss": 0.1276, "s_per_step": 2.63}
+{"step": 140, "of": 600, "loss": 0.1569, "s_per_step": 2.62}
+{"step": 150, "of": 600, "loss": 0.1326, "s_per_step": 2.61, "eval_loss": 0.1164}
+{"step": 160, "of": 600, "loss": 0.0311, "s_per_step": 2.67}
+{"step": 170, "of": 600, "loss": 0.0314, "s_per_step": 2.66}
+{"step": 180, "of": 600, "loss": 0.0841, "s_per_step": 2.65}
+{"step": 190, "of": 600, "loss": 0.0372, "s_per_step": 2.64}
+{"step": 200, "of": 600, "loss": 0.0773, "s_per_step": 2.63, "eval_loss": 0.0757}
+{"step": 210, "of": 600, "loss": 0.0943, "s_per_step": 2.67}
+{"step": 220, "of": 600, "loss": 0.0089, "s_per_step": 2.67}
+{"step": 230, "of": 600, "loss": 0.0567, "s_per_step": 2.66}
+{"step": 240, "of": 600, "loss": 0.079, "s_per_step": 2.65}
+{"step": 250, "of": 600, "loss": 0.0953, "s_per_step": 2.64, "eval_loss": 0.066}
+{"step": 260, "of": 600, "loss": 0.026, "s_per_step": 2.68}
+{"step": 270, "of": 600, "loss": 0.158, "s_per_step": 2.67}
+{"step": 280, "of": 600, "loss": 0.0007, "s_per_step": 2.66}
+{"step": 290, "of": 600, "loss": 0.0172, "s_per_step": 2.66}
+{"step": 300, "of": 600, "loss": 0.0233, "s_per_step": 2.65, "eval_loss": 0.0492}
+{"step": 310, "of": 600, "loss": 0.0469, "s_per_step": 2.68}
+{"step": 320, "of": 600, "loss": 0.1337, "s_per_step": 2.67}
+{"step": 330, "of": 600, "loss": 0.2329, "s_per_step": 2.66}
+{"step": 340, "of": 600, "loss": 0.0246, "s_per_step": 2.66}
+{"step": 350, "of": 600, "loss": 0.0158, "s_per_step": 2.65, "eval_loss": 0.038}
+{"step": 360, "of": 600, "loss": 0.0466, "s_per_step": 2.68}
+{"step": 370, "of": 600, "loss": 0.0268, "s_per_step": 2.67}
+{"step": 380, "of": 600, "loss": 0.0167, "s_per_step": 2.67}
+{"step": 390, "of": 600, "loss": 0.0476, "s_per_step": 2.66}
+{"step": 400, "of": 600, "loss": 0.0649, "s_per_step": 2.66, "eval_loss": 0.035}
+{"step": 410, "of": 600, "loss": 0.0134, "s_per_step": 2.68}
+{"step": 420, "of": 600, "loss": 0.0073, "s_per_step": 2.67}
+{"step": 430, "of": 600, "loss": 0.0185, "s_per_step": 2.67}
+{"step": 440, "of": 600, "loss": 0.0099, "s_per_step": 2.66}
+{"step": 450, "of": 600, "loss": 0.0268, "s_per_step": 2.66, "eval_loss": 0.0323}
+{"step": 460, "of": 600, "loss": 0.0082, "s_per_step": 2.68}
+{"step": 470, "of": 600, "loss": 0.0148, "s_per_step": 2.67}
+{"step": 480, "of": 600, "loss": 0.0287, "s_per_step": 2.67}
+{"step": 490, "of": 600, "loss": 0.0121, "s_per_step": 2.66}
+{"step": 500, "of": 600, "loss": 0.0107, "s_per_step": 2.66, "eval_loss": 0.0288}
+{"step": 510, "of": 600, "loss": 0.0377, "s_per_step": 2.68}
+{"step": 520, "of": 600, "loss": 0.0165, "s_per_step": 2.67}
+{"step": 530, "of": 600, "loss": 0.0184, "s_per_step": 2.67}
+{"step": 540, "of": 600, "loss": 0.0295, "s_per_step": 2.67}
+{"step": 550, "of": 600, "loss": 0.0486, "s_per_step": 2.66, "eval_loss": 0.0258}
+{"step": 560, "of": 600, "loss": 0.0135, "s_per_step": 2.68}
+{"step": 570, "of": 600, "loss": 0.0149, "s_per_step": 2.67}
+{"step": 580, "of": 600, "loss": 0.0197, "s_per_step": 2.67}
+{"step": 590, "of": 600, "loss": 0.017, "s_per_step": 2.67}
+{"step": 600, "of": 600, "loss": 0.0132, "s_per_step": 2.66, "eval_loss": 0.026}
+saved to work/en-round2/model
+== 2026-12-12T12:37:38+01:00 evaluate --info
+The following generation flags are not valid and may be ignored: ['top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+/fg/spikes/functiongemma/pylib/transformers/integrations/sdpa_attention.py:96: UserWarning: Mem Efficient attention on Current AMD GPU is still experimental. Enable it with TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1. (Triggered internally at /pytorch/aten/src/ATen/native/transformers/hip/sdp_utils.cpp:377.)
+  attn_output = torch.nn.functional.scaled_dot_product_attention(
+/fg/spikes/functiongemma/pylib/transformers/integrations/sdpa_attention.py:96: UserWarning: Flash Efficient attention on Current AMD GPU is still experimental. Enable it with TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1. (Triggered internally at /pytorch/aten/src/ATen/native/transformers/hip/sdp_utils.cpp:320.)
+  attn_output = torch.nn.functional.scaled_dot_product_attention(
+bench_en {'tool_cases_hit': '18/18', 'no_tool_cases_hit': '2/2', 'exact': '20/20'}
+fresh_en {'tool_cases_hit': '36/40', 'no_tool_cases_hit': '5/5', 'exact': '41/45'}
+missions_en {'tool_cases_hit': '28/28', 'no_tool_cases_hit': '0/0', 'exact': '28/28'}
+fresh2_en {'tool_cases_hit': '21/23', 'no_tool_cases_hit': '0/2', 'exact': '21/25'}
+info_en {'tool_cases_hit': '21/23', 'no_tool_cases_hit': '2/2', 'exact': '23/25'}
+== 2026-12-12T12:43:27+01:00 done

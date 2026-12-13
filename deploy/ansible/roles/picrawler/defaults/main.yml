@@ -332,8 +332,13 @@ picrawler_sensor_settings:
     # speech starts this many times above the noise floor; 3.0 missed most
     # commands from the quiet USB microphone (speech only 8-14 dB above noise)
     vad_ratio: 2.0
+    # ms above the threshold before speech starts; 150 cut off a quick, distant "Roboter"
+    vad_start_ms: 90
     # cut the USB microphone's hum below this (Hz) before detection; 0: off
     highpass_hz: 100
+    # each utterance is raised to this share of full scale before the
+    # recognizer (quiet microphones); 0: as recorded
+    normalize_peak: 0.5
     end_ms: 700
     # no audio for this long (USB microphone hung): exit, systemd restarts
     stall_s: 5.0
@@ -349,6 +354,9 @@ picrawler_sensor_settings:
 # found at deploy time; a microphone that does not open is left out (Speech
 # page: "missing"), so a wrong name costs nothing but that microphone.
 picrawler_speech_usb_device: ""
+# capture volume set on every USB microphone (amixer "Mic", percent); the
+# C-Media USB microphone starts at 0 %, too quiet to be heard
+picrawler_speech_usb_capture_percent: 100
 picrawler_speech_hat_device: fusion
 picrawler_speech_microphones: >-
   {{ [{'name': 'usb', 'device': picrawler_speech_usb_device}]
@@ -419,9 +427,20 @@ picrawler_agent_dir: "{{ picrawler_state_dir }}/agent"
 # url: downloaded (pin a commit, https://huggingface.co/zutherb/picrawler-functiongemma);
 # src: copied from the control machine (a round not published yet); url wins.
 # missions: true only for a model trained on the mission tools (round 5 or
-# later, en1); older models keep the seven-tool prompt. A language without a
-# model runs on the other brains. Stored as <language>-<file name>.
+# later, en-round1); older models keep the seven-tool prompt. info: true only
+# for a model trained on calculate/current_time/weather (de-round6,
+# en-round2 or later). A language without a model runs on the other
+# brains. Stored as <language>-<file name>.
 picrawler_agent_command_models: {}
+
+# Where the robot is, for the weather tool: {latitude, longitude, name}
+# (name is said in the reply, e.g. "Berlin"). The agent asks
+# api.open-meteo.com (no key) with these coordinates. {auto: true} instead
+# looks the place up once from the public IP (ipinfo.io, city level; the
+# service sees the robot's IP). Empty: the weather tool answers that no
+# location is set and nothing is sent.
+picrawler_location:
+  auto: true
 # What FunctionGemma does with requests that call no tool: "next" hands them
 # to the next brain (remote server, Gemma 4, keywords), "self" answers itself.
 picrawler_agent_command_chat: "{{ 'next' if (picrawler_agent_model_url | length > 0 or picrawler_agent_remote_url | length > 0 or picrawler_agent_claude_api_key | length > 0) else 'self' }}"
