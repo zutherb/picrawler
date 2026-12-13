@@ -82,24 +82,29 @@ def servo_map(active=None, color=False):
 
 
 def board_map():
-    """Where each plug goes on the other board (labels as printed on the boards)."""
-    rows = [("servo %s" % ch, "P%d" % ch, "P%d" % ch) for ch in range(12)]
-    rows += [("ultrasonic TRIG", "D2", "27  (GPIO27, Pi pin 13)"),
-             ("ultrasonic ECHO", "D3", "22  (GPIO22, Pi pin 15)")]
-    lines = ["%-16s %-10s %s" % ("plug", "Robot HAT", "Fusion HAT+"), "-" * 58]
-    lines += ["%-16s %-10s %s" % row for row in rows]
-    lines.append("Servo plugs: same number on both boards; check which side is GND on the Fusion HAT+.")
+    """Where each plug goes on the other board (labels and layout as printed on the boards)."""
+    rows = [("servo 0-11", "PWM row, bottom left; plug upright,", "PWM column left of the speaker,"),
+            ("", "SIG top, GND (brown) bottom", "11 at the top, 0 at the bottom; plug"),
+            ("", "", "sideways: SIG left, GND (brown) right"),
+            ("ultrasonic TRIG", "DIGITAL 2 (D2), SIG", "DIGITAL 27 (2nd column), SIG"),
+            ("ultrasonic ECHO", "DIGITAL 3 (D3), SIG", "DIGITAL 22 (1st column), SIG"),
+            ("ultrasonic VCC", "DIGITAL, 3V3 row", "DIGITAL, 3V3 row"),
+            ("ultrasonic GND", "DIGITAL, GND row", "DIGITAL, - row")]
+    lines = ["%-16s %-36s %s" % ("plug", "Robot HAT V4", "Fusion HAT+"), "-" * 92]
+    lines += ["%-16s %-36s %s" % row for row in rows]
+    lines.append("Same channel number on both boards. Fusion HAT+ DIGITAL reads 22 27 4 17 from the left:")
+    lines.append("TRIG and ECHO swap places compared to D2/D3.")
     return "\n".join(lines)
 
 
 def ultrasonic_map():
     return "\n".join([
-        " ultrasonic module      Robot HAT    Fusion HAT+    Pi header (40 pins)",
+        " ultrasonic module      Robot HAT V4        Fusion HAT+          Pi",
         " +-------------+",
-        " | VCC  -------+------- VCC -------- VCC --------- pin 1 (3.3 V) or 2 (5 V): measure first!",
-        " | TRIG -------+------- D2  -------- 27  --------- pin 13 = GPIO27",
-        " | ECHO -------+------- D3  -------- 22  --------- pin 15 = GPIO22 (max 3.3 V!)",
-        " | GND  -------+------- GND -------- GND --------- pin 6",
+        " | VCC  -------+------- DIGITAL 3V3 ------- DIGITAL 3V3 ------- 3.3 V",
+        " | TRIG -------+------- D2 SIG ------------ 27 SIG (2nd col.) -- GPIO27, pin 13",
+        " | ECHO -------+------- D3 SIG ------------ 22 SIG (1st col.) -- GPIO22, pin 15",
+        " | GND  -------+------- DIGITAL GND ------- DIGITAL - --------- GND",
         " +-------------+",
     ])
 

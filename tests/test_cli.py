@@ -160,13 +160,12 @@ class HardwareTestMapsTest(unittest.TestCase):
         self.assertEqual(marked[3].index("Channels 9"), plain[3].index("Channels 9"))
         self.assertEqual(marked[2].index("right front"), plain[2].index("right front"))
 
-    def test_board_map_lists_every_plug(self):
+    def test_board_map_says_where_the_plugs_go(self):
         from services.cli import hwtest
         text = hwtest.board_map()
-        for ch in range(12):
-            self.assertIn("P%d" % ch, text)
-        self.assertIn("GPIO27", text)
-        self.assertIn("GPIO22", text)
+        self.assertIn("DIGITAL 27 (2nd column)", text)
+        self.assertIn("DIGITAL 22 (1st column)", text)
+        self.assertIn("GPIO27", hwtest.ultrasonic_map())
 
     def test_distance_bar(self):
         from services.cli import hwtest
