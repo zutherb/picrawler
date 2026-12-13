@@ -101,7 +101,8 @@ picrawler_core_services:
     stop_timeout: 20
 
 # 128x64 I2C OLED (SSD1306 or SH1106): Wi-Fi quality and usage bars.
-picrawler_display_enabled: true
+# auto: when something answers at picrawler_display_address on I2C bus 1
+picrawler_display_enabled: auto
 picrawler_display_driver: ssd1306       # sh1106 for most 1.3" modules
 picrawler_display_address: "0x3C"
 picrawler_display_rotate: 0             # 0..3, quarter turns

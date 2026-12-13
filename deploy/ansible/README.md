@@ -54,6 +54,7 @@ features:
 | `pcie_enabled` | Raspberry Pi 5 (or CM5): external PCIe on in config.txt |
 | `pcie_coral_enabled` | a Coral (PCI vendor 0x1ac1) is on the bus, looked for again after PCIe was switched on; then 4K page kernel and driver |
 | `storage_enabled` | `storage_device` exists once PCIe is on |
+| `picrawler_display_enabled` | something answers at `picrawler_display_address` (0x3C) on I2C bus 1 (checked after the base role switched I2C on) |
 | Gemma 4 E2B | MemTotal >= `picrawler_agent_model_min_mem_mb` (3500 MB; peaks at 1.5 GB) |
 | FunctionGemma | MemTotal >= `picrawler_agent_command_models_min_mem_mb` (1500 MB; 0.7 GB each) |
 
@@ -134,7 +135,7 @@ sudo systemctl stop picrawler.target
 | `network_hotspot_band` / `_channel` | `bg` / `6` | `a` / `36` for 5 GHz (leaves 2.4 GHz to Bluetooth, not every phone supports it) |
 | `network_wifi_networks` | `[]` | optional client networks to add (Imager settings are kept) |
 | `picrawler_splash_dir` | `/usr/local/lib/picrawler` | boot splash script and picture (on the SD card) |
-| `picrawler_display_enabled` | `true` | OLED status display; `picrawler_display_driver` `ssd1306` (0.96") or `sh1106` (most 1.3"), address `0x3C` |
+| `picrawler_display_enabled` | `auto` | OLED status display (auto: when it answers on I2C); `picrawler_display_driver` `ssd1306` (0.96") or `sh1106` (most 1.3"), address `0x3C` |
 | `picrawler_display_modes` | `[status, network, voice, temps, off]` | display modes, switched by a short press of `picrawler_display_mode_button` (default: the power button) |
 | `picrawler_power_button` | `rst` | with `picrawler_hat_enabled`: hold it `picrawler_power_hold_s` (3 s) to sit down and power off (`picrawler-power`, MQTT password generated in `credentials/` unless `vault_mqtt_password_power` is set) |
 | `picrawler_battery_low_v` / `_critical_v` | `7.0` / `6.6` | 2S Li-ion: warn / sit down and refuse motion |

@@ -1,4 +1,20 @@
 ---
+# After the base role has switched I2C on. "UU" (claimed by a driver) counts too.
+- name: Look for the OLED display on I2C
+  ansible.builtin.command: /usr/sbin/i2cdetect -y 1 {{ picrawler_display_address }} {{ picrawler_display_address }}
+  register: picrawler_display_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: (picrawler_display_enabled | string | lower) == 'auto'
+
+- name: Use the display when it answered
+  ansible.builtin.set_fact:
+    picrawler_display_enabled: >-
+      {{ picrawler_display_probe.stdout | default('')
+         | regex_search('\\b(' ~ (picrawler_display_address | lower | regex_replace('^0x', '')) ~ '|UU)\\b') is not none }}
+  when: (picrawler_display_enabled | string | lower) == 'auto'
+
 - name: Decide which language models this Pi can run
   ansible.builtin.set_fact:
     picrawler_agent_gemma_ok: "{{ _litert and _mem >= (picrawler_agent_model_min_mem_mb | int) }}"
