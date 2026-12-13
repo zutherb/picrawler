@@ -66,14 +66,19 @@
   loop: [/boot/firmware/overlays, /boot/overlays]
   register: picrawler_fusion_overlay_dirs
 
+- name: Remember where the overlay goes
+  ansible.builtin.set_fact:
+    picrawler_fusion_dtbo_path: "{{ (picrawler_fusion_overlay_dirs.results | selectattr('stat.exists') | first).item }}/sunfounder-fusionhat.dtbo"
+
+# stat has no "path" for a file that does not exist yet (first install)
 - name: Look for the compiled overlay
   ansible.builtin.stat:
-    path: "{{ (picrawler_fusion_overlay_dirs.results | selectattr('stat.exists') | first).item }}/sunfounder-fusionhat.dtbo"
+    path: "{{ picrawler_fusion_dtbo_path }}"
   register: picrawler_fusion_dtbo
 
 - name: Compile the Fusion HAT+ overlay
   ansible.builtin.command: >-
-    dtc -@ -I dts -O dtb -o {{ picrawler_fusion_dtbo.stat.path }}
+    dtc -@ -I dts -O dtb -o {{ picrawler_fusion_dtbo_path }}
     {{ picrawler_install_dir }}/fusion-hat/driver/sunfounder-fusionhat-overlay.dts
   when: picrawler_fusion_src is changed or not picrawler_fusion_dtbo.stat.exists
   changed_when: true
