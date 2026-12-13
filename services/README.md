@@ -145,16 +145,16 @@ The arbiter then gets a `tipover_stop` rule (see "Safety behavior" below).
 **If reads fail.** The BNO085 stretches the I2C clock, which the Pi's I2C
 controller handles badly. The service resets the chip after 5 failed reads
 in a row and reports `"status": "error"` meanwhile. If that happens often,
-give the IMU its own software I2C bus on the HAT's free pins D0 (GPIO17)
-and D1 (GPIO4), so the servo controller's bus is never affected. In
+give the IMU its own software I2C bus on the HAT's free pins D2 (GPIO27)
+and D3 (GPIO22), so the servo controller's bus is never affected. In
 `/boot/firmware/config.txt`:
 
 ```
-dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=17,i2c_gpio_scl=4
+dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=27,i2c_gpio_scl=22
 ```
 
-wire SDA to D0 and SCL to D1, reboot, check with `i2cdetect -y 3` and set
-`bus: 3` in `picrawler_sensor_settings.imu`. (D2/D3 are taken by the
+wire SDA to D2 and SCL to D3, reboot, check with `i2cdetect -y 3` and set
+`bus: 3` in `picrawler_sensor_settings.imu`. (D0/D1 are taken by the
 ultrasonic sensor.)
 
 ## Servo board

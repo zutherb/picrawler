@@ -399,11 +399,11 @@ def cmd_mqtt(args, cfg):
 def cmd_test(args, cfg):
     from . import hwtest
     if args.what == "map":
-        print(hwtest.board_map())
+        print(hwtest.board_map(args.trig, args.echo))
         print()
         print(hwtest.servo_map())
         print()
-        print(hwtest.ultrasonic_map())
+        print(hwtest.ultrasonic_map(args.trig, args.echo))
     elif args.what == "servos":
         hwtest.run_servos(args, args.argv)
     else:
@@ -450,8 +450,8 @@ def parser():
     s.add_argument("what", choices=["servos", "ultrasonic", "map"])
     s.add_argument("--channel", type=int, help="servos: only this channel (0-11)")
     s.add_argument("--board", default="auto", help="servos: auto, robot_hat or fusion_hat")
-    s.add_argument("--trig", default="D2", help="ultrasonic: TRIG pin (D0-D3 or a GPIO number)")
-    s.add_argument("--echo", default="D3", help="ultrasonic: ECHO pin")
+    s.add_argument("--trig", default="D1", help="ultrasonic: TRIG pin (D0-D3 or a GPIO number)")
+    s.add_argument("--echo", default="D0", help="ultrasonic: ECHO pin")
     s.add_argument("--count", type=int, default=30, help="ultrasonic: readings")
     return p
 

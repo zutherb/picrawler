@@ -163,9 +163,13 @@ class HardwareTestMapsTest(unittest.TestCase):
     def test_board_map_says_where_the_plugs_go(self):
         from services.cli import hwtest
         text = hwtest.board_map()
-        self.assertIn("DIGITAL 27 (2nd column)", text)
-        self.assertIn("DIGITAL 22 (1st column)", text)
-        self.assertIn("GPIO27", hwtest.ultrasonic_map())
+        self.assertIn("ultrasonic TRIG  DIGITAL D1, SIG", text)
+        self.assertIn("DIGITAL 4 (3rd column), SIG", text)
+        self.assertIn("DIGITAL 17 (4th column), SIG", text)
+        sonar = hwtest.ultrasonic_map()
+        self.assertIn("GPIO4, pin 7", sonar)
+        self.assertIn("GPIO17, pin 11", sonar)
+        self.assertIn("GPIO27, pin 13", hwtest.ultrasonic_map(trig="D2", echo="D3"))
 
     def test_distance_bar(self):
         from services.cli import hwtest

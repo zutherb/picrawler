@@ -18,7 +18,13 @@ LEGS = [("RF", "right front"), ("LF", "left front"), ("LR", "left rear"), ("RR",
 LEG_CHANNELS = {leg: Picrawler.PIN_LIST[3 * i:3 * i + 3] for i, (leg, _) in enumerate(LEGS)}
 JOINTS = ("joint 1", "joint 2", "joint 3 (hip, swings the leg sideways)")
 WIGGLE_DEG = 20
-TRIG, ECHO = "D2", "D3"     # services/sensor_ultrasonic defaults
+TRIG, ECHO = "D1", "D0"     # services/sensor_ultrasonic defaults (as wired on our robot)
+# Robot HAT D0-D3 -> Pi GPIO -> Pi header pin; the Fusion HAT+ prints the GPIO
+# numbers instead and orders its DIGITAL columns 22 27 4 17 from the left
+DIGITAL_GPIO = {"D0": 17, "D1": 4, "D2": 27, "D3": 22}
+PI_PIN = {17: 11, 4: 7, 27: 13, 22: 15}
+FUSION_DIGITAL = (22, 27, 4, 17)
+ORDINAL = ("1st", "2nd", "3rd", "4th")
 
 
 def channel_info(channel):
@@ -81,30 +87,39 @@ def servo_map(active=None, color=False):
     ])
 
 
-def board_map():
+def _fusion_digital(pin):
+    gpio = DIGITAL_GPIO[pin]
+    return gpio, "DIGITAL %d (%s column)" % (gpio, ORDINAL[FUSION_DIGITAL.index(gpio)])
+
+
+def board_map(trig=TRIG, echo=ECHO):
     """Where each plug goes on the other board (labels and layout as printed on the boards)."""
-    rows = [("servo 0-11", "PWM row, bottom left; plug upright,", "PWM column left of the speaker,"),
-            ("", "SIG top, GND (brown) bottom", "11 at the top, 0 at the bottom; plug"),
-            ("", "", "sideways: SIG left, GND (brown) right"),
-            ("ultrasonic TRIG", "DIGITAL 2 (D2), SIG", "DIGITAL 27 (2nd column), SIG"),
-            ("ultrasonic ECHO", "DIGITAL 3 (D3), SIG", "DIGITAL 22 (1st column), SIG"),
-            ("ultrasonic VCC", "DIGITAL, 3V3 row", "DIGITAL, 3V3 row"),
-            ("ultrasonic GND", "DIGITAL, GND row", "DIGITAL, - row")]
+    rows = [("servo 0-11", "PWM header, same number", "PWM column left of the speaker,"),
+            ("", "", "11 at the top, 0 at the bottom; plug"),
+            ("", "", "sideways: SIG left, GND (brown) right")]
+    for name, pin in (("TRIG", trig), ("ECHO", echo)):
+        rows.append(("ultrasonic " + name, "DIGITAL %s, SIG" % pin, _fusion_digital(pin)[1] + ", SIG"))
+    rows += [("ultrasonic VCC", "DIGITAL %s, 3V3 row" % echo, "DIGITAL %d, 3V3 row" % DIGITAL_GPIO[echo]),
+             ("ultrasonic GND", "DIGITAL %s, GND row" % echo, "DIGITAL %d, - row" % DIGITAL_GPIO[echo])]
     lines = ["%-16s %-36s %s" % ("plug", "Robot HAT V4", "Fusion HAT+"), "-" * 92]
     lines += ["%-16s %-36s %s" % row for row in rows]
-    lines.append("Same channel number on both boards. Fusion HAT+ DIGITAL reads 22 27 4 17 from the left:")
-    lines.append("TRIG and ECHO swap places compared to D2/D3.")
+    lines.append("Same servo channel number on both boards. The Fusion HAT+ prints GPIO numbers on its")
+    lines.append("DIGITAL header (22 27 4 17 from the left), not D0-D3. The 3V3 and GND rows are shared.")
     return "\n".join(lines)
 
 
-def ultrasonic_map():
+def ultrasonic_map(trig=TRIG, echo=ECHO):
+    def row(name, pin):
+        gpio, fusion = _fusion_digital(pin)
+        return " | %-4s -------+------- %-4s SIG ------------ %-25s -- GPIO%d, pin %d" % (
+            name, pin, fusion.replace("DIGITAL ", "") + " SIG", gpio, PI_PIN[gpio])
     return "\n".join([
-        " ultrasonic module      Robot HAT V4        Fusion HAT+          Pi",
+        " ultrasonic module      Robot HAT V4         Fusion HAT+                    Pi",
         " +-------------+",
-        " | VCC  -------+------- DIGITAL 3V3 ------- DIGITAL 3V3 ------- 3.3 V",
-        " | TRIG -------+------- D2 SIG ------------ 27 SIG (2nd col.) -- GPIO27, pin 13",
-        " | ECHO -------+------- D3 SIG ------------ 22 SIG (1st col.) -- GPIO22, pin 15",
-        " | GND  -------+------- DIGITAL GND ------- DIGITAL - --------- GND",
+        " | VCC  -------+------- %-4s 3V3 ------------ %-25s -- 3.3 V" % (echo, "%d 3V3" % DIGITAL_GPIO[echo]),
+        row("TRIG", trig),
+        row("ECHO", echo),
+        " | GND  -------+------- %-4s GND ------------ %-25s -- GND" % (echo, "%d -" % DIGITAL_GPIO[echo]),
         " +-------------+",
     ])
 
@@ -202,7 +217,7 @@ def run_servos(args, argv):
 def run_ultrasonic(args, argv):
     from services.sensor_ultrasonic.__main__ import RealSonar, valid
     _as_root(argv)
-    print(ultrasonic_map())
+    print(ultrasonic_map(args.trig, args.echo))
     print("\nHold a hand 10-50 cm in front of the sensor. Ctrl-C ends.\n")
     good = total = 0
     with _Paused("picrawler-sensor@ultrasonic.service"):

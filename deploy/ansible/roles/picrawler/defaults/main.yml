@@ -310,11 +310,11 @@ picrawler_wander_speed: 70
 picrawler_sensor_settings:
   ultrasonic:
     rate_hz: 10
-    trig_pin: D2
-    echo_pin: D3
+    trig_pin: D1           # as wired on our robot (SunFounder's guide: D2/D3)
+    echo_pin: D0
   imu:
     rate_hz: 20
-    bus: 1                 # 3 with the i2c-gpio overlay on D0/D1, see services/README.md
+    bus: 1                 # 3 with the i2c-gpio overlay on D2/D3, see services/README.md
     address: auto          # tries 0x4A and 0x4B (DI/ADR pad bridged); or one of them
     mount_yaw_deg: 0       # board x arrow turned this far left of forward (0/90/180/-90)
     upside_down: false     # chip facing the floor

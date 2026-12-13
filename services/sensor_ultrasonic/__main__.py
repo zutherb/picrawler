@@ -18,7 +18,7 @@ MAX_CM = 400.0
 
 
 class RealSonar:
-    def __init__(self, trig="D2", echo="D3", timeout=0.02):
+    def __init__(self, trig="D1", echo="D0", timeout=0.02):
         # D0-D3 are the same Pi GPIOs on the Robot HAT and the Fusion HAT+;
         # robot_hat's Pin/Ultrasonic only use lgpio here, not the HAT's MCU
         from robot_hat import Pin, Ultrasonic
@@ -56,7 +56,7 @@ def main():
     rate_hz = sensor_cfg.get("rate_hz", 10)
 
     sonar = FakeSonar() if args.fake else RealSonar(
-        sensor_cfg.get("trig_pin", "D2"), sensor_cfg.get("echo_pin", "D3"))
+        sensor_cfg.get("trig_pin", "D1"), sensor_cfg.get("echo_pin", "D0"))
     bus = Bus(cfg, client_id="picrawler-sensor-ultrasonic", status_topic="sensor/ultrasonic/status")
     bus.on_connect = lambda: bus.publish_status("online")
 
