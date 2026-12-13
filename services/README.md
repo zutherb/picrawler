@@ -168,6 +168,7 @@ handled by the driver (hold 2 s: orderly shutdown, the body sits down on
 SIGTERM); there is no RST button, so the display mode button and
 `services.power` only work on a Robot HAT. `picrawler status` shows the board
 (from `state/battery`), the web's hardware check lists it as "Servo board".
+Where each cable goes on either board: [docs/wiring.md](../docs/wiring.md).
 
 ## Robot HAT buttons and LED
 

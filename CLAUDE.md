@@ -79,4 +79,4 @@ Servo offsets are stored at `~/.config/.picrawler.config` (robot_hat's file form
 
 ## Servo board
 
-`board = "auto"` (every service config, Ansible `picrawler_board`) detects the board at service start: HAT EEPROM, Fusion driver sysfs, then I2C 0x17/0x14. No board found (usually no battery): the body exits with the reason and systemd retries. On a Fusion HAT+ never touch Robot HAT pins: GPIO26 is its power-off detect, GPIO20 its I2S audio. D0-D3 are GPIO 17/4/27/22 on both boards.
+`board = "auto"` (every service config, Ansible `picrawler_board`) detects the board at service start: HAT EEPROM, Fusion driver sysfs, then I2C 0x17/0x14. No board found (usually no battery): the body exits with the reason and systemd retries. Wiring of both boards (our ultrasonic is on D1/D0, not SunFounder's D2/D3): `docs/wiring.md`, keep it in step with `services/cli/hwtest.py`. On a Fusion HAT+ never touch Robot HAT pins: GPIO26 is its power-off detect, GPIO20 its I2S audio. D0-D3 are GPIO 17/4/27/22 on both boards.
