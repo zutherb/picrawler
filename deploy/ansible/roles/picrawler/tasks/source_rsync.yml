@@ -13,6 +13,11 @@
       - "--exclude=deploy"
       - "--exclude=build"
       - "--exclude=*.egg-info"
+      # training data, checkpoints and virtualenvs of the spikes (tens of GB
+      # on the control machine, filled a 32 GB SD card) and the iOS app
+      - "--exclude=/spikes/*/work/"
+      - "--exclude=.venv*/"
+      - "--exclude=/apps/"
       # needs GNU rsync >= 3.1 on the controller (macOS: brew install rsync,
       # the bundled openrsync lacks --chown and D/F --chmod)
       - "--chown=root:root"
