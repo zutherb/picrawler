@@ -14,7 +14,7 @@ ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look right"
 FRESH_S = 15.0                    # a status older than this counts as stale
 
 COLORS = {"ok": "\033[32m", "warn": "\033[33m", "bad": "\033[31m", "unknown": "\033[2m", "dim": "\033[2m",
-          "bold": "\033[1m"}
+          "bold": "\033[1m", "mark": "\033[1;7m"}
 RESET = "\033[0m"
 
 

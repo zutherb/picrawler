@@ -10,6 +10,9 @@
     picrawler chat              talk to the robot's agent (LLM)
     picrawler ask "text"        one question, prints the answer
     picrawler mqtt [topic ...]  live MQTT messages (all, or matching filters)
+    picrawler test servos       wiring check, one servo at a time (sudo, stops the body)
+    picrawler test ultrasonic   wiring check of the distance sensor (sudo)
+    picrawler test map          where each plug goes, Robot HAT <-> Fusion HAT+
 
 Talks to the local broker as MQTT user "cli" (/etc/picrawler/cli.toml).
 Movement goes the same way as the web remote (remote/state to the arbiter),
@@ -393,6 +396,20 @@ def cmd_mqtt(args, cfg):
         session.close()
 
 
+def cmd_test(args, cfg):
+    from . import hwtest
+    if args.what == "map":
+        print(hwtest.board_map())
+        print()
+        print(hwtest.servo_map())
+        print()
+        print(hwtest.ultrasonic_map())
+    elif args.what == "servos":
+        hwtest.run_servos(args, args.argv)
+    else:
+        hwtest.run_ultrasonic(args, args.argv)
+
+
 def parser():
     p = argparse.ArgumentParser(prog="picrawler", description="Check and control the PiCrawler from a shell.",
                                 formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -429,16 +446,25 @@ def parser():
     s = sub.add_parser("mqtt", help="live MQTT messages")
     s.add_argument("topics", nargs="*", help="filters relative to crawler/<id>/, e.g. 'sensor/#'")
     s.add_argument("--width", type=int, default=200, help="cut payloads after this many characters")
+    s = sub.add_parser("test", help="wiring check after a board swap: servos, ultrasonic, map")
+    s.add_argument("what", choices=["servos", "ultrasonic", "map"])
+    s.add_argument("--channel", type=int, help="servos: only this channel (0-11)")
+    s.add_argument("--board", default="auto", help="servos: auto, robot_hat or fusion_hat")
+    s.add_argument("--trig", default="D2", help="ultrasonic: TRIG pin (D0-D3 or a GPIO number)")
+    s.add_argument("--echo", default="D3", help="ultrasonic: ECHO pin")
+    s.add_argument("--count", type=int, default=30, help="ultrasonic: readings")
     return p
 
 
 COMMANDS = {"status": cmd_status, "watch": cmd_watch, "logs": cmd_logs, "restart": cmd_restart, "stop": cmd_stop,
             "do": cmd_do, "drive": cmd_drive, "chat": cmd_chat, "ask": cmd_ask, "calibrate": cmd_calibrate,
-            "mqtt": cmd_mqtt}
+            "mqtt": cmd_mqtt, "test": cmd_test}
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
     args = parser().parse_args(argv)
+    args.argv = argv       # `test` runs itself again under sudo
     if args.command is None:
         args.command, args.no_hardware = "status", False
     cfg = load_config(args.config, args.fake)

@@ -136,3 +136,46 @@ class CommandTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HardwareTestMapsTest(unittest.TestCase):
+    """picrawler test: the maps shown while checking the wiring (no hardware)."""
+
+    def test_every_servo_channel_has_one_leg_and_joint(self):
+        from services.cli import hwtest
+        seen = [hwtest.channel_info(ch)[:1] + hwtest.channel_info(ch)[2:] for ch in range(12)]
+        self.assertEqual(len(set(seen)), 12)
+        self.assertEqual(hwtest.channel_info(9), ("RF", "right front", 0))
+        self.assertEqual(hwtest.channel_info(2), ("LR", "left rear", 2))
+        with self.assertRaises(ValueError):
+            hwtest.channel_info(12)
+
+    def test_servo_map_marks_the_active_channel_and_keeps_the_columns(self):
+        from services.cli import hwtest
+        plain = hwtest.servo_map().splitlines()
+        marked = hwtest.servo_map(4).splitlines()
+        self.assertIn("Channels 3, [4], 5", marked[3])
+        self.assertIn("[left front (LF)]", marked[2])
+        # the right column starts where it did without a mark
+        self.assertEqual(marked[3].index("Channels 9"), plain[3].index("Channels 9"))
+        self.assertEqual(marked[2].index("right front"), plain[2].index("right front"))
+
+    def test_board_map_lists_every_plug(self):
+        from services.cli import hwtest
+        text = hwtest.board_map()
+        for ch in range(12):
+            self.assertIn("P%d" % ch, text)
+        self.assertIn("GPIO27", text)
+        self.assertIn("GPIO22", text)
+
+    def test_distance_bar(self):
+        from services.cli import hwtest
+        self.assertEqual(hwtest.distance_bar(None), "no echo")
+        self.assertIn("42.0 cm", hwtest.distance_bar(42.0))
+
+    def test_map_command(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            main(["--fake", "test", "map"])
+        self.assertIn("FRONT", out.getvalue())
+        self.assertIn("Fusion HAT+", out.getvalue())
