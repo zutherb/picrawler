@@ -187,6 +187,9 @@
 - name: Detect the servo board
   ansible.builtin.include_tasks: board.yml
 
+- name: Decide the hardware features (servo board, camera)
+  ansible.builtin.include_tasks: features.yml
+
 - name: Write service configs
   ansible.builtin.template:
     src: "{{ item.src }}"
@@ -665,6 +668,23 @@
 
 - name: Reload systemd before enabling units
   ansible.builtin.meta: flush_handlers
+
+- name: Stop and disable the units of features this Pi does not have
+  ansible.builtin.shell: |
+    for u in {{ _unwanted | join(' ') }}; do
+      if systemctl is-enabled -q "$u" 2>/dev/null || systemctl is-active -q "$u"; then
+        systemctl disable --now "$u" && echo "changed $u"
+      fi
+    done
+  register: picrawler_units_off
+  changed_when: "'changed' in picrawler_units_off.stdout"
+  vars:
+    _wanted: >-
+      {{ picrawler_services | map(attribute='name') | map('regex_replace', '^(.*)$', 'picrawler-\\1.service') | list
+         + picrawler_sensors | map('regex_replace', '^(.*)$', 'picrawler-sensor@\\1.service') | list }}
+    _unwanted: >-
+      {{ picrawler_optional_units | difference(_wanted) }}
+  when: picrawler_optional_units | difference(_wanted) | length > 0
 
 - name: Enable and start the robot stack
   ansible.builtin.systemd_service:

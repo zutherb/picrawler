@@ -8,7 +8,8 @@ picrawler_services_start: true
 
 # Sensors that run on the Pi itself, one systemd instance each.
 picrawler_sensors: >-
-  {{ ['ultrasonic', 'gamepad']
+  {{ (['ultrasonic'] if picrawler_ultrasonic_enabled | default(true) | bool else [])
+     + ['gamepad']
      + (['speech'] if picrawler_speech_enabled | default(true) | bool else [])
      + (['imu'] if picrawler_imu_enabled | default(true) | bool else [])
      + (['hat'] if picrawler_hat_enabled | default(false) | bool else []) }}
@@ -18,8 +19,8 @@ picrawler_sensors: >-
 
 # Robot HAT buttons and LED (sensor-hat): USR stops, the LED shows the state;
 # with it picrawler-power: hold RST 3 s to sit down and power off, a short
-# press switches the display mode.
-picrawler_hat_enabled: true
+# press switches the display mode. auto: when a servo board is found.
+picrawler_hat_enabled: auto
 
 # Voice stack (USB microphone, whisper.cpp, agent, Piper). See docs section 9.
 # picrawler_speech_enabled: true
@@ -61,8 +62,8 @@ picrawler_bluetooth_speaker: "00:E0:4C:5B:0C:4F"
 mosquitto_users: >-
   {{ picrawler_mqtt_users
      + (picrawler_mqtt_users_imu if picrawler_imu_enabled | default(true) | bool else [])
-     + (picrawler_mqtt_users_hat if picrawler_hat_enabled | default(false) | bool else [])
-     + (picrawler_mqtt_users_power if picrawler_hat_enabled | default(false) | bool else [])
+     + (picrawler_mqtt_users_hat if (picrawler_hat_enabled | default(false) | string | lower) != 'false' else [])
+     + (picrawler_mqtt_users_power if (picrawler_hat_enabled | default(false) | string | lower) != 'false' else [])
      + (picrawler_mqtt_users_mcp if picrawler_mcp_enabled | default(false) | bool else [])
      + (picrawler_mqtt_users_cli if picrawler_cli_enabled | default(true) | bool else [])
      + (picrawler_mqtt_users_mapper if picrawler_mapper_enabled | default(true) | bool else []) }}

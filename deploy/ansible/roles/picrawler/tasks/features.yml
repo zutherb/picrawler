@@ -1,0 +1,32 @@
+---
+# Turn the "auto" hardware features into true/false, after board.yml found
+# the servo board (HAT EEPROM first, so it works with the battery off).
+# Set one to true or false in the inventory to skip its detection.
+
+- name: Look for a camera
+  ansible.builtin.shell: "(rpicam-hello --list-cameras || libcamera-hello --list-cameras) 2>&1"
+  register: picrawler_camera_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: (picrawler_vision_enabled | string | lower) == 'auto'
+
+- name: Settle the hardware features
+  ansible.builtin.set_fact:
+    picrawler_body_enabled: "{{ _board if (picrawler_body_enabled | string | lower) == 'auto' else picrawler_body_enabled | bool }}"
+    picrawler_ultrasonic_enabled: "{{ _board if (picrawler_ultrasonic_enabled | string | lower) == 'auto' else picrawler_ultrasonic_enabled | bool }}"
+    picrawler_hat_enabled: "{{ _board if (picrawler_hat_enabled | string | lower) == 'auto' else picrawler_hat_enabled | bool }}"
+    picrawler_vision_enabled: >-
+      {{ ('Available cameras' in (picrawler_camera_probe.stdout | default('')))
+         if (picrawler_vision_enabled | string | lower) == 'auto' else picrawler_vision_enabled | bool }}
+  vars:
+    _board: "{{ (picrawler_board_found | default('') | trim | length) > 0 }}"
+
+- name: Report the hardware features
+  ansible.builtin.debug:
+    msg: >-
+      body {{ 'on' if picrawler_body_enabled | bool else 'off' }},
+      ultrasonic {{ 'on' if picrawler_ultrasonic_enabled | bool else 'off' }},
+      HAT buttons/power {{ 'on' if picrawler_hat_enabled | bool else 'off' }},
+      vision {{ 'on' if picrawler_vision_enabled | bool else 'off (no camera)' }},
+      display {{ 'on' if picrawler_display_enabled | bool else 'off' }}

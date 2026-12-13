@@ -55,6 +55,8 @@ features:
 | `pcie_coral_enabled` | a Coral (PCI vendor 0x1ac1) is on the bus, looked for again after PCIe was switched on; then 4K page kernel and driver |
 | `storage_enabled` | `storage_device` exists once PCIe is on |
 | `picrawler_display_enabled` | something answers at `picrawler_display_address` (0x3C) on I2C bus 1 (checked after the base role switched I2C on) |
+| `picrawler_body_enabled`, `picrawler_ultrasonic_enabled`, `picrawler_hat_enabled` | a servo board was found (`picrawler/board.py`: HAT EEPROM first, so the battery may be off) |
+| `picrawler_vision_enabled` | `rpicam-hello --list-cameras` lists a camera |
 | Gemma 4 E2B | MemTotal >= `picrawler_agent_model_min_mem_mb` (3500 MB; peaks at 1.5 GB) |
 | FunctionGemma | MemTotal >= `picrawler_agent_command_models_min_mem_mb` (1500 MB; 0.7 GB each) |
 
@@ -63,7 +65,10 @@ Both language models also need a CPU with the ARMv8 crypto extensions
 with SIGILL on a Pi 4 (BCM2711), so a Pi 4 gets neither.
 
 
-Set a feature to `true` or `false` in the inventory to override it. The
+Set a feature to `true` or `false` in the inventory to override it. Units
+of a feature that is off are stopped and disabled on the next run
+(`picrawler_optional_units`). The IMU and the gamepad stay
+installed either way: their services wait for the device to appear. The
 run prints what it found ("Raspberry Pi 4 Model B Rev 1.4, 1843 MB RAM;
 PCIe off, ...") and which models it left out. Without a Coral the vision
 service streams but detects nothing (no CPU fallback, by design). Two Pis

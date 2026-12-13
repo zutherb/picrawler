@@ -59,8 +59,26 @@ picrawler_speech_pip_packages:
 # enable this after a first manual test on the robot.
 picrawler_services_start: false
 
+# Hardware features: true, false or auto (decided at deploy, see tasks/features.yml)
+#   body, ultrasonic, hat (buttons, LED, power button): a servo board was found
+#   vision: a camera is listed (rpicam-hello --list-cameras)
+picrawler_body_enabled: auto
+# units switched off on a deploy when their feature is off (a Pi without the hardware)
+picrawler_optional_units:
+  - picrawler-body.service
+  - picrawler-vision.service
+  - picrawler-display.service
+  - picrawler-power.service
+  - picrawler-sensor@hat.service
+  - picrawler-sensor@ultrasonic.service
+picrawler_ultrasonic_enabled: auto
+picrawler_vision_enabled: auto
+
 picrawler_services: >-
   {{ picrawler_core_services
+     | rejectattr('name', 'in', ([] if picrawler_body_enabled | bool else ['body'])
+                                + ([] if picrawler_vision_enabled | bool else ['vision']))
+     | list
      + (picrawler_speech_services if picrawler_speech_enabled | bool else [])
      + (picrawler_display_services if picrawler_display_enabled | bool else [])
      + (picrawler_power_services if picrawler_hat_enabled | bool else [])
@@ -129,6 +147,7 @@ picrawler_display_pip_packages:
 picrawler_imu_enabled: true
 
 # Robot HAT buttons and LED (sensor-hat). Needs vault_mqtt_password_sensor_hat.
+# auto: with a servo board.
 picrawler_hat_enabled: false
 # Arbiter safety rule: pressing USR stops whatever runs
 picrawler_hat_usr_stop: true
