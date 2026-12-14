@@ -1,3 +1,4 @@
 # Sessions of spikes/functiongemma/work/wake/ kept out of training
 # (real_clips.py skips them; eval_wake.py --test-only uses only them).
 20261214-045839   # bernd, 50 positive / 24 confusable / 5 min talk, pi + mac
+20261214-053916   # test-background, 60 min living room, pi only
