@@ -244,9 +244,12 @@ def main():
         summary["%s %s" % (mic, kind)] = line
         print("  %-4s %-10s %s" % (mic, kind, line))
     if args.out:
+        def rel(path):      # results are committed: no home directories in them
+            return path and (os.path.relpath(path, ROOT) if os.path.isabs(path) else path)
+        rows = [dict(r, wav=rel(r["wav"])) if "wav" in r else r for r in rows]
         with open(args.out, "w", encoding="utf-8") as fh:
-            json.dump({"detector": args.detector, "oww": args.oww, "threshold": args.threshold,
-                   "noise": args.noise and os.path.basename(args.noise), "snr": args.noise and args.snr,
+            json.dump({"detector": args.detector, "oww": rel(args.oww), "threshold": args.threshold,
+                       "noise": args.noise and os.path.basename(args.noise), "snr": args.noise and args.snr,
                        "summary": summary, "rows": rows}, fh, ensure_ascii=False, indent=1)
 
 
