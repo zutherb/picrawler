@@ -24,24 +24,26 @@ const level = (v, warn, bad, lowIsBad = false) => {
 
 // One chart per measure (one unit, one y-axis).
 // series: [label, key, css class, optional [used key, total key] for the GB beside the %]
+// Two per row on wide screens, in the tiles' topic order: computer, power,
+// vision/TPU, storage and network, then Wi-Fi and microphone.
 const CHARTS = [
   { title: "CPU usage", unit: "%", min: 0, max: 100, series: [["CPU", "cpu", "s1"]], digits: 0 },
-  // one busy core (a single-threaded service) hides in the average above
+  // one busy core (a single-threaded service) hides in the average
   { title: "CPU per core", unit: "%", min: 0, max: 100, digits: 0,
     series: [["core 0", "cpu_core0", "s1"], ["core 1", "cpu_core1", "s2"], ["core 2", "cpu_core2", "s3"], ["core 3", "cpu_core3", "s4"]] },
   { title: "Temperature", unit: "°C", min: 30, series: [["CPU", "cpu_temp", "s1"], ["TPU", "tpu_temp", "s2"], ["NVMe", "nvme_temp", "s3"]],
     digits: 1 },
   { title: "Memory used", unit: "%", min: 0, max: 100, series: [["RAM", "mem", "s1", ["mem_used", "mem_total"]]], digits: 0 },
+  { title: "Battery", unit: " V", series: [["battery", "battery_v", "s1"]], digits: 2, pad: 0.1 },
+  { title: "I2C timeouts (Robot HAT)", unit: "", min: 0, series: [["timeouts", "i2c_errors", "s1"]], digits: 0, minMax: 5 },
+  { title: "Vision inference", unit: " ms", min: 0, series: [["inference", "inference_ms", "s1"]], digits: 1 },
+  { title: "TPU busy", unit: "%", min: 0, max: 100, series: [["busy", "tpu_busy", "s1"]], digits: 0 },
   { title: "Disk used", unit: "%", min: 0, max: 100, digits: 0,
     series: [["SD", "disk_sd", "s1", ["disk_sd_used", "disk_sd_total"]], ["NVMe", "disk_nvme", "s2", ["disk_nvme_used", "disk_nvme_total"]]] },
   { title: "Network", unit: " KB/s", min: 0, scale: 1 / KB, series: [["down", "net_rx", "s1"], ["up", "net_tx", "s2"]], digits: 0 },
-  { title: "Battery", unit: " V", series: [["battery", "battery_v", "s1"]], digits: 2, pad: 0.1 },
-  { title: "TPU busy", unit: "%", min: 0, max: 100, series: [["busy", "tpu_busy", "s1"]], digits: 0 },
-  { title: "Vision inference", unit: " ms", min: 0, series: [["inference", "inference_ms", "s1"]], digits: 1 },
+  { title: "Wi-Fi signal", unit: " dBm", series: [["signal", "wifi_dbm", "s1"]], digits: 0, pad: 3 },
   { title: "Microphone level", unit: " dBFS", min: -90, max: 0, digits: 0,
     series: [["level", "mic_db", "s1"], ["peak", "mic_peak_db", "s2"], ["speech threshold", "mic_threshold_db", "s3"]] },
-  { title: "Wi-Fi signal", unit: " dBm", series: [["signal", "wifi_dbm", "s1"]], digits: 0, pad: 3 },
-  { title: "I2C timeouts (Robot HAT)", unit: "", min: 0, series: [["timeouts", "i2c_errors", "s1"]], digits: 0, minMax: 5 },
 ];
 
 function disk(s, name) {
@@ -52,29 +54,40 @@ function disk(s, name) {
 
 // --- tiles: built once, then only their text and level change ---
 
-function tileSpecs(s) {
+// Tiles by topic, in the same order as the charts below: [group, [tiles]]
+function tileGroups(s) {
   const power = s.under_voltage == null ? "–" : s.under_voltage ? "under-voltage now" : "ok";
   return [
-    ["Power supply", power, s.under_voltage == null ? "" : s.under_voltage ? "bad" : "ok", s.throttled ? "CPU throttled" : null],
-    ["I2C timeouts", s.i2c_errors == null ? "–" : `${s.i2c_errors} / 30 s`, level(s.i2c_errors, 1, 1),
-     s.i2c_errors ? "Robot HAT not answering" : null],
-    ["Battery", fmt(s.battery_v, 2, " V"), level(s.battery_v, 7.0, 6.6, true), null],
-    ["CPU", fmt(s.cpu, 0, " %"), level(s.cpu, 70, 90), s.load == null ? null : `load ${s.load.toFixed(2)}`],
-    ["CPU temperature", fmt(s.cpu_temp, 1, " °C"), level(s.cpu_temp, 70, 80), s.cpu_mhz == null ? null : `${s.cpu_mhz} MHz`],
-    ["TPU temperature", fmt(s.tpu_temp, 1, " °C"), level(s.tpu_temp, 75, 85), null],
-    ["NVMe temperature", fmt(s.nvme_temp, 1, " °C"), level(s.nvme_temp, 65, 75), null],
-    ["TPU busy", fmt(s.tpu_busy, 0, " %"), level(s.tpu_busy, 80, 95),
-     s.inferences_hz == null ? null : `${fmt(s.inferences_hz, 0)} inferences/s`],
-    ["Memory", fmt(s.mem, 0, " %"), level(s.mem, 75, 90),
-     [amount(s, ["mem_used", "mem_total"]), s.swap_used ? `swap ${PC.size(s.swap_used)}` : ""].filter(Boolean).join(" · ") || null],
-    ["SD card", fmt(s.disk_sd, 0, " %"), level(s.disk_sd, 80, 95), disk(s, "sd")],
-    ["NVMe", s.disk_nvme == null ? "not mounted" : fmt(s.disk_nvme, 0, " %"),
-     s.disk_nvme == null ? "warn" : level(s.disk_nvme, 80, 95), disk(s, "nvme")],
-    ["Network", `↓ ${rate(s.net_rx)} ↑ ${rate(s.net_tx)}`, "", null],
-    ["Wi-Fi", fmt(s.wifi_dbm, 0, " dBm"), level(s.wifi_dbm, -70, -80, true), null],
-    microphoneTile(s),
-    ["Vision", s.vision_fps == null ? "offline" : `${fmt(s.vision_fps, 0)} fps`, s.vision_fps == null ? "warn" : "ok",
-     s.inference_ms == null ? null : `${s.inference_ms} ms per frame`],
+    ["Computer", [
+      ["CPU", fmt(s.cpu, 0, " %"), level(s.cpu, 70, 90), s.load == null ? null : `load ${s.load.toFixed(2)}`],
+      ["CPU temperature", fmt(s.cpu_temp, 1, " °C"), level(s.cpu_temp, 70, 80), s.cpu_mhz == null ? null : `${s.cpu_mhz} MHz`],
+      ["Memory", fmt(s.mem, 0, " %"), level(s.mem, 75, 90),
+       [amount(s, ["mem_used", "mem_total"]), s.swap_used ? `swap ${PC.size(s.swap_used)}` : ""].filter(Boolean).join(" · ") || null],
+    ]],
+    ["Power", [
+      ["Power supply", power, s.under_voltage == null ? "" : s.under_voltage ? "bad" : "ok", s.throttled ? "CPU throttled" : null],
+      ["Battery", fmt(s.battery_v, 2, " V"), level(s.battery_v, 7.0, 6.6, true), null],
+      ["I2C timeouts", s.i2c_errors == null ? "–" : `${s.i2c_errors} / 30 s`, level(s.i2c_errors, 1, 1),
+       s.i2c_errors ? "Robot HAT not answering" : null],
+    ]],
+    ["Vision and TPU", [
+      ["Vision", s.vision_fps == null ? "offline" : `${fmt(s.vision_fps, 0)} fps`, s.vision_fps == null ? "warn" : "ok",
+       s.inference_ms == null ? null : `${s.inference_ms} ms per frame`],
+      ["TPU busy", fmt(s.tpu_busy, 0, " %"), level(s.tpu_busy, 80, 95),
+       s.inferences_hz == null ? null : `${fmt(s.inferences_hz, 0)} inferences/s`],
+      ["TPU temperature", fmt(s.tpu_temp, 1, " °C"), level(s.tpu_temp, 75, 85), null],
+    ]],
+    ["Storage", [
+      ["SD card", fmt(s.disk_sd, 0, " %"), level(s.disk_sd, 80, 95), disk(s, "sd")],
+      ["NVMe", s.disk_nvme == null ? "not mounted" : fmt(s.disk_nvme, 0, " %"),
+       s.disk_nvme == null ? "warn" : level(s.disk_nvme, 80, 95), disk(s, "nvme")],
+      ["NVMe temperature", fmt(s.nvme_temp, 1, " °C"), level(s.nvme_temp, 65, 75), null],
+    ]],
+    ["Network", [
+      ["Wi-Fi", fmt(s.wifi_dbm, 0, " dBm"), level(s.wifi_dbm, -70, -80, true), null],
+      ["Traffic", `↓ ${rate(s.net_rx)} ↑ ${rate(s.net_tx)}`, "", null],
+    ]],
+    ["Audio", [microphoneTile(s)]],
   ];
 }
 
@@ -89,21 +102,33 @@ function microphoneTile(s) {
 
 const tiles = new Map();      // label -> {dot, text, detail}
 
+function renderTile(groupBox, [label, value, lvl, detail]) {
+  let t = tiles.get(label);
+  if (!t) {
+    t = { dot: PC.el("span", { class: "dot" }), text: document.createTextNode(""), detail: PC.el("div", { class: "detail" }) };
+    groupBox.append(PC.el("div", { class: "tile" }, PC.el("div", { class: "label" }, label),
+      PC.el("div", { class: "value" }, t.dot, t.text), t.detail));
+    tiles.set(label, t);
+  }
+  t.dot.className = "dot " + (lvl || "");
+  t.text.data = value;
+  t.detail.textContent = detail || "";
+  t.detail.classList.toggle("hidden", !detail);
+}
+
+const groupBoxes = new Map();   // group -> its .tiles element
+
 function renderNow(s) {
   if (!s) return;
   const box = document.getElementById("now");
-  for (const [label, value, lvl, detail] of tileSpecs(s)) {
-    let t = tiles.get(label);
-    if (!t) {
-      t = { dot: PC.el("span", { class: "dot" }), text: document.createTextNode(""), detail: PC.el("div", { class: "detail" }) };
-      box.append(PC.el("div", { class: "tile" }, PC.el("div", { class: "label" }, label),
-        PC.el("div", { class: "value" }, t.dot, t.text), t.detail));
-      tiles.set(label, t);
+  for (const [group, specs] of tileGroups(s)) {
+    let groupBox = groupBoxes.get(group);
+    if (!groupBox) {
+      groupBox = PC.el("div", { class: "tiles" });
+      box.append(PC.el("div", { class: "tile-group" }, PC.el("div", { class: "group-label" }, group), groupBox));
+      groupBoxes.set(group, groupBox);
     }
-    t.dot.className = "dot " + (lvl || "");
-    t.text.data = value;
-    t.detail.textContent = detail || "";
-    t.detail.classList.toggle("hidden", !detail);
+    for (const spec of specs) renderTile(groupBox, spec);
   }
   const alert = document.getElementById("power-alert");
   alert.classList.toggle("hidden", !s.under_voltage && !s.i2c_errors);
