@@ -156,6 +156,7 @@ class WebApp:
         r.add_get("/api/system/hardware", self.system_hardware)
         r.add_get("/api/system/journal", self.system_journal)
         r.add_post("/api/system/restart", self.system_restart)
+        r.add_post("/api/system/unit", self.system_unit)
         r.add_post("/api/system/power", self.system_power)
         r.add_static("/static/", STATIC)
         return app
@@ -764,6 +765,15 @@ class WebApp:
         unit = (await read_json(request)).get("unit")
         try:
             return web.json_response(await self.system.restart(unit))
+        except SystemActionError as e:
+            return json_error(400, str(e))
+
+    @requires_admin
+    async def system_unit(self, request):
+        """{"unit", "action": restart|start|stop}: the admin page's service buttons."""
+        body = await read_json(request)
+        try:
+            return web.json_response(await self.system.unit_action(body.get("unit"), body.get("action")))
         except SystemActionError as e:
             return json_error(400, str(e))
 

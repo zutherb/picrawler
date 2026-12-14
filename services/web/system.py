@@ -17,6 +17,18 @@ from .hardware import probe_local
 HARDWARE_CACHE_S = 15             # the camera list takes a second or two
 
 UNIT = re.compile(r"^picrawler-[a-z0-9_-]+(@[a-z0-9_-]+)?\.service$")
+ACTIONS = ("restart", "start", "stop")      # what the polkit rule allows the web user
+SELF_UNIT = "picrawler-web.service"         # stopping it would lock the admin out
+
+
+def check_action(unit, action, units):
+    if unit not in units:
+        raise SystemActionError("unit not allowed")
+    if action not in ACTIONS:
+        raise SystemActionError("action must be one of %s" % ", ".join(ACTIONS))
+    if action == "stop" and unit == SELF_UNIT:
+        raise SystemActionError("the web UI cannot stop itself")
+    return unit
 
 
 class SystemActionError(Exception):
@@ -73,11 +85,15 @@ class System:
                            "memory": int(memory) if memory.isdigit() else None})
         return result
 
-    async def restart(self, unit):
-        code, out = await _run("systemctl", "restart", self._check(unit), timeout=30)
+    async def unit_action(self, unit, action):
+        """systemctl restart/start/stop of an allowed unit (polkit rule, no sudo)."""
+        code, out = await _run("systemctl", action, check_action(unit, action, self.units), timeout=30)
         if code != 0:
-            raise SystemActionError(out.strip() or "restart failed")
+            raise SystemActionError(out.strip() or "%s failed" % action)
         return {"ok": True}
+
+    async def restart(self, unit):
+        return await self.unit_action(unit, "restart")
 
     async def journal(self, unit, lines=100):
         lines = max(10, min(int(lines), 500))
@@ -124,17 +140,29 @@ class FakeSystem:
     def __init__(self, units):
         self.units = list(units)
         self.restarted = []
+        self.actions = []
+        self.stopped = set()
         self.power_actions = []
 
     async def services(self):
-        return [{"unit": u, "active": "active", "sub": "running", "since": "fake",
+        return [{"unit": u, "active": "inactive", "sub": "dead", "since": "", "memory": None}
+                if u in self.stopped else
+                {"unit": u, "active": "active", "sub": "running", "since": "fake",
                  "memory": random.randint(20, 90) * 2 ** 20} for u in self.units]
 
-    async def restart(self, unit):
-        if unit not in self.units:
-            raise SystemActionError("unit not allowed")
-        self.restarted.append(unit)
+    async def unit_action(self, unit, action):
+        check_action(unit, action, self.units)
+        self.actions.append((action, unit))
+        if action == "restart":
+            self.restarted.append(unit)
+        if action == "stop":
+            self.stopped.add(unit)
+        else:
+            self.stopped.discard(unit)
         return {"ok": True}
+
+    async def restart(self, unit):
+        return await self.unit_action(unit, "restart")
 
     async def journal(self, unit, lines=100):
         if unit not in self.units:

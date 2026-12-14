@@ -292,6 +292,11 @@ if AioHTTPTestCase is not None:
             self.assertEqual((await self.post("/api/system/restart", {"unit": "picrawler-body.service"}, csrf)).status, 200)
             self.assertEqual((await self.post("/api/system/restart", {"unit": "ssh.service"}, csrf)).status, 400)
             self.assertEqual(self.system.restarted, ["picrawler-body.service"])
+            for action, status in (("stop", 200), ("start", 200), ("kill", 400)):
+                self.assertEqual((await self.post("/api/system/unit", {"unit": "picrawler-body.service",
+                                                                       "action": action}, csrf)).status, status, action)
+            self.assertEqual(self.system.actions[-2:], [("stop", "picrawler-body.service"),
+                                                        ("start", "picrawler-body.service")])
             data = await (await self.client.get("/api/bluetooth")).json()
             self.assertEqual(data["devices"][0]["name"], "SteelSeries Nimbus+")
             self.assertEqual((await self.post("/api/bluetooth/pair", {"mac": "not a mac"}, csrf)).status, 202)

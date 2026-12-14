@@ -166,7 +166,11 @@ function renderServices(services) {
       PC.el("td", { class: "muted" }, s.since),
       PC.el("td", { class: "row" },
         PC.el("button", { onclick: () => showJournal(s.unit) }, "Log"),
-        PC.el("button", { onclick: () => restart(s.unit) }, "Restart"))));
+        PC.el("button", { onclick: () => unitAction(s.unit, "restart") }, "Restart"),
+        s.active === "active" || s.active === "activating"
+          ? (s.unit === "picrawler-web.service" ? ""
+            : PC.el("button", { class: "danger", onclick: () => unitAction(s.unit, "stop") }, "Stop"))
+          : PC.el("button", { class: "primary", onclick: () => unitAction(s.unit, "start") }, "Start"))));
   }
 }
 
@@ -182,14 +186,15 @@ async function showJournal(unit) {
   }
 }
 
-async function restart(unit) {
-  if (!confirm(`Restart ${unit}?`)) return;
+// stopped units stay stopped (also across systemd's Restart=always) until started or the Pi reboots
+async function unitAction(unit, action) {
+  if (action !== "start" && !confirm(`${action[0].toUpperCase() + action.slice(1)} ${unit}?`)) return;
   try {
-    await PC.api("POST", "/api/system/restart", { unit });
-    PC.toast(`${unit} restarted`);
+    await PC.api("POST", "/api/system/unit", { unit, action });
+    PC.toast(`${unit}: ${action} done`);
     loadSystem();
   } catch (err) {
-    PC.toast("Restart failed: " + err.message, true);
+    PC.toast(`${action} failed: ${err.message}`, true);
   }
 }
 
