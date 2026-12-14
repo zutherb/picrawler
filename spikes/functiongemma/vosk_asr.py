@@ -38,7 +38,8 @@ def vocab(args):
         subprocess.run([sys.executable, os.path.join(HERE, "gen_data.py"), "--n", str(args.n),
                         "--llm", os.path.join(HERE, "data", "llm_phrases.jsonl"), "--out", data], check=True,
                        stdout=subprocess.DEVNULL)
-        words = set(WAKE_WORDS)
+        # questions the keyword brain answers that the training phrases lack
+        words = set(WAKE_WORDS) | {"uhrzeit"}
         with open(data, encoding="utf-8") as fh:
             for line in fh:
                 for m in json.loads(line)["messages"]:

@@ -145,6 +145,21 @@ class KeywordBrainTest(unittest.TestCase):
             self.brain.ask(text)
             self.assertEqual(self.body.actions(), [expected], text)
 
+    def test_time_date_and_weather_without_a_model(self):
+        import datetime
+        now = datetime.datetime(2026, 12, 14, 9, 5)
+        brain = KeywordBrain(build_tools(self.world, now=lambda: now))
+        self.assertEqual(brain.ask("wie spät ist"), "Es ist 9 Uhr 5.")
+        self.assertEqual(brain.ask("wie viel Uhr ist es"), "Es ist 9 Uhr 5.")
+        self.assertEqual(brain.ask("welcher Tag ist heute"), "Heute ist Montag, der 14. Dezember 2026.")
+        # no place configured: the fixed reply, no network
+        self.assertIn("Ort", brain.ask("wie wird das Wetter morgen"))
+        english = KeywordBrain(build_tools(self.world, now=lambda: now), language="en")
+        self.assertEqual(english.ask("what time is it"), "It's 9:05 a.m.")
+        # greetings are no weather question; movement still works
+        self.assertEqual(brain.ask("guten Morgen"), "Das habe ich nicht verstanden.")
+        self.assertEqual(brain.ask("geh vorwärts"), "Okay.")
+
     def test_calibrate_starts_the_mission(self):
         from services.agent.brains import MISSION_PATTERNS
         names = [tool for pattern, tool in MISSION_PATTERNS if pattern.search("kalibrier dich bitte")]

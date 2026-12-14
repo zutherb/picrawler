@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.request
 
+from .info import spoken as info_spoken
 from .missions import LABELS_DE, spoken_label, spoken_texts, texts
 from .tools import ALL_SCHEMAS, label_of, schemas_for
 
@@ -249,6 +250,15 @@ PATTERNS = [
     (r"\b(abstand|entfernung|distance)\b", "distance", {}),
 ]
 SEARCH = re.compile(r"\b(?:such|find|search)\w*\s+(?:die|den|das|eine?n?|the|a)?\s*(\w+)", re.I)
+# Questions the keyword brain answers itself: a Pi 4 runs no model, and the
+# spoken reply comes from info.spoken()'s tables anyway (tool name, kwargs)
+INFO_PATTERNS = [
+    (re.compile(r"\b(wie spät|wie viel uhr|wieviel uhr|uhrzeit|what time)\b", re.I), "current_time", {"what": "time"}),
+    (re.compile(r"\b(welcher tag|welches datum|datum|der wievielte|den wievielten|what day|the date)\b", re.I),
+     "current_time", {"what": "date"}),
+    (re.compile(r"\b(wetter|weather|regnet|regnen|rain)\b", re.I), "weather", {}),
+]
+TOMORROW = re.compile(r"\b(morgen|tomorrow)\b", re.I)
 # Missions (with a MissionRunner): checked before any model runs, see Agent.think
 MISSION_PATTERNS = [
     (re.compile(r"\b(schau dich um|sieh dich um|guck dich um|umschauen|umsehen|look around)\b", re.I),
@@ -396,8 +406,21 @@ class KeywordBrain:
             return spoken[tool + "_started"] % {"label": spoken_label(label, self.language) if label else ""}
         return result
 
+    def info(self, text):
+        """Spoken answer to a time, date or weather question, else None."""
+        for pattern, tool, kwargs in INFO_PATTERNS:
+            if pattern.search(text) and tool in self._tools:
+                if tool == "weather":
+                    kwargs = {"day": "tomorrow" if TOMORROW.search(text) else "today"}
+                result = self._tools[tool](**kwargs)
+                return info_spoken(result, self.language) or str(result)
+        return None
+
     def ask(self, text, context=""):
         lowered = text.lower()
+        answer = self.info(lowered)
+        if answer is not None:
+            return answer
         m = SEARCH.search(lowered)
         if m:
             word = m.group(1)
