@@ -1,0 +1,1790 @@
+{
+ "detector": "vosk",
+ "oww": null,
+ "threshold": 0.5,
+ "noise": null,
+ "snr": null,
+ "summary": {
+  "mac confusable": "woke in 13/24 takes",
+  "mac negative": "0 false wakes in 4.5 min (0.0 per hour)",
+  "mac positive": "woke in 50/50 takes",
+  "pi confusable": "woke in 5/24 takes",
+  "pi negative": "0 false wakes in 5.0 min (0.0 per hour)",
+  "pi positive": "woke in 26/50 takes"
+ },
+ "rows": [
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter komm her",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/000-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "schau runter komm her"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter komm her",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/000-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter komm her"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/001-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/001-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/002-positive.wav",
+   "wakes": 0,
+   "heard": []
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/002-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/003-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "mal fünf"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/003-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/004-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/004-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Kopfhörer",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/005-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "vor fünf"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Kopfhörer",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/005-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "aufhören"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Rohbau",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/006-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "wo auf"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Rohbau",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/006-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Roberta",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/007-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "vorwärts"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Roberta",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/007-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/008-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "vor runter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/008-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/009-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/009-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/010-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/010-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Brot holen",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/011-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Brot holen",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/011-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "brot hol"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter geh zurück",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/012-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter zurück"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter geh zurück",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/012-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter geh zurück"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Arbeiter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/013-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "ab"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Arbeiter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/013-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "papa"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Arbeiter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/014-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "ab"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Arbeiter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/014-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "ab weiter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/015-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "wo runter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/015-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/016-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "vogel"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/016-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Moderator",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/017-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "runde"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Moderator",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/017-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "wo der roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/018-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "schau runter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/018-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Roberta",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/019-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Roberta",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/019-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Rohbau",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/020-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "wo schau"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Rohbau",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/020-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/021-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/021-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/022-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "vorwärts"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/022-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Robbe",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/023-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "krabbel"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Robbe",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/023-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/024-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "unten"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/024-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Protokoll",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/025-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "wo toll"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Protokoll",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/025-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "brot okay"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/026-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "kurve"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/026-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter wie viel ist sieben mal acht",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/027-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter wie viel ist sieben mal acht",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/027-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter wie viel ist sieben mal acht"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Rotor",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/028-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "wo du"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Rotor",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/028-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/029-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/029-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/030-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/030-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/031-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/031-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/032-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "vorwärts"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/032-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter dreh dich nach links",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/033-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "vorwärts"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter dreh dich nach links",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/033-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter dreh dich nach links"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/034-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "aufhören"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/034-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter wie viel ist sieben mal acht",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/035-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "vogel rüber in nach"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter wie viel ist sieben mal acht",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/035-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter wie viel ist die mal nach"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Rotor",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/036-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "wohnung"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Rotor",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/036-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter winke",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/037-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter winke"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter winke",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/037-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter winke"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter steh auf",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/038-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "vorwärts"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter steh auf",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/038-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter steh auf"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter setz dich",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/039-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter würdest"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter setz dich",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/039-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter setz dich"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Moderator",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/040-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "wo du wo"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Moderator",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/040-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "motor retour"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/041-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "vor unten"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/041-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter komm her",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/042-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "nach"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter komm her",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/042-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter komm her"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter folge mir",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/043-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter folge mir",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/043-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter folge mir"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/044-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/044-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Robert",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/045-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Robert",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/045-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "bad"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter dreh dich nach links",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/046-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "kurve"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter dreh dich nach links",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/046-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter dreh dich nach links"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter geh zurück",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/047-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "kurve"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter geh zurück",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/047-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter geh zurück"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter schau nach oben",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/048-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter raum oben"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter schau nach oben",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/048-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter schau nach oben"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Robotik",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/049-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Robotik",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/049-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Robotik",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/050-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "boden"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Robotik",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/050-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter weg"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter wie spät ist es",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/051-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "fünf linken"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter wie spät ist es",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/051-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter wie spät ist es"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter setz dich",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/052-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter setz dich",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/052-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter setz dich"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/053-positive.wav",
+   "wakes": 0,
+   "heard": []
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/053-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/054-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "runden"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/054-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter folge mir",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/055-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "heute"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter folge mir",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/055-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter folgen"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Rote Beete",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/056-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "wo du bügel"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Rote Beete",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/056-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter bitte"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter geh zurück",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/057-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter und"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter geh zurück",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/057-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter geh zurück"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/058-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/058-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/059-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/059-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Opa",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/060-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "sofa"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Opa",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/060-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "opa"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/061-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/061-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Roberto",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/062-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "hör flur"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Roberto",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/062-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter du"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter dreh dich nach links",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/063-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter dreh dich nach links",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/063-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter dreh dich nach links"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Oberteil",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/064-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "überall"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Oberteil",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/064-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Robbe",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/065-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "vogel"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Robbe",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/065-confusable.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/066-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/066-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter geh zurück",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/067-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter wie zurück"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter geh zurück",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/067-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter geh zurück"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/068-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/068-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/069-positive.wav",
+   "wakes": 0,
+   "heard": [
+    "kurve"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/069-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Motor",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/070-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "uhr"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Motor",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/070-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "motor"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "confusable",
+   "text": "Kopfhörer",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/071-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "büro"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "confusable",
+   "text": "Kopfhörer",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/071-confusable.wav",
+   "wakes": 0,
+   "heard": [
+    "komm hör"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/072-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/072-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "positive",
+   "text": "Roboter winke",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/073-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter winke"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "positive",
+   "text": "Roboter winke",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/073-positive.wav",
+   "wakes": 1,
+   "heard": [
+    "roboter winke"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "negative",
+   "text": "",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/074-negative.wav",
+   "wakes": 0,
+   "heard": []
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "negative",
+   "text": "",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/074-negative.wav",
+   "wakes": 0,
+   "heard": [
+    "du lauf lassen könnte bei mein meinen vogel sag guten geh eine mal mein raum heißt",
+    "ist da grüß die tür auf mir brille gibt es schon hundertelf so von vier",
+    "den ist dein raus rechten hol mein sagen wie groß hallo also jahr roboter",
+    "du zurück laufen",
+    "bitte drehe sind diesem deine nicht so haben und sieh machen geh bitte winke",
+    "dich räume dazu mal alles durch was kann so unseren geht s wo der weg licht was kannst",
+    "das ganze und vier wo dir das bestell aus im ganzen raus mach dir gut kennen vier",
+    "wird es heute also kennst wir an sein so zwei so rechts",
+    "nach diesen biege bist dann",
+    "schau ob dich so eins ein such mal los was mit wird dich machen kann und wofür sich nicht erst",
+    "wo erzähl uns im linken dreh dich erst drei marschier also wir licht ist",
+    "wie heißt dir eins mach das mal links ab ob wo ist die an vor dir eigentlich kennen weit",
+    "also weißt mir tritt das vor alle brauch auf mal über putz stehen spring dich wieder"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "negative",
+   "text": "",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/075-negative.wav",
+   "wakes": 0,
+   "heard": [
+    "runde"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "negative",
+   "text": "",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/075-negative.wav",
+   "wakes": 0,
+   "heard": [
+    "die ganze dann essen dem diesem würdest und ähm roboter du dich viel wisch die ganze sagen die",
+    "dich sind die betten regnet im ab geh um einen gruß und lauf wie dann ab die tasse weit sofa",
+    "so groß füttere die auf an wo den boden dann mit dir würdest keine schritte",
+    "draußen",
+    "und uns und jetzt heißt uns einen mach das dieser ab lern einen diesen einen sagen aus dem ball her",
+    "muskeln um wird das heißt ab nicht das das mal neun suchen dazu lern das weißt danach also nicht mehr",
+    "woher spät muskeln machen für sich und essen bisschen auf nach uns und jetzt mach",
+    "also geh mal schau sag du vier viel seite na mein schau was ist ganze mal ganz kurz",
+    "an links ähm jetzt das normalerweise",
+    "sag das schwenk vier fünfunddreißig bad",
+    "drei die fünfunddreißig name mir wisch für fünfunddreißig mir sagen paar mit also fünfunddreißig",
+    "haben wir bitte also zeig mir den das bad rechne du nenn den das ganze wo steckt und die sofa drei",
+    "wie heißt das büro oben drei mir karte von diesem fünfunddreißig laptop"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "negative",
+   "text": "",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/076-negative.wav",
+   "wakes": 0,
+   "heard": []
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "negative",
+   "text": "",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/076-negative.wav",
+   "wakes": 0,
+   "heard": []
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "negative",
+   "text": "",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/077-negative.wav",
+   "wakes": 0,
+   "heard": []
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "negative",
+   "text": "",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/077-negative.wav",
+   "wakes": 0,
+   "heard": [
+    "weg und das ist jetzt bad tisch die retour fahr so warum ist den schau dir den ganzen",
+    "marschieren dann uns und jetzt fahr so einen das komm her wende dich mal ball laufen ins weit seite guck mal nach links",
+    "jetzt das ist runde wieder die du jetzt sport mit hundertachtundzwanzig weit becher",
+    "den ball der brille krabble ähm los gleich zeitung drei und könnte der von rüber raus",
+    "du also fang wir mal genug da an",
+    "trag die beine paar liegestützen und zwei",
+    "das spazier licht an find mir neunhundertachtzig was da ein paar sieht das ich haus ein mal raus",
+    "und dann schau mir was was jetzt umsehen du komm weg dann vor schau dich um also dieser frei kann ich katze",
+    "mal zu unsere wohnung stell und rechts bitte komm wir mal unserem fahr so",
+    "du bist gerade im hobbyraum was an diesem tag passt jedes zimmer hat ähm",
+    "und ähm schwenk schon an lern das um die nach mag dich decke ab links mach das uns und jetzt eins mach die",
+    "dann vor und das tanz ähm das ist der für eins mach das ball spül was schon"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "pi",
+   "kind": "negative",
+   "text": "",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/pi/078-negative.wav",
+   "wakes": 0,
+   "heard": [
+    "auf"
+   ]
+  },
+  {
+   "session": "20261214-045839",
+   "mic": "mac",
+   "kind": "negative",
+   "text": "",
+   "wav": "spikes/functiongemma/work/wake/20261214-045839/mac/078-negative.wav",
+   "wakes": 0,
+   "heard": [
+    "du person so mag dich im ganzen viel da raus gehen um komm hat um eins mach dem an zweihundert",
+    "wo ist es eigentlich danach mir sich nicht seite",
+    "mach mir was anschließend zwei esszimmer so bist tisch ab",
+    "bisschen sport hast musst mir drehen und zwei sollst ein richte schritte boden über den",
+    "also dreh hinten bist lustig gemacht jetzt schau mir mal was beine wo der leg die was macht",
+    "links das okay nach rechts wie wird das uns und jetzt und rechts geht sofort los komm die betten",
+    "und links sehen wir halt über den links und dann mach das nach vorn vier keine witz",
+    "rechts was jetzt also roboter das genug gleich mal ist du paar stell schau geh dann schritte",
+    "der hab kannst würdest du tapp so das könntest lied im bad von sonne lern",
+    "und jetzt geh nach auf alle drei fahr ab geht gib mir bitte den folge dem teddy",
+    "dann würdest laptop trag dich und rechts bad dich etwas würdest regen",
+    "und links wasch",
+    "wenig ähm nicht um das wir links komm keine an vorne wer rechts eins"
+   ]
+  }
+ ]
+}
