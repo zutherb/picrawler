@@ -1,0 +1,89 @@
+# Everyday English that is not a command for the robot: training negatives.
+Turn left at the bakery and you will see the shop.
+My sister sits on the right, my brother on the left.
+I came back late last night.
+We still have to send the parcel back.
+The weather was awful on holiday.
+They said it would rain, but who cares.
+I have been looking for my keys all morning.
+Have you seen my glasses anywhere?
+The neighbour's dog is barking again.
+The cat is asleep on the sofa.
+When is the delivery supposed to come?
+I'm going to the bakery later.
+Could you pass me the butter?
+The kids are dancing in the living room.
+We danced all night yesterday.
+He waved goodbye from the train.
+I have to get up early tomorrow.
+Put the kettle on for tea.
+That chair is a bit wobbly.
+Put the bottle in the fridge.
+The cup fell off the table.
+We should clean the bathroom again.
+The kitchen smells of cake.
+The light in the hallway is broken.
+This computer is driving me crazy.
+The car has to go to the garage.
+How was your day?
+I don't feel like cooking tonight.
+Who ate the last yoghurt?
+The game starts at eight.
+Don't worry, it will be fine.
+The train was late again.
+There are roadworks up ahead at the corner.
+The roses are blooming in the back garden.
+The clock in the living room is slow.
+Grandma called, she is coming on Sunday.
+I have read that book twice.
+I think the film is pretty boring.
+The plant needs more water.
+Hold the ladder for me, please.
+The TV is far too loud.
+I'm going to take a quick shower.
+Look what the postman brought.
+Look how nice the sunset is.
+Let's go hiking at the weekend.
+My phone battery is dead.
+The washing machine is done.
+I don't know if that will work.
+Are you coming to the cinema tonight?
+The robot is really cute.
+The robot walks a bit wobbly.
+My robot got new legs.
+I think the robot's battery is flat.
+I walked ten thousand steps today.
+He sits in front of the computer all day.
+Dinner is on the table.
+I still have homework to do.
+The coffee has gone cold.
+The window is still open.
+Put a jacket on, it's cold outside.
+I have been waiting for half an hour.
+Where did I put my wallet?
+The ball is in the garden under the bush.
+The baby is finally asleep.
+Can you turn the music down a bit?
+The printer is not working again.
+Stop complaining.
+Well done, that was great.
+I don't understand the instructions.
+The meeting moved to Thursday.
+The heating is not getting warm.
+I have a headache.
+The cake is in the oven.
+Maths was really hard today.
+It is supposed to snow tomorrow.
+He reversed straight out of the driveway.
+The dog sits nicely by the door.
+The cat hid under the bed.
+Get home safe.
+Sleep well.
+Good morning everyone.
+Bye, see you tomorrow.
+Yes, exactly.
+No, it was different.
+No idea.
+Oh, I see.
+Really?
+I'll be right there.

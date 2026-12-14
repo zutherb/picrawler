@@ -12,8 +12,11 @@ Brains in order of preference, from agent.toml:
   [claude]         Claude via the Anthropic API (needs internet and a key)
   [remote]         OpenAI-compatible server in the LAN (optional, e.g. a Mac)
   [litert]         Gemma 4 E2B on the Pi via LiteRT-LM
-  keyword parser, always last
---fake uses only the keyword parser.
+  keyword parser, always last; without a FunctionGemma for the language it is
+                   the intent classifier (intent.py) in front of the keyword rules
+  [intent]         model (default: services/agent/intent.npz, "" = keyword rules only),
+                   threshold (default 0.6)
+--fake uses only the keyword parser (with the intent classifier).
 
 [agent] language is the preset; languages lists what the web UI may switch
 to (retained config/language). Shared brains stay loaded, the FunctionGemma
@@ -31,6 +34,7 @@ from services.common.mqtt import make_bus
 from .agent import Agent
 from .brains import BrainUnavailable, ClaudeBrain, KeywordBrain, LiteRtBrain, OpenAiBrain
 from .functiongemma import FunctionGemmaBrain
+from .intent import DEFAULT_MODEL, IntentBrain
 from .missions import MissionRunner
 from .info import GEOIP_URL, Weather
 from .tools import build_tools
@@ -69,6 +73,21 @@ def command_brain(cfg, tools, language):
     except BrainUnavailable as e:
         print("agent: FunctionGemma (%s) not available: %s" % (language, e))
         return None
+
+
+def keyword_brain(cfg, tools, language, command=None):
+    """The last brain: keyword rules, with the intent classifier in front when
+    no FunctionGemma serves the language (a Pi 4: LiteRT-LM needs AES)."""
+    intent = cfg.get("intent", {})
+    model = intent.get("model", DEFAULT_MODEL)
+    if command is None and model:
+        try:
+            brain = IntentBrain(tools, model, language, threshold=intent.get("threshold", 0.6))
+            print("agent: intent classifier %s (%s)" % (model, language))
+            return brain
+        except (OSError, ImportError, ValueError, KeyError) as e:
+            print("agent: intent classifier not available, keyword rules only: %s" % e)
+    return KeywordBrain(tools, language)
 
 
 def shared_brains(cfg, tools, fake):
@@ -112,7 +131,7 @@ class Languages:
     def __call__(self, language):
         if language not in self._built:
             command = None if self.fake else command_brain(self.cfg, self.tools, language)
-            keywords = KeywordBrain(self.tools, language)
+            keywords = keyword_brain(self.cfg, self.tools, language, command)
             self._built[language] = ([command] if command else []) + self.shared + [keywords]
         brains = self._built[language]
         return list(brains), brains[-1].mission

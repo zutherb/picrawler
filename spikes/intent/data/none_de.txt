@@ -1,0 +1,112 @@
+# Everyday German that is not a command for the robot: training negatives for
+# the "none" class. Many lines use command words in another sense. Written
+# for this file; spikes/functiongemma/data/chatter_de.txt stays a test set.
+Links vom Eingang ist der Parkplatz.
+Rechts sitzt meine Schwester, links mein Bruder.
+Ich bin gestern spät zurückgekommen.
+Wir müssen den Brief noch zurückschicken.
+Das Wetter war im Urlaub leider schlecht.
+Im Radio haben sie Regen angesagt, aber egal.
+Ich suche schon die ganze Zeit meinen Schlüssel.
+Hast du meine Brille irgendwo gesehen?
+Der Hund vom Nachbarn bellt schon wieder.
+Die Katze schläft auf dem Sofa.
+Wann kommt eigentlich der Paketbote?
+Ich gehe nachher noch zum Bäcker.
+Kannst du mir die Butter reichen?
+Die Kinder tanzen im Wohnzimmer zur Musik.
+Gestern haben wir lange getanzt.
+Er hat mir zum Abschied gewinkt.
+Ich muss morgen früh aufstehen.
+Setz das Wasser für den Tee auf.
+Der Stuhl wackelt ein bisschen.
+Stell die Flasche in den Kühlschrank.
+Die Tasse ist runtergefallen.
+Wir sollten das Bad mal wieder putzen.
+In der Küche riecht es nach Kuchen.
+Das Licht im Flur ist kaputt.
+Ich drehe gleich durch mit dem Computer.
+Das Auto muss in die Werkstatt.
+Wie war dein Tag heute?
+Ich habe heute keine Lust zu kochen.
+Wer hat den letzten Joghurt gegessen?
+Das Spiel fängt um acht an.
+Mach dir keine Sorgen, das wird schon.
+Der Zug hatte wieder Verspätung.
+Vorne an der Ecke ist eine Baustelle.
+Hinten im Garten blühen die Rosen.
+Die Uhr im Wohnzimmer geht nach.
+Ich habe vergessen, wie spät der Arzttermin ist.
+Oma hat angerufen, sie kommt am Sonntag.
+Das Buch habe ich schon zweimal gelesen.
+Ich finde den Film ziemlich langweilig.
+Die Pflanze braucht mehr Wasser.
+Halt die Leiter mal fest, bitte.
+Der Fernseher ist viel zu laut.
+Ich gehe schnell duschen.
+Wir drehen eine Runde mit dem Fahrrad.
+Schau mal, was der Postbote gebracht hat.
+Lass uns am Wochenende wandern gehen.
+Mein Handy hat keinen Akku mehr.
+Die Waschmaschine ist fertig.
+Ich weiß nicht, ob das klappt.
+Kommst du heute Abend mit ins Kino?
+Der Roboter ist echt süß.
+Der Roboter läuft ziemlich wackelig.
+Mein Roboter hat neue Beine bekommen.
+Das ist doch der Roboter von Bernd.
+Ich glaube, der Akku vom Roboter ist leer.
+Wir haben schon zwei Schritte geschafft.
+Nach drei Schritten war ich außer Atem.
+Ich bin heute zehntausend Schritte gelaufen.
+Er sitzt den ganzen Tag vor dem Computer.
+Die Party war ein voller Erfolg.
+Das Essen steht auf dem Tisch.
+Ich muss noch Hausaufgaben machen.
+Wer räumt heute die Spülmaschine aus?
+Erzähl mal, wie war die Schule?
+Der Kaffee ist schon kalt.
+Das Fenster steht noch offen.
+Zieh dir eine Jacke an, es ist kalt draußen.
+Ich warte schon seit einer halben Stunde.
+Die Nachbarn feiern heute Abend.
+Wo habe ich nur mein Portemonnaie hingelegt?
+Der Ball liegt im Garten unter dem Busch.
+Das Baby schläft endlich.
+Wir haben morgen keine Zeit.
+Mama fragt, ob wir zum Essen kommen.
+Kannst du die Musik etwas leiser machen?
+Der Drucker druckt schon wieder nicht.
+Hör auf zu meckern.
+Das hast du gut gemacht.
+Ich verstehe die Anleitung nicht.
+Der Termin ist auf Donnerstag verschoben.
+Wir fahren im Sommer an die Ostsee.
+Die Heizung wird nicht warm.
+Ich habe Kopfschmerzen.
+Der Kuchen ist im Ofen.
+Rechne lieber nochmal nach, ob das Geld reicht.
+Mathe war heute echt schwer.
+Zwei plus zwei kann doch jeder.
+Morgen soll es schneien.
+Das ist links und rechts total verbogen.
+Er ist einfach rückwärts aus der Einfahrt gefahren.
+Vorwärts kommen wir hier heute nicht mehr.
+Der Hund sitzt brav vor der Tür.
+Die Katze hat sich unter dem Bett versteckt.
+Ich such mir gleich was Gemütliches zum Anziehen.
+Komm gut nach Hause.
+Bleib gesund.
+Schlaf gut.
+Guten Morgen zusammen.
+Tschüss, bis morgen.
+Ja genau, das meine ich.
+Nein, das war anders.
+Keine Ahnung.
+Ach so, verstehe.
+Na gut, dann eben nicht.
+Das stimmt nicht.
+Wirklich?
+Echt jetzt?
+Ich komme gleich.
+Moment, ich bin gleich da.
