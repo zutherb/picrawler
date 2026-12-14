@@ -42,33 +42,59 @@ def parse_meminfo(text):
     return {"total": total, "used": total - available, "percent": round(100 * (total - available) / total, 1)}
 
 
-def parse_cpu_times(text):
-    """First line of /proc/stat -> (idle, total) jiffies."""
-    fields = text.splitlines()[0].split()
-    if fields[0] != "cpu":
-        raise ValueError("unexpected /proc/stat format")
+def _idle_total(fields):
     values = [int(v) for v in fields[1:]]
     idle = values[3] + (values[4] if len(values) > 4 else 0)   # idle + iowait
     return idle, sum(values[:8])                                # without guest time (already in user)
 
 
+def parse_cpu_times(text):
+    """First line of /proc/stat -> (idle, total) jiffies."""
+    fields = text.splitlines()[0].split()
+    if fields[0] != "cpu":
+        raise ValueError("unexpected /proc/stat format")
+    return _idle_total(fields)
+
+
+def parse_core_times(text):
+    """The cpuN lines of /proc/stat -> {N: (idle, total)} jiffies."""
+    cores = {}
+    for line in text.splitlines()[1:]:
+        fields = line.split()
+        if fields and fields[0].startswith("cpu") and fields[0][3:].isdigit() and len(fields) > 4:
+            cores[int(fields[0][3:])] = _idle_total(fields)
+    return cores
+
+
+def _percent(now, last):
+    if last is None or now[1] == last[1]:
+        return None
+    return round(100 * (1 - (now[0] - last[0]) / (now[1] - last[1])), 1)
+
+
 class CpuSampler:
-    """CPU usage in percent since the previous call."""
+    """CPU usage in percent since the previous call; per core in `cores`
+    ({N: percent or None}, from the same read)."""
 
     def __init__(self, stat_path="/proc/stat"):
         self.stat_path = stat_path
         self._last = None
+        self._last_cores = {}
+        self.cores = {}
 
     def sample(self):
         try:
             with open(self.stat_path) as f:
-                idle, total = parse_cpu_times(f.read())
+                text = f.read()
+            now = parse_cpu_times(text)
+            cores = parse_core_times(text)
         except (OSError, ValueError, IndexError):
+            self.cores = {}
             return None
-        last, self._last = self._last, (idle, total)
-        if last is None or total == last[1]:
-            return None
-        return round(100 * (1 - (idle - last[0]) / (total - last[1])), 1)
+        last, self._last = self._last, now
+        self.cores = {n: _percent(t, self._last_cores.get(n)) for n, t in sorted(cores.items())}
+        self._last_cores = cores
+        return _percent(now, last)
 
 
 def read_metrics(cpu, root="/"):

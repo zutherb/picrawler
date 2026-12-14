@@ -35,12 +35,14 @@
   --series-1: #257de0;
   --series-2: #f47230;
   --series-3: #00b894;
+  --series-4: #8a5cd0;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --series-1: #338ced;
     --series-2: #e76624;
     --series-3: #00a888;
+    --series-4: #a07ce6;
     --bg: #14161D;
     --panel: #1C1F28;
     --text: #F4F1EA;
@@ -61,6 +63,7 @@
   --series-1: #338ced;
   --series-2: #e76624;
   --series-3: #00a888;
+  --series-4: #a07ce6;
   --bg: #14161D;
   --panel: #1C1F28;
   --text: #F4F1EA;
@@ -536,6 +539,7 @@ kbd { font-family: var(--font-mono); font-size: 0.75em; padding: 1px 5px; border
 .swatch.s1 { background: var(--series-1); }
 .swatch.s2 { background: var(--series-2); }
 .swatch.s3 { background: var(--series-3); }
+.swatch.s4 { background: var(--series-4); }
 .chart-plot { position: relative; }
 .chart-svg { display: block; margin-top: 6px; overflow: visible; }
 .chart-svg .grid { stroke: var(--border); stroke-width: 1; }
@@ -544,12 +548,14 @@ kbd { font-family: var(--font-mono); font-size: 0.75em; padding: 1px 5px; border
 .chart-svg .line.s1 { stroke: var(--series-1); }
 .chart-svg .line.s2 { stroke: var(--series-2); }
 .chart-svg .line.s3 { stroke: var(--series-3); }
+.chart-svg .line.s4 { stroke: var(--series-4); }
 .chart-svg .band-bad { fill: color-mix(in srgb, var(--bad) 18%, transparent); }
 .chart-svg .crosshair { stroke: var(--border-strong); stroke-width: 1; }
 .chart-svg .dot-mark { stroke: var(--panel); stroke-width: 2; }
 .chart-svg .dot-mark.s1 { fill: var(--series-1); }
 .chart-svg .dot-mark.s2 { fill: var(--series-2); }
 .chart-svg .dot-mark.s3 { fill: var(--series-3); }
+.chart-svg .dot-mark.s4 { fill: var(--series-4); }
 .chart-svg .hit { fill: transparent; cursor: crosshair; }
 .chart-svg .hidden { display: none; }
 .chart-tip { position: absolute; top: 6px; min-width: 120px; padding: 6px 9px; border-radius: 8px; pointer-events: none;

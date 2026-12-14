@@ -463,6 +463,23 @@ class MetricsTest(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
+    def test_cpu_sampler_per_core(self):
+        import os
+        import tempfile
+        from services.common.metrics import CpuSampler
+        with tempfile.NamedTemporaryFile("w", delete=False) as f:
+            f.write("cpu  200 0 0 800 0 0 0 0 0 0\ncpu0 100 0 0 400 0 0 0 0\ncpu1 100 0 0 400 0 0 0 0\nintr 1 2\n")
+        try:
+            sampler = CpuSampler(f.name)
+            sampler.sample()
+            self.assertEqual(sampler.cores, {0: None, 1: None})
+            with open(f.name, "w") as g:              # core 0 fully busy, core 1 idle
+                g.write("cpu  300 0 0 900 0 0 0 0 0 0\ncpu0 200 0 0 400 0 0 0 0\ncpu1 100 0 0 500 0 0 0 0\n")
+            self.assertEqual(sampler.sample(), 50.0)
+            self.assertEqual(sampler.cores, {0: 100.0, 1: 0.0})
+        finally:
+            os.unlink(f.name)
+
 
 class MonitorTest(unittest.TestCase):
 

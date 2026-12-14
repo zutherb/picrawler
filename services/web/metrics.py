@@ -124,6 +124,8 @@ class Sampler:
 
     async def sample(self):
         s = {"ts": time.time(), "cpu": self.cpu.sample()}
+        for n, percent in self.cpu.cores.items():         # cpu_core0 .. cpu_core3 on a Pi
+            s["cpu_core%d" % n] = percent
         text = read_text("/proc/loadavg")
         try:
             s["load"] = float(text.split()[0])
@@ -232,7 +234,9 @@ class FakeSampler:
         import math
         r, self.t = self.random, self.t + 1
         wave = math.sin(self.t / 12)
-        return {"ts": time.time(), "cpu": round(25 + 15 * wave + r.random() * 10, 1), "load": round(1.2 + wave, 2),
+        cores = {"cpu_core%d" % n: round(min(100, max(0, 25 + 15 * wave + (30 if n == self.t // 20 % 4 else 0)
+                                                     + r.random() * 10 - 5)), 1) for n in range(4)}
+        return {**cores, "ts": time.time(), "cpu": round(25 + 15 * wave + r.random() * 10, 1), "load": round(1.2 + wave, 2),
                 "mem": round(41 + r.random(), 1), "mem_used": int(3.3 * 2 ** 30), "mem_total": 8 * 2 ** 30, "swap_used": 0,
                 "cpu_temp": round(55 + 6 * wave, 1), "cpu_mhz": 2400 if wave > -0.5 else 1500,
                 "tpu_temp": round(58 + 3 * wave, 1),

@@ -26,6 +26,9 @@ const level = (v, warn, bad, lowIsBad = false) => {
 // series: [label, key, css class, optional [used key, total key] for the GB beside the %]
 const CHARTS = [
   { title: "CPU usage", unit: "%", min: 0, max: 100, series: [["CPU", "cpu", "s1"]], digits: 0 },
+  // one busy core (a single-threaded service) hides in the average above
+  { title: "CPU per core", unit: "%", min: 0, max: 100, digits: 0,
+    series: [["core 0", "cpu_core0", "s1"], ["core 1", "cpu_core1", "s2"], ["core 2", "cpu_core2", "s3"], ["core 3", "cpu_core3", "s4"]] },
   { title: "Temperature", unit: "°C", min: 30, series: [["CPU", "cpu_temp", "s1"], ["TPU", "tpu_temp", "s2"], ["NVMe", "nvme_temp", "s3"]],
     digits: 1 },
   { title: "Memory used", unit: "%", min: 0, max: 100, series: [["RAM", "mem", "s1", ["mem_used", "mem_total"]]], digits: 0 },
