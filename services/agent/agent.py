@@ -5,6 +5,10 @@
   listening window: the next utterance within listen_s is the command
   ("Krabbler." ... "dreh dich nach links"). agent/status says "listening"
   meanwhile, so the display can show it.
+- The speech sensor's own wake-word detector (sensor/speech/wake) opens
+  that window at once, while the word is still being said; the utterance
+  it was in arrives with "wake": true and counts as addressed to the
+  robot even if the recognizer misspelt the wake word ("Rotor, komm her").
 - "Stopp"/"halt" is handled at once, without the model, and also cancels
   queued requests.
 - One request at a time on a worker thread. While busy, agent/status says
@@ -98,27 +102,39 @@ class Agent:
         self.world.on_message(suffix, payload, retain)
         if retain or not isinstance(payload, dict):
             return
+        if suffix == "sensor/speech/wake":
+            if self.require_wake_word:
+                self.open_listening("wake word detector, score %s" % payload.get("score"))
+            return
         text = payload.get("text")
         if not isinstance(text, str) or not text.strip():
             return
         if suffix == "sensor/speech/text":
-            self.handle(text, source="speech")
+            self.handle(text, source="speech", wake=payload.get("wake") is True)
         elif suffix == "agent/ask":
             self.handle(text, source=payload.get("user") or "web")
 
-    def handle(self, text, source):
+    def open_listening(self, why):
+        self._listen_until = self._mono() + self.listen_s
+        self.status()
+        print("agent: heard the wake word, listening: %s" % why, flush=True)
+
+    def handle(self, text, source, wake=False):
+        """wake: the speech sensor's detector heard the wake word in this utterance."""
         text = text.strip()[:500]
         if source == "speech":
             command = self.strip_wake_word(text)
-            if command is None and self.listening:
-                command = text            # the follow-up after a bare wake word
+            bare = self.require_wake_word and (self.is_bare_wake_word(text) or
+                                               (wake and len(re.findall(r"[\wäöüß]+", text)) <= 1))
+            if command is None and bare:
+                # "Roboter." alone (or the one misspelt word the detector heard
+                # as it): wait for the command, also when already listening
+                self.open_listening(repr(text))
+                return
+            if command is None and (self.listening or wake):
+                command = text            # the follow-up after a bare wake word, or a misspelt one
             if command is None:
-                if self.require_wake_word and self.is_bare_wake_word(text):
-                    self._listen_until = self._mono() + self.listen_s
-                    self.status()
-                    print("agent: heard the wake word, listening: %r" % text, flush=True)
-                else:
-                    print("agent: ignored, no wake word: %r" % text, flush=True)
+                print("agent: ignored, no wake word: %r" % text, flush=True)
                 return
             if self._listen_until is not None:
                 self._listen_until = None

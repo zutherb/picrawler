@@ -156,3 +156,58 @@
     label: "{{ item.key }}"
   when: item.value.url | default('') | length == 0 and item.value.src | default('') | length > 0
   notify: Restart picrawler
+
+# --- wake word (services/sensor_speech/wake.py) ---
+
+- name: Install the wake word's python dependencies (onnxruntime)
+  ansible.builtin.pip:
+    name: "{{ picrawler_wake_pip_packages }}"
+    virtualenv: "{{ picrawler_venv }}"
+  when: picrawler_wake_enabled | bool
+  notify: Restart picrawler
+
+- name: Create the wake word directory
+  ansible.builtin.file:
+    path: "{{ picrawler_speech_dir }}/wake"
+    state: directory
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0755"
+  when: picrawler_wake_enabled | bool
+
+- name: Download openWakeWord's feature models
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "{{ picrawler_speech_dir }}/wake/{{ item.url | basename }}"
+    checksum: "sha256:{{ item.sha256 }}"
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0644"
+  loop: "{{ picrawler_wake_resources }}"
+  loop_control:
+    label: "{{ item.url | basename }}"
+  when: picrawler_wake_enabled | bool
+  notify: Restart picrawler
+
+- name: Look for the wake word model on the control machine
+  ansible.builtin.stat:
+    path: "{{ picrawler_wake_model_src }}"
+  delegate_to: localhost
+  become: false
+  register: picrawler_wake_model_local
+  when: picrawler_wake_enabled | bool
+
+- name: Copy the wake word model
+  ansible.builtin.copy:
+    src: "{{ picrawler_wake_model_src }}"
+    dest: "{{ picrawler_speech_dir }}/wake/{{ picrawler_wake_model_src | basename }}"
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0644"
+  when: picrawler_wake_enabled | bool and picrawler_wake_model_local.stat.exists
+  notify: Restart picrawler
+
+- name: Say that the wake word stays off without a model
+  ansible.builtin.debug:
+    msg: "{{ picrawler_wake_model_src }} not found: train it (spikes/wakeword) or set picrawler_wake_enabled: false"
+  when: picrawler_wake_enabled | bool and not picrawler_wake_model_local.stat.exists

@@ -367,6 +367,30 @@ picrawler_sensor_settings:
     record_keep_days: 30
     record_max_mb: 2048
     record_empty: false    # also keep utterances the recognizer heard nothing in (misses)
+    # wake word "Roboter" heard on its own (services/sensor_speech/wake.py);
+    # empty: only the agent's check of the transcribed text. A missing model
+    # file only turns it off.
+    wake_model: "{{ (picrawler_speech_dir ~ '/wake/' ~ (picrawler_wake_model_src | basename)) if picrawler_wake_enabled | bool else '' }}"
+    wake_resources: "{{ picrawler_speech_dir }}/wake"
+    # Vosk confirms candidates from a low score: 43 of 50 calls, 0 of 24
+    # similar words, no false wake in 65 min of room sound (2026-12-14)
+    wake_vosk_model: "{{ (picrawler_speech_dir ~ '/' ~ (picrawler_languages.de.vosk_model_url | basename | regex_replace('\\.zip$', ''))) if 'de' in picrawler_languages else '' }}"
+    wake_threshold: "{{ picrawler_wake_threshold }}"
+
+# Wake word model, trained in spikes/wakeword on the Strix from Piper voices
+# and the user's own recordings: it is not in git and is copied from the
+# control machine when it is there (else the wake word stays off).
+picrawler_wake_enabled: true
+picrawler_wake_model_src: "{{ playbook_dir }}/../../spikes/wakeword/models/roboter-l128-s150000.onnx"
+picrawler_wake_threshold: 0.02
+# openWakeWord's feature models (release v0.5.1, the ones it trains with)
+picrawler_wake_resources:
+  - url: https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx
+    sha256: ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f
+  - url: https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx
+    sha256: 70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f
+picrawler_wake_pip_packages:
+  - onnxruntime
 
 # Microphones of the speech sensor: [{name, device}], device = substring of
 # the input device's name (`arecord -l`), empty = the first one not taken by

@@ -242,6 +242,43 @@ class AgentTest(unittest.TestCase):
         self.assertTrue(self.agent._queue.empty())
         self.assertFalse(self.agent.is_bare_wake_word("Krabbeln ist schwer"))
 
+    def test_wake_detector_opens_the_window_and_flags_misspelt_wake_words(self):
+        now = [100.0]
+        self.agent._mono = lambda: now[0]
+        self.agent.on_message("sensor/speech/wake", {"score": 0.9, "mic": "usb"})
+        self.assertTrue(self.agent.listening)
+        self.assertTrue([m[1] for m in self.sent if m[0] == "agent/status"][-1]["listening"])
+        # the same utterance, the recognizer misspelt "Roboter"
+        now[0] += 1
+        self.agent.on_message("sensor/speech/text", {"text": "Rotor, komm her", "wake": True})
+        self.assertFalse(self.agent.listening)
+        # a flagged utterance counts even without the event before it
+        self.agent.on_message("sensor/speech/text", {"text": "Ruder setz dich", "wake": True})
+        # not flagged and no window: room talk
+        self.agent.on_message("sensor/speech/text", {"text": "Rotor setz dich"})
+        self.process()
+        self.assertEqual(self.asked, ["Rotor, komm her", "Ruder setz dich"])
+
+    def test_wake_word_alone_never_becomes_a_command(self):
+        now = [100.0]
+        self.agent._mono = lambda: now[0]
+        self.agent.on_message("sensor/speech/text", {"text": "Roboter!"})
+        now[0] += 5
+        # said again inside the window: the window starts over
+        self.agent.on_message("sensor/speech/text", {"text": "Roboter?"})
+        # one misspelt word the detector heard as the wake word
+        self.agent.on_message("sensor/speech/text", {"text": "Rotor", "wake": True})
+        now[0] += 5
+        self.assertTrue(self.agent.listening)
+        self.agent.on_message("sensor/speech/text", {"text": "dreh dich"})
+        self.process()
+        self.assertEqual(self.asked, ["dreh dich"])
+
+    def test_wake_detector_is_ignored_without_wake_words(self):
+        agent = Agent(lambda *m: None, [], {"require_wake_word": False})
+        agent.on_message("sensor/speech/wake", {"score": 0.9})
+        self.assertFalse(agent.listening)
+
     def test_stop_is_immediate_and_drains_queue(self):
         self.agent.on_message("agent/ask", {"text": "walk forward"})
         self.agent.on_message("sensor/speech/text", {"text": "Crawler stopp!"})

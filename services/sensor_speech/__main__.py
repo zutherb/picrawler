@@ -9,6 +9,12 @@ sensor/speech/status. Every utterance is transcribed; the agent decides
 whether it was meant for the robot (wake word). While the robot's own voice
 is playing (voice/speaking), the microphone is ignored.
 
+With wake_model set, the wake word "Roboter" is also listened for on its
+own (wake.py: an openWakeWord model, confirmed by Vosk): a wake publishes
+sensor/speech/wake {"score", "mic", "ts"} at once, and the utterance it
+was said in carries "wake": true, so the agent takes it even when the
+recognizer misspelt the word.
+
 If the microphone delivers nothing for stall_s seconds the service exits
 with code 3 and systemd restarts it, which reopens the USB device.
 
@@ -34,6 +40,7 @@ from .mics import Candidate, MicSet, MultiDetector, configured_microphones, pick
 from .monitor import LevelMeter, StallWatchdog, UtteranceArchive, dbfs
 
 TEXT_TOPIC = "sensor/speech/text"
+WAKE_TOPIC = "sensor/speech/wake"
 LEVEL_TOPIC = "sensor/speech/level"
 STATUS_TOPIC = "sensor/speech/status"
 STALL_EXIT_CODE = 3
@@ -151,12 +158,13 @@ def main():
     state = {"error": None, "mode": "auto"}
     mode_known = threading.Event()        # the retained config/microphone arrived (or there is none)
     mics = None
+    wake_state = {"status": "off"}
 
     def status():
         bus.publish_status("online", microphone=mics.name if mics else None, asr=asr.name, error=state["error"],
                            recording=archive is not None, language=asr.language,
                            microphones=mics.status() if mics else {}, mode=state["mode"],
-                           listening=mics is not None)
+                           listening=mics is not None, wake=wake_state["status"])
 
     def on_message(suffix, payload, retain):
         # Ignore our own voice while the speaker talks (plus a short echo tail).
@@ -215,6 +223,20 @@ def main():
     highpass = {n: HighPass(highpass_hz) for n in mics.order} if highpass_hz else None
     meters = {n: LevelMeter(s.get("level_period_s", 1.0)) for n in mics.order}
     record_empty = bool(s.get("record_empty", False))
+    end_s = s.get("end_ms", 700) / 1000.0
+    wake, wake_mic, last_wake = None, None, None
+    if s.get("wake_model") and not args.fake:
+        # the speech sensor works on without it: a missing model or
+        # onnxruntime only turns the wake word off
+        try:
+            from . import wake as wake_word
+            wake = wake_word.load(s)
+            wake_mic = s.get("wake_mic") if s.get("wake_mic") in mics.order else mics.order[0]
+            wake_state["status"] = "%s on %s, threshold %g%s" % (
+                os.path.basename(s["wake_model"]), wake_mic, wake.threshold, ", Vosk confirms" if wake.confirm else "")
+        except Exception as e:      # noqa: BLE001 - any load error
+            wake_state["status"] = "off: %s" % e
+        print("sensor-speech: wake word %s" % wake_state["status"], flush=True)
 
     def on_stall(waited_s):
         # A blocked PyAudio read cannot be interrupted and closing a stuck
@@ -254,9 +276,18 @@ def main():
             status()
         with watchdog.reading():
             frames = mics.read()
+        muted = time.monotonic() < muted_until[0]
+        if wake is not None:
+            # the model was trained and measured on unfiltered audio
+            for w in wake.feed(frames[wake_mic]):
+                print("sensor-speech: wake word %s (score %.2f)%s" % (
+                    "heard" if w.confirmed else "candidate, Vosk said no", w.score,
+                    ", ignored: own voice" if muted and w.confirmed else ""), flush=True)
+                if w.confirmed and not muted:
+                    last_wake = time.monotonic()
+                    bus.publish(WAKE_TOPIC, {"score": w.score, "mic": wake_mic, "ts": time.time()}, 1)
         if highpass:
             frames = {n: highpass[n].filter(f) for n, f in frames.items()}
-        muted = time.monotonic() < muted_until[0]
         if muted:
             # keep the meters going so the levels show the microphones are alive
             publish_levels({n: meters[n].feed(rms(frames[n]), detector.floors[n].noise, detector.threshold(n),
@@ -291,6 +322,10 @@ def main():
         if len(candidates) > 1:
             meta["agree"] = agree
             meta["mics"] = [c._asdict() for c in candidates]
+        # the wake fires while the word is said, before the utterance ends
+        if last_wake is not None and last_wake >= started - meta["duration_s"] - end_s - 1.0:
+            meta["wake"] = True
+            last_wake = None
         print("sensor-speech: heard %r from %s (%.1f s of audio, %s took %.2f s%s)" % (
             chosen.text, chosen.mic, meta["duration_s"], asr.name, meta["asr_s"],
             "".join(", %s: %r conf %s snr %s" % c for c in candidates) if len(candidates) > 1 else ""), flush=True)
