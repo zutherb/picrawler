@@ -35,9 +35,22 @@ sys.path.insert(0, ROOT)
 RATE = 16000
 
 
-def load_takes(data_dir, mics):
+TEST_SESSIONS = os.path.join(HERE, "test_sessions.txt")
+
+
+def test_sessions(path=TEST_SESSIONS):
+    """Session ids kept out of training (first word of each line, # comments)."""
+    if not os.path.exists(path):
+        return set()
+    return {line.split("#")[0].split()[0] for line in open(path) if line.split("#")[0].strip()}
+
+
+def load_takes(data_dir, mics, sessions=None, exclude=()):
     takes = []
     for path in sorted(glob.glob(os.path.join(data_dir, "*.jsonl"))):
+        session = os.path.basename(path)[:-6]
+        if (sessions is not None and session not in sessions) or session in exclude:
+            continue
         base = os.path.dirname(os.path.dirname(os.path.abspath(data_dir)))   # paths are relative to functiongemma/
         for line in open(path, encoding="utf-8"):
             row = json.loads(line)
@@ -150,11 +163,12 @@ def main():
     p.add_argument("--threshold", type=float, default=0.5)
     p.add_argument("--noise", help="mono 16 kHz WAV mixed under every take (e.g. walking servos)")
     p.add_argument("--snr", type=float, default=10.0, help="speech over --noise in dB (default 10)")
+    p.add_argument("--test-only", action="store_true", help="only the sessions in test_sessions.txt")
     p.add_argument("--out")
     p.add_argument("-v", action="store_true", help="print every miss and false wake")
     args = p.parse_args()
 
-    takes = load_takes(args.data, args.mic)
+    takes = load_takes(args.data, args.mic, sessions=test_sessions() if args.test_only else None)
     if args.noise:
         takes = mix_noise(takes, args.noise, args.snr)
     det = VoskDetector(args.vosk_model, args.grammar) if args.detector == "vosk" else OwwDetector(args.oww, args.threshold)

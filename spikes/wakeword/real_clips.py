@@ -28,7 +28,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
-from eval_wake import RATE, load_takes   # noqa: E402
+from eval_wake import RATE, load_takes, test_sessions   # noqa: E402
 
 VOSK = os.path.join(ROOT, "spikes/functiongemma/work/vosk/vosk-model-small-de-0.15")
 
@@ -95,7 +95,9 @@ def main():
         os.makedirs(os.path.join(args.out, d), exist_ok=True)
     wt = WordTimes(args.vosk_model)
     counts = {"positive": 0, "positive_no_word": 0, "confusable": 0, "negative": 0}
-    for n, take in enumerate(load_takes(args.data, None)):
+    held_out = test_sessions()
+    print("left out (test_sessions.txt): %s" % ", ".join(sorted(held_out)) or "-")
+    for n, take in enumerate(load_takes(args.data, None, exclude=held_out)):
         a = np.frombuffer(take["pcm"], np.int16).astype(np.float32)
         a = a - a.mean()
         tag = "real-%s-%s-%04d" % (take["mic"], take["session"][-6:], n)
