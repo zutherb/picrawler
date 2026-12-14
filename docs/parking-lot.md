@@ -1,0 +1,31 @@
+# Parking lot
+
+Ideas and open items that are known but not scheduled. Newest first;
+move an item into a commit message (and out of here) when it is done.
+
+## Speech
+
+- **End the command soon after a wake word.** With a TV or stream
+  running, voice activity detection hears speech all the time and closes
+  an utterance only at its 10 s limit: "Roboter, komm her" was answered
+  9 s after the wake (2026-12-14), and Vosk took 5 s for one 10 s
+  utterance. After `sensor/speech/wake` a short command follows, so the
+  speech sensor could close the utterance after a shorter pause or about
+  4 s after the wake, whichever comes first.
+- **Vosk confirmation while walking.** Under servo noise (5 dB) Vosk
+  rejects real calls: the wake-word model alone found 37/50, with Vosk
+  28/50. Maybe confirm only while standing, if the model alone does not
+  wake falsely on servo noise; measure with real servo noise first.
+- **Servo noise from the robot's own microphone.** Training and tests use
+  the audio of a phone video. Record walking servos with the USB
+  microphone (and the Fusion HAT+'s, once it is there), measure the real
+  speech-to-noise ratio and retrain the wake word with it.
+
+## Robot
+
+- The robot runs no ultrasonic sensor service (only gamepad, IMU,
+  speech): find out why.
+- Run `sudo picrawler test servos` (wiring check after the board work).
+- The second Pi 4 is also called `picrawler`: rename it; `picrawler.local`
+  resolves to stale addresses (mDNS), use the IP until then.
+- Remove the wake-word test environment `~/waketest` on the robot.
