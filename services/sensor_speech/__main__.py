@@ -11,6 +11,12 @@ is playing (voice/speaking), the microphone is ignored.
 
 If the microphone delivers nothing for stall_s seconds the service exits
 with code 3 and systemd restarts it, which reopens the USB device.
+
+The retained config/microphone {"mode": "off"} (web UI, Speech page)
+releases the microphone, e.g. for record_wakeword.py: the service exits
+with code 4 (closing a PyAudio stream another thread reads from can hang),
+systemd restarts it, and it waits without opening any device until the
+mode is something else.
 With record_dir set, every transcribed utterance is kept as WAV + JSON
 (monitor.UtteranceArchive).
 """
@@ -31,6 +37,8 @@ TEXT_TOPIC = "sensor/speech/text"
 LEVEL_TOPIC = "sensor/speech/level"
 STATUS_TOPIC = "sensor/speech/status"
 STALL_EXIT_CODE = 3
+RELEASE_EXIT_CODE = 4
+MIC_OFF = "off"
 
 
 class Microphone:
@@ -133,38 +141,22 @@ def main():
 
     bus = make_bus(cfg, "picrawler-sensor-speech", STATUS_TOPIC, fake=args.fake)
     configured = configured_microphones(s)
-    if args.fake:
-        fakes = iter(range(len(configured)))
-        mics = MicSet(configured, lambda device, taken: FakeMicrophone(gain=1.0 / (1 + next(fakes))))
-    else:
-        mics = MicSet(configured, open_microphone({}))
-    for name, reason in mics.missing.items():
-        print("sensor-speech: microphone %s left out: %s" % (name, reason), flush=True)
     # [sensor] holds the preset language; [languages.<code>] what differs per language
     asr = LanguageAsr(s, cfg.get("languages", {}), (lambda _: FakeAsr()) if args.fake else make_asr)
-    # speech starts after vad_start_ms above the threshold: 150 ms lost a quick
-    # "Roboter" from a distant USB microphone (61 of 100 found, 90 ms: 80, with
-    # no more false starts; 2026-12-12)
-    detector = MultiDetector(mics.order, ratio=s.get("vad_ratio", 2.0), min_level=s.get("vad_min_level", 300.0),
-                             start_ms=s.get("vad_start_ms", 90), end_ms=s.get("end_ms", 700))
-    # hum below the cutoff is no speech; 0 turns the filter off
-    highpass_hz = s.get("highpass_hz", 100.0)
-    # loudest sample of an utterance before the recognizer, share of full scale; 0: as recorded
-    normalize_peak = s.get("normalize_peak", 0.5)
-    highpass = {n: HighPass(highpass_hz) for n in mics.order} if highpass_hz else None
-    meters = {n: LevelMeter(s.get("level_period_s", 1.0)) for n in mics.order}
     archive = UtteranceArchive(s["record_dir"], s.get("record_keep_days", 30), s.get("record_max_mb", 2048)) \
         if s.get("record_dir") else None
-    record_empty = bool(s.get("record_empty", False))
     muted_until = [0.0]
-    # mode: "auto" picks per utterance, a microphone's name forces it (retained
-    # config/microphone from the web UI's Speech page, for comparing)
+    # mode: "auto" picks per utterance, a microphone's name forces it, "off"
+    # releases the microphone (retained config/microphone from the web UI)
     state = {"error": None, "mode": "auto"}
+    mode_known = threading.Event()        # the retained config/microphone arrived (or there is none)
+    mics = None
 
     def status():
-        bus.publish_status("online", microphone=mics.name, asr=asr.name, error=state["error"],
+        bus.publish_status("online", microphone=mics.name if mics else None, asr=asr.name, error=state["error"],
                            recording=archive is not None, language=asr.language,
-                           microphones=mics.status(), mode=state["mode"])
+                           microphones=mics.status() if mics else {}, mode=state["mode"],
+                           listening=mics is not None)
 
     def on_message(suffix, payload, retain):
         # Ignore our own voice while the speaker talks (plus a short echo tail).
@@ -177,9 +169,52 @@ def main():
             asr.request(payload.get("language"))
         elif suffix == "config/microphone" and isinstance(payload, dict):
             mode = payload.get("mode")
-            if mode == "auto" or mode in mics.order:
+            if mode in ("auto", MIC_OFF) or (mode in mics.order if mics else isinstance(mode, str)):
                 state["mode"] = mode
                 status()
+            mode_known.set()
+
+    bus.subscribe("voice/speaking", qos=0)
+    bus.subscribe("config/language", qos=1)
+    bus.subscribe("config/microphone", qos=1)
+    bus.on_message = on_message
+    bus.on_connect = status
+
+    stopping = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stopping.set())
+    signal.signal(signal.SIGINT, lambda *_: stopping.set())
+
+    bus.start()
+    mode_known.wait(s.get("config_wait_s", 3.0))
+    if state["mode"] == MIC_OFF:
+        print("sensor-speech: microphone released (config/microphone off), waiting", flush=True)
+        status()
+        while state["mode"] == MIC_OFF and not stopping.wait(0.5):
+            pass
+        if stopping.is_set():
+            bus.stop()
+            return
+    if args.fake:
+        fakes = iter(range(len(configured)))
+        mics = MicSet(configured, lambda device, taken: FakeMicrophone(gain=1.0 / (1 + next(fakes))))
+    else:
+        mics = MicSet(configured, open_microphone({}))
+    for name, reason in mics.missing.items():
+        print("sensor-speech: microphone %s left out: %s" % (name, reason), flush=True)
+    if state["mode"] not in ("auto", MIC_OFF) and state["mode"] not in mics.order:
+        state["mode"] = "auto"
+    # speech starts after vad_start_ms above the threshold: 150 ms lost a quick
+    # "Roboter" from a distant USB microphone (61 of 100 found, 90 ms: 80, with
+    # no more false starts; 2026-12-12)
+    detector = MultiDetector(mics.order, ratio=s.get("vad_ratio", 2.0), min_level=s.get("vad_min_level", 300.0),
+                             start_ms=s.get("vad_start_ms", 90), end_ms=s.get("end_ms", 700))
+    # hum below the cutoff is no speech; 0 turns the filter off
+    highpass_hz = s.get("highpass_hz", 100.0)
+    # loudest sample of an utterance before the recognizer, share of full scale; 0: as recorded
+    normalize_peak = s.get("normalize_peak", 0.5)
+    highpass = {n: HighPass(highpass_hz) for n in mics.order} if highpass_hz else None
+    meters = {n: LevelMeter(s.get("level_period_s", 1.0)) for n in mics.order}
+    record_empty = bool(s.get("record_empty", False))
 
     def on_stall(waited_s):
         # A blocked PyAudio read cannot be interrupted and closing a stuck
@@ -191,16 +226,6 @@ def main():
             bus.stop()
         finally:
             os._exit(STALL_EXIT_CODE)
-
-    bus.subscribe("voice/speaking", qos=0)
-    bus.subscribe("config/language", qos=1)
-    bus.subscribe("config/microphone", qos=1)
-    bus.on_message = on_message
-    bus.on_connect = status
-
-    stopping = threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stopping.set())
-    signal.signal(signal.SIGINT, lambda *_: stopping.set())
 
     watchdog = StallWatchdog(s.get("stall_s", 5.0), on_stall)
     threading.Thread(target=watchdog.run, args=(stopping,), name="mic-watchdog", daemon=True).start()
@@ -215,10 +240,15 @@ def main():
             payload["mics"] = {n: v for n, v in levels.items() if v is not None}
         bus.publish(LEVEL_TOPIC, payload, 0)
 
-    bus.start()
+    status()
     print("sensor-speech: listening on %s, asr %s%s" % (mics.name, asr.name,
                                                          ", archive %s" % archive.root if archive else ""))
     while not stopping.is_set():
+        if state["mode"] == MIC_OFF:
+            # let systemd restart us: the new process waits without a device
+            print("sensor-speech: releasing the microphone (config/microphone off)", flush=True)
+            bus.stop()
+            os._exit(RELEASE_EXIT_CODE)
         if asr.apply():
             print("sensor-speech: language %s, asr %s" % (asr.language, asr.name), flush=True)
             status()

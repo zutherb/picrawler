@@ -105,6 +105,7 @@ class FakeFeed:
 
     def speech_status(self):
         self.inject("sensor/speech/status", {"status": "online", "recording": True, "mode": self.mic_mode,
+                                             "listening": self.mic_mode != "off",
                                              "microphones": {"usb": {"device": "Fake USB microphone", "ok": True},
                                                              "hat": {"device": "Fake Fusion HAT+ microphone",
                                                                      "ok": True}}})

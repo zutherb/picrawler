@@ -470,17 +470,19 @@ class WebApp:
         except UtteranceError as e:
             return json_error(e.status, str(e))
         return web.json_response({"sensor": speech.get("status"), "mode": speech.get("mode", "auto"),
+                                  "listening": speech.get("listening", True),
                                   "microphones": speech.get("microphones") or {},
                                   "levels": levels.get("mics") or {}, "stats": stats})
 
     @requires_admin
     async def speech_microphone(self, request):
-        """auto: the speech sensor picks per utterance; a name forces that microphone (retained)."""
+        """auto: the speech sensor picks per utterance; a name forces that microphone;
+        off: the sensor releases the microphone (for recordings with other tools). Retained."""
         mode = (await read_json(request)).get("mode")
         speech = self.state.snapshot["sensors"].get("speech") or {}
         names = list((speech.get("microphones") or {}).keys())
-        if mode != "auto" and mode not in names:
-            return json_error(400, "mode must be auto or one of %s" % ", ".join(names or ["(no microphones)"]))
+        if mode not in ("auto", "off") and mode not in names:
+            return json_error(400, "mode must be auto, off or one of %s" % ", ".join(names or ["(no microphones)"]))
         self.bus.publish("config/microphone", {"mode": mode, "user": request[SESSION]["user"], "ts": time.time()},
                          1, True)
         return web.json_response({"ok": True})

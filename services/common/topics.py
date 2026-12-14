@@ -53,7 +53,7 @@ ACL = {
         (WRITE, "remote/state"),
         (WRITE, "map/scan"),
         (WRITE, "config/language"),      # de/en switch, retained; read by agent, speech, voice
-        (WRITE, "config/microphone"),    # speech: auto or one forced microphone, retained
+        (WRITE, "config/microphone"),    # speech: auto, one forced microphone or off (released), retained
     ],
     # asks the arbiter for movement (agent/goal) and may always stop
     "agent": [

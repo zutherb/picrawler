@@ -228,6 +228,22 @@ async function setMode(mode) {
   }
 }
 
+// mode "off": the speech sensor releases the microphone (restarts without opening it)
+function showListening(data) {
+  const state = document.getElementById("listen-state");
+  const button = document.getElementById("listen-toggle");
+  const online = data.sensor === "online";
+  const off = data.mode === "off";
+  if (!online) state.textContent = "speech sensor offline";
+  else if (off && data.listening === false) state.textContent = "released: the robot is not listening";
+  else if (off) state.textContent = "releasing …";
+  else state.textContent = "listening";
+  button.textContent = off ? "Listen again" : "Release microphone";
+  button.className = off ? "primary" : "danger";
+  button.disabled = !online;
+  button.onclick = () => setMode(off ? "auto" : "off");
+}
+
 async function loadMics() {
   let data;
   try {
@@ -235,6 +251,7 @@ async function loadMics() {
   } catch (err) {
     return;
   }
+  showListening(data);
   const names = Object.keys(data.microphones || {});
   const statNames = Object.keys((data.stats && data.stats.mics) || {});
   const all = [...new Set([...names, ...statNames])];

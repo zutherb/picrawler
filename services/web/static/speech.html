@@ -10,6 +10,15 @@
 </head>
 <body>
   <main>
+    <section class="panel" id="listen-panel">
+      <div class="row">
+        <h2>Microphone</h2>
+        <span class="muted" id="listen-state"></span>
+        <button id="listen-toggle" disabled>…</button>
+      </div>
+      <p class="muted small">Release the microphone for recordings with other tools (e.g. record_wakeword.py).
+        Meanwhile the robot hears no voice commands; it stays released across restarts until you listen again.</p>
+    </section>
     <section class="panel hidden" id="mics-panel">
       <div class="row">
         <h2>Microphones</h2>
