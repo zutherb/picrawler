@@ -100,6 +100,22 @@ class System:
         _, out = await _run("journalctl", "-u", self._check(unit), "-n", str(lines), "--no-pager", "-o", "short-iso")
         return out
 
+    async def follow(self, unit, lines=50):
+        """Lines of `journalctl -f` for an allowed unit, until the caller stops iterating."""
+        proc = await asyncio.create_subprocess_exec(
+            "journalctl", "-u", self._check(unit), "-n", str(lines), "-f", "--no-pager", "-o", "short-iso",
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        try:
+            while True:
+                line = await proc.stdout.readline()
+                if not line:
+                    return
+                yield line.decode("utf-8", "replace").rstrip("\n")
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+
     async def info(self):
         info = {"time": time.time(), **read_metrics(self.cpu), "network": network_status()}
         try:
@@ -168,6 +184,15 @@ class FakeSystem:
         if unit not in self.units:
             raise SystemActionError("unit not allowed")
         return "2026-11-12T08:00:00 fake %s: running\n" % unit
+
+    async def follow(self, unit, lines=50, period_s=1.0):
+        if unit not in self.units:
+            raise SystemActionError("unit not allowed")
+        n = 0
+        while True:
+            yield "%s fake %s: line %d" % (time.strftime("%Y-%m-%dT%H:%M:%S"), unit, n)
+            n += 1
+            await asyncio.sleep(period_s)
 
     async def info(self):
         gib = 2 ** 30

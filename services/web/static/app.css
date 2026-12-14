@@ -284,6 +284,7 @@ td.num { font-family: var(--font-mono); font-size: 0.85rem; white-space: nowrap;
 .term-bar .d.y { background: #FEBC2E; }
 .term-bar .d.g { background: #28C840; }
 .term-bar .title { margin-left: 6px; font-family: var(--font-mono); font-size: 0.72rem; color: var(--fg-on-deep-muted); }
+.term-bar .term-follow { margin-left: auto; padding: 2px 10px; font-size: 0.72rem; }
 pre.journal {
   margin: 0; max-height: 340px; overflow: auto; padding: 14px 16px;
   font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.7; white-space: pre-wrap;

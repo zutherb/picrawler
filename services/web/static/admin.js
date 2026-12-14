@@ -174,7 +174,47 @@ function renderServices(services) {
   }
 }
 
+// live log: journalctl -f over server-sent events, one line per event
+let journalUnit = null;
+let follower = null;
+const followButton = document.getElementById("journal-follow");
+const MAX_JOURNAL_LINES = 2000;
+
+function stopFollow() {
+  if (follower) follower.close();
+  follower = null;
+  followButton.textContent = "Follow";
+  followButton.classList.remove("selected");
+}
+
+function startFollow() {
+  stopFollow();
+  if (!journalUnit) return;
+  document.getElementById("journal-title").textContent = `journalctl -u ${journalUnit} -f`;
+  journal.textContent = "";
+  follower = new EventSource("/api/system/journal/follow?unit=" + encodeURIComponent(journalUnit));
+  follower.onmessage = (e) => {
+    const atBottom = journal.scrollTop + journal.clientHeight >= journal.scrollHeight - 20;
+    journal.append(e.data + "\n");
+    while (journal.childNodes.length > MAX_JOURNAL_LINES) journal.firstChild.remove();
+    if (atBottom) journal.scrollTop = journal.scrollHeight;
+  };
+  follower.onerror = () => {
+    if (follower && follower.readyState === EventSource.CLOSED) {
+      stopFollow();
+      PC.toast("Live log ended", true);
+    }
+  };
+  followButton.textContent = "Stop following";
+  followButton.classList.add("selected");
+}
+
+followButton.addEventListener("click", () => (follower ? stopFollow() : startFollow()));
+window.addEventListener("pagehide", stopFollow);
+
 async function showJournal(unit) {
+  stopFollow();
+  journalUnit = unit;
   document.getElementById("journal-card").classList.remove("hidden");
   document.getElementById("journal-title").textContent = `journalctl -u ${unit} -n 100`;
   journal.textContent = "Loading…";

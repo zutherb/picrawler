@@ -1,5 +1,6 @@
 """aiohttp application: pages, login, SSE, stream proxy and JSON API."""
 import asyncio
+import contextlib
 import functools
 import json
 import os
@@ -30,6 +31,7 @@ REMOTE_ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look
                   "nod", "shake head", "excited")
 SIT_BEFORE_POWEROFF_S = 3.0
 SSE_KEEPALIVE_S = 15.0
+MAX_JOURNAL_FOLLOWERS = 4         # each one is a journalctl -f process on the Pi
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
        "connect-src 'self'; frame-ancestors 'none'; form-action 'self'")
 
@@ -89,6 +91,7 @@ class WebApp:
         self.metrics = None               # services/web/metrics.py MetricsHistory, set by serve()
         self.store = store
         self.fake = fake
+        self.journal_followers = 0
         self.monitor = monitor
         self.debug_hub = debug_hub or Hub()
         self.secure_cookie = bool(self.http_cfg.get("cert"))
@@ -155,6 +158,7 @@ class WebApp:
         r.add_get("/api/system", self.system_info)
         r.add_get("/api/system/hardware", self.system_hardware)
         r.add_get("/api/system/journal", self.system_journal)
+        r.add_get("/api/system/journal/follow", self.system_journal_follow)
         r.add_post("/api/system/restart", self.system_restart)
         r.add_post("/api/system/unit", self.system_unit)
         r.add_post("/api/system/power", self.system_power)
@@ -759,6 +763,44 @@ class WebApp:
         except (SystemActionError, ValueError) as e:
             return json_error(400, str(e))
         return web.Response(text=text)
+
+    @requires_admin
+    async def system_journal_follow(self, request):
+        """journalctl -f of one unit as server-sent events (one line per event)."""
+        unit = request.query.get("unit", "")
+        if unit not in self.system.units:
+            return json_error(400, "unit not allowed")
+        if self.journal_followers >= MAX_JOURNAL_FOLLOWERS:
+            return json_error(429, "too many live logs open")
+        self.journal_followers += 1
+        response = web.StreamResponse(headers={
+            "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+        lines = self.system.follow(unit).__aiter__()
+        try:
+            await response.prepare(request)
+            pending = None
+            while True:
+                pending = pending or asyncio.ensure_future(lines.__anext__())
+                done, _ = await asyncio.wait({pending}, timeout=SSE_KEEPALIVE_S)
+                if not done:
+                    await response.write(b": keepalive\n\n")
+                    continue
+                pending = None
+                try:
+                    line = done.pop().result()
+                except StopAsyncIteration:
+                    break
+                await response.write(("data: %s\n\n" % line.replace("\r", "")).encode())
+        except (ConnectionResetError, asyncio.CancelledError):
+            pass
+        finally:
+            if pending is not None:            # stops journalctl (the generator's finally)
+                pending.cancel()
+                with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration, SystemActionError):
+                    await pending
+            await lines.aclose()
+            self.journal_followers -= 1
+        return response
 
     @requires_admin
     async def system_restart(self, request):

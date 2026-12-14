@@ -228,6 +228,24 @@ if AioHTTPTestCase is not None:
             self.assertEqual((data["mode"], sorted(data["microphones"])), ("auto", ["hat", "usb"]))
             self.assertIn("choice", data["stats"])
 
+        async def test_journal_follow(self):
+            url = "/api/system/journal/follow?unit=picrawler-body.service"
+            await self.login("gus")
+            self.assertEqual((await self.client.get(url)).status, 403)
+            await self.login("anna")
+            self.assertEqual((await self.client.get("/api/system/journal/follow?unit=ssh.service")).status, 400)
+            resp = await self.client.get(url)
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers["Content-Type"], "text/event-stream")
+            first = await asyncio.wait_for(resp.content.readline(), 5)
+            self.assertTrue(first.startswith(b"data: ") and b"picrawler-body.service" in first, first)
+            resp.close()
+            for _ in range(50):                 # the handler notices the closed connection
+                if self.webapp.journal_followers == 0:
+                    break
+                await asyncio.sleep(0.05)
+            self.assertEqual(self.webapp.journal_followers, 0)
+
         async def test_recordings_admin_only(self):
             csrf = await self.login("gus")
             for path in ("/api/recording/start", "/api/recording/stop", "/api/recordings/20260101-000000/delete"):
