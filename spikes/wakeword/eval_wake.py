@@ -15,6 +15,9 @@ Detectors:
          the agent's wake word rule (Agent.strip_wake_word / is_bare_wake_word)
   oww    an openWakeWord model (--oww model.onnx), woke if any frame's
          score >= --threshold
+  oww+vosk  two stages: every oww trigger (low --threshold) is checked by
+         Vosk with a one-word grammar on the 2 s before and 0.4 s after
+         it; only "roboter" wakes (the robot would add 0.4 s delay)
 
     .venv-train/bin/python ../wakeword/eval_wake.py vosk --data work/wake
     .venv-litert/bin/python ../wakeword/eval_wake.py oww --oww roboter.onnx --data work/wake
@@ -152,9 +155,48 @@ class OwwDetector:
         return n, ["max %.2f" % best]
 
 
+class TwoStageDetector(OwwDetector):
+    """oww at a low threshold proposes, Vosk ("roboter" or nothing) confirms."""
+
+    BEFORE_S, AFTER_S, RETRY_S = 2.0, 0.4, 0.5
+
+    def __init__(self, model_path, threshold, vosk_model, cooldown_s=2.0):
+        super().__init__(model_path, threshold, cooldown_s)
+        from vosk import Model, SetLogLevel
+        from services.sensor_speech.audio import normalize
+        SetLogLevel(-1)
+        self.vosk = Model(vosk_model)
+        self.normalize = normalize
+
+    def confirm(self, audio):
+        from vosk import KaldiRecognizer
+        rec = KaldiRecognizer(self.vosk, RATE, json.dumps(["roboter", "[unk]"]))
+        rec.AcceptWaveform(self.normalize(audio.tobytes(), 0.5))
+        return "roboter" in json.loads(rec.FinalResult()).get("text", "")
+
+    def wakes(self, pcm):
+        import numpy as np
+        self.oww.reset()
+        audio = np.frombuffer(pcm, np.int16)
+        n, last, best, checked, rejected = 0, -1e9, 0.0, -1e9, 0
+        for i in range(0, len(audio) - 1279, 1280):
+            score = max(self.oww.predict(audio[i:i + 1280]).values())
+            best = max(best, score)
+            t = i / RATE
+            if score >= self.threshold and t - last > self.cooldown and t - checked > self.RETRY_S:
+                checked = t
+                end = i + 1280
+                window = audio[max(0, end - int(self.BEFORE_S * RATE)):end + int(self.AFTER_S * RATE)]
+                if self.confirm(window):
+                    n, last = n + 1, t
+                else:
+                    rejected += 1
+        return n, ["max %.2f" % best, "vosk rejected %d" % rejected]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("detector", choices=["vosk", "oww"])
+    p.add_argument("detector", choices=["vosk", "oww", "oww+vosk"])
     p.add_argument("--data", default=os.path.join(ROOT, "spikes/functiongemma/work/wake"))
     p.add_argument("--mic", nargs="*", help="only these microphones (pi, mac)")
     p.add_argument("--vosk-model", default=os.path.join(ROOT, "spikes/functiongemma/work/vosk/vosk-model-small-de-0.15"))
@@ -171,7 +213,12 @@ def main():
     takes = load_takes(args.data, args.mic, sessions=test_sessions() if args.test_only else None)
     if args.noise:
         takes = mix_noise(takes, args.noise, args.snr)
-    det = VoskDetector(args.vosk_model, args.grammar) if args.detector == "vosk" else OwwDetector(args.oww, args.threshold)
+    if args.detector == "vosk":
+        det = VoskDetector(args.vosk_model, args.grammar)
+    elif args.detector == "oww":
+        det = OwwDetector(args.oww, args.threshold)
+    else:
+        det = TwoStageDetector(args.oww, args.threshold, args.vosk_model)
     stats = collections.defaultdict(lambda: {"takes": 0, "woke": 0, "wakes": 0, "seconds": 0.0})
     rows = []
     t0 = time.monotonic()
