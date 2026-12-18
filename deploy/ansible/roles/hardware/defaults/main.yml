@@ -4,5 +4,7 @@
 # inventory to override the detection.
 #   pcie_enabled         auto: on a Raspberry Pi 5 (external PCIe for the HatDrive)
 #   pcie_coral_enabled   auto: when a Coral (PCI vendor 0x1ac1) shows up on the bus
+#   pcie_hailo_enabled   auto: when a Hailo-10H (PCI 0x1e60:0x45c4) shows up on the bus
 #   storage_enabled      auto: when the NVMe (storage_device) exists (decided in the storage role, after PCIe is on)
 hardware_coral_vendor: "0x1ac1"
+hardware_hailo_modalias: "pci:v00001E60d000045C4"

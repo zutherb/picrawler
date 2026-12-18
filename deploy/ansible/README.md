@@ -53,6 +53,7 @@ features:
 |---|---|
 | `pcie_enabled` | Raspberry Pi 5 (or CM5): external PCIe on in config.txt |
 | `pcie_coral_enabled` | a Coral (PCI vendor 0x1ac1) is on the bus, looked for again after PCIe was switched on; then 4K page kernel and driver |
+| `pcie_hailo_enabled` | a Hailo-10H (PCI 1e60:45c4) is on the bus; then its driver, runtime and models instead of the Coral's (`docs/hailo-10h.md`) |
 | `storage_enabled` | `storage_device` exists once PCIe is on |
 | `picrawler_display_enabled` | something answers at `picrawler_display_address` (0x3C) on I2C bus 1 (checked after the base role switched I2C on) |
 | `picrawler_body_enabled`, `picrawler_ultrasonic_enabled`, `picrawler_hat_enabled` | a servo board was found (`picrawler/board.py`: HAT EEPROM first, so the battery may be off) |

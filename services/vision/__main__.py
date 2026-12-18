@@ -29,7 +29,7 @@ from services.common.mqtt import make_bus
 from . import floor
 from .camera import FakeCamera, FrameBuffer, PiCamera
 from .geometry import CameraGeometry, locate
-from .inference import DetectorUnavailable, FakeDetector, FakeFaceDetector, TpuDetector
+from .inference import DetectorUnavailable, FakeDetector, FakeFaceDetector, make_detector
 from .privacy import FaceBlur, Letterbox
 from .stream import StreamServer
 
@@ -132,7 +132,7 @@ class Vision:
             print("vision: detector ready (%s)" % self.detector.backend)
         except (DetectorUnavailable, OSError, ValueError) as e:
             self.detector = None
-            self.error = "no TPU detector: %s" % e
+            self.error = "no detector: %s" % e
             print("vision: %s" % self.error)
 
     # --- face blurring ---
@@ -372,12 +372,13 @@ def main():
                           fps=cam_cfg.get("fps", 15), quality=cam_cfg.get("quality", 70))
 
         def factory():
-            return TpuDetector(det_cfg["model"], det_cfg["labels"], det_cfg.get("threshold", 0.4))
+            return make_detector(det_cfg["model"], det_cfg["labels"], det_cfg.get("threshold", 0.4))
 
         face_factory = None
         if privacy_cfg.get("model"):
             def face_factory():
-                return TpuDetector(privacy_cfg["model"], None, privacy_cfg.get("threshold", 0.5), max_objects=20)
+                return make_detector(privacy_cfg["model"], None, privacy_cfg.get("threshold", 0.5), max_objects=20,
+                                     faces=True)
 
     depth_factory = None
     if depth_cfg.get("enabled", False):
@@ -389,7 +390,11 @@ def main():
         elif depth_cfg.get("model"):
             def depth_factory():
                 from .depth import DepthEstimator, TpuDepth
-                return DepthEstimator(TpuDepth(depth_cfg["model"]), clearance_cm=depth_cfg.get("clearance_cm", 25.0),
+                if depth_cfg["model"].endswith(".hef"):
+                    from .hailo import HailoDepth as Model
+                else:
+                    Model = TpuDepth
+                return DepthEstimator(Model(depth_cfg["model"]), clearance_cm=depth_cfg.get("clearance_cm", 25.0),
                                       hold_s=depth_cfg.get("hold_s", 2.0), **grid_cfg)
 
     bus = make_bus(cfg, "picrawler-vision", STATUS_TOPIC, fake=args.fake)

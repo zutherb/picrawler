@@ -15,6 +15,7 @@ import os
 import re
 
 CORAL_PCI_VENDOR = "0x1ac1"
+HAILO_PCI_VENDOR = "0x1e60"
 FRESH_S = {"state/battery": 120, "sensor/ultrasonic/distance": 10, "display/frame": 60}
 CAMERA_LINE = re.compile(r"^\s*(\d+)\s*:\s*(\S+)")
 PCM_LINE = re.compile(r"^(\d+)-(\d+):\s*([^:]*?)\s*:\s*([^:]*?)\s*:(.*)$")
@@ -51,8 +52,7 @@ async def probe_local(run, root="/"):
         except OSError:
             return None
 
-    pci = [d for d in glob.glob(path("/sys/bus/pci/devices/*"))
-           if (read(os.path.join(d, "vendor")) or "").strip() == CORAL_PCI_VENDOR]
+    vendors = [(read(os.path.join(d, "vendor")) or "").strip() for d in glob.glob(path("/sys/bus/pci/devices/*"))]
     cameras = None
     for tool in ("rpicam-hello", "libcamera-hello"):
         try:
@@ -64,8 +64,10 @@ async def probe_local(run, root="/"):
     pcm = read(path("/proc/asound/pcm"))
     return {
         "i2c_bus": os.path.exists(path("/dev/i2c-1")),
-        "tpu_pci": len(pci),
+        "tpu_pci": vendors.count(CORAL_PCI_VENDOR),
         "tpu_devices": sorted(os.path.basename(p) for p in glob.glob(path("/dev/apex_*"))),
+        "hailo_pci": vendors.count(HAILO_PCI_VENDOR),
+        "hailo_devices": sorted(os.path.basename(p) for p in glob.glob(path("/dev/h1x-*"))),
         "cameras": cameras,
         "bluetooth": sorted(os.path.basename(p) for p in glob.glob(path("/sys/class/bluetooth/hci*"))),
         "audio": parse_pcm(pcm) if pcm is not None else None,
@@ -152,7 +154,14 @@ def assess(local, facts, now):
 
     pci, nodes = local.get("tpu_pci"), local.get("tpu_devices") or []
     tpu_used = bool(vision and vision.get("tpu"))
-    if pci == 0 and not nodes:
+    if local.get("hailo_pci"):               # replaces the Coral (docs/hailo-10h.md)
+        if not local.get("hailo_devices"):
+            out.append(component("Hailo-10H", "bad", "on PCIe, but no /dev/h1x-* (driver hailo1x_pci, reboot)"))
+        elif tpu_used:
+            out.append(component("Hailo-10H", "ok", "detector running"))
+        else:
+            out.append(component("Hailo-10H", "warn", "not used by the vision service"))
+    elif pci == 0 and not nodes:
         out.append(component("Coral Edge TPU", "bad", "not on PCIe (check dtparam=pciex1 and the M.2 card)"))
     elif pci and not nodes:
         out.append(component("Coral Edge TPU", "bad", "on PCIe, but no /dev/apex_* (gasket driver, 4K page kernel)"))

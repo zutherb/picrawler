@@ -1,0 +1,175 @@
+"""Vision models on a Hailo-10H (HailoRT 5, package python3-h10-hailort).
+
+Same interfaces as the Edge TPU classes: detect(rgb) -> (objects, ms) and
+predict(rgb) -> (relative inverse depth, ms). Chosen by the model file: a
+.hef runs here (inference.make_detector). Not yet run on real hardware; the
+tensor shapes and scales come from the v5.1.0 model zoo files. See
+docs/hailo-10h.md and spikes/hailo/check.py.
+"""
+import threading
+import time
+
+import numpy as np
+
+from .inference import DetectorUnavailable, load_labels
+
+TIMEOUT_MS = 2000
+GROUP_ID = "SHARED"       # one device for all models; hailo-ollama can join the same group
+_device = None
+_device_lock = threading.Lock()
+
+
+def _shared_device():
+    """One VDevice per process: its scheduler interleaves the models."""
+    global _device
+    with _device_lock:
+        if _device is None:
+            from hailo_platform import VDevice
+            params = VDevice.create_params()
+            params.group_id = GROUP_ID
+            _device = VDevice(params)
+        return _device
+
+
+class HefModel:
+    """One network: run(uint8 frame) -> {output name: float array, or per-class list for NMS}."""
+
+    def __init__(self, path):
+        try:
+            from hailo_platform import FormatType
+            model = _shared_device().create_infer_model(path)
+            for name in model.output_names:
+                model.output(name).set_format_type(FormatType.FLOAT32)
+            self._configured = model.configure()
+        except Exception as e:     # HailoRTException derives from Exception; no package, no device, wrong HEF
+            raise DetectorUnavailable("hailo: %s" % e) from e
+        self._model = model
+        self.input_shape = tuple(int(n) for n in model.input().shape)     # (h, w, 3)
+        self._outputs = {n: tuple(model.output(n).shape) for n in model.output_names}
+
+    def run(self, frame):
+        bindings = self._configured.create_bindings()
+        bindings.input().set_buffer(np.ascontiguousarray(frame))
+        for name, shape in self._outputs.items():
+            bindings.output(name).set_buffer(np.empty(shape, dtype=np.float32))
+        self._configured.run([bindings], TIMEOUT_MS)
+        return {name: bindings.output(name).get_buffer() for name in self._outputs}
+
+
+def resize(rgb, height, width):
+    """Nearest neighbour; the lores frame may be smaller than the model's input."""
+    h, w = rgb.shape[:2]
+    if (h, w) == (height, width):
+        return rgb
+    return rgb[np.arange(height) * h // height][:, np.arange(width) * w // width]
+
+
+def to_object(label, score, x0, y0, x1, y1):
+    box = [round(min(1.0, max(0.0, float(v))), 4) for v in (x0, y0, x1, y1)]
+    return {"label": label, "score": round(float(score), 3), "box": box}
+
+
+def coco80(labels):
+    """Coral's label file has 90 lines, "n/a" for COCO's unused ids; YOLO counts the 80 real ones through."""
+    return [labels[k] for k in sorted(labels) if labels[k] != "n/a"]
+
+
+def nms_objects(classes, labels, threshold):
+    """HAILO_NMS_BY_CLASS (per class [n, (y0, x0, y1, x1, score)], normalized) -> objects."""
+    objects = []
+    for index, rows in enumerate(classes):
+        for y0, x0, y1, x1, score in np.asarray(rows).reshape(-1, 5):
+            if score >= threshold:
+                objects.append(to_object(labels[index] if index < len(labels) else str(index), score, x0, y0, x1, y1))
+    return sorted(objects, key=lambda o: -o["score"])
+
+
+def scrfd_boxes(outputs, size, threshold):
+    """SCRFD: per stride a [n, n, 2] score map (already 0..1) and [n, n, 8]
+    distances left/top/right/bottom in strides, two anchors per cell.
+    Returns (boxes [k, (x0, y0, x1, y1)] normalized, scores [k])."""
+    maps = {}
+    for out in outputs:
+        maps.setdefault(out.shape[0], {})[out.shape[-1]] = out     # 2 scores, 8 box, 20 landmarks
+    boxes, scores = [], []
+    for n, m in maps.items():
+        stride = size / n
+        rows, cols, anchors = np.nonzero(m[2] >= threshold)
+        d = m[8].reshape(n, n, 2, 4)[rows, cols, anchors]
+        centre = np.stack([cols, rows], axis=1).astype(np.float32)
+        boxes.append(np.concatenate([centre - d[:, :2], centre + d[:, 2:]], axis=1) * stride / size)
+        scores.append(m[2][rows, cols, anchors])
+    return np.concatenate(boxes), np.concatenate(scores)
+
+
+def nms(boxes, scores, iou=0.4):
+    """Indices to keep, best first."""
+    order, keep = np.argsort(-scores), []
+    area = np.prod(np.clip(boxes[:, 2:] - boxes[:, :2], 0, None), axis=1)
+    while order.size:
+        best, rest = order[0], order[1:]
+        keep.append(int(best))
+        overlap = np.prod(np.clip(np.minimum(boxes[best, 2:], boxes[rest, 2:])
+                                  - np.maximum(boxes[best, :2], boxes[rest, :2]), 0, None), axis=1)
+        order = rest[overlap <= iou * (area[best] + area[rest] - overlap)]
+    return keep
+
+
+class _Detector:
+    backend = "hailo"
+    tpu = True            # "an accelerator does the work", the status field's old name
+
+    def __init__(self, model_path, threshold, max_objects, model=None):
+        self.model = model or HefModel(model_path)
+        height, width = self.model.input_shape[:2]
+        self.input_size = (width, height)
+        self.threshold, self.max_objects = threshold, max_objects
+
+    def detect(self, rgb):
+        started = time.perf_counter()
+        out = self.model.run(resize(rgb, self.input_size[1], self.input_size[0]))
+        objects = self.objects(list(out.values()))
+        return objects[:self.max_objects], (time.perf_counter() - started) * 1000
+
+
+class HailoDetector(_Detector):
+    """YOLOv8 with HailoRT's built-in postprocessing."""
+
+    def __init__(self, model_path, labels_path=None, threshold=0.4, max_objects=10, model=None):
+        super().__init__(model_path, threshold, max_objects, model)
+        self.labels = coco80(load_labels(labels_path)) if labels_path else []
+
+    def objects(self, outputs):
+        return nms_objects(outputs[0], self.labels, self.threshold)
+
+
+class HailoFaceDetector(_Detector):
+    """SCRFD faces."""
+
+    def __init__(self, model_path, threshold=0.5, max_objects=20, model=None):
+        super().__init__(model_path, threshold, max_objects, model)
+
+    def objects(self, outputs):
+        boxes, scores = scrfd_boxes(outputs, self.input_size[0], self.threshold)
+        return [to_object("face", scores[i], *boxes[i]) for i in nms(boxes, scores)]
+
+
+class HailoDepth:
+    """SC-DepthV3 behind TpuDepth's interface (square frames in and out).
+
+    Its raw output x means depth = 1 / (10 * sigmoid(x) + 0.009), so the
+    relative inverse depth DepthEstimator wants is the denominator."""
+
+    backend = "hailo"
+    tpu = True
+
+    def __init__(self, model_path, model=None):
+        self.model = model or HefModel(model_path)
+        self.size = min(self.model.input_shape[:2])
+
+    def predict(self, rgb):
+        started = time.perf_counter()
+        height, width = self.model.input_shape[:2]
+        raw = next(iter(self.model.run(resize(rgb, height, width)).values())).reshape(height, width)
+        inverse = 10.0 / (1.0 + np.exp(-raw)) + 0.009
+        return resize(inverse, self.size, self.size), (time.perf_counter() - started) * 1000

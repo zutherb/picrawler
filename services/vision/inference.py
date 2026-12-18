@@ -116,6 +116,16 @@ class TpuDetector:
         return objects[:self.max_objects], ms
 
 
+def make_detector(model_path, labels_path=None, threshold=0.4, max_objects=10, faces=False):
+    """The detector for a model file: .hef on a Hailo-10H, anything else on the Edge TPU."""
+    if not model_path.endswith(".hef"):
+        return TpuDetector(model_path, labels_path, threshold, max_objects)
+    from .hailo import HailoDetector, HailoFaceDetector
+    if faces:
+        return HailoFaceDetector(model_path, threshold, max_objects)
+    return HailoDetector(model_path, labels_path, threshold, max_objects)
+
+
 class FakeDetector:
     """A person drifting across the frame, sometimes a cat (for --fake)."""
 

@@ -12,6 +12,12 @@
   changed_when: false
   check_mode: false
 
+- name: Look for a Hailo-10H on the PCIe bus
+  ansible.builtin.shell: "grep -lis '^{{ hardware_hailo_modalias }}' /sys/bus/pci/devices/*/modalias || true"
+  register: hardware_hailo_found
+  changed_when: false
+  check_mode: false
+
 - name: Read the CPU features
   ansible.builtin.shell: "grep -m1 ^Features /proc/cpuinfo | cut -d: -f2"
   register: hardware_cpu_features
@@ -29,6 +35,8 @@
     hw_pi5: "{{ _model is search('Raspberry Pi (5|Compute Module 5)') }}"
     hw_mem_mb: "{{ ansible_facts.memtotal_mb | int }}"
     hw_coral: "{{ hardware_coral_found.stdout | trim | length > 0 }}"
+    hw_hailo: "{{ hardware_hailo_found.stdout | trim | length > 0 }}"
+    hw_hailo_setting: "{{ pcie_hailo_enabled | default('auto') | string | lower }}"
     hw_nvme: "{{ hardware_nvme_found.stat.exists }}"
     # LiteRT-LM's wheel is built with the ARMv8 crypto extensions; a CPU
     # without them (Pi 4, BCM2711) dies with SIGILL loading any model
@@ -42,6 +50,7 @@
   ansible.builtin.set_fact:
     pcie_enabled: "{{ hw_pi5 if (pcie_enabled | default('auto') | string | lower) == 'auto' else (pcie_enabled | bool) }}"
     pcie_coral_enabled: "{{ hw_coral if hw_coral_setting == 'auto' else (hw_coral_setting | bool) }}"
+    pcie_hailo_enabled: "{{ hw_hailo if hw_hailo_setting == 'auto' else (hw_hailo_setting | bool) }}"
 
 - name: Show what was found
   ansible.builtin.debug:
@@ -49,4 +58,5 @@
       {{ hw_model }}, {{ hw_mem_mb }} MB RAM{{ '' if hw_litert | bool else ', no AES (no LiteRT-LM models)' }};
       PCIe {{ 'on' if pcie_enabled | bool else 'off' }},
       Coral {{ 'found' if hw_coral | bool else 'not found' }}{{ ' (setup after PCIe is on)' if pcie_enabled | bool and not hw_coral | bool and hw_coral_setting == 'auto' else '' }},
+      Hailo-10H {{ 'found' if hw_hailo | bool else 'not found' }},
       NVMe {{ 'found' if hw_nvme | bool else 'not found' }}

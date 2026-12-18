@@ -31,6 +31,7 @@ services/         # python -m services.<name> --config x.toml [--fake]; needs Py
   arbiter/        # Arbiter: rules, heartbeat, Manual > Scan (scan.py, local map) > AgentGoals > Wander
   sensor_ultrasonic/, sensor_gamepad/, sensor_imu/ (BNO085, attitude.py = pure quaternion math + compass diagnosis, System tab, BumpDetector), sensor_hat/ (HAT buttons + status LED, logic.py; Robot HAT GPIOs or Fusion HAT+ sysfs)
   vision/         # camera, MJPEG on 127.0.0.1:8081, Edge TPU detector; geometry.py + floor.py (floor edge for the map); depth.py (MiDaS on the TPU -> 8x8 ToF-like grid, sensor/vision/depth, plus a 32x32 point cloud on sensor/vision/points); privacy.py blurs faces before encoding, fail-closed
+                  # inference.make_detector: .hef models run on a Hailo-10H (hailo.py, prepared, not yet tested on hardware: docs/hailo-10h.md), others on the Coral
   web/            # aiohttp UI: login, SSE, object log, admin (+ hardware.py check), recorder.py (stream -> ffmpeg -> MP4 + box and map track, Videos tab), metrics.py (in-memory history for the System tab), utterances.py (speech archive: listen, label, ZIP export; Speech tab); static/ has no inline JS (CSP); --fake --demo replays rl_coral/demo_kitchen.py
   cli/            # `picrawler` command on the Pi (SSH): status, logs, drive, chat, test (hwtest.py: servo/ultrasonic wiring check after a board swap, sudo); logic.py is pure, MQTT user "cli"
   mcp/            # MCP server (Streamable HTTP, aiohttp): agent tools for Claude Code in the LAN; protocol.py (no networking, scopes), auth.py (SHA-256 bearer tokens), app.py (TLS, origin, lockout)
@@ -44,6 +45,7 @@ tests/            # unittest; tests/fake_board.py stands in for the servo board;
 examples/         # motion demos, must run on the robot with sudo
 rl_coral/         # sim-to-real RL gait: PyBullet env, PPO -> int8 TFLite, 50 Hz loop on the Coral; bypasses MQTT
 spikes/coral/     # Coral TPU environment check + benchmark (spike M-V0)
+spikes/accel/     # Coral against Hailo-10H on the same frames with the vision classes; runs from the SD card (~/bench on the robot)
 spikes/gpu/       # LiteRT on the Pi 5 GPU (spike M-V1): Dawn falls back to llvmpipe, GPU unusable
 spikes/agent/     # Gemma/tool calls/whisper/Piper measured on the Pi (spike M-A1b), robot does not move
 spikes/depth/     # MiDaS depth on the Coral/CPU as a ToF stand-in (M-V2): floor-fitted cm, 8x8 grid; Pi results pending

@@ -58,7 +58,7 @@ blur_people = true  # also blur the head end of "person" detections (faces the f
 # Edge TPU model was built on the control machine (spikes/depth/prepare.sh).
 [depth]
 enabled = {{ picrawler_vision_depth | bool | to_json }}
-model = "{{ picrawler_depth_dir }}/{{ picrawler_depth_edgetpu_src | basename }}"
+model = "{{ picrawler_vision_depth_model }}"
 rate_hz = {{ picrawler_vision_depth_rate_hz }}
 points_rate_hz = {{ picrawler_vision_depth_points_rate_hz }}  # 32 x 32 points for the mapper's 3D room (sensor/vision/points), 0 = off
 max_cm = 150.0

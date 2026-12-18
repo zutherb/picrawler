@@ -402,7 +402,8 @@ class HardwareTest(unittest.TestCase):
             raise FileNotFoundError(args[0])
 
         local = asyncio.run(hardware.probe_local(run, root=root))
-        self.assertEqual(local, {"i2c_bus": True, "tpu_pci": 1, "tpu_devices": ["apex_0"], "cameras": None,
+        self.assertEqual(local, {"i2c_bus": True, "tpu_pci": 1, "tpu_devices": ["apex_0"], "hailo_pci": 0,
+                                 "hailo_devices": [], "cameras": None,
                                  "bluetooth": ["hci0"], "audio": {"playback": [], "capture": ["USB Audio"]}})
 
 

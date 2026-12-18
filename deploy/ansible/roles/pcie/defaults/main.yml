@@ -3,6 +3,7 @@
 # behind an ASMedia Gen 2 switch). The storage role needs the PCIe part too.
 pcie_config_file: /boot/firmware/config.txt
 # The HatDrive's switch is Gen 2 anyway; Gen 2 also links more reliably.
+# Seeed's dual M.2 HAT (ASM2806) can do 3: switch once Gen 2 runs cleanly.
 pcie_gen: 2
 
 # Coral Edge TPU: 4K page kernel, MSI overlay, gasket/apex driver via DKMS.
@@ -21,6 +22,13 @@ pcie_libedgetpu_sha256: df9e9b16c802f4e4ad6fd8d9d0866d25eff8ddef989813f398794546
 # Headers for the 4K page kernel (kernel8.img); the meta package follows
 # kernel updates, so DKMS rebuilds the driver after an apt upgrade.
 pcie_kernel_headers: linux-headers-rpi-v8
+
+# Hailo-10H instead of the Coral (docs/hailo-10h.md), auto: when one is on the
+# bus. Driver, runtime and the models' HEF files (picrawler_hailo_zoo) must fit
+# together, so the packages are held. 5.1.1 builds on kernel 6.18.65 (4K pages).
+pcie_hailo_enabled: auto
+pcie_hailo_version: "5.1.1"
+pcie_hailo_packages: [h10-hailort-pcie-driver, h10-hailort, python3-h10-hailort]
 
 # Reboot automatically when config.txt changed (needed before the driver
 # can be built and before the storage role can see the NVMe).

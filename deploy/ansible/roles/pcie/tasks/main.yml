@@ -48,3 +48,20 @@
 - name: Install the Coral driver
   ansible.builtin.include_tasks: coral.yml
   when: pcie_coral_enabled | bool
+
+- name: Look for a Hailo-10H again now that PCIe is on
+  ansible.builtin.shell: "grep -lis '^{{ hardware_hailo_modalias }}' /sys/bus/pci/devices/*/modalias || true"
+  register: pcie_hailo_found
+  changed_when: false
+  check_mode: false
+  when: hw_hailo_setting | default('auto') == 'auto'
+
+- name: Use the Hailo-10H when one was found
+  ansible.builtin.set_fact:
+    hw_hailo: "{{ pcie_hailo_found.stdout | trim | length > 0 }}"
+    pcie_hailo_enabled: "{{ pcie_hailo_found.stdout | trim | length > 0 }}"
+  when: hw_hailo_setting | default('auto') == 'auto'
+
+- name: Install the Hailo-10H driver and runtime
+  ansible.builtin.include_tasks: hailo.yml
+  when: pcie_hailo_enabled | bool

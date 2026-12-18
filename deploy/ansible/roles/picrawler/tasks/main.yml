@@ -325,7 +325,7 @@
     group: "{{ picrawler_user }}"
     mode: "0755"
 
-- name: Download Coral test models (objects, faces) and labels
+- name: Download the vision models (objects, faces) and labels
   ansible.builtin.get_url:
     url: "{{ item }}"
     dest: "{{ picrawler_vision_model_dir }}/{{ item | basename }}"
@@ -337,6 +337,15 @@
     - "{{ picrawler_vision_labels_url }}"
     - "{{ picrawler_vision_face_model_url }}"
   when: picrawler_vision_download_models | bool
+
+- name: Download the Hailo-10H depth model
+  ansible.builtin.get_url:
+    url: "{{ picrawler_vision_depth_hailo_url }}"
+    dest: "{{ picrawler_vision_depth_model }}"
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0644"
+  when: picrawler_hailo | bool and picrawler_vision_download_models | bool
 
 - name: Create the depth spike directory
   ansible.builtin.file:

@@ -1,0 +1,39 @@
+---
+# Hailo-10H from Raspberry Pi's apt archive. The metapackage hailo-h10-all also
+# pulls in TAPPAS and OpenCV, which the robot does not use.
+- name: Install DKMS and the headers of the running kernel flavour
+  ansible.builtin.apt:
+    name:
+      - dkms
+      - "linux-headers-{{ 'rpi-v8' if ansible_facts.kernel is search('rpi-v8') else 'rpi-2712' }}"
+    state: present
+
+- name: Install the Hailo-10H packages
+  ansible.builtin.apt:
+    name: "{{ pcie_hailo_packages | map('regex_replace', '$', '=' ~ pcie_hailo_version ~ '*') | list }}"
+    state: present
+    allow_change_held_packages: true
+  register: pcie_hailo_install
+
+- name: Hold them (a newer runtime needs matching models)
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: "{{ pcie_hailo_packages }}"
+
+# The package falls back quietly when the build fails; look at the module itself.
+- name: Check that the driver was built for this kernel
+  ansible.builtin.command: modinfo -F version hailo1x_pci
+  changed_when: false
+
+- name: Reboot into the new driver
+  ansible.builtin.include_tasks: reboot.yml
+  when: pcie_hailo_install is changed
+
+- name: Ask the Hailo-10H who it is
+  ansible.builtin.command: hailortcli fw-control identify
+  register: pcie_hailo_identify
+  changed_when: false
+  retries: 6
+  delay: 5
+  until: "'HAILO10H' in pcie_hailo_identify.stdout"
