@@ -180,3 +180,40 @@ class VoiceScreenTest(unittest.TestCase):
         img = render_voice("listening", shift=(1, 1))
         self.assertEqual(img.size, (128, 64))
         self.assertNotEqual(img.tobytes(), render_voice("listening").tobytes())
+
+
+class PanelWatchTest(unittest.TestCase):
+    """The controller resets to "display off" on a supply or bus fault."""
+
+    class Device:
+        def __init__(self, status):
+            self._serial_interface = self
+            self._bus, self._addr = self, 0x3C
+            self.status, self.closed = status, False
+
+        def read_byte(self, addr):
+            assert addr == 0x3C
+            return self.status
+
+        def cleanup(self):
+            self.closed = True
+
+    def setUp(self):
+        if PIL is None:
+            self.skipTest("Pillow missing")
+
+    def test_lit_panel_is_left_alone(self):
+        from services.display.__main__ import revive
+        device = self.Device(0x03)
+        self.assertIs(revive(device, self.fail), device)
+        self.assertFalse(device.closed)
+
+    def test_dark_panel_is_initialized_again(self):
+        from services.display.__main__ import revive
+        dark, fresh = self.Device(0x43), self.Device(0x03)
+        self.assertIs(revive(dark, lambda: fresh), fresh)
+        self.assertTrue(dark.closed)
+
+    def test_png_device_has_no_panel(self):
+        from services.display.__main__ import PngDevice, panel_is_off
+        self.assertFalse(panel_is_off(PngDevice("x.png")))

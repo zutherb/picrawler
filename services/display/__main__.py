@@ -28,6 +28,7 @@ from .sysinfo import SysInfo
 SHIFT_EVERY_S = 60
 PAGE_EVERY_S = 3       # header alternates between IP and temperature
 SHIFTS = ((0, 0), (1, 0), (1, 1), (0, 1))   # against burn-in
+CHECK_PANEL_S = 3      # is the panel still switched on?
 VOICE_FRAME_S = 0.4    # animation of the voice screen
 # battery, voice screen, speech log, mode button, power countdown
 SUBSCRIPTIONS = ("state/battery", "agent/status", "agent/reply", "sensor/speech/text", "sensor/hat/event",
@@ -48,6 +49,25 @@ def open_device(cfg):
     # keep the last picture on exit (luma would clear and switch off)
     device.persist = True
     return device
+
+
+def panel_is_off(device):
+    """True when the controller reports "display off" (status bit 6, SSD1306
+    and SH1106). A brief loss of supply or a bus fault resets it to that: it
+    still acknowledges every picture but stays dark until initialized again."""
+    serial = getattr(device, "_serial_interface", None)
+    if serial is None:              # --fake
+        return False
+    return bool(serial._bus.read_byte(serial._addr) & 0x40)
+
+
+def revive(device, reopen):
+    """The device, initialized again when its panel went dark."""
+    if not panel_is_off(device):
+        return device
+    print("display: panel was off (supply or I2C fault?), initializing it again", flush=True)
+    device.cleanup()                # persist: closes the bus, sends nothing
+    return reopen()
 
 
 class PngDevice:
@@ -93,7 +113,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: (stopping.set(), refresh.set()))
     signal.signal(signal.SIGINT, lambda *_: (stopping.set(), refresh.set()))
     print("display: running, modes %s%s" % (", ".join(display.modes), " (fake, %s)" % device.path if args.fake else ""))
-    started = time.monotonic()
+    started = checked = time.monotonic()
     while not stopping.is_set():
         now = time.monotonic()
         elapsed = now - started
@@ -101,6 +121,9 @@ def main():
         with lock:
             image = display.frame(now, info.read, shift, elapsed, VOICE_FRAME_S, PAGE_EVERY_S)
             wait = display.wait_s(now, interval)
+        if now - checked >= CHECK_PANEL_S:
+            checked = now
+            device = revive(device, lambda: open_device(cfg))
         device.display(image)
         if bus:
             # mirror for the web UI, only when the picture changed
