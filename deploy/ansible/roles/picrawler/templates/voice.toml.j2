@@ -9,6 +9,7 @@ model = "{{ picrawler_speech_dir }}/{{ picrawler_languages[picrawler_speech_lang
 device = "{{ picrawler_voice_device }}"   # ALSA device for aplay; empty = default
 bluetooth_speaker = "{{ picrawler_bluetooth_speaker }}"   # MAC; played via BlueALSA while connected, else `device`
 all_outputs = {{ picrawler_voice_all_outputs | bool | lower }}   # true: Bluetooth speaker and `device` at once
+gain_db = {{ picrawler_voice_gain_db }}    # louder on `device`, peaks rounded off; 0 = as Piper made it
 robot_hat_speaker = true    # switch on the board's amplifier at start (Robot HAT or Fusion HAT+)
 
 [voice.models]

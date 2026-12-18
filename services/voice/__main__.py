@@ -10,6 +10,7 @@ A2DP buffer, roughly 0.1-0.3 s). Publishes voice/speaking {"speaking": bool} so 
 sensor ignores the robot's own voice. Replies are spoken one after another;
 when several queue up, older ones are dropped.
 """
+import math
 import os
 import queue
 import re
@@ -98,13 +99,33 @@ def to_stereo(src, dst, rate=BT_RATE):
         w.writeframes(out.tobytes())
 
 
+def louder(src, dst, gain_db):
+    """16-bit WAV -> the same, gain_db louder, peaks rounded off (tanh).
+
+    Piper's peaks already reach full scale, its average is some 17 dB lower:
+    quiet parts get the whole gain, loud ones bend instead of clipping.
+    """
+    with wave.open(src, "rb") as w:
+        params = w.getparams()
+        frames = w.readframes(w.getnframes())
+    if params.sampwidth != 2:
+        raise ValueError("only 16-bit WAV is supported, got %d bytes per sample" % params.sampwidth)
+    gain = 10 ** (gain_db / 20) / 32768
+    out = array("h", (round(32767 * math.tanh(gain * s)) for s in array("h", frames)))
+    with wave.open(dst, "wb") as w:
+        w.setparams(params)
+        w.writeframes(out.tobytes())
+
+
 class Piper:
-    def __init__(self, binary, model, device="", bluetooth_speaker="", run=subprocess.run, all_outputs=False):
+    def __init__(self, binary, model, device="", bluetooth_speaker="", run=subprocess.run, all_outputs=False,
+                 gain_db=0.0):
         self.binary = binary
         self.model = model
         self.devices = playback_devices(device, bluetooth_speaker)
         self.run = run
         self.all_outputs = all_outputs
+        self.gain_db = gain_db       # for `device`; a Bluetooth speaker has its own volume
         self.playing_on = None       # device(s) of the last successful playback
 
     def say(self, text):
@@ -115,9 +136,15 @@ class Piper:
             self.play(wav)
 
     def _path(self, wav, device):
-        """The file for `device`: a stereo 44.1 kHz copy for the Bluetooth speaker."""
+        """The file for `device`: a stereo 44.1 kHz copy for the Bluetooth
+        speaker, a louder one for the board's speaker (gain_db)."""
         if not (device and device.startswith("bluealsa:")):
-            return wav
+            if self.gain_db <= 0:
+                return wav
+            loud = os.path.splitext(wav)[0] + "-loud.wav"
+            if not os.path.exists(loud):
+                louder(wav, loud, self.gain_db)
+            return loud
         stereo = os.path.splitext(wav)[0] + "-bt.wav"
         if not os.path.exists(stereo):
             to_stereo(wav, stereo)
@@ -198,7 +225,7 @@ def main():
         if v.get("robot_hat_speaker", True):     # name kept: also the Fusion HAT+ speaker
             enable_board_speaker(cfg.get("board", "auto"))
         voice = Piper(v.get("piper", "piper"), v["model"], v.get("device", ""), v.get("bluetooth_speaker", ""),
-                      all_outputs=bool(v.get("all_outputs", False)))
+                      all_outputs=bool(v.get("all_outputs", False)), gain_db=float(v.get("gain_db", 0)))
     replies = queue.Queue(maxsize=2)
     # [voice] model is the preset language's voice; [voice.models] one per
     # language, picked by the retained config/language (web UI)

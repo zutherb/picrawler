@@ -470,6 +470,9 @@ picrawler_voice_device: >-
 # at the same time (Bluetooth lags by 0.1-0.3 s); false: Bluetooth while it
 # is connected, the board's speaker only as the fallback
 picrawler_voice_all_outputs: true
+# dB louder on picrawler_voice_device (the board's speaker has no mixer), with
+# soft limiting; above about 12 the voice sounds distorted
+picrawler_voice_gain_db: 8
 picrawler_bluetooth_audio: "{{ picrawler_bluetooth_speaker | length > 0 }}"
 
 # Agent: .litertlm model file (Gemma 4 E2B from the litert-community

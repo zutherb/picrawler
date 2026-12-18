@@ -7,7 +7,7 @@ import unittest
 import wave
 from array import array
 
-from services.voice.__main__ import Piper, playback_devices, to_stereo, voice_model
+from services.voice.__main__ import Piper, louder, playback_devices, to_stereo, voice_model
 
 
 def write_wav(path, samples, rate=22050, channels=1):
@@ -91,6 +91,36 @@ class PlaybackTest(unittest.TestCase):
         write_wav(self.wav, [100, 300, -100, -300], rate=44100, channels=2)        # stereo in
         to_stereo(self.wav, out)
         self.assertEqual(list(read_wav(out)[2]), [200, 200, -200, -200])
+
+    def test_louder_lifts_quiet_parts_without_clipping(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, dst = os.path.join(tmp, "a.wav"), os.path.join(tmp, "b.wav")
+            with wave.open(src, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(22050)
+                w.writeframes(array("h", [0, 1000, -1000, 32767, -32768]).tobytes())
+            louder(src, dst, 8)
+            with wave.open(dst, "rb") as w:
+                self.assertEqual((w.getnchannels(), w.getframerate()), (1, 22050))
+                out = array("h", w.readframes(w.getnframes()))
+        self.assertEqual(out[0], 0)
+        self.assertAlmostEqual(out[1], 2512, delta=15)      # + 8 dB
+        self.assertEqual(out[1], -out[2])
+        self.assertTrue(30000 < out[3] <= 32767)
+
+    def test_gain_only_on_the_board_speaker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = os.path.join(tmp, "say.wav")
+            with wave.open(wav, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(22050)
+                w.writeframes(bytes(200))
+            p = Piper("piper", "m", "plughw:2", "00:E0:4C:5B:0C:4F", gain_db=8)
+            paths = [os.path.basename(p._path(wav, d)) for d in p.devices]
+            self.assertEqual(paths, ["say-bt.wav", "say-loud.wav"])
+            self.assertEqual(Piper("piper", "m")._path(wav, None), wav)
 
     def test_say_synthesizes_then_plays(self):
         run = FakeRun()
