@@ -22,7 +22,12 @@ TRIG, ECHO = "D1", "D0"     # services/sensor_ultrasonic defaults (as wired on o
 # Robot HAT D0-D3 -> Pi GPIO -> Pi header pin; the Fusion HAT+ prints the GPIO
 # numbers instead and orders its DIGITAL columns 22 27 4 17 from the left
 DIGITAL_GPIO = {"D0": 17, "D1": 4, "D2": 27, "D3": 22}
-PI_PIN = {17: 11, 4: 7, 27: 13, 22: 15}
+# Pi GPIO -> 40-pin header pin
+PI_PIN = {2: 3, 3: 5, 4: 7, 14: 8, 15: 10, 17: 11, 18: 12, 27: 13, 22: 15, 23: 16, 24: 18, 10: 19, 9: 21,
+          25: 22, 11: 23, 8: 24, 7: 26, 0: 27, 1: 28, 5: 29, 6: 31, 12: 32, 13: 33, 19: 35, 16: 36, 26: 37,
+          20: 38, 21: 40}
+# GPIOs the Fusion HAT+ uses itself (docs/wiring.md): I2S audio, power-off detect
+FUSION_RESERVED = {18: "I2S audio", 19: "I2S audio", 20: "I2S audio", 21: "I2S audio", 26: "power-off detect"}
 FUSION_DIGITAL = (22, 27, 4, 17)
 ORDINAL = ("1st", "2nd", "3rd", "4th")
 
@@ -87,9 +92,42 @@ def servo_map(active=None, color=False):
     ])
 
 
+def _gpio(pin):
+    """Pi GPIO of "D1", "4" or 4; ValueError for anything else."""
+    from picrawler.board import digital_pin
+    gpio = digital_pin(pin)
+    if gpio not in PI_PIN:
+        raise ValueError("GPIO%d is not on the Pi's header" % gpio)
+    return gpio
+
+
+def _robot_hat(pin):
+    """Robot HAT label of a pin: D0-D3, or the bare GPIO (not on its DIGITAL header)."""
+    gpio = _gpio(pin)
+    names = [name for name, g in DIGITAL_GPIO.items() if g == gpio]
+    return names[0] if names else "GPIO%d" % gpio
+
+
 def _fusion_digital(pin):
-    gpio = DIGITAL_GPIO[pin]
-    return gpio, "DIGITAL %d (%s column)" % (gpio, ORDINAL[FUSION_DIGITAL.index(gpio)])
+    gpio = _gpio(pin)
+    if gpio in FUSION_DIGITAL:
+        return gpio, "DIGITAL %d (%s column)" % (gpio, ORDINAL[FUSION_DIGITAL.index(gpio)])
+    return gpio, "GPIO%d (not on DIGITAL)" % gpio
+
+
+def _supply_column(trig, echo):
+    """The DIGITAL column whose 3V3 and GND rows feed the module: ECHO's, else TRIG's, else None."""
+    for pin in (echo, trig):
+        if _gpio(pin) in FUSION_DIGITAL:
+            return _gpio(pin)
+    return None
+
+
+def pin_warnings(trig=TRIG, echo=ECHO):
+    """Lines about pins the Fusion HAT+ needs for itself."""
+    return ["Warning: %s on GPIO%d, which the Fusion HAT+ uses (%s). Move it to DIGITAL 22, 27, 4 or 17."
+            % (name, _gpio(pin), FUSION_RESERVED[_gpio(pin)])
+            for name, pin in (("TRIG", trig), ("ECHO", echo)) if _gpio(pin) in FUSION_RESERVED]
 
 
 def board_map(trig=TRIG, echo=ECHO):
@@ -98,9 +136,12 @@ def board_map(trig=TRIG, echo=ECHO):
             ("", "", "11 at the top, 0 at the bottom; plug"),
             ("", "", "sideways: SIG left, GND (brown) right")]
     for name, pin in (("TRIG", trig), ("ECHO", echo)):
-        rows.append(("ultrasonic " + name, "DIGITAL %s, SIG" % pin, _fusion_digital(pin)[1] + ", SIG"))
-    rows += [("ultrasonic VCC", "DIGITAL %s, 3V3 row" % echo, "DIGITAL %d, 3V3 row" % DIGITAL_GPIO[echo]),
-             ("ultrasonic GND", "DIGITAL %s, GND row" % echo, "DIGITAL %d, - row" % DIGITAL_GPIO[echo])]
+        rows.append(("ultrasonic " + name, "DIGITAL %s, SIG" % _robot_hat(pin), _fusion_digital(pin)[1] + ", SIG"))
+    column, robot = _supply_column(trig, echo), _robot_hat(echo)
+    rows += [("ultrasonic VCC", "DIGITAL %s, 3V3 row" % robot,
+              "DIGITAL %d, 3V3 row" % column if column else "3V3, Pi pin 1"),
+             ("ultrasonic GND", "DIGITAL %s, GND row" % robot,
+              "DIGITAL %d, - row" % column if column else "GND, Pi pin 6")]
     lines = ["%-16s %-36s %s" % ("plug", "Robot HAT V4", "Fusion HAT+"), "-" * 92]
     lines += ["%-16s %-36s %s" % row for row in rows]
     lines.append("Same servo channel number on both boards. The Fusion HAT+ prints GPIO numbers on its")
@@ -111,17 +152,18 @@ def board_map(trig=TRIG, echo=ECHO):
 def ultrasonic_map(trig=TRIG, echo=ECHO):
     def row(name, pin):
         gpio, fusion = _fusion_digital(pin)
-        return " | %-4s -------+------- %-4s SIG ------------ %-25s -- GPIO%d, pin %d" % (
-            name, pin, fusion.replace("DIGITAL ", "") + " SIG", gpio, PI_PIN[gpio])
+        return " | %-4s -------+------- %-6s SIG ---------- %-27s -- GPIO%d, pin %d" % (
+            name, _robot_hat(pin), fusion.replace("DIGITAL ", "") + " SIG", gpio, PI_PIN[gpio])
+    column, robot = _supply_column(trig, echo), _robot_hat(echo)
     return "\n".join([
-        " ultrasonic module      Robot HAT V4         Fusion HAT+                    Pi",
+        " ultrasonic module      Robot HAT V4         Fusion HAT+                      Pi",
         " +-------------+",
-        " | VCC  -------+------- %-4s 3V3 ------------ %-25s -- 3.3 V" % (echo, "%d 3V3" % DIGITAL_GPIO[echo]),
+        " | VCC  -------+------- %-6s 3V3 ---------- %-27s -- 3.3 V" % (robot, "%d 3V3" % column if column else "3V3"),
         row("TRIG", trig),
         row("ECHO", echo),
-        " | GND  -------+------- %-4s GND ------------ %-25s -- GND" % (echo, "%d -" % DIGITAL_GPIO[echo]),
+        " | GND  -------+------- %-6s GND ---------- %-27s -- GND" % (robot, "%d -" % column if column else "GND"),
         " +-------------+",
-    ])
+    ] + pin_warnings(trig, echo))
 
 
 def distance_bar(cm, width=40, max_cm=200.0):

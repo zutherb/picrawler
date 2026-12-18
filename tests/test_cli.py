@@ -178,6 +178,26 @@ class HardwareTestMapsTest(unittest.TestCase):
         self.assertIn("GPIO17, pin 11", sonar)
         self.assertIn("GPIO27, pin 13", hwtest.ultrasonic_map(trig="D2", echo="D3"))
 
+    def test_maps_take_gpio_numbers(self):
+        from services.cli import hwtest
+        sonar = hwtest.ultrasonic_map(trig="27", echo="22")      # as typed on the command line
+        self.assertIn("GPIO27, pin 13", sonar)
+        self.assertIn("GPIO22, pin 15", sonar)
+        self.assertIn("D3", sonar)                                 # the Robot HAT's name for GPIO22
+        self.assertNotIn("Warning", sonar)
+        self.assertIn("DIGITAL 22, 3V3 row", hwtest.board_map(trig="27", echo="22"))
+
+    def test_maps_warn_about_the_fusion_hats_own_pins(self):
+        from services.cli import hwtest
+        sonar = hwtest.ultrasonic_map(trig="21", echo="22")
+        self.assertIn("GPIO21, pin 40", sonar)
+        self.assertIn("GPIO21 (not on DIGITAL)", sonar)
+        self.assertIn("Warning: TRIG on GPIO21, which the Fusion HAT+ uses (I2S audio)", sonar)
+        board = hwtest.board_map(trig="21", echo="20")
+        self.assertIn("3V3, Pi pin 1", board)                      # neither pin on DIGITAL
+        with self.assertRaises(ValueError):
+            hwtest.ultrasonic_map(trig="D7")
+
     def test_distance_bar(self):
         from services.cli import hwtest
         self.assertEqual(hwtest.distance_bar(None), "no echo")
