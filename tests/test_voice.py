@@ -66,6 +66,20 @@ class PlaybackTest(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             piper.play(self.wav)
 
+    def test_all_outputs_plays_everywhere_at_once(self):
+        bt = "bluealsa:DEV=%s,PROFILE=a2dp" % MAC
+        run = FakeRun()
+        piper = Piper("piper", "m.onnx", device="hw:2", bluetooth_speaker=MAC, run=run, all_outputs=True)
+        self.assertEqual(piper.play(self.wav), [bt, "hw:2"])
+        played = {c[c.index("-D") + 1]: c[-1] for c in run.calls}
+        self.assertTrue(played[bt].endswith("say-bt.wav"))       # stereo copy for the speaker
+        self.assertEqual(played["hw:2"], self.wav)               # the original for the HAT
+        run.down.add(bt)                                          # speaker switched off: the HAT alone
+        self.assertEqual(piper.play(self.wav), ["hw:2"])
+        run.down.add("hw:2")
+        with self.assertRaises(subprocess.CalledProcessError):
+            piper.play(self.wav)
+
     def test_to_stereo_doubles_rate_and_channels(self):
         out = os.path.join(self.dir, "bt.wav")
         to_stereo(self.wav, out)

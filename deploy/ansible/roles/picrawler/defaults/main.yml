@@ -401,7 +401,10 @@ picrawler_speech_usb_device: ""
 # capture volume set on every USB microphone (amixer "Mic", percent); the
 # C-Media USB microphone starts at 0 %, too quiet to be heard
 picrawler_speech_usb_capture_percent: 100
-picrawler_speech_hat_device: fusion
+# the Fusion HAT+ overlay drives its codec with the googlevoicehat driver:
+# "snd_rpi_googlevoicehat_soundcar: Google voiceHAT SoundCard HiFi ..." in
+# PyAudio, no "fusion" in the name
+picrawler_speech_hat_device: voicehat
 picrawler_speech_microphones: >-
   {{ [{'name': 'usb', 'device': picrawler_speech_usb_device}]
      + ([{'name': 'hat', 'device': picrawler_speech_hat_device}]
@@ -457,6 +460,16 @@ picrawler_piper_url: https://github.com/rhasspy/piper/releases/download/2023.11.
 # bluetoothctl); the voice plays to it while it is connected and falls back
 # to the default ALSA device (Robot HAT speaker) otherwise. Empty: none.
 picrawler_bluetooth_speaker: ""
+# ALSA device of the voice when no Bluetooth speaker is connected. The ALSA
+# default is HDMI on a Pi 5 with a Fusion HAT+ (robot_hat's installer only
+# sets one up for the Robot HAT), so the HAT's codec is named: card id
+# "sndrpigooglevoi" (googlevoicehat driver), plughw resamples Piper's 22 kHz.
+picrawler_voice_device: >-
+  {{ 'plughw:CARD=sndrpigooglevoi,DEV=0' if (picrawler_board_found | default('')) == 'fusion_hat' else '' }}
+# true: the voice plays on the Bluetooth speaker and on picrawler_voice_device
+# at the same time (Bluetooth lags by 0.1-0.3 s); false: Bluetooth while it
+# is connected, the board's speaker only as the fallback
+picrawler_voice_all_outputs: true
 picrawler_bluetooth_audio: "{{ picrawler_bluetooth_speaker | length > 0 }}"
 
 # Agent: .litertlm model file (Gemma 4 E2B from the litert-community

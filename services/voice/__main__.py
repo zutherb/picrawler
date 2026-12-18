@@ -4,7 +4,9 @@
 
 Subscribes agent/reply, synthesizes with the `piper` binary and plays the
 WAV with `aplay`: on the Bluetooth speaker ([voice] bluetooth_speaker, via
-BlueALSA) while it is connected, else on `device` (Robot HAT speaker). Publishes voice/speaking {"speaking": bool} so the speech
+BlueALSA) while it is connected, else on `device` (the board's speaker); with
+[voice] all_outputs = true on both at once (the Bluetooth one lags by its
+A2DP buffer, roughly 0.1-0.3 s). Publishes voice/speaking {"speaking": bool} so the speech
 sensor ignores the robot's own voice. Replies are spoken one after another;
 when several queue up, older ones are dropped.
 """
@@ -97,12 +99,13 @@ def to_stereo(src, dst, rate=BT_RATE):
 
 
 class Piper:
-    def __init__(self, binary, model, device="", bluetooth_speaker="", run=subprocess.run):
+    def __init__(self, binary, model, device="", bluetooth_speaker="", run=subprocess.run, all_outputs=False):
         self.binary = binary
         self.model = model
         self.devices = playback_devices(device, bluetooth_speaker)
         self.run = run
-        self.playing_on = None       # device of the last successful playback
+        self.all_outputs = all_outputs
+        self.playing_on = None       # device(s) of the last successful playback
 
     def say(self, text):
         with tempfile.TemporaryDirectory() as tmp:
@@ -111,29 +114,62 @@ class Piper:
                      input=text.encode("utf-8"), check=True, capture_output=True, timeout=60)
             self.play(wav)
 
+    def _path(self, wav, device):
+        """The file for `device`: a stereo 44.1 kHz copy for the Bluetooth speaker."""
+        if not (device and device.startswith("bluealsa:")):
+            return wav
+        stereo = os.path.splitext(wav)[0] + "-bt.wav"
+        if not os.path.exists(stereo):
+            to_stereo(wav, stereo)
+        return stereo
+
+    def _aplay(self, device, path):
+        self.run(["aplay", "-q"] + (["-D", device] if device else []) + [path],
+                 check=True, capture_output=True, timeout=60)
+
+    def _report(self, played):
+        if played != self.playing_on:
+            names = played if isinstance(played, list) else [played]
+            print("voice: playing on %s" % ", ".join(d or "the default device" for d in names), flush=True)
+            self.playing_on = played
+
     def play(self, wav):
         """First device that works: the Bluetooth speaker fails at once when it
-        is not connected, then the next one plays."""
+        is not connected, then the next one plays. With all_outputs, every
+        device at the same time; returns the list of those that played."""
+        if self.all_outputs:
+            return self._play_all(wav)
         error = None
-        stereo = None
         for device in self.devices:
-            path = wav
-            if device and device.startswith("bluealsa:"):
-                if stereo is None:
-                    stereo = os.path.splitext(wav)[0] + "-bt.wav"
-                    to_stereo(wav, stereo)
-                path = stereo
             try:
-                self.run(["aplay", "-q"] + (["-D", device] if device else []) + [path],
-                         check=True, capture_output=True, timeout=60)
+                self._aplay(device, self._path(wav, device))
             except subprocess.CalledProcessError as e:
                 error = e
                 continue
-            if device != self.playing_on:
-                print("voice: playing on %s" % (device or "the default device"), flush=True)
-                self.playing_on = device
+            self._report(device)
             return device
         raise error
+
+    def _play_all(self, wav):
+        paths = [self._path(wav, d) for d in self.devices]     # converted before any starts
+        results = [None] * len(self.devices)
+
+        def one(i):
+            try:
+                self._aplay(self.devices[i], paths[i])
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+                results[i] = e
+
+        threads = [threading.Thread(target=one, args=(i,), daemon=True) for i in range(len(self.devices))]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        played = [d for d, r in zip(self.devices, results) if r is None]
+        if not played:
+            raise next(r for r in results if r is not None)
+        self._report(played)
+        return played
 
 
 def voice_model(models, language, current):
@@ -161,7 +197,8 @@ def main():
     else:
         if v.get("robot_hat_speaker", True):     # name kept: also the Fusion HAT+ speaker
             enable_board_speaker(cfg.get("board", "auto"))
-        voice = Piper(v.get("piper", "piper"), v["model"], v.get("device", ""), v.get("bluetooth_speaker", ""))
+        voice = Piper(v.get("piper", "piper"), v["model"], v.get("device", ""), v.get("bluetooth_speaker", ""),
+                      all_outputs=bool(v.get("all_outputs", False)))
     replies = queue.Queue(maxsize=2)
     # [voice] model is the preset language's voice; [voice.models] one per
     # language, picked by the retained config/language (web UI)
