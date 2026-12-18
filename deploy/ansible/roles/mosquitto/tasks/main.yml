@@ -94,8 +94,33 @@
     mode: "0644"
   notify: Restart mosquitto
 
+# The storage role bind-mounts /var/lib/mosquitto from the NVMe.
+- name: Create the broker's drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/mosquitto.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Stop the broker before its data directory is unmounted
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/mosquitto.service.d/mount-order.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Ansible managed
+      # /var/lib/mosquitto is a bind mount from the NVMe: start after it, and above all
+      # stop before it is unmounted, or the retained messages are saved under the mount
+      # point and lost. Only an order: without the NVMe the broker still starts.
+      [Unit]
+      After=var-lib-mosquitto.mount
+  register: mosquitto_mount_order
+
 - name: Enable mosquitto
   ansible.builtin.systemd_service:
     name: mosquitto
     enabled: true
     state: started
+    daemon_reload: "{{ mosquitto_mount_order is changed }}"
