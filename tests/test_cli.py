@@ -28,8 +28,14 @@ class UnitTest(unittest.TestCase):
 
 class StatusTest(unittest.TestCase):
 
+    def test_fan_text(self):
+        self.assertEqual(logic.fan_text(None, color=False), "")
+        self.assertEqual(logic.fan_text({"rpm": 0, "percent": 0}, color=False), "off")
+        self.assertEqual(logic.fan_text({"rpm": 0, "percent": 69}, color=True), "69 % " + logic.paint("0 rpm", "warn", True))
+        self.assertEqual(logic.fan_text({"rpm": None, "percent": 30}, color=False), "30 %")
+
     def render(self, f, services=(), components=(), interfaces=(("wlan0", "192.168.178.58", "-40 dBm"),)):
-        info = {"uptime_s": 3700, "cpu_temp_c": 52.0, "cpu_percent": 12.0,
+        info = {"uptime_s": 3700, "cpu_temp_c": 52.0, "cpu_percent": 12.0, "fan": {"rpm": 3100, "percent": 49},
                 "throttled": {"under_voltage": False, "under_voltage_since_boot": True}}
         return "\n".join(logic.render_status(f, list(services), info, list(components), list(interfaces),
                                              now=1000.0, color=False))
@@ -47,6 +53,7 @@ class StatusTest(unittest.TestCase):
                                         {"unit": "picrawler-sensor@speech.service", "active": "failed"}],
                            components=[{"name": "Battery", "status": "ok", "detail": "7.31 V"}])
         self.assertIn("up 1h01", text)
+        self.assertIn("fan 49 % 3100 rpm", text)
         self.assertIn("Fusion HAT+", text)
         self.assertIn("under-voltage since boot", text)
         self.assertIn("7.31 V  31 %", text)

@@ -9,7 +9,7 @@ import random
 import re
 import time
 
-from services.common.metrics import CpuSampler, parse_throttled, read_metrics  # noqa: F401 (tests use system.parse_throttled)
+from services.common.metrics import CpuSampler, fan_speed, parse_throttled, read_metrics  # noqa: F401 (tests use system.parse_throttled)
 from services.display.sysinfo import network_status
 
 from .hardware import probe_local
@@ -123,6 +123,7 @@ class System:
                 info["cpu_temp_c"] = round(int(f.read().strip()) / 1000, 1)
         except (OSError, ValueError):
             info["cpu_temp_c"] = None
+        info["fan"] = fan_speed()
         try:
             _, out = await _run("vcgencmd", "get_throttled", timeout=3)
             info["throttled"] = parse_throttled(out)
@@ -197,6 +198,7 @@ class FakeSystem:
     async def info(self):
         gib = 2 ** 30
         return {"time": time.time(), "cpu_temp_c": round(45 + random.random() * 8, 1), "uptime_s": 1234,
+                "fan": {"rpm": 3100, "percent": 49},
                 "cpu_percent": round(15 + random.random() * 30, 1), "load": [0.8, 0.6, 0.5],
                 "memory": {"total": 8 * gib, "used": int(1.9 * gib), "percent": 23.8},
                 "disk": {"total": 32 * gib, "used": 9 * gib, "percent": 28.1},

@@ -150,3 +150,22 @@ def nvme_temp(root=HWMON):
         if (read_text(os.path.join(root, name, "name")) or "").strip() == "nvme":
             return read_number(os.path.join(root, name, "temp1_input"), 0.001)
     return None
+
+
+def fan_speed(root=HWMON):
+    """The case fan from the first hwmon with a fan1_input or pwm1 (pwmfan on a
+    Pi 5, Active Cooler): {"rpm": tachometer or None, "percent": PWM duty 0-100
+    or None}. None without a fan."""
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return None
+    for name in names:
+        folder = os.path.join(root, name)
+        rpm = read_number(os.path.join(folder, "fan1_input"), 1, 0)
+        pwm = read_number(os.path.join(folder, "pwm1"), 1, 0)
+        if rpm is None and pwm is None:
+            continue
+        return {"rpm": int(rpm) if rpm is not None else None,
+                "percent": round(100 * pwm / 255) if pwm is not None else None}
+    return None

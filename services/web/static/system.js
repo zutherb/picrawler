@@ -61,6 +61,7 @@ function tileGroups(s) {
     ["Computer", [
       ["CPU", fmt(s.cpu, 0, " %"), level(s.cpu, 70, 90), s.load == null ? null : `load ${s.load.toFixed(2)}`],
       ["CPU temperature", fmt(s.cpu_temp, 1, " °C"), level(s.cpu_temp, 70, 80), s.cpu_mhz == null ? null : `${s.cpu_mhz} MHz`],
+      fanTile(s),
       ["Memory", fmt(s.mem, 0, " %"), level(s.mem, 75, 90),
        [amount(s, ["mem_used", "mem_total"]), s.swap_used ? `swap ${PC.size(s.swap_used)}` : ""].filter(Boolean).join(" · ") || null],
     ]],
@@ -89,6 +90,15 @@ function tileGroups(s) {
     ]],
     ["Audio", [microphoneTile(s)]],
   ];
+}
+
+// pwmfan on a Pi 5: PWM duty in percent, tachometer in rpm; driven but 0 rpm means a stuck or unplugged fan
+function fanTile(s) {
+  if (s.fan_pct == null && s.fan_rpm == null) return ["Fan", "–", "", null];
+  const stalled = s.fan_pct > 0 && s.fan_rpm === 0;
+  const value = s.fan_pct == null ? fmt(s.fan_rpm, 0, " rpm") : s.fan_pct === 0 ? "off" : fmt(s.fan_pct, 0, " %");
+  const detail = s.fan_rpm == null || s.fan_pct == null ? null : stalled ? "0 rpm: fan not turning?" : `${s.fan_rpm} rpm`;
+  return ["Fan", value, stalled ? "warn" : "ok", detail];
 }
 
 // sensor-speech publishes a level every second; none while it is online means the USB microphone hangs
@@ -305,7 +315,7 @@ function renderCharts() {
 
 const COLS = [["time", (s) => new Date(s.ts * 1000).toLocaleTimeString()], ["CPU %", (s) => fmt(s.cpu)],
   ["CPU °C", (s) => fmt(s.cpu_temp, 1)], ["TPU °C", (s) => fmt(s.tpu_temp, 1)],
-  ["NVMe °C", (s) => fmt(s.nvme_temp, 1)], ["TPU %", (s) => fmt(s.tpu_busy)],
+  ["NVMe °C", (s) => fmt(s.nvme_temp, 1)], ["fan %", (s) => fmt(s.fan_pct)], ["TPU %", (s) => fmt(s.tpu_busy)],
   ["RAM %", (s) => fmt(s.mem)], ["SD %", (s) => fmt(s.disk_sd)], ["NVMe %", (s) => fmt(s.disk_nvme)],
   ["down", (s) => rate(s.net_rx)], ["up", (s) => rate(s.net_tx)], ["battery V", (s) => fmt(s.battery_v, 2)],
   ["inference ms", (s) => fmt(s.inference_ms, 1)], ["mic dBFS", (s) => (s.mic_stalled ? "no audio" : fmt(s.mic_db))], ["Wi-Fi dBm", (s) => fmt(s.wifi_dbm)],

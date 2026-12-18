@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 
-from services.web.metrics import MetricsHistory, Sampler, nvme_temp, parse_net_dev, parse_swap, throttled_flags
+from services.web.metrics import MetricsHistory, Sampler, fan_speed, nvme_temp, parse_net_dev, parse_swap, throttled_flags
 
 NET_DEV = """Inter-|   Receive                                                |  Transmit
  face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
@@ -38,6 +38,21 @@ class ParseTest(unittest.TestCase):
         self.assertIsNone(nvme_temp(os.path.join(root.name, "hwmon0")))   # no nvme among the entries
         self.assertIsNone(nvme_temp(os.path.join(root.name, "missing")))
 
+    def test_fan_from_the_first_hwmon_with_a_fan(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        for name, files in (("hwmon0", {"name": "cpu_thermal\n", "temp1_input": "50000\n"}),
+                            ("hwmon3", {"name": "pwmfan\n", "fan1_input": "3127\n", "pwm1": "175\n"})):
+            os.makedirs(os.path.join(root.name, name))
+            for file, text in files.items():
+                with open(os.path.join(root.name, name, file), "w") as f:
+                    f.write(text)
+        self.assertEqual(fan_speed(root.name), {"rpm": 3127, "percent": 69})
+        os.remove(os.path.join(root.name, "hwmon3", "fan1_input"))           # no tachometer
+        self.assertEqual(fan_speed(root.name), {"rpm": None, "percent": 69})
+        self.assertIsNone(fan_speed(os.path.join(root.name, "hwmon0")))     # no fan
+        self.assertIsNone(fan_speed(os.path.join(root.name, "missing")))
+
 
 class FakeRun:
     def __init__(self, journal="", code=0):
@@ -61,7 +76,7 @@ class SamplerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((s["under_voltage"], s["throttled"]), (True, True))
         self.assertEqual((s["battery_v"], s["vision_fps"], s["inference_ms"]), (6.04, 15.0, 22.2))
         self.assertEqual((s["tpu_busy"], s["inferences_hz"]), (61.5, 29.0))
-        for key in ("cpu", "mem", "cpu_temp", "nvme_temp", "net_rx", "wifi_dbm", "disk_sd"):
+        for key in ("cpu", "mem", "cpu_temp", "nvme_temp", "fan_pct", "fan_rpm", "net_rx", "wifi_dbm", "disk_sd"):
             self.assertIn(key, s)        # None off the Pi, but always present
 
     async def test_disks_in_percent_and_bytes(self):

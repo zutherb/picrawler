@@ -142,6 +142,20 @@ def network_lines(interfaces, color=True):
             for name, addr, extra in interfaces]
 
 
+def fan_text(fan, color=True):
+    """'49 % 3100 rpm'; a fan driven but standing still is flagged; '' without a fan."""
+    if not fan:
+        return ""
+    pct, rpm = fan.get("percent"), fan.get("rpm")
+    parts = []
+    if pct is not None:
+        parts.append("off" if pct == 0 else "%d %%" % pct)
+    if rpm is not None and (pct is None or pct > 0 or rpm > 0):
+        text = "%d rpm" % rpm
+        parts.append(paint(text, "warn", color) if rpm == 0 and pct else text)
+    return " ".join(parts)
+
+
 def render_status(facts, services, info, components, interfaces, now=None, color=True, prefix="crawler/1/"):
     """Lines of `picrawler status`.
 
@@ -158,6 +172,9 @@ def render_status(facts, services, info, components, interfaces, now=None, color
         head += "   CPU %s" % paint("%.0f °C" % temp, "bad" if temp >= 80 else "warn" if temp >= 70 else "ok", color)
     if info.get("cpu_percent") is not None:
         head += " %.0f %%" % info["cpu_percent"]
+    fan = fan_text(info.get("fan"), color)
+    if fan:
+        head += "   fan " + fan
     throttled = info.get("throttled") or {}
     if throttled.get("under_voltage"):
         head += "   " + paint("UNDER-VOLTAGE", "bad", color)

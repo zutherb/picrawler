@@ -22,7 +22,7 @@ import re
 import shutil
 import time
 
-from services.common.metrics import (HWMON, TPU_TEMP, CpuSampler, nvme_temp, parse_meminfo,  # noqa: F401
+from services.common.metrics import (HWMON, TPU_TEMP, CpuSampler, fan_speed, nvme_temp, parse_meminfo,  # noqa: F401
                                      read_number, read_text)
 from services.display.sysinfo import parse_wireless
 
@@ -141,6 +141,8 @@ class Sampler:
         s["cpu_mhz"] = read_number(CPUFREQ, 0.001, 0)
         s["tpu_temp"] = read_number(TPU_TEMP, 0.001)
         s["nvme_temp"] = nvme_temp()
+        fan = fan_speed() or {}
+        s["fan_rpm"], s["fan_pct"] = fan.get("rpm"), fan.get("percent")
         for name, path in (("sd", "/"), ("nvme", self.nvme if self.nvme and os.path.ismount(self.nvme) else None)):
             d = disk(path) if path else None
             s["disk_" + name] = d["percent"] if d else None
@@ -240,7 +242,8 @@ class FakeSampler:
                 "mem": round(41 + r.random(), 1), "mem_used": int(3.3 * 2 ** 30), "mem_total": 8 * 2 ** 30, "swap_used": 0,
                 "cpu_temp": round(55 + 6 * wave, 1), "cpu_mhz": 2400 if wave > -0.5 else 1500,
                 "tpu_temp": round(58 + 3 * wave, 1),
-                "nvme_temp": round(38 + 2 * wave, 1), "disk_sd": 11.0, "disk_sd_used": int(6.2 * 2 ** 30), "disk_sd_total": 58 * 2 ** 30,
+                "nvme_temp": round(38 + 2 * wave, 1), "fan_pct": round(40 + 25 * wave), "fan_rpm": int(2600 + 1600 * wave),
+                "disk_sd": 11.0, "disk_sd_used": int(6.2 * 2 ** 30), "disk_sd_total": 58 * 2 ** 30,
                 "disk_sd_free": 50 * 2 ** 30, "disk_nvme": 1.7, "disk_nvme_used": int(3.8 * 2 ** 30),
                 "disk_nvme_total": 234 * 2 ** 30, "disk_nvme_free": 218 * 2 ** 30,
                 "net_rx": int(40000 + 30000 * r.random()), "net_tx": int(900000 + 400000 * r.random()),
