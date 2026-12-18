@@ -454,20 +454,25 @@ class MoveList(dict):
         _dance += [
             [[self.X_DEFAULT, self.Y_DEFAULT, self.z_current],[self.X_DEFAULT, self.Y_DEFAULT, self.z_current],[self.X_DEFAULT, self.Y_DEFAULT, self.z_current],[self.X_DEFAULT, self.Y_DEFAULT, self.z_current]],
         ]
-        for i in range(0, 360, 5):
-            _dance.append(self.move_body_absolute(40 * math.sin(self.to_rad(i)), 40 * math.cos(self.to_rad(i)), 0))
-        for i in range(360, 0, -5):
-            _dance.append(self.move_body_absolute(40 * math.sin(self.to_rad(i)), 40 * math.cos(self.to_rad(i)), 0))
-        _dance.append(self.rotate_body_absolute_x(-20))
-        _dance.append(self.rotate_body_absolute_x(20))
-        _dance.append(self.move_body_absolute(0, 0, 0))
-        _dance.append(self.rotate_body_absolute_y(-20))
-        _dance.append(self.rotate_body_absolute_y(20))
-        for j in range(0, 3):
-            for i in range(0, 360, 3):
-                _dance.append(self.move_body_absolute(40 * math.sin(self.to_rad(i)), 40 * math.cos(self.to_rad(i)), (i / 360.0 + j) * 15))
-        for j in range(3, 0, -1):
-            for i in range(0, 360, 3):
-                _dance.append(self.move_body_absolute(40 * math.sin(self.to_rad(i)), 40 * math.cos(self.to_rad(i)), ((360 - i) / 360.0 + j - 1) * 15))
+        # Every frame takes the same time whatever its distance (ServoBank.
+        # servo_move), so few, evenly sized steps: the servos interpolate.
+        step = 20
+        def circle(deg, z=0, radius=40):
+            return self.move_body_absolute(radius * math.sin(self.to_rad(deg)), radius * math.cos(self.to_rad(deg)), z)
+        _dance.append(circle(0, radius=20))
+        for i in range(0, 360, step):
+            _dance.append(circle(i))
+        for i in range(360, -1, -step):
+            _dance.append(circle(i))
+        _dance.append(circle(0, radius=20))
+        for rotate in (self.rotate_body_absolute_x, self.rotate_body_absolute_y):
+            for degree in (0, -10, -20, -10, 0, 10, 20, 10, 0):
+                _dance.append(rotate(degree))
+        # spiral: one turn up, one turn down
+        _dance.append(circle(0, radius=20))
+        for i in range(0, 360, step):
+            _dance.append(circle(i, i / 360.0 * 45))
+        for i in range(360, -1, -step):
+            _dance.append(circle(i, i / 360.0 * 45))
         _dance.append(self.move_body_absolute(0, 0, 0))
         return _dance

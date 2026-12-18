@@ -51,6 +51,16 @@ class GaitsTest(unittest.TestCase):
                         self.assertFalse(limited, (name, coord))
                 self.assertTrue(moves.is_stand(), name)
 
+    def test_dance_is_short_and_even(self):
+        # every frame takes about 0.3 s at speed 70, whatever its distance
+        moves = MoveList()
+        list(moves["stand"])
+        frames = moves["dance"]
+        self.assertLess(len(frames), 110)
+        angles = [[a for leg in f for a in limit_angle(leg_servo_angles(leg))[1]] for f in frames]
+        jumps = [max(abs(p - q) for p, q in zip(a, b)) for a, b in zip(angles, angles[1:])]
+        self.assertLess(max(jumps), 60)
+
     def test_lookup_rejects_non_gait_names(self):
         moves = MoveList()
         for name in ["__class__", "_x", "nope", "__import__('os')"]:
