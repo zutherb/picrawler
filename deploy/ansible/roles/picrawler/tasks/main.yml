@@ -1,11 +1,19 @@
 ---
 # After the base role has switched I2C on. "UU" (claimed by a driver) counts too.
+# A few tries: one probe can miss while the display service or the IMU keeps
+# the bus busy, and a miss here disables the display service.
 - name: Look for the OLED display on I2C
   ansible.builtin.command: /usr/sbin/i2cdetect -y 1 {{ picrawler_display_address }} {{ picrawler_display_address }}
   register: picrawler_display_probe
   changed_when: false
   failed_when: false
   check_mode: false
+  retries: 4
+  delay: 1
+  ignore_errors: true   # no display after all tries: "failed" (until), not an error
+  until: >-
+    picrawler_display_probe.stdout | default('')
+    | regex_search('\\b(' ~ (picrawler_display_address | lower | regex_replace('^0x', '')) ~ '|UU)\\b') is not none
   when: (picrawler_display_enabled | string | lower) == 'auto'
 
 - name: Use the display when it answered
