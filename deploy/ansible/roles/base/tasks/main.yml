@@ -6,6 +6,24 @@
     update_cache: true
     cache_valid_time: 3600
 
+- name: Mask rpcbind
+  # nfs-common pulls rpcbind in, but nothing on the robot uses NFS/RPC. Left
+  # running it listens on 0.0.0.0:111 (TCP and UDP), an unneeded attack surface
+  # and a UDP reflection vector. state: stopped closes the port now, masking
+  # the socket keeps it from being socket-activated again. No reboot needed.
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+    masked: true
+  loop:
+    - rpcbind.socket
+    - rpcbind.service
+  register: base_rpcbind
+  failed_when:
+    - base_rpcbind.failed | default(false)
+    - "'Could not find' not in (base_rpcbind.msg | default(''))"
+
 - name: Check whether I2C is enabled
   ansible.builtin.command: raspi-config nonint get_i2c
   register: base_i2c_state
