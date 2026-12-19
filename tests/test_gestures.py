@@ -205,7 +205,7 @@ class PoseTest(unittest.TestCase):
             self.assertEqual(self.poses(vision), 0)
             self.assertIsNone(vision.bus.status[-1]["pose_ms"])
             vision.follow_person(None, [[0.3, 0.1, 0.7, 1.0]])
-            vision.follow_person(None, [[0.3, 0.1, 0.7, 1.0]])     # same moment: max_rate_hz
+            vision.follow_person(None, [[0.3, 0.1, 0.7, 1.0]])     # same moment: rate_hz
             self.assertEqual(self.poses(vision), 1)
             clock[0] += 2                                          # lost for a moment
             vision.follow_person(None, [])
@@ -217,6 +217,26 @@ class PoseTest(unittest.TestCase):
             self.assertEqual(self.poses(vision), 2)
             vision.publish_status()
             self.assertIsNone(vision.bus.status[-1]["pose_ms"])
+
+    def test_poses_get_every_frame_while_the_others_take_turns(self):
+        from services.vision.pose import FakePose
+        vision, now = self.vision(FakePose, mode="detect"), 1000.0
+        vision.set_mode("detect")
+        self.assertEqual([vision.turn(now + i / 15) for i in range(5)], [(True, True)] * 5)    # nobody there
+        turns, last_faces, last_objects = [], 0, 0
+        for i in range(150):                                   # 10 s with a person
+            now = 1010 + i / 15
+            vision._person_at = now
+            turns.append(vision.turn(now))
+            if turns[-1][0]:
+                self.assertTrue(i < 1 or now - last_faces < 0.3)      # blur holds a face for 0.5 s
+                last_faces = now
+            if turns[-1][1]:
+                self.assertTrue(i < 1 or now - last_objects < 0.6)
+                last_objects = now
+        self.assertTrue(45 <= sum(f for f, _ in turns) <= 70)
+        self.assertTrue(25 <= sum(o for _, o in turns) <= 45)
+        self.assertLessEqual(sum(f and o for f, o in turns[1:]), 5)
 
     def test_everybody_stays_blurred_while_poses_are_looked_for(self):
         from services.vision.pose import FakePose
@@ -244,6 +264,48 @@ class PoseTest(unittest.TestCase):
         rows = np.array([[0.5, 0.25, 0.9], [42 / 192, 0.0, 0.5], [150 / 192, 1.0, 0.5]], np.float32)
         self.assertEqual(to_keypoints(rows, box), [[0.25, 0.5, 0.9], [0.0, 0.0, 0.5], [1.0, 1.0, 0.5]])
 
+    def test_the_cut_out_person_maps_back_into_the_frame(self):
+        from services.vision.pose import Crop, to_keypoints
+        # 16:9 picture squeezed to 300 x 300, a white dot at (0.3, 0.6)
+        rgb = np.zeros((300, 300, 3), np.uint8)
+        rgb[178:183, 88:93] = 255
+        crop = Crop([0.2, 0.3, 0.4, 0.9], 16 / 9, (256, 256))
+        view = crop(rgb)
+        self.assertEqual(view.shape, (256, 256, 3))
+        ys, xs = np.nonzero(view[..., 0])
+        x, y, _ = to_keypoints([[(ys.mean() + 0.5) / 256, (xs.mean() + 0.5) / 256, 0.9]], crop)[0]
+        self.assertAlmostEqual(x, 90.5 / 300, delta=0.004)
+        self.assertAlmostEqual(y, 180.5 / 300, delta=0.004)
+        # true proportions: 5 x 5 squeezed pixels are 16:9 wide
+        self.assertAlmostEqual((np.ptp(xs) + 1) / (np.ptp(ys) + 1), 16 / 9, delta=0.2)
+
+    def test_outside_the_frame_is_black(self):
+        from services.vision.pose import Crop
+        view = Crop([0.0, 0.0, 0.2, 0.5], 1.0, (64, 64))(np.full((300, 300, 3), 200, np.uint8))
+        self.assertEqual((view[0, 0, 0], view[40, 40, 0]), (0, 200))
+
+    def test_follows_one_person(self):
+        from services.vision.pose import choose_person
+        small, large = [0.1, 0.4, 0.2, 0.9], [0.5, 0.1, 0.9, 1.0]
+        self.assertEqual(choose_person([small, large]), large)
+        self.assertEqual(choose_person([large, small], last=[0.11, 0.42, 0.22, 0.9]), small)
+        self.assertEqual(choose_person([], last=small), small)
+        self.assertEqual(choose_person([large], last=small), large)
+
+    def test_the_followed_box_goes_to_the_network(self):
+        boxes = []
+        pose = mock.Mock(backend="x", tpu=True, estimate=lambda rgb, box: (boxes.append(box), (person(), 5.0))[1])
+        vision, clock = self.vision(lambda: pose, mode="detect"), [1000.0]
+        vision.set_mode("detect")
+        with mock.patch.object(time, "monotonic", side_effect=lambda: clock[0]):
+            for people in ([[0.1, 0.4, 0.2, 0.9]], [[0.5, 0.1, 0.9, 1.0], [0.1, 0.4, 0.21, 0.9]], []):
+                vision.follow_person(None, people)
+                clock[0] += 0.1
+            clock[0] += 5                                          # gone: start over with the largest
+            vision.follow_person(None, [[0.5, 0.1, 0.9, 1.0], [0.1, 0.4, 0.21, 0.9]])
+        self.assertEqual(boxes, [[0.1, 0.4, 0.2, 0.9], [0.1, 0.4, 0.21, 0.9], [0.1, 0.4, 0.21, 0.9],
+                                 [0.5, 0.1, 0.9, 1.0]])
+
     def test_head_is_blurred_in_pose_mode(self):
         from services.vision.pose import FakePose, head_box
         from services.vision.privacy import head_region
@@ -268,7 +330,7 @@ class PoseTest(unittest.TestCase):
         self.assertEqual((vision.bus.status[-1]["mode"], vision.bus.status[-1]["tpu"]), ("pose", True))
 
     def test_nobody_there(self):
-        vision = self.vision(lambda: mock.Mock(backend="x", tpu=True, estimate=lambda rgb: ([[0.5, 0.5, 0.1]] * 17, 5.0)))
+        vision = self.vision(lambda: mock.Mock(backend="x", tpu=True, estimate=lambda rgb, box: ([[0.5, 0.5, 0.1]] * 17, 5.0)))
         vision.set_mode("pose")
         vision.publish_pose(None)
         self.assertEqual((vision.bus.sent[-1][1]["score"], vision.bus.sent[-1][1]["keypoints"]), (0.0, []))

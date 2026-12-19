@@ -44,6 +44,10 @@ DEPTH_TOPIC = "sensor/vision/depth"      # depth.TOPIC; depth.py needs numpy, im
 POINTS_TOPIC = "sensor/vision/points"    # depth.POINTS_TOPIC: the denser cloud for the 3D room
 ECHO_TOPIC = "sensor/ultrasonic/distance"  # anchors the depth scale (depth.echo_anchor)
 ECHO_FRESH_S = 0.4
+# While a pose is followed it gets every frame and the others take turns: the
+# Edge TPU holds one network at a time, and each change costs about 15 ms.
+FACES_EVERY_S = 0.15     # well below [privacy] hold_s
+OBJECTS_EVERY_S = 0.25
 
 
 class Vision:
@@ -63,8 +67,11 @@ class Vision:
         self.pose_auto = pose_cfg.get("auto", True) and pose_factory is not None    # mode detect: look for poses too
         self.pose_hold_s = pose_cfg.get("hold_s", 3.0)     # the detector loses people for single frames
         self.pose_ms = None
+        self.pose_every_s = 1.0 / pose_cfg.get("rate_hz", 20.0)     # more than the camera's 15 fps: every frame
+        self._person = None               # box of the person whose pose is followed
         self._person_at = None            # when the detector last saw somebody
         self._pose_at = 0.0
+        self._faces_at = self._objects_at = float("-inf")    # last runs
         self.error = None
         self.inference_ms = None
         self._lock = threading.Lock()
@@ -345,18 +352,33 @@ class Vision:
         return (self.mode == "detect" and self.pose_auto and self._person_at is not None
                 and now - self._person_at <= self.pose_hold_s)
 
+    def turn(self, now):
+        """(faces, objects): which of the two networks run on this frame."""
+        if not self.person_near(now):
+            faces = objects = True
+        else:
+            faces = now - self._faces_at >= FACES_EVERY_S
+            objects = now - self._objects_at >= (2 if faces else 1) * OBJECTS_EVERY_S    # rather not both at once
+        if faces:
+            self._faces_at = now
+        if objects:
+            self._objects_at = now
+        return faces, objects
+
     def follow_person(self, rgb, people):
         """Mode detect, after the object detector: keypoints while a person (box) is or just was there."""
         now = time.monotonic()
         if people:
+            from .pose import choose_person
+            self._person = choose_person(people, self._person if self.person_near(now) else None)
             self._person_at = now
-        if self.person_near(now) and now - self._pose_at >= 1.0 / self.max_rate_hz:
-            self.publish_pose(rgb, people)
+        if self.person_near(now) and now - self._pose_at >= self.pose_every_s:
+            self.publish_pose(rgb, people, self._person)
 
-    def publish_pose(self, rgb, people=()):
+    def publish_pose(self, rgb, people=(), box=None):
         from .pose import head_box, person_score
         frame_ts = time.time()
-        keypoints, ms = self.pose.estimate(rgb)
+        keypoints, ms = self.pose.estimate(rgb, box)
         self.pose_ms = round(ms, 1)
         if self.mode == "pose":
             self.inference_ms = self.pose_ms
@@ -365,10 +387,26 @@ class Vision:
         score = person_score(keypoints)
         box = head_box(keypoints, self.aspect) if score else None
         self.blur.update_people(list(people) + ([box] if box else []), now)
-        if now - self._pose_at >= 1.0 / self.max_rate_hz:
+        if now - self._pose_at >= self.pose_every_s:
             self._pose_at = now
             self.bus.publish(POSE_TOPIC, {"frame_ts": frame_ts, "score": score,
                                           "keypoints": keypoints if score else []})
+
+    def detect_objects(self, detector, rgb):
+        """One run of the object detector, published. Returns the boxes of the people."""
+        frame_ts = time.time()
+        objects, ms = detector.detect(rgb)
+        self.inference_ms = round(ms, 1)
+        self.count_inference(ms)
+        people = [o["box"] for o in objects if o.get("label") == "person"]
+        self.blur.update_people(people, time.monotonic())
+        if rgb is not None:
+            locate(objects, self.geometry(rgb), rgb.shape[1], rgb.shape[0])
+        now = time.monotonic()
+        if now - self._last_published >= 1.0 / self.max_rate_hz:
+            self._last_published = now
+            self.bus.publish("sensor/vision/detections", {"frame_ts": frame_ts, "objects": objects})
+        return people
 
     def run_inference(self, stopping):
         while not stopping.is_set():
@@ -385,7 +423,9 @@ class Vision:
                 self.publish_place(rgb)
             except Exception as e:
                 self.error = "place descriptor failed: %s" % e
-            self.detect_faces(rgb)
+            faces_due, objects_due = self.turn(time.monotonic())
+            if faces_due:
+                self.detect_faces(rgb)
             try:
                 self.publish_depth(rgb)
             except Exception as e:
@@ -406,23 +446,14 @@ class Vision:
                 if rgb is None:
                     stopping.wait(0.1)
                 continue
-            frame_ts = time.time()
-            try:
-                objects, ms = detector.detect(rgb)
-            except Exception as e:
-                self.error = "inference failed: %s" % e
-                stopping.wait(1.0)
-                continue
-            self.inference_ms = round(ms, 1)
-            self.count_inference(ms)
-            people = [o["box"] for o in objects if o.get("label") == "person"]
-            self.blur.update_people(people, time.monotonic())
-            if rgb is not None:
-                locate(objects, self.geometry(rgb), rgb.shape[1], rgb.shape[0])
-            now = time.monotonic()
-            if now - self._last_published >= 1.0 / self.max_rate_hz:
-                self._last_published = now
-                self.bus.publish("sensor/vision/detections", {"frame_ts": frame_ts, "objects": objects})
+            people = []
+            if objects_due:
+                try:
+                    people = self.detect_objects(detector, rgb)
+                except Exception as e:
+                    self.error = "inference failed: %s" % e
+                    stopping.wait(1.0)
+                    continue
             try:
                 self.follow_person(rgb, people)
             except Exception as e:

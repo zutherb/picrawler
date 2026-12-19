@@ -435,7 +435,7 @@ picamera2 ─┬─ main  ─► MJPEG encoder ─► HTTP /stream.mjpg
 | Mode | Model (starting point) | Result |
 |---|---|---|
 | `detect` | SSD MobileNet v2 or EfficientDet-Lite0 (COCO) | Boxes + classes (person, cat, sports ball, …) |
-| `pose` | MoveNet Lightning | 17 body keypoints of one person |
+| `pose` | MoveNet Thunder on a cut-out around the person | 17 body keypoints of one person |
 | `imprint` | MobileNet embedding + weight imprinting | custom, self-taught object classes |
 | `off` | – | stream only (face blurring still uses the TPU) |
 
@@ -483,7 +483,9 @@ New rules, all with priority `goal` unless stated otherwise:
   left one → `sit`, both at once → nothing; a raised hand changing its sideways
   direction twice within 1.5 s → `wave`. In mode `detect` the vision service
   runs the pose network by itself while the object detector sees a person
-  (`[pose] auto`, up to 3 s after the last one). Lengths count in shoulder widths, at
+  (`[pose] auto`, up to 3 s after the last one), on the person cut out of the frame: the one
+  followed so far, else the largest. Meanwhile the pose gets every frame, objects
+  run about 4 and faces about 6 times a second. Lengths count in shoulder widths, at
   least 3 frames each, and the hand has to come down before the next gesture.
   Only looked for while the body is idle and neither gamepad, scan, agent nor
   MCP is in charge (the robot's own steps would look like waving). Each one
@@ -519,7 +521,7 @@ New rules, all with priority `goal` unless stated otherwise:
   (`/stream.mjpg`, `/snapshot.jpg`), status every 2 s, detections limited
   to `max_rate_hz`. Default model: the Coral test model SSD MobileNet v2
   (COCO, 300×300), downloaded by Ansible.
-- `pose` runs MoveNet Lightning instead of the object detector. Face
+- `pose` runs MoveNet instead of the object detector. Face
   blurring goes on, with the head from the keypoints in place of the person
   boxes: MoveNet only sees one person, so with several people a face the face
   model misses can stay visible, as in mode `off`. The depth grid goes on too,
