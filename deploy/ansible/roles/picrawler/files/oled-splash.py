@@ -10,7 +10,8 @@ holds frames of 1024 bytes in SSD1306 page layout, written by
 `python -m services.display.splash --export`. One frame: shown, done. Two
 frames (state icon on / off): they alternate until SIGTERM or max-seconds,
 then the first frame (icon on) stays. The display keeps the picture until
-the next writer takes over.
+the next writer takes over. Only at the end of a power-off it goes dark: the
+Pi 5 keeps feeding it, and a lit screen looks like a running robot.
 """
 import argparse
 import fcntl
@@ -99,6 +100,17 @@ def animate(write, frames, interval, max_seconds, stopping, sleep=time.sleep, cl
         write(frames[0])       # leave the state icon on
 
 
+def powering_off(path="/proc/1/cmdline"):
+    """At the very end systemd turns into `systemd-shutdown poweroff|halt|reboot ...`,
+    which then sends everybody the SIGTERM."""
+    try:
+        with open(path, "rb") as f:
+            words = f.read().split(b"\0")
+    except OSError:
+        return False
+    return os.path.basename(words[0]) == b"systemd-shutdown" and words[1:2] in ([b"poweroff"], [b"halt"])
+
+
 def open_bus(bus, address, wait_s=5.0):
     """/dev/i2c-N may appear a moment after the module loads."""
     path = "/dev/i2c-%d" % bus
@@ -144,6 +156,8 @@ def main():
         for data in transactions(args.driver, frames[0]):
             os.write(fd, data)
         animate(write_frame, frames, args.interval, args.max_seconds, lambda: stop["now"])
+        if stop["now"] and powering_off():
+            os.write(fd, b"\x00\xAE")     # display off
     except OSError as e:
         print("oled-splash: display not answering at %s: %s" % (args.address, e), file=sys.stderr)
     finally:

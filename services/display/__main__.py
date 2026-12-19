@@ -134,7 +134,7 @@ def main():
         refresh.wait(wait)
         refresh.clear()
     # Leave the logo on: the OLED keeps it while powered. At system shutdown
-    # picrawler-splash-shutdown.service takes over and makes the icon blink.
+    # picrawler-splash-shutdown.service takes over: the icon blinks, then goes dark (power-off).
     device.display(draw_splash("shutdown"))
     if bus:
         bus.stop()

@@ -939,8 +939,8 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
     starts (`Conflicts=`) or for 3 minutes at most.
   - `picrawler-splash-shutdown.service` starts at halt/poweroff/reboot once
     the display service has stopped and blinks until systemd terminates it
-    at the very end; it leaves the icon on. The OLED keeps its picture
-    while powered, so on a reboot the logo stays visible throughout.
+    at the very end. On a power-off the display then goes dark (the Pi 5
+    keeps feeding it); on a reboot the logo stays visible throughout.
   - A missing display never fails the boot. Bootloader and the first kernel
     seconds cannot be shown without a kernel framebuffer driver; not done.
 - **Wi-Fi hotspot fallback** (`network` role): at home the Pi joins the

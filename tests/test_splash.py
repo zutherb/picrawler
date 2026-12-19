@@ -72,6 +72,19 @@ class BootScriptTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.mod.transactions("st7789", self.pages)
 
+    def test_knows_a_power_off_from_a_reboot(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "cmdline")
+            for line, expected in ((b"/usr/lib/systemd/systemd-shutdown\0poweroff\0--log-level\0info\0", True),
+                                   (b"/usr/lib/systemd/systemd-shutdown\0halt\0", True),
+                                   (b"/usr/lib/systemd/systemd-shutdown\0reboot\0", False),
+                                   (b"/sbin/init\0splash\0", False), (b"", False)):
+                with open(path, "wb") as f:
+                    f.write(line)
+                self.assertIs(self.mod.powering_off(path), expected, line)
+            self.assertFalse(self.mod.powering_off(os.path.join(d, "missing")))
+
     def test_no_display_does_not_fail_the_boot(self):
         import tempfile
         from unittest import mock

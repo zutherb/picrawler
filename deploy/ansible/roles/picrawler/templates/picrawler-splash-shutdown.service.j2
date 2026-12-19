@@ -1,7 +1,8 @@
 # {{ ansible_managed }}
 # Blinking power icon on the OLED while the Pi shuts down or reboots. Starts
 # once the display service has stopped (a stop is always ordered before a
-# start); at the very end systemd terminates it, and it leaves the icon on.
+# start). At the very end systemd terminates it: the display goes dark on a
+# power-off, on a reboot the icon stays until the boot splash.
 [Unit]
 Description=PiCrawler OLED shutdown splash
 DefaultDependencies=no
