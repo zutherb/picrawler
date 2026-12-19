@@ -122,8 +122,7 @@ def person_score(keypoints):
 
 def head_box(keypoints, aspect):
     """A square (in pixels) around the head, or None: what the stream blurs
-    when the face model misses the face (in mode pose no object detector
-    finds people). Shaped for FaceBlur.update_people()."""
+    when the face model misses the face, for FaceBlur.update_heads()."""
     head = [p for p in keypoints[:5] if p[2] >= MIN_SCORE]
     if not head:
         return None

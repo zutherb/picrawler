@@ -455,9 +455,12 @@ device). The start mode is set in `vision.toml`; switching is done via
 | `vision/mode` | Arbiter/UI → vision | 1 | never | `{"id": "…", "mode": "pose", "ts": …}` |
 | `vision/privacy` | UI → vision | 1 | never | `{"id": "…", "blur_faces": false, "user": "anna", "ts": …}` (web: switching off is admin only; a restart goes back to `[privacy] blur_faces` in `vision.toml`) |
 
-Face blurring covers the faces the face model finds plus the head end of
-every "person" the object detector finds (top of the box, as tall as the
-box is wide; `[privacy] blur_people`). The face model misses faces that are
+Face blurring covers the faces the face model finds, the head from the
+keypoints of the pose network, and the head end of every "person" the object
+detector finds (top of the box, as tall as the box is wide; `[privacy]
+blur_people`). With a single person whose face or keypoints are found, only
+the head is blurred; that head end would be most of somebody close to the
+camera. The face model misses faces that are
 very close, tilted or cut off by the frame edge; the person detector still
 finds those. Cells grow with the box (at most 8 across), so a face filling
 the frame is not recognizable either.

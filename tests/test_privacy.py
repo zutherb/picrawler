@@ -136,6 +136,42 @@ class PeopleTest(unittest.TestCase):
         blur.apply(img, 10.8)
         self.assertTrue(np.array_equal(img, before))
 
+    def boxes(self, faces=(), people=(), heads=(), later=0.1):
+        blur = FaceBlur(margin=0.0, hold_s=0.5, aspect=16 / 9)
+        blur.update(list(faces), 10.0)
+        blur.update_people(list(people), 10.0)
+        blur.update_heads(list(heads), 10.0)
+        return blur.plan(10.0 + later)[1]
+
+    def test_only_the_head_of_a_single_person_when_it_is_known(self):
+        near, head = [0.2, 0.0, 0.9, 1.0], [0.45, 0.1, 0.6, 0.45]
+        self.assertEqual(self.boxes(people=[near]), [near])              # nobody knows where the head is
+        self.assertEqual(self.boxes(faces=[head], people=[near]), [head])
+        self.assertEqual(self.boxes(heads=[head], people=[near]), [head])
+        self.assertEqual(self.boxes(faces=[head], people=[near], later=0.6), [])
+
+    def test_the_whole_head_end_when_in_doubt(self):
+        near, head = [0.2, 0.0, 0.9, 1.0], [0.45, 0.1, 0.6, 0.45]
+        other = [0.0, 0.2, 0.2, 1.0]
+        standing = [0.4, 0.1, 0.5, 0.9]                                  # head end: down to 0.278
+        tiny, belly, beside = [0.5, 0.2, 0.52, 0.24], [0.42, 0.5, 0.48, 0.6], [0.7, 0.1, 0.8, 0.25]
+        for faces, people in (([head], [near, other]),                   # several people
+                              ([tiny], [near]), ([belly], [standing]), ([beside], [standing])):
+            got = self.boxes(faces=faces, people=people)
+            for p in people:
+                self.assertIn([round(v, 9) for v in head_region(p, 16 / 9)], [[round(v, 9) for v in b] for b in got])
+
+    def test_the_head_of_the_pose_gets_a_margin_and_expires(self):
+        blur = FaceBlur(margin=0.3, hold_s=0.5)
+        blur.update([], 10.0)
+        blur.update_heads([[0.4, 0.4, 0.6, 0.6]], 10.0)
+        self.assertEqual([round(v, 3) for v in blur.plan(10.1)[1][0]], [0.34, 0.34, 0.66, 0.66])
+        blur.update([], 10.6)
+        self.assertEqual(blur.plan(10.6), ("blur", []))
+        blur.set_enabled(False)
+        blur.update_heads([[0.4, 0.4, 0.6, 0.6]], 10.6)
+        self.assertEqual(blur.plan(10.6), ("pass", []))
+
     def test_people_off(self):
         blur = FaceBlur(people=False)
         blur.update([], 10.0)

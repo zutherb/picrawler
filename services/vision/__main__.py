@@ -373,9 +373,9 @@ class Vision:
             self._person = choose_person(people, self._person if self.person_near(now) else None)
             self._person_at = now
         if self.person_near(now) and now - self._pose_at >= self.pose_every_s:
-            self.publish_pose(rgb, people, self._person)
+            self.publish_pose(rgb, self._person)
 
-    def publish_pose(self, rgb, people=(), box=None):
+    def publish_pose(self, rgb, box=None):
         from .pose import head_box, person_score
         frame_ts = time.time()
         keypoints, ms = self.pose.estimate(rgb, box)
@@ -386,7 +386,7 @@ class Vision:
         now = time.monotonic()
         score = person_score(keypoints)
         box = head_box(keypoints, self.aspect) if score else None
-        self.blur.update_people(list(people) + ([box] if box else []), now)
+        self.blur.update_heads([box] if box else [], now)
         if now - self._pose_at >= self.pose_every_s:
             self._pose_at = now
             self.bus.publish(POSE_TOPIC, {"frame_ts": frame_ts, "score": score,

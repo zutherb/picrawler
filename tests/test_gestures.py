@@ -243,10 +243,11 @@ class PoseTest(unittest.TestCase):
         vision = self.vision(FakePose, mode="detect")
         vision.set_mode("detect")
         people = [[0.0, 0.1, 0.2, 1.0], [0.4, 0.1, 0.6, 1.0]]
-        with mock.patch.object(vision.blur, "update_people") as update:
-            vision.follow_person(None, people)
-        self.assertEqual(update.call_args[0][0][:2], people)
-        self.assertEqual(len(update.call_args[0][0]), 3)
+        vision.blur.update([], time.monotonic())
+        vision.blur.update_people(people, time.monotonic())        # as detect_objects() does
+        vision.follow_person(None, people)
+        action, boxes = vision.blur.plan(time.monotonic())
+        self.assertEqual((action, len(boxes)), ("blur", 3))        # the head from the pose and both people
 
     def test_automatic_search_can_be_off_or_without_a_model(self):
         from services.vision.pose import FakePose, make_pose
@@ -308,14 +309,13 @@ class PoseTest(unittest.TestCase):
 
     def test_head_is_blurred_in_pose_mode(self):
         from services.vision.pose import FakePose, head_box
-        from services.vision.privacy import head_region
-        x0, y0, x1, y1 = head_region(head_box(person(), 16 / 9), 16 / 9)
+        x0, y0, x1, y1 = head_box(person(), 16 / 9)
         for x, y, _ in person()[:5]:
             self.assertTrue(x0 < x < x1 and y0 < y < y1)
         self.assertIsNone(head_box([[0.5, 0.5, 0.1]] * 17, 16 / 9))
         vision = self.vision(FakePose)
         self.assertTrue(vision.set_mode("pose"))
-        with mock.patch.object(vision.blur, "update_people") as update:
+        with mock.patch.object(vision.blur, "update_heads") as update:
             vision.publish_pose(None)
         self.assertEqual(len(update.call_args[0][0]), 1)
 

@@ -7,8 +7,10 @@ Both streams show the same field of view, so normalized boxes map directly.
 
 Faces the face model misses (too close, tilted, cut off by the frame edge)
 are often still found as "person" by the object detector. Those boxes go
-into `FaceBlur.update_people()`, and the head end of each is blurred too
-(`head_region`).
+into `FaceBlur.update_people()`. The head end of each (`head_region`) is
+blurred too, unless there is only one person and the head is known better:
+from a face that belongs to them, or from the keypoints of the pose network
+(`update_heads()`).
 
 Fail-closed: while blurring is on but no face detection has run for
 `stale_s` (no detector, TPU error, start-up), whole frames are blanked
@@ -21,6 +23,7 @@ import threading
 import numpy as np
 
 
+MIN_HEAD = 0.07           # smallest height of a head, as share of the longer side of the person's box
 MAX_CELLS = 8             # a box gets at most this many cells across its shorter side
 
 
@@ -62,6 +65,22 @@ def head_region(box, aspect):
     person gives the top third or so, a close-up the whole box."""
     x0, y0, x1, y1 = box
     return [x0, y0, x1, min(y1, y0 + (x1 - x0) * aspect)]
+
+
+def belongs(head, person, aspect):
+    """Can this face or head be the one of this person? Its middle has to be in the
+    head end of the person's box, and it must not be tiny for the person's size
+    (a false alarm on a shirt would leave the real face visible)."""
+    x, y = (head[0] + head[2]) / 2, (head[1] + head[3]) / 2
+    x0, y0, x1, y1 = head_region(person, aspect)
+    size = max((person[2] - person[0]) * aspect, person[3] - person[1])
+    return x0 <= x <= x1 and y0 <= y <= y1 and head[3] - head[1] >= MIN_HEAD * size
+
+
+def head_known(people, heads, aspect):
+    """Is it enough to blur these heads? Only with a single person in the frame:
+    the box of one person often covers the face of another one nobody found."""
+    return len(people) == 1 and any(belongs(h, people[0], aspect) for h in heads)
 
 
 class Letterbox:
@@ -113,6 +132,7 @@ class FaceBlur:
     stale_s   blank whole frames when no face detection ran for this long
     block     pixel block size in the main frame
     people    also blur the head end of people the object detector finds
+              (a single person's only while no face or pose tells where the head is)
     aspect    frame width / height (for head_region)
     """
 
@@ -126,7 +146,8 @@ class FaceBlur:
         self.block = block
         self._lock = threading.Lock()
         self._faces = []          # [(box, last_seen)]
-        self._people = []         # [(head box, last_seen)] from the object detector
+        self._heads = []          # [(box, last_seen)] from the pose network
+        self._people = []         # [(boxes of one frame, last_seen)] from the object detector
         self._ran_at = None       # last successful face detection
         self.faces = 0            # faces found in the last detection
         self.blanked = False      # last apply() blanked the frame
@@ -135,7 +156,7 @@ class FaceBlur:
         with self._lock:
             self.enabled = bool(enabled)
             if not self.enabled:
-                self._faces, self._people, self._ran_at, self.faces = [], [], None, 0
+                self._faces, self._heads, self._people, self._ran_at, self.faces = [], [], [], None, 0
 
     def update(self, boxes, now):
         """Faces of one detection run (normalized boxes in the camera frame)."""
@@ -150,8 +171,16 @@ class FaceBlur:
         with self._lock:
             if not self.enabled or not self.people:
                 return
-            kept = [(b, seen) for b, seen in self._people if now - seen < self.hold_s]
-            self._people = kept + [(expand(head_region(b, self.aspect), self.margin / 2), now) for b in boxes]
+            kept = [(p, seen) for p, seen in self._people if now - seen < self.hold_s]
+            self._people = kept + [(list(boxes), now)]
+
+    def update_heads(self, boxes, now):
+        """Heads of one run of the pose network (normalized boxes in the camera frame)."""
+        with self._lock:
+            if not self.enabled or not self.people:
+                return
+            kept = [(b, seen) for b, seen in self._heads if now - seen < self.hold_s]
+            self._heads = kept + [(expand(b, self.margin), now) for b in boxes]
 
     def plan(self, now):
         """('pass' | 'blank' | 'blur', boxes) for a frame taken at `now`."""
@@ -160,7 +189,10 @@ class FaceBlur:
                 return "pass", []
             if self._ran_at is None or now - self._ran_at > self.stale_s:
                 return "blank", []
-            return "blur", [b for b, seen in self._faces + self._people if now - seen < self.hold_s]
+            heads = [b for b, seen in self._faces + self._heads if now - seen < self.hold_s]
+            unknown = [p for people, seen in self._people if now - seen < self.hold_s
+                       if not head_known(people, heads, self.aspect) for p in people]
+            return "blur", heads + [expand(head_region(p, self.aspect), self.margin / 2) for p in unknown]
 
     def apply(self, img, now):
         """Blur (or blank) one HxWxC frame in place. Returns the action taken."""
