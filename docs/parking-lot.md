@@ -23,8 +23,9 @@ move an item into a commit message (and out of here) when it is done.
 
 ## Robot
 
-- The robot runs no ultrasonic sensor service (only gamepad, IMU,
-  speech): find out why.
+- The ultrasonic sensor service runs, but publishes no distances
+  (2026-12-19): check the sensor's supply and wiring.
+- The IMU does not answer on I2C (2026-12-19, "no BNO08x on I2C").
 - Run `sudo picrawler test servos` (wiring check after the board work).
 - The second Pi 4 is also called `picrawler`: rename it; `picrawler.local`
   resolves to stale addresses (mDNS), use the IP until then.

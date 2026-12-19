@@ -492,7 +492,8 @@ New rules, all with priority `goal` unless stated otherwise:
   least 3 frames each, and the hand has to come down before the next gesture.
   Only looked for while the body is idle and neither gamepad, scan, agent nor
   MCP is in charge (the robot's own steps would look like waving). Each one
-  found is also published as `arbiter/gesture` for the object log.
+  found is also published as `arbiter/gesture` for the object log. With the body
+  service off they are found as well, with `"action": null` and a `reason`.
 - **Search** (`imprint`): turn slowly until the learned object is detected,
   then approach as in "Follow me".
 - The ultrasonic stop (`safety`) always overrides all vision rules.
@@ -876,20 +877,33 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
 
 ## 11. Milestones
 
-| # | Content | Acceptance |
-|---|---|---|
-| M1 ✅ | `iter_action`, `MotionExecutor` | Existing tests green, executor tests green, `do_action` behaves unchanged |
-| M2 ✅ (device test pending) | `services.body`: adapter + schema + watchdog | Adapter tests green, body service starts without movement, stop via MQTT works on the device |
-| M3 ✅ (device test pending) | `services.arbiter` + `services.sensor_ultrasonic`, optional `[wander]` | Robot walks forward and stops in front of an obstacle (< 15 cm) |
-| M4 | Further sensors / external control | New sensor connected without changes to `picrawler/` |
-| M-V0 | Spike Coral software (independent of M1–M3, can start immediately) | SSD MobileNet v2 runs on the TPU on the target Pi, measured inference time and chosen installation path are recorded here |
-| M-V1 ✅ | Spike LiteRT on the Pi 5 GPU (`spikes/gpu/`) | Answered: with Mesa 26.2.7 Dawn rejects V3DV (no `*ArrayDynamicIndexing`) and falls back to llvmpipe on the CPU, 25-35x slower than XNNPACK. Nothing is moved to the GPU |
-| M5 ✅ (device test pending) | vision-service: stream + `detect` + status | Stream in the browser with login, detections under `sensor/vision/detections`, stream keeps running when the TPU is unplugged |
-| M6 | Follow me | Crawler follows a person, stops after 2 s of loss and at an obstacle |
-| M7 (gestures built, device test pending; imprinting open) | `pose` gestures + imprinting | Raise right arm → stand up, left arm → sit down, wave → wave, learned object is found |
-| M-W1 ✅ (device test pending) | web-service: login, live page, object log, emergency stop (can be developed independently of M5 with `--fake`) | Sighting tests green, stream and log in the browser, emergency stop stops the crawler, viewer cannot access admin pages |
-| M-W2 ✅ (device test pending) | Admin: Bluetooth, vision mode, services, system + gamepad-service | Controller can be paired via the page and reconnects by itself after reboot, crawler controllable via gamepad, ultrasonic stop also takes effect then |
-| M-A1 ✅ (device test pending) | Voice and agent: sensor_speech, whisper, agent (Gemma 4 E2B), voice | "Crawler, such die Katze" turns until a cat is detected and answers by voice; "stopp" stops within one frame; latency and tool-call accuracy recorded here |
+As of 2026-12-19. ✅ = accepted, seen working on the robot where the acceptance
+asks for it. 🔧 = built and covered by tests, the acceptance on the robot is
+(partly) open. ⏸ = on hold. ⬜ = not started.
+
+| # | Content | Acceptance | Status |
+|---|---|---|---|
+| M1 | `iter_action`, `MotionExecutor` | Existing tests green, executor tests green, `do_action` behaves unchanged | ✅ |
+| M2 | `services.body`: adapter + schema + watchdog | Adapter tests green, body service starts without movement, stop via MQTT works on the device | 🔧 Runs on the robot; stops from the web UI, the CLI and the HAT button arrived (2026-12-18). Open: check the start without movement on purpose, measure the reaction time of a stop at speed 40/70/100 (section 10) |
+| M3 | `services.arbiter` + `services.sensor_ultrasonic`, optional `[wander]` | Robot walks forward and stops in front of an obstacle (< 15 cm) | 🔧 Both run on the robot. Open: the ultrasonic sensor delivers no distances there (check its wiring, `sudo picrawler test`), so the stop could not be tried |
+| M4 | Further sensors / external control | New sensor connected without changes to `picrawler/` | ✅ Gamepad, IMU, HAT buttons and speech were added without touching it |
+| M-V0 | Spike Coral software (independent of M1–M3, can start immediately) | SSD MobileNet v2 runs on the TPU on the target Pi, measured inference time and chosen installation path are recorded here | ✅ About 6 ms per frame alone, 21 ms in turn with faces, pose and depth (changing networks costs about 15 ms). Installed by the Ansible roles `pcie` and `coral`: gasket driver, `libedgetpu` 16.0tf2.19.1, `ai_edge_litert`. Benchmark: `spikes/accel/` |
+| M-V1 | Spike LiteRT on the Pi 5 GPU (`spikes/gpu/`) | Decided whether models move to the GPU | ✅ Answered: with Mesa 26.2.7 Dawn rejects V3DV (no `*ArrayDynamicIndexing`) and falls back to llvmpipe on the CPU, 25-35x slower than XNNPACK. Nothing is moved to the GPU |
+| M-V2 | Depth from the camera as a ToF stand-in (`spikes/depth/`) | Depth grid on the robot without slowing the detection below the gestures' needs | 🔧 Runs on the TPU, 53 ms, about twice a second. Open: compare its distances with a tape measure |
+| M5 | vision-service: stream + `detect` + status | Stream in the browser with login, detections under `sensor/vision/detections`, stream keeps running when the TPU is unplugged | 🔧 In daily use: 15 frames/s, 6-7 detections/s, faces blurred. Open: the stream without the TPU |
+| M6 | Follow me | Crawler follows a person, stops after 2 s of loss and at an obstacle | 🔧 Built as the agent's mission `follow` ("folge mir"). Open: never tried on the robot, needs M3 |
+| M7 | `pose` gestures + imprinting | Raise right arm → stand up, left arm → sit down, wave → wave, learned object is found | 🔧 All three gestures were recognized on the robot (48 on 2026-12-19). Open: the better pose network of the same day with a person in front of it; imprinting is not started |
+| M-W1 | web-service: login, live page, object log, emergency stop (can be developed independently of M5 with `--fake`) | Sighting tests green, stream and log in the browser, emergency stop stops the crawler, viewer cannot access admin pages | 🔧 In daily use: login, stream, log. Roles checked on the robot on 2026-12-19 (installed code, separate test instance): a viewer gets none of the admin pages and calls, without login nothing opens. Open: press the emergency stop while the robot walks |
+| M-W2 | Admin: Bluetooth, vision mode, services, system + gamepad-service | Controller can be paired via the page and reconnects by itself after reboot, crawler controllable via gamepad, ultrasonic stop also takes effect then | 🔧 Vision mode, services and system in use. Open: reconnecting the gamepad after a reboot, driving with it, the ultrasonic stop (M3) |
+| M-A1 | Voice and agent: sensor_speech, whisper, agent (Gemma 4 E2B), voice | "Crawler, such die Katze" turns until a cat is detected and answers by voice; "stopp" stops within one frame; latency and tool-call accuracy recorded here | 🔧 Answers questions and turns on command on the robot; 1.1-1.5 s for a simple command, about 5 s with a movement (FunctionGemma instead of Gemma 4, 49/50 on new sentences). Open: searching for the cat, "stopp" while walking |
+| M-A2 | Wake word "Roboter" (`services/sensor_speech/wake.py`) | Heard from 2-3 m, no false wakes in an hour of room sound | 🔧 43 of 50 calls on the held-out test, 30 of 50 under servo noise; 3 wakes in 65 min of room sound. Retraining with 14 labelled calls did not help, more calls are needed (`spikes/wakeword/`) |
+| M-A3 | Missions and MCP server: patrol, explore, go to a room; robot tools for an MCP client | A mission ends by itself and on "stopp"; an MCP client drives within its scope | 🔧 Built with tests. Open: on the robot |
+| M-N1 | Map while moving (`services/mapper`), rooms, routes | A saved room is recognized again, the robot finds the way back | 🔧 Built with tests. Blocked: the IMU does not answer on I2C on the robot (2026-12-19), the mapper waits for it; needs M3 too |
+| M-H1 | Fusion HAT+ next to the Robot HAT, smaller Pis with fewer features | Same code and Ansible playbook on both boards and on a Pi 4 | 🔧 The robot runs on the Fusion HAT+. Open: the full stack on a Pi 4 |
+| M-H2 | Hailo-10H in place of the Coral (`docs/hailo-10h.md`) | Objects, faces, pose and depth at least as fast as on the Coral | ⏸ Software prepared except for the pose, Coral benchmarked. Waiting for a working carrier board |
+
+Next, in this order: ultrasonic wiring (unblocks M3, M6, M-W2), IMU on I2C
+(M-N1), then the acceptance runs of M2, M3 and M7 on the robot.
 
 ## 12. Hardware (decided)
 
