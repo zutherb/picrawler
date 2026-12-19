@@ -11,6 +11,7 @@ import time
 import uuid
 
 from . import scan as localmap
+from .gestures import LEFT_UP, RIGHT_UP, WAVE, Gestures
 
 HEARTBEAT_S = 0.25
 STALE_S = 1.0
@@ -101,12 +102,13 @@ class Arbiter:
         self.agent_busy = False           # the language model agent is acting
         self.mcp_busy = False             # an MCP client's movement is running
         self.motion = {}                  # last state/motion payload
-        # Order is precedence: manual control, a requested scan, the agent, wander.
+        # Order is precedence: manual control, a requested scan, the agent, gestures, wander.
         self.manual = Manual(self, cfg.get("manual", {}))
         self.scan = Scan(self, cfg.get("scan", {}))
         self.agent = AgentGoals(self)
+        self.gestures = GestureGoals(self, cfg.get("gestures", {}))
         self.wander = Wander(self, cfg.get("wander", {}))
-        self.behaviors = (self.manual, self.scan, self.agent, self.wander)
+        self.behaviors = (self.manual, self.scan, self.agent, self.gestures, self.wander)
 
     # --- incoming ---
 
@@ -655,6 +657,49 @@ class AgentGoals(Behavior):
         elif self.arbiter._mono() - received > GOAL_WAIT_S:
             self.waiting = None
             self.reject(goal["id"], "body busy or offline")
+
+
+class GestureGoals(Behavior):
+    """Gestures in front of the camera: right arm up -> stand, left arm up -> sit, wave -> wave.
+
+    Only looked for while nothing else moves the robot: its own steps move
+    the camera, and a standing person then seems to wave. Plain goals, so
+    every safety stop wins.
+    """
+
+    POSE_TOPIC = "sensor/vision/pose"
+    GESTURE_TOPIC = "arbiter/gesture"
+    ACTIONS = {RIGHT_UP: "stand", LEFT_UP: "sit", WAVE: "wave"}
+
+    def __init__(self, arbiter, cfg):
+        super().__init__(arbiter)
+        self.enabled = cfg.get("enabled", True)
+        self.speed = cfg.get("speed", 60)
+        self.settle_s = cfg.get("settle_s", 1.0)      # after a movement the picture still shakes
+        self.tracker = Gestures()
+        self.quiet_from = 0.0
+
+    def free(self):
+        a = self.arbiter
+        return not (a.manual.active() or a.scan.active() or a.agent.active() or a.agent_busy or a.mcp_busy)
+
+    def on_reading(self, suffix, payload):
+        if not self.enabled or suffix != self.POSE_TOPIC or not isinstance(payload, dict):
+            return
+        a = self.arbiter
+        now = a._mono()
+        if not self.free() or not self.ready():
+            self.tracker.reset()
+            self.quiet_from = now + self.settle_s
+            return
+        if now < self.quiet_from:
+            return
+        gesture = self.tracker.feed(payload.get("keypoints"), now)
+        if gesture is None:
+            return
+        action = self.ACTIONS[gesture]
+        a.publish(self.GESTURE_TOPIC, {"gesture": gesture, "action": action, "ts": a._wall()}, 1, False)
+        self.send(action, self.speed)
 
 
 class Wander(Behavior):

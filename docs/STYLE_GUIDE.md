@@ -176,6 +176,10 @@ static let warn = Color(hex: 0xFF8A3D)
 
 - Detection boxes (`app.js` `BOX_COLORS`): `#FFB020`, `#FFC555`, `#FF8A3D`,
   `#FF5F57`, `#B3B6C2` — always drawn on the dark video.
+- Body pose (`app.js` `POSE_LINES`), on the video: the person's right arm
+  `#FFB020` with an R at the hand, left arm `#F4F1EA` with an L (the letters
+  tell them apart without colour), rest of the body `#B3B6C2`, all with a
+  `#14161D` edge; gesture caption `#101018` on `#FFB020`.
 - Local map (`remote.js`, `MapView.swift`): crawler = accent, ultrasonic rays
   amber `255, 176, 32`, camera rays off-white `244, 241, 234`, obstacles =
   warn, free cells `#3A3E4A` / `rgba(179, 182, 194, 0.22)`. The map canvas is
@@ -214,7 +218,7 @@ contrast("#9A5B00", "#FAF8F3")   # 5.11
 | `docs/logo.svg` | README logo, identical copy of the file above | SVG |
 | `services/web/static/logo-mark.svg` | compact ball robot on a dark tile (header, favicon of every page) — **master of the mark** | SVG |
 | `services/web/static/app.css` | all web colours as CSS variables (light, dark, `prefers-color-scheme`) | CSS |
-| `services/web/static/app.js` | `BOX_COLORS` | JS |
+| `services/web/static/app.js` | `BOX_COLORS`, `POSE_LINES` | JS |
 | `services/web/static/remote.js` | map canvas colours (hard-coded `rgba(...)`) | JS |
 | `services/web/static/*.html` | reference `logo-mark.svg` (favicon, header) and `logo.svg` (login) | HTML |
 | `services/display/assets/robot.png` | raster mascot artwork (240×320, dark background) for the OLED splash | PNG |

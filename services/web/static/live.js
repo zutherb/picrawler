@@ -6,7 +6,11 @@ const showBoxes = document.getElementById("boxes");
 const feed = document.getElementById("feed");
 const FEED_MAX = 6;          // compact list; the dialog shows everything
 const BOX_TTL_MS = 600;
+const showPoses = document.getElementById("poses");
+const GESTURE_TTL_MS = 2000;
 let lastDetections = { objects: [], at: 0 };
+let lastPose = { keypoints: [], at: 0 };
+let lastGesture = { text: "", at: -GESTURE_TTL_MS };
 const feedRows = new Map();
 
 // --- video ---
@@ -25,9 +29,16 @@ video.addEventListener("error", () => {
 function draw() {
   const fresh = performance.now() - lastDetections.at < BOX_TTL_MS;
   PC.drawBoxes(canvas, showBoxes.checked && fresh ? lastDetections.objects : []);
+  if (showPoses.checked) {
+    const now = performance.now();
+    PC.drawPose(canvas, now - lastPose.at < BOX_TTL_MS ? lastPose.keypoints : [],
+                now - lastGesture.at < GESTURE_TTL_MS ? lastGesture.text : "");
+  }
   requestAnimationFrame(draw);
 }
 
+PC.on("pose", (p) => { lastPose = { keypoints: p.keypoints || [], at: performance.now() }; });
+PC.on("gesture", (g) => { lastGesture = { text: PC.gestureText(g), at: performance.now() }; });
 PC.on("detections", (d) => {
   lastDetections = { objects: d.objects || [], at: performance.now() };
   const labels = (d.objects || []).map((o) => o.label);

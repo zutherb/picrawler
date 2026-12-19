@@ -154,6 +154,33 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
             rec.boxes(rec_id)
         self.assertEqual(cm.exception.status, 404)
 
+    async def test_pose_track_keeps_keypoints_and_gestures(self):
+        rec = self.make()
+        body = [[0.5, 0.25, 0.9]] * 17
+        rec.add_pose({"keypoints": body})                    # not recording
+        rec.add_gesture({"gesture": "wave", "action": "wave"})
+        await rec.start("anna")
+        rec.add_pose({"keypoints": []})                      # nobody yet: not written
+        await asyncio.sleep(0.1)
+        rec.add_pose({"score": 0.9, "keypoints": body})
+        rec.add_gesture({"gesture": "left arm up", "action": "sit", "ts": 1})
+        rec.add_pose({"keypoints": body[:3]})                # malformed counts as nobody
+        for junk in ({"keypoints": []}, {"keypoints": [["a", 1, 2]] * 17}, {}, "junk"):
+            rec.add_pose(junk)
+        rec.add_gesture("junk")
+        status = await rec.stop()
+        rec_id = status["last"]["id"]
+        track = rec.poses(rec_id)
+        times = [e.pop("t") for e in track]
+        self.assertEqual(track, [{"keypoints": body}, {"gesture": "left arm up", "action": "sit"}, {"keypoints": []}])
+        self.assertTrue(0 < times[0] <= times[-1] <= status["last"]["duration_s"])
+        self.assertEqual(status["last"]["poses"], 3)
+        self.assertTrue(rec.list()[0]["has_poses"])
+        with self.assertRaises(RecorderError):
+            rec.poses("../x")
+        rec.delete(rec_id)
+        self.assertEqual(os.listdir(os.path.join(self.dir, "rec")), [])
+
     async def test_map_track_throttled_and_complete(self):
         rec = self.make(map_interval_s=0.2)
         rec.add_map({"status": "done", "n": -1})                        # not recording
@@ -195,6 +222,8 @@ class RecorderTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status["last"]["boxes"], 0)
         self.assertFalse(rec.list()[0]["has_boxes"])
         self.assertEqual(rec.boxes(status["last"]["id"]), [])
+        self.assertFalse(rec.list()[0]["has_poses"])
+        self.assertEqual(rec.poses(status["last"]["id"]), [])
 
     async def test_fixed_rate_repeats_slow_frames(self):
         rec = self.make(source(period=0.1))           # stream at 10 fps, recording at 50

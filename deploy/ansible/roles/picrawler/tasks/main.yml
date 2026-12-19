@@ -325,17 +325,15 @@
     group: "{{ picrawler_user }}"
     mode: "0755"
 
-- name: Download the vision models (objects, faces) and labels
+- name: Download the vision models (objects, faces, pose) and labels
   ansible.builtin.get_url:
     url: "{{ item }}"
     dest: "{{ picrawler_vision_model_dir }}/{{ item | basename }}"
     owner: "{{ picrawler_user }}"
     group: "{{ picrawler_user }}"
     mode: "0644"
-  loop:
-    - "{{ picrawler_vision_model_url }}"
-    - "{{ picrawler_vision_labels_url }}"
-    - "{{ picrawler_vision_face_model_url }}"
+  loop: "{{ [picrawler_vision_model_url, picrawler_vision_labels_url, picrawler_vision_face_model_url,
+             picrawler_vision_pose_model_url] | select | list }}"
   when: picrawler_vision_download_models | bool
 
 - name: Download the Hailo-10H depth model

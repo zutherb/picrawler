@@ -12,9 +12,10 @@ When the recording ends it is remuxed (no re-encoding) into a regular
 Next to it: `<id>.jpg` (first frame, the poster), `<id>.json` (metadata)
 and `<id>.boxes.jsonl`, the object detections while recording (see
 add_detections), so the player can draw the boxes over the video and they
-can be rendered into it later, and `<id>.map.jsonl`, the map of the
-surroundings (map/local) while recording (see add_map), so the player can
-show it next to the video.
+can be rendered into it later, `<id>.poses.jsonl`, the body keypoints and
+the gestures found in them (see add_pose, add_gesture), and
+`<id>.map.jsonl`, the map of the surroundings (map/local) while recording
+(see add_map), so the player can show it next to the video.
 
 Stops on its own at the time limit, when the storage limit or the free
 space floor is reached, or when the stream delivers nothing for `stall_s`.
@@ -28,8 +29,14 @@ import time
 
 ID_RE = re.compile(r"^\d{8}-\d{6}(-\d{1,3})?$")
 MB = 1024 * 1024
-EXTENSIONS = {"mp4": "mp4", "jpg": "jpg", "json": "json", "boxes": "boxes.jsonl", "map": "map.jsonl"}
+EXTENSIONS = {"mp4": "mp4", "jpg": "jpg", "json": "json", "boxes": "boxes.jsonl",
+              "poses": "poses.jsonl", "map": "map.jsonl"}
 BOX_KEYS = ("label", "score", "box", "floor_cm")
+
+
+def is_point(p):
+    return (isinstance(p, list) and len(p) == 3
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p))
 
 
 class RecorderError(Exception):
@@ -176,6 +183,8 @@ class Recorder:
         self._stop_reason = None
         self._boxes = None            # open box track of the running recording
         self._boxes_empty = True      # the last line written had no objects
+        self._poses = None            # open pose track of the running recording
+        self._poses_empty = True      # the last pose written was nobody
         self._map = None              # open map track of the running recording
         self._map_pending = None      # (video time, payload) not written yet
         self._map_written_at = None   # monotonic time of the last map line
@@ -228,6 +237,7 @@ class Recorder:
                 continue
             meta.update(id=rec_id, size=st.st_size, poster=os.path.exists(self.path(rec_id, "jpg")),
                         has_boxes=os.path.exists(self.path(rec_id, "boxes")),
+                        has_poses=os.path.exists(self.path(rec_id, "poses")),
                         has_map=os.path.exists(self.path(rec_id, "map")))
             meta.setdefault("started", st.st_mtime)
             out.append(meta)
@@ -263,6 +273,11 @@ class Recorder:
     def boxes(self, rec_id):
         """The box track of a recording: [{"t": video seconds, "objects": [...]}]."""
         return self._track(rec_id, "boxes")
+
+    def poses(self, rec_id):
+        """The pose track of a recording, two kinds of lines: {"t": video seconds, "keypoints":
+        17 times [x, y, score], or [] for nobody} and {"t": ..., "gesture": ..., "action": ...}."""
+        return self._track(rec_id, "poses")
 
     def map_track(self, rec_id):
         """The map track of a recording: [{"t": video seconds, "map": map/local payload}]."""
@@ -310,6 +325,31 @@ class Recorder:
             self._current["boxes"] += 1
         except (OSError, TypeError, ValueError) as e:
             print("recorder: box track write failed: %s" % e)
+
+    def add_pose(self, payload):
+        """Body keypoints (sensor/vision/pose) while recording, stamped like the detections."""
+        if self._poses is None or not isinstance(payload, dict):
+            return
+        points = payload.get("keypoints")
+        if not isinstance(points, list) or len(points) != 17 or not all(is_point(p) for p in points):
+            points = []
+        if not points and self._poses_empty:
+            return
+        self._poses_empty = not points
+        self._write_pose({"keypoints": points})
+
+    def add_gesture(self, payload):
+        """A gesture the arbiter understood (arbiter/gesture) while recording."""
+        if self._poses is not None and isinstance(payload, dict):
+            self._write_pose({k: str(payload.get(k, "?"))[:32] for k in ("gesture", "action")})
+
+    def _write_pose(self, entry):
+        try:
+            self._poses.write(json.dumps(dict(entry, t=round(self._current["frames"] / self.fps, 3))) + "\n")
+            self._poses.flush()
+            self._current["poses"] += 1
+        except (OSError, TypeError, ValueError) as e:
+            print("recorder: pose track write failed: %s" % e)
 
     def add_map(self, payload):
         """The map of the surroundings (map/local) while recording.
@@ -413,10 +453,12 @@ class Recorder:
         self._encoder = encoder
         self._stop_reason = None
         self._current = {"id": rec_id, "user": user, "started": self.clock(), "frames": 0, "fps": self.fps,
-                         "blur_faces": blur_faces, "boxes": 0, "maps": 0}
+                         "blur_faces": blur_faces, "boxes": 0, "poses": 0, "maps": 0}
         self._finished_total = finished
         self._boxes = open(self.path(rec_id, "boxes"), "w")
         self._boxes_empty = True
+        self._poses = open(self.path(rec_id, "poses"), "w")
+        self._poses_empty = True
         self._map = open(self.path(rec_id, "map"), "w")
         self._map_pending = self._map_written_at = None
         self.add_map(local_map)
@@ -496,6 +538,11 @@ class Recorder:
             self._boxes = None
             if not cur["boxes"]:
                 os.remove(self.path(cur["id"], "boxes"))
+        if self._poses is not None:
+            self._poses.close()
+            self._poses = None
+            if not cur["poses"]:
+                os.remove(self.path(cur["id"], "poses"))
         if self._map is not None:
             self._flush_map(force=True)
             self._map.close()

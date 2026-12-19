@@ -32,7 +32,7 @@ const PC = {
 
   connect() {
     const source = new EventSource("/events");
-    for (const event of ["status", "history", "detections", "log", "gamepad", "bluetooth", "agent", "display", "map", "world",
+    for (const event of ["status", "history", "detections", "pose", "gesture", "log", "gamepad", "bluetooth", "agent", "display", "map", "world",
                          "depth", "room", "recording", "metrics", "imu", "rooms"]) {
       source.addEventListener(event, (e) => {
         const data = JSON.parse(e.data);
@@ -185,6 +185,59 @@ const PC = {
       ctx.fillStyle = "#000";
       ctx.fillText(text, x + 4, y + 13);
     }
+  },
+
+  // The body the pose network sees (services/vision/pose.py), over the boxes: the person's own
+  // right arm amber with an R at the hand, the left one off-white with an L. `gesture` is the
+  // caption of the last gesture ("" for none). Call after drawBoxes, which clears the canvas.
+  POSE_MIN_SCORE: 0.3,         // as in services/arbiter/gestures.py
+  POSE_LINES: [["#B3B6C2", [[5, 6], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16]]],
+               ["#F4F1EA", [[5, 7], [7, 9]], 9, "L"], ["#FFB020", [[6, 8], [8, 10]], 10, "R"]],
+  drawPose(canvas, keypoints, gesture) {
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    const seen = (i) => keypoints[i] && keypoints[i][2] >= PC.POSE_MIN_SCORE;
+    const at = (i) => [keypoints[i][0] * w, keypoints[i][1] * h];
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const [color, lines, hand, letter] of keypoints && keypoints.length === 17 ? PC.POSE_LINES : []) {
+      const path = new Path2D();
+      for (const [a, b] of lines) {
+        if (seen(a) && seen(b)) { path.moveTo(...at(a)); path.lineTo(...at(b)); }
+      }
+      ctx.strokeStyle = "#14161D";            // dark edge: readable on a bright wall too
+      ctx.lineWidth = hand ? 7 : 5;
+      ctx.stroke(path);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = hand ? 4 : 2;
+      ctx.stroke(path);
+      if (!hand || !seen(hand)) continue;
+      const [x, y] = at(hand);
+      ctx.beginPath();
+      ctx.arc(x, y, 9, 0, 2 * Math.PI);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.fillStyle = "#101018";
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(letter, x, y + 0.5);
+    }
+    if (gesture) {
+      ctx.font = "bold 18px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const tw = ctx.measureText(gesture).width + 24;
+      const y = Math.round(h * 0.78);        // not at the top: the raised hand is there
+      ctx.fillStyle = "#FFB020";
+      ctx.fillRect((w - tw) / 2, y - 16, tw, 32);
+      ctx.fillStyle = "#101018";
+      ctx.fillText(gesture, w / 2, y + 1);
+    }
+    ctx.restore();
+  },
+  gestureText(g) {
+    return `${g.gesture} → ${g.action}`;
   },
 
   // A depth panel that follows sensor/vision/depth: shown while grids arrive, hidden 5 s after they stop.

@@ -43,6 +43,8 @@ class LiveState:
         self.facts = {}                   # suffix -> (payload, received), HARDWARE_TOPICS only
         self.mic_levels = collections.deque(maxlen=MIC_KEEP)   # (received, sensor/speech/level)
         self.on_detections = None         # also handed every detection (recorder box track)
+        self.on_pose = None               # also handed every pose and gesture (recorder pose track)
+        self.on_gesture = None
         self.on_map = None                # also handed every map/local (recorder map track)
         self._dirty = True
         self._last_prune = None
@@ -109,6 +111,11 @@ class LiveState:
             if self.on_detections:
                 self.on_detections(payload)
             self._handle(self.tracker.feed(payload.get("objects"), self._wall(), self.vision_mode))
+        elif suffix == "sensor/vision/pose":
+            if not retain:
+                self.push("pose", payload)
+                if self.on_pose:
+                    self.on_pose(payload)
         elif suffix == "sensor/gamepad/state":
             self.snapshot["gamepad"] = payload
             self.push("gamepad", payload)
@@ -119,6 +126,12 @@ class LiveState:
             self._watch_manual("remote:" + user, payload, "web remote by %s" % user)
         elif suffix == "arbiter/rejected" and not retain:
             self._log("rejected", "arbiter: %s" % str(payload.get("reason", ""))[:200], payload.get("ts"))
+        elif suffix == "arbiter/gesture" and not retain:
+            self._log("gesture", "%s → %s" % (str(payload.get("gesture", "?"))[:32],
+                                              str(payload.get("action", "?"))[:32]), payload.get("ts"))
+            self.push("gesture", payload)
+            if self.on_gesture:
+                self.on_gesture(payload)
         elif suffix == "agent/mission" and not retain:
             self._log_mission(payload)
         elif suffix == "mcp/event" and not retain:

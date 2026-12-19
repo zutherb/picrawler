@@ -17,6 +17,8 @@ import time
 
 from aiohttp import web
 
+from services.arbiter.arbiter import GestureGoals
+from services.arbiter.gestures import Gestures
 from services.common import config
 from services.common.mqtt import encode, make_bus
 from services.vision.inference import FakeDetector
@@ -98,9 +100,9 @@ class FakeFeed:
             self.blur_faces = payload.get("blur_faces") is True
             self.vision_status()
         elif suffix == "vision/mode":
-            if payload.get("mode") in ("detect", "off"):
+            if payload.get("mode") in ("detect", "pose", "off"):
                 self.mode = payload["mode"]
-            self.vision_status(error=None if payload.get("mode") in ("detect", "off")
+            self.vision_status(error=None if payload.get("mode") in ("detect", "pose", "off")
                                else "mode %s is not implemented yet" % payload.get("mode"))
 
     def speech_status(self):
@@ -230,6 +232,12 @@ class FakeFeed:
         self.agent_status()
         self.inject("sensor/imu/status", {"status": "online"}, retain=True)
         self.vision_status()
+        try:
+            from services.vision.pose import FakePose
+            pose, gestures = FakePose(), GestureGoals.ACTIONS
+        except ImportError:    # numpy missing in this environment
+            pose = None
+        tracker = Gestures()
         from services.sensor_imu.__main__ import FakeImu
         from services.sensor_imu.attitude import Attitude
         imu, attitude = FakeImu(), Attitude()
@@ -240,6 +248,12 @@ class FakeFeed:
             if self.mode == "detect" and demo is None:
                 objects, _ = self.detector.detect(None)
                 self.inject("sensor/vision/detections", {"frame_ts": time.time(), "objects": objects})
+            if self.mode in ("detect", "pose") and demo is None and pose is not None:
+                keypoints = pose.estimate(None)[0]
+                self.inject("sensor/vision/pose", {"frame_ts": time.time(), "score": 0.8, "keypoints": keypoints})
+                found = tracker.feed(keypoints, time.monotonic())
+                if found:
+                    self.inject("arbiter/gesture", {"gesture": found, "action": gestures[found], "ts": time.time()})
             if t % 50 == 0:
                 volts = round(max(6.5, 8.1 - t / 3000), 2)
                 self.inject("state/battery", {"present": True, "voltage": volts, "percent": round((volts - 6.4) / 2 * 100),

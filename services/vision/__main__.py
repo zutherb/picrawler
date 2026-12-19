@@ -12,8 +12,10 @@ depth network on the Edge TPU adds an 8 x 8 ToF-like grid
 points_rate_hz), a 32 x 32 point cloud from the same map for the mapper's
 3D room (sensor/vision/points), and a coarse place descriptor lets the
 mapper recognize where it is after a restart (sensor/vision/place,
-place.py). Modes: detect, off. pose and imprint are
-planned (docs/target-architecture.md, section 7).
+place.py). Modes: detect (objects, and while a person is among them also
+body keypoints on sensor/vision/pose, pose.py; gestures are the arbiter's
+business); pose (keypoints only, no objects); off.
+imprint is planned (docs/target-architecture.md, section 7).
 
 Faces are blurred in the stream before encoding, in every mode, while
 [privacy] blur_faces is on (default); vision/privacy switches it at run
@@ -33,10 +35,11 @@ from .inference import DetectorUnavailable, FakeDetector, FakeFaceDetector, make
 from .privacy import FaceBlur, Letterbox
 from .stream import StreamServer
 
-MODES = ("detect", "off")
-PLANNED_MODES = ("pose", "imprint")
+MODES = ("detect", "pose", "off")
+PLANNED_MODES = ("imprint",)
 STATUS_TOPIC = "sensor/vision/status"
 STATUS_EVERY_S = 2.0
+POSE_TOPIC = "sensor/vision/pose"
 DEPTH_TOPIC = "sensor/vision/depth"      # depth.TOPIC; depth.py needs numpy, imported on demand
 POINTS_TOPIC = "sensor/vision/points"    # depth.POINTS_TOPIC: the denser cloud for the 3D room
 ECHO_TOPIC = "sensor/ultrasonic/distance"  # anchors the depth scale (depth.echo_anchor)
@@ -45,7 +48,8 @@ ECHO_FRESH_S = 0.4
 
 class Vision:
     def __init__(self, bus, camera, buffer, detector_factory, cfg, floor_cfg=None, geometry_cfg=None,
-                 face_factory=None, privacy_cfg=None, aspect=16 / 9, depth_factory=None, depth_cfg=None):
+                 face_factory=None, privacy_cfg=None, aspect=16 / 9, depth_factory=None, depth_cfg=None,
+                 pose_factory=None, pose_cfg=None):
         self.bus = bus
         self.camera = camera
         self.buffer = buffer
@@ -53,6 +57,14 @@ class Vision:
         self.max_rate_hz = cfg.get("max_rate_hz", 10)
         self.mode = cfg.get("mode", "detect")
         self.detector = None
+        self.pose_factory = pose_factory
+        self.pose = None
+        pose_cfg = pose_cfg or {}
+        self.pose_auto = pose_cfg.get("auto", True) and pose_factory is not None    # mode detect: look for poses too
+        self.pose_hold_s = pose_cfg.get("hold_s", 3.0)     # the detector loses people for single frames
+        self.pose_ms = None
+        self._person_at = None            # when the detector last saw somebody
+        self._pose_at = 0.0
         self.error = None
         self.inference_ms = None
         self._lock = threading.Lock()
@@ -119,10 +131,14 @@ class Vision:
             if mode not in MODES:
                 self.error = "unknown mode %r" % (mode,)
                 return False
+            if mode == "pose" and not self._load_pose():
+                return False              # stays in the mode it was in
             self.mode = mode
             self.error = None
             if mode == "detect" and self.detector is None:
                 self._load_detector()
+            if mode == "detect" and self.pose_auto and self.detector is not None:
+                self.pose_auto = self._load_pose()     # now and not at the first person: loading takes a while
         self.publish_status()
         return True
 
@@ -134,6 +150,20 @@ class Vision:
             self.detector = None
             self.error = "no detector: %s" % e
             print("vision: %s" % self.error)
+
+    def _load_pose(self):
+        if self.pose is not None:
+            return True
+        if self.pose_factory is None:
+            self.error = "no pose model configured"
+            return False
+        try:
+            self.pose = self.pose_factory()
+            print("vision: pose ready (%s)" % self.pose.backend)
+        except (DetectorUnavailable, OSError, ValueError) as e:
+            self.error = "no pose model: %s" % e
+            print("vision: %s" % self.error)
+        return self.pose is not None
 
     # --- face blurring ---
 
@@ -260,12 +290,14 @@ class Vision:
             self._fps_frames, self._fps_t = frames, now
         self.tpu_load(now)
         errors = [e for e in (self.error, self.face_error if self.blur.enabled else None, self.depth_error) if e]
+        network = self.pose if self.mode == "pose" else self.detector
         self.bus.publish_status(
-            "online", mode=self.mode, tpu=bool(self.detector and self.detector.tpu),
+            "online", mode=self.mode, tpu=bool(network and network.tpu),
             fps=self.fps, inference_ms=self.inference_ms, face_ms=self.face_ms if self.blur.enabled else None,
             tpu_busy=self.tpu_busy, inferences_hz=self.inferences_hz, error="; ".join(errors) or None,
             blur_faces=self.blur.enabled, faces=self.blur.faces if self.blur.enabled else None,
             depth=self.depth is not None, depth_ms=self.depth_ms,
+            pose_ms=self.pose_ms if self.mode == "pose" or self.person_near(now) else None,
         )
 
     # --- inference loop ---
@@ -308,6 +340,36 @@ class Vision:
         from .place import descriptor
         self.bus.publish("sensor/vision/place", {"frame_ts": time.time(), "desc": descriptor(rgb)})
 
+    def person_near(self, now):
+        """Mode detect: is somebody there whose pose is worth a look?"""
+        return (self.mode == "detect" and self.pose_auto and self._person_at is not None
+                and now - self._person_at <= self.pose_hold_s)
+
+    def follow_person(self, rgb, people):
+        """Mode detect, after the object detector: keypoints while a person (box) is or just was there."""
+        now = time.monotonic()
+        if people:
+            self._person_at = now
+        if self.person_near(now) and now - self._pose_at >= 1.0 / self.max_rate_hz:
+            self.publish_pose(rgb, people)
+
+    def publish_pose(self, rgb, people=()):
+        from .pose import head_box, person_score
+        frame_ts = time.time()
+        keypoints, ms = self.pose.estimate(rgb)
+        self.pose_ms = round(ms, 1)
+        if self.mode == "pose":
+            self.inference_ms = self.pose_ms
+        self.count_inference(ms)
+        now = time.monotonic()
+        score = person_score(keypoints)
+        box = head_box(keypoints, self.aspect) if score else None
+        self.blur.update_people(list(people) + ([box] if box else []), now)
+        if now - self._pose_at >= 1.0 / self.max_rate_hz:
+            self._pose_at = now
+            self.bus.publish(POSE_TOPIC, {"frame_ts": frame_ts, "score": score,
+                                          "keypoints": keypoints if score else []})
+
     def run_inference(self, stopping):
         while not stopping.is_set():
             rgb = self.camera.capture_lores()
@@ -330,6 +392,16 @@ class Vision:
                 self.depth_error = "depth failed: %s" % e
             with self._lock:
                 detector = self.detector if self.mode == "detect" else None
+                posing = self.mode == "pose"
+            if posing:
+                try:
+                    self.publish_pose(rgb)
+                except Exception as e:
+                    self.error = "pose failed: %s" % e
+                    stopping.wait(1.0)
+                if rgb is None:
+                    stopping.wait(0.1)
+                continue
             if detector is None:
                 if rgb is None:
                     stopping.wait(0.1)
@@ -343,13 +415,18 @@ class Vision:
                 continue
             self.inference_ms = round(ms, 1)
             self.count_inference(ms)
-            self.blur.update_people([o["box"] for o in objects if o.get("label") == "person"], time.monotonic())
+            people = [o["box"] for o in objects if o.get("label") == "person"]
+            self.blur.update_people(people, time.monotonic())
             if rgb is not None:
                 locate(objects, self.geometry(rgb), rgb.shape[1], rgb.shape[0])
             now = time.monotonic()
             if now - self._last_published >= 1.0 / self.max_rate_hz:
                 self._last_published = now
                 self.bus.publish("sensor/vision/detections", {"frame_ts": frame_ts, "objects": objects})
+            try:
+                self.follow_person(rgb, people)
+            except Exception as e:
+                self.error = "pose failed: %s" % e     # objects go on
 
 
 def main():
@@ -397,10 +474,17 @@ def main():
                 return DepthEstimator(Model(depth_cfg["model"]), clearance_cm=depth_cfg.get("clearance_cm", 25.0),
                                       hold_s=depth_cfg.get("hold_s", 2.0), **grid_cfg)
 
+    pose_factory = None
+    if args.fake or cfg.get("pose", {}).get("model"):
+        def pose_factory():
+            from .pose import FakePose, make_pose
+            return FakePose() if args.fake else make_pose(cfg["pose"]["model"], size[0] / size[1])
+
     bus = make_bus(cfg, "picrawler-vision", STATUS_TOPIC, fake=args.fake)
     vision = Vision(bus, camera, buffer, factory, cfg.get("vision", {}), cfg.get("floor", {}), cfg.get("geometry", {}),
                     face_factory=face_factory, privacy_cfg=privacy_cfg, aspect=size[0] / size[1],
-                    depth_factory=depth_factory, depth_cfg=depth_cfg)
+                    depth_factory=depth_factory, depth_cfg=depth_cfg, pose_factory=pose_factory,
+                    pose_cfg=cfg.get("pose", {}))
     camera.set_filter(vision.filter_frame)
     bus.subscribe("vision/mode")
     bus.subscribe("vision/privacy")

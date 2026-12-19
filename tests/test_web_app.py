@@ -254,6 +254,7 @@ if AioHTTPTestCase is not None:
             self.assertEqual((await self.client.get("/recordings/20260101-000000.mp4")).status, 403)
             self.assertEqual((await self.client.get("/api/recordings/20260101-000000/boxes")).status, 403)
             self.assertEqual((await self.client.get("/api/recordings/20260101-000000/map")).status, 403)
+            self.assertEqual((await self.client.get("/api/recordings/20260101-000000/poses")).status, 403)
             self.assertEqual((await self.client.get("/videos", allow_redirects=False)).status, 302)
 
         async def test_record_watch_delete(self):
@@ -267,11 +268,18 @@ if AioHTTPTestCase is not None:
             await asyncio.sleep(0.1)
             box = {"label": "cup", "score": 0.7, "box": [0.1, 0.1, 0.2, 0.2]}
             self.webapp.state.on_message("sensor/vision/detections", {"frame_ts": 1, "objects": [box]})
+            body = [[0.5, 0.25, 0.9]] * 17
+            self.webapp.state.on_message("sensor/vision/pose", {"frame_ts": 1, "keypoints": body})
+            self.webapp.state.on_message("sensor/vision/pose", {"frame_ts": 1, "keypoints": []}, retain=True)
+            self.webapp.state.on_message("arbiter/gesture", {"gesture": "wave", "action": "wave", "ts": 1})
             await asyncio.sleep(0.1)
             last = (await (await self.post("/api/recording/stop", {}, csrf)).json())["last"]
             self.assertEqual(last["boxes"], 1)
             track = (await (await self.client.get("/api/recordings/%s/boxes" % rec_id)).json())["track"]
             self.assertEqual([e["objects"] for e in track], [[box]])
+            track = (await (await self.client.get("/api/recordings/%s/poses" % rec_id)).json())["track"]
+            self.assertEqual([e.get("keypoints") or e["gesture"] for e in track], [body, "wave"])
+            self.assertEqual((await self.client.get("/api/recordings/nope/poses")).status, 400)
             track = (await (await self.client.get("/api/recordings/%s/map" % rec_id)).json())["track"]
             self.assertEqual([(e["t"], e["map"]["status"]) for e in track], [(0.0, "done")])
             self.assertEqual((await self.client.get("/api/recordings/nope/map")).status, 400)

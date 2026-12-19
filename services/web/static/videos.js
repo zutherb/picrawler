@@ -46,6 +46,38 @@ function objectsAt(t) {
   return found >= 0 && t - track[found].t < BOX_TTL_S ? track[found].objects : [];
 }
 
+// --- poses: body keypoints and gestures recorded with the video ---
+
+const showPoses = document.getElementById("player-poses");
+const posesLabel = document.getElementById("player-poses-label");
+const GESTURE_TTL_S = 2;
+let poseTrack = [];          // [{t, keypoints}]
+let gestureTrack = [];       // [{t, gesture, action}]
+let posesFor = null;
+
+async function loadPoses(v) {
+  poseTrack = [];
+  gestureTrack = [];
+  posesFor = v.id;
+  posesLabel.classList.add("hidden");
+  if (!v.has_poses) return;
+  try {
+    const data = await PC.api("GET", `/api/recordings/${encodeURIComponent(v.id)}/poses`);
+    if (posesFor !== v.id) return;
+    poseTrack = data.track.filter((e) => e.keypoints);
+    gestureTrack = data.track.filter((e) => e.gesture);
+    posesLabel.classList.remove("hidden");
+  } catch (err) {
+    PC.toast("Poses: " + err.message, true);
+  }
+}
+
+// The entry shown at video time t, or null when it is older than ttl.
+function freshAt(list, t, ttl) {
+  const i = entryAt(list, t);
+  return i >= 0 && t - list[i].t < ttl ? list[i] : null;
+}
+
 // --- map: the surroundings (map/local) recorded with the video, drawn like on the Remote page ---
 
 const mapBox = document.getElementById("player-map-box");
@@ -110,8 +142,12 @@ function placeOverlay() {
 
 function drawOverlay() {
   if (!playerBox.classList.contains("hidden")) {
-    const on = showBoxes.checked && track.length > 0 && placeOverlay();
-    PC.drawBoxes(overlay, on ? objectsAt(player.currentTime) : []);
+    const placed = placeOverlay(), t = player.currentTime;
+    PC.drawBoxes(overlay, placed && showBoxes.checked ? objectsAt(t) : []);
+    if (placed && showPoses.checked) {
+      const pose = freshAt(poseTrack, t, BOX_TTL_S), gesture = freshAt(gestureTrack, t, GESTURE_TTL_S);
+      PC.drawPose(overlay, pose ? pose.keypoints : [], gesture ? PC.gestureText(gesture) : "");
+    }
     drawRecordedMap();
   }
   requestAnimationFrame(drawOverlay);
@@ -129,6 +165,7 @@ function meta(v) {
 function play(v) {
   player.src = `/recordings/${v.id}.mp4`;
   loadBoxes(v);
+  loadPoses(v);
   loadMap(v);
   player.poster = v.poster ? `/recordings/${v.id}.jpg` : "";
   document.getElementById("player-title").textContent = title(v);
@@ -146,6 +183,9 @@ function closePlayer() {
   playerBox.classList.add("hidden");
   track = [];
   trackFor = null;
+  poseTrack = [];
+  gestureTrack = [];
+  posesFor = null;
   mapTrack = [];
   mapFor = null;
   mapBox.classList.add("hidden");

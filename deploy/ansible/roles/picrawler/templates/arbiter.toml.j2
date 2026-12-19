@@ -81,6 +81,11 @@ speed = {{ picrawler_manual_speed }}
 stop_button = "{{ picrawler_manual_stop_button }}"
 buttons = { {% for button, action in picrawler_manual_buttons.items() %}{{ button }} = {{ action | to_json }}{{ ", " if not loop.last else "" }}{% endfor %} }
 
+# Right arm up -> stand, left arm up -> sit, wave -> wave (services/arbiter/gestures.py).
+[gestures]
+enabled = {{ picrawler_gestures_enabled | bool | lower }}
+speed = {{ picrawler_gestures_speed }}
+
 # Demo goal: walk forward, turn away from obstacles. Off by default.
 [wander]
 enabled = {{ picrawler_wander_enabled | bool | lower }}

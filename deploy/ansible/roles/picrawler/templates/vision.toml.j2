@@ -41,6 +41,15 @@ model = "{{ picrawler_vision_model_dir }}/{{ picrawler_vision_model_url | basena
 labels = "{{ picrawler_vision_model_dir }}/{{ picrawler_vision_labels_url | basename }}"
 threshold = {{ picrawler_vision_threshold }}
 
+{% if picrawler_vision_pose_model_url %}
+# Body keypoints (services/vision/pose.py). auto: in mode "detect" too, from
+# the moment the object detector sees a person until hold_s after the last one.
+[pose]
+auto = {{ picrawler_gestures_enabled | bool | lower }}
+hold_s = 3.0
+model = "{{ picrawler_vision_model_dir }}/{{ picrawler_vision_pose_model_url | basename }}"
+
+{% endif %}
 # Face blurring in the stream (services/vision/privacy.py). vision/privacy
 # switches it at run time; a restart goes back to this value.
 [privacy]

@@ -102,6 +102,8 @@ class WebApp:
                                  rec_cfg, on_change=lambda status: self.hub.push("recording", status))
         self.utterances = UtteranceStore(cfg.get("speech", {}).get("archive_dir", ""))
         state.on_detections = lambda payload: self.recorder.add_detections(payload)
+        state.on_pose = lambda payload: self.recorder.add_pose(payload)
+        state.on_gesture = lambda payload: self.recorder.add_gesture(payload)
         state.on_map = lambda payload: self.recorder.add_map(payload)
 
     def build(self):
@@ -133,6 +135,7 @@ class WebApp:
         r.add_post("/api/recording/stop", self.recording_stop)
         r.add_post("/api/recordings/{rec_id}/delete", self.recording_delete)
         r.add_get("/api/recordings/{rec_id}/boxes", self.recording_boxes)
+        r.add_get("/api/recordings/{rec_id}/poses", self.recording_poses)
         r.add_get("/api/recordings/{rec_id}/map", self.recording_map)
         r.add_get("/stream.mjpg", self.stream)
         r.add_get("/events", self.events)
@@ -406,6 +409,14 @@ class WebApp:
     async def recording_boxes(self, request):
         try:
             track = self.recorder.boxes(request.match_info["rec_id"])
+        except RecorderError as e:
+            return json_error(e.status, str(e))
+        return web.json_response({"track": track}, headers={"Cache-Control": "private, max-age=3600"})
+
+    @requires_admin
+    async def recording_poses(self, request):
+        try:
+            track = self.recorder.poses(request.match_info["rec_id"])
         except RecorderError as e:
             return json_error(e.status, str(e))
         return web.json_response({"track": track}, headers={"Cache-Control": "private, max-age=3600"})

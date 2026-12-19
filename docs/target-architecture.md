@@ -100,6 +100,7 @@ services/             # one process per service: python -m services.<name> --con
     floor.py          # free floor ahead per image band (numpy)
     stream.py         # MJPEG over HTTP, 127.0.0.1 only
     inference.py      # Edge TPU detector (pycoral / tflite_runtime / ai_edge_litert)
+    pose.py           # body keypoints (MoveNet), while a person is seen
     __main__.py       # imprint.py (learn custom objects) is planned
   web/                # web interface, see section 8
     app.py            # aiohttp: routes, login, SSE, stream proxy
@@ -449,8 +450,8 @@ device). The start mode is set in `vision.toml`; switching is done via
 | `sensor/vision/detections` | vision → | 0 | no | `{"frame_ts": …, "objects": [{"label": "person", "score": 0.87, "box": [x0, y0, x1, y1], "bearing_deg": 12.3, "floor_cm": 85.0}]}` (box normalized to 0–1; bearing positive to the left; floor_cm from the box's bottom edge, null if cut off) |
 | `sensor/vision/floor` | vision → | 0 | no | `{"frame_ts": …, "max_cm": 150, "near_cm": 20.7, "bands": [{"bearing_deg": 25.6, "cm": 61.0 or null}, …]}` (2 Hz, in every mode; null = floor free to max_cm; section 6a) |
 | `sensor/vision/points` | vision → | 0 | no | `{"frame_ts": …, "max_cm": 150, "points": [[bearing_deg, cm, height_cm], …]}` (1 Hz with the depth model: per 8 x 8 pixel block of the depth map the median forward distance and height above the floor of what stands there, floor left out; the mapper's 3D voxels) |
-| `sensor/vision/pose` | vision → | 0 | no | `{"frame_ts": …, "score": 0.7, "keypoints": [[x, y, score], …]}` (17 points, COCO order) |
-| `sensor/vision/status` | vision → | 1 | yes (LWT `offline`) | `{"status": "online", "tpu": true, "mode": "detect", "fps": 18.2, "inference_ms": 9.5, "face_ms": 5.3, "tpu_busy": 61.5, "inferences_hz": 29.0, "blur_faces": true, "faces": 1}` (`tpu_busy`: share of the last status period spent in inference, objects + faces, in %; the Edge TPU has no utilization counter) |
+| `sensor/vision/pose` | vision → | 0 | no | `{"frame_ts": …, "score": 0.7, "keypoints": [[x, y, score], …]}` (17 points, COCO order; in mode `detect` only while a person is or just was among the objects, in mode `pose` always) |
+| `sensor/vision/status` | vision → | 1 | yes (LWT `offline`) | `{"status": "online", "tpu": true, "mode": "detect", "fps": 18.2, "inference_ms": 9.5, "face_ms": 5.3, "tpu_busy": 61.5, "inferences_hz": 29.0, "blur_faces": true, "faces": 1, "pose_ms": 5.8}` (`pose_ms`: null while no poses are looked for; `tpu_busy`: share of the last status period spent in inference, objects + faces, in %; the Edge TPU has no utilization counter) |
 | `vision/mode` | Arbiter/UI → vision | 1 | never | `{"id": "…", "mode": "pose", "ts": …}` |
 | `vision/privacy` | UI → vision | 1 | never | `{"id": "…", "blur_faces": false, "user": "anna", "ts": …}` (web: switching off is admin only; a restart goes back to `[privacy] blur_faces` in `vision.toml`) |
 
@@ -477,9 +478,16 @@ New rules, all with priority `goal` unless stated otherwise:
   - Person not seen for more than 2 s → `stop`
   - New command only once `state/motion` reports `idle` again. This way
     the queue is not flooded with commands.
-- **Gestures** (`pose`): wrist above the head → `stand`, waving (sideways
-  movement of the wrist over 1 s) → `wave`. Each gesture must be detected in 3
-  consecutive frames to avoid false triggers.
+- **Gestures** (`detect` or `pose`, `services/arbiter/gestures.py`): the
+  person's own right wrist held still above the head for 0.6 s → `stand`, the
+  left one → `sit`, both at once → nothing; a raised hand changing its sideways
+  direction twice within 1.5 s → `wave`. In mode `detect` the vision service
+  runs the pose network by itself while the object detector sees a person
+  (`[pose] auto`, up to 3 s after the last one). Lengths count in shoulder widths, at
+  least 3 frames each, and the hand has to come down before the next gesture.
+  Only looked for while the body is idle and neither gamepad, scan, agent nor
+  MCP is in charge (the robot's own steps would look like waving). Each one
+  found is also published as `arbiter/gesture` for the object log.
 - **Search** (`imprint`): turn slowly until the learned object is detected,
   then approach as in "Follow me".
 - The ultrasonic stop (`safety`) always overrides all vision rules.
@@ -511,8 +519,14 @@ New rules, all with priority `goal` unless stated otherwise:
   (`/stream.mjpg`, `/snapshot.jpg`), status every 2 s, detections limited
   to `max_rate_hz`. Default model: the Coral test model SSD MobileNet v2
   (COCO, 300×300), downloaded by Ansible.
-- `pose` and `imprint` are accepted by the UI but answered with an `error`
-  in `sensor/vision/status` until they are built (M7).
+- `pose` runs MoveNet Lightning instead of the object detector. Face
+  blurring goes on, with the head from the keypoints in place of the person
+  boxes: MoveNet only sees one person, so with several people a face the face
+  model misses can stay visible, as in mode `off`. The depth grid goes on too,
+  the arbiter's cliff stop needs it. Without a model (Hailo-10H) the mode is
+  refused with an `error` and the old one stays.
+- `imprint` is accepted by the UI but answered with an `error` in
+  `sensor/vision/status` until it is built (M7).
 - The TPU route is not fixed yet (spike M-V0); `inference.py` tries
   pycoral, tflite_runtime and ai_edge_litert with the `libedgetpu` delegate.
   If none loads, the service streams and reports `tpu: false`.
@@ -554,7 +568,7 @@ Browser ──HTTPS─► web-service :443 ──┬─ /stream.mjpg ──► v
 | **Log** | viewer | Object log with filter (label, time range, minimum score), CSV export |
 | **Admin** | admin | Bluetooth (gamepads, speaker), vision mode, services, system |
 | **System** | admin | Metrics of the last hour as tiles and line charts: CPU, load, temperatures (CPU, TPU), TPU busy (time in inference per second), memory, disks, network, Wi-Fi signal, battery, vision fps/inference, under-voltage (`vcgencmd get_throttled`) and kernel I2C timeouts (Robot HAT not answering). A sample every 5 s (`[metrics]` in web.toml), kept in memory only, pushed as SSE event `metrics` |
-| **Videos** | admin | Recordings of the camera stream (MP4, faces blurred as in the stream), player, download, delete. The detections during a recording are kept next to it (`<id>.boxes.jsonl`, one line per change: video time `t` in s and the objects) and drawn over the video when played (toggleable); they can be rendered into the video later. The map of the surroundings (`map/local`) is kept the same way (`<id>.map.jsonl`: the map shown at the start at `t` 0, then at most one map per `map_interval_s`, default 1 s) and shown next to the player in sync with the video (toggleable) |
+| **Videos** | admin | Recordings of the camera stream (MP4, faces blurred as in the stream), player, download, delete. The detections during a recording are kept next to it (`<id>.boxes.jsonl`, one line per change: video time `t` in s and the objects) and drawn over the video when played (toggleable); they can be rendered into the video later. Body keypoints and gestures are kept in `<id>.poses.jsonl` (lines with `keypoints` or with `gesture` and `action`, each with `t`) and drawn as a skeleton with the gesture as a caption, on the Live page too (toggleable). The map of the surroundings (`map/local`) is kept the same way (`<id>.map.jsonl`: the map shown at the start at `t` 0, then at most one map per `map_interval_s`, default 1 s) and shown next to the player in sync with the video (toggleable) |
 | **Remote** | admin | Remote control: video, virtual joystick (mouse/touch), WASD/arrow keys, a gamepad on the viewing computer (browser Gamepad API), action buttons, speed slider, big STOP. Sends stick facts on `remote/state` while a control is held |
 | **MQTT** | admin | Debug view: topic tree of everything under `crawler/<id>/` (counts, retained marker, live flash) on the left, messages of the selected topic or subtree on the right (time with ms, QoS, size, JSON formatted), filter, pause, clear. Read-only, no publishing |
 
@@ -867,7 +881,7 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
 | M-V1 ✅ | Spike LiteRT on the Pi 5 GPU (`spikes/gpu/`) | Answered: with Mesa 26.2.7 Dawn rejects V3DV (no `*ArrayDynamicIndexing`) and falls back to llvmpipe on the CPU, 25-35x slower than XNNPACK. Nothing is moved to the GPU |
 | M5 ✅ (device test pending) | vision-service: stream + `detect` + status | Stream in the browser with login, detections under `sensor/vision/detections`, stream keeps running when the TPU is unplugged |
 | M6 | Follow me | Crawler follows a person, stops after 2 s of loss and at an obstacle |
-| M7 | `pose` gestures + imprinting | Raise arm → stand up, wave → wave, learned object is found |
+| M7 (gestures built, device test pending; imprinting open) | `pose` gestures + imprinting | Raise right arm → stand up, left arm → sit down, wave → wave, learned object is found |
 | M-W1 ✅ (device test pending) | web-service: login, live page, object log, emergency stop (can be developed independently of M5 with `--fake`) | Sighting tests green, stream and log in the browser, emergency stop stops the crawler, viewer cannot access admin pages |
 | M-W2 ✅ (device test pending) | Admin: Bluetooth, vision mode, services, system + gamepad-service | Controller can be paired via the page and reconnects by itself after reboot, crawler controllable via gamepad, ultrasonic stop also takes effect then |
 | M-A1 ✅ (device test pending) | Voice and agent: sensor_speech, whisper, agent (Gemma 4 E2B), voice | "Crawler, such die Katze" turns until a cat is detected and answers by voice; "stopp" stops within one frame; latency and tool-call accuracy recorded here |
