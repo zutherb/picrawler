@@ -237,7 +237,7 @@ const PC = {
     ctx.restore();
   },
   gestureText(g) {
-    return `${g.gesture} → ${g.action}`;
+    return g.action ? `${g.gesture} → ${g.action}` : `${g.gesture} (${g.reason || "no action"})`;
   },
 
   // A depth panel that follows sensor/vision/depth: shown while grids arrive, hidden 5 s after they stop.

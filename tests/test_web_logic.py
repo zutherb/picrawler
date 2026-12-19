@@ -183,6 +183,29 @@ class StoreAndStateTest(unittest.TestCase):
         self.assertEqual(rows[0]["detail"], "such die Katze → Found cat. [litert-lm, 6.2 s]")
         self.assertIn("agent", [e for e, _ in self.pushed])
 
+    def test_sentences_with_the_wake_word_are_logged(self):
+        def details():
+            return sorted(r["detail"] for r in self.store.query(label="speech"))
+        self.state.on_message("sensor/speech/wake", {"score": 0.9, "mic": "usb", "ts": 1000.0})
+        self.state.on_message("sensor/speech/text", {"text": "rotor wie spät", "wake": True, "mic": "usb", "ts": 1000.0})
+        self.state.on_message("sensor/speech/text", {"text": "Roboter steh auf", "ts": 1000.0})
+        self.state.on_message("sensor/speech/text", {"text": "gestern war ein Roboter im Fernsehen", "ts": 1000.0})
+        self.state.on_message("sensor/speech/text", {"text": "Roboter alt", "wake": True}, retain=True)
+        self.clock.t += 30
+        self.state.tick()
+        self.assertEqual(details(), ["heard: Roboter steh auf", "heard: rotor wie spät [usb]"])
+
+    def test_a_wake_word_without_words_is_logged_once(self):
+        self.state.on_message("sensor/speech/wake", {"score": 0.9})
+        self.clock.t += 5
+        self.state.tick()
+        self.assertEqual(self.store.query(label="speech"), [])
+        for _ in range(2):
+            self.clock.t += 20
+            self.state.tick()
+        rows = self.store.query(label="speech")
+        self.assertEqual([r["detail"] for r in rows], ["wake word heard, but no words understood"])
+
     def test_display_frame_kept_and_pushed(self):
         frame = {"w": 128, "h": 64, "data": "AAAA", "ts": 1.0}
         self.state.on_message("display/frame", frame, retain=True)

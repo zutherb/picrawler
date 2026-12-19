@@ -160,6 +160,19 @@ class GestureGoalsTest(unittest.TestCase):
         self.show(arm_up, 2)
         self.assertEqual(self.actions(), [])
 
+    def test_reported_without_a_movement_while_the_body_is_off(self):
+        self.arbiter.on_message("status", {"status": "offline"})
+        self.show(arm_up, 2)
+        self.assertEqual(self.actions(), [])
+        found = [p for t, p, *_ in self.sent if t == "arbiter/gesture"]
+        self.assertEqual([(p["gesture"], p["action"], p["reason"]) for p in found], [(RIGHT_UP, None, "body is off")])
+        self.arbiter.on_message("status", {"status": "online"})
+        self.show(arm_up, 2)                              # the hand is still up: not made up for now
+        self.assertEqual(self.actions(), [])
+        self.show(lambda t: person(), 2)
+        self.show(arm_up, 2)
+        self.assertEqual(self.actions(), [("stand", "goal")])
+
     def test_off(self):
         self.arbiter.gestures.enabled = False
         self.show(arm_up, 2)

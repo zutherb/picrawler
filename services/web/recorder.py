@@ -341,7 +341,7 @@ class Recorder:
     def add_gesture(self, payload):
         """A gesture the arbiter understood (arbiter/gesture) while recording."""
         if self._poses is not None and isinstance(payload, dict):
-            self._write_pose({k: str(payload.get(k, "?"))[:32] for k in ("gesture", "action")})
+            self._write_pose({k: str(payload[k])[:32] for k in ("gesture", "action", "reason") if payload.get(k)})
 
     def _write_pose(self, entry):
         try:

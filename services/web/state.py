@@ -11,13 +11,14 @@ LOGGED_EVENTS = ("event/stop", "event/watchdog", "event/rejected", "event/batter
 # Also in the event log (label in brackets): arbiter refusals [rejected], mission
 # ends [mission], MCP calls and lockouts [mcp], services going on- or offline
 # [service], someone taking over by gamepad or web remote [manual], power-off
-# by button [power]. Not stored: room talk, camera frames, raw MQTT traffic.
+# by button [power], sentences with the wake word [speech]. Not stored: room talk, camera frames, raw MQTT traffic.
 MANUAL_GAP_S = 10.0               # input after this long a pause counts as a new takeover
 STICK_THRESHOLD = 0.5
 # Latest payload and receipt time of these, for the hardware check (services/web/hardware.py).
 HARDWARE_TOPICS = ("status", "state/battery", "sensor/ultrasonic/status", "sensor/ultrasonic/distance",
                    "sensor/vision/status", "sensor/gamepad/status", "sensor/speech/status", "voice/status",
                    "display/status", "display/frame", "sensor/imu/status", "sensor/imu/attitude")
+WAKE_TEXT_S = 20.0                # a sentence with the wake word is recognized by then
 PRUNE_EVERY_S = 3600.0
 MIC_KEEP = 120                    # sensor/speech/level messages kept (about 2 min at 1 Hz)
 IMU_PUSH_S = 0.2                  # sensor/imu/attitude to the browser (System tab compass) at most 5 Hz
@@ -51,6 +52,7 @@ class LiveState:
         self._services = {}               # service name -> last status string
         self._manual_at = {}              # "gamepad" / remote user -> wall time of the last input
         self._imu_pushed = 0.0
+        self._wake_at = None              # wake word heard, its sentence not yet
 
     # --- incoming ---
 
@@ -94,6 +96,10 @@ class LiveState:
             self.push("map", payload)
             if self.on_map:
                 self.on_map(payload)
+        elif suffix == "sensor/speech/wake" and not retain:
+            self._wake_at = self._wall()
+        elif suffix == "sensor/speech/text" and not retain:
+            self._log_speech(payload)
         elif suffix == "agent/reply" and not retain:
             self._log_agent(payload)
         elif suffix == "sensor/vision/status":
@@ -127,8 +133,12 @@ class LiveState:
         elif suffix == "arbiter/rejected" and not retain:
             self._log("rejected", "arbiter: %s" % str(payload.get("reason", ""))[:200], payload.get("ts"))
         elif suffix == "arbiter/gesture" and not retain:
-            self._log("gesture", "%s → %s" % (str(payload.get("gesture", "?"))[:32],
-                                              str(payload.get("action", "?"))[:32]), payload.get("ts"))
+            gesture = str(payload.get("gesture", "?"))[:32]
+            if payload.get("action"):
+                detail = "%s → %s" % (gesture, str(payload["action"])[:32])
+            else:
+                detail = "%s (no action: %s)" % (gesture, str(payload.get("reason", "?"))[:64])
+            self._log("gesture", detail, payload.get("ts"))
             self.push("gesture", payload)
             if self.on_gesture:
                 self.on_gesture(payload)
@@ -233,6 +243,17 @@ class LiveState:
             detail = str(payload.get("message", ""))
         self._log(kind, detail, payload.get("ts"))
 
+    def _log_speech(self, payload):
+        """What was understood of a sentence with the wake word. Everything else
+        is room talk and never stored; a command after a bare wake word shows up
+        with the agent's answer."""
+        text = str(payload.get("text") or "")[:200]
+        if payload.get("wake") is not True and not any(w.startswith("robot") for w in text.lower().split()[:3]):
+            return
+        self._wake_at = None
+        mic = payload.get("mic")
+        self._log("speech", "heard: %s%s" % (text, " [%s]" % str(mic)[:16] if mic else ""), payload.get("ts"))
+
     def _log_agent(self, payload):
         # Only requests the agent acted on; plain room talk is never stored.
         request, reply = str(payload.get("request", ""))[:200], str(payload.get("text", ""))[:300]
@@ -260,6 +281,9 @@ class LiveState:
     def tick(self):
         now = self._wall()
         self._handle(self.tracker.expire(now))
+        if self._wake_at is not None and now - self._wake_at >= WAKE_TEXT_S:
+            self._log("speech", "wake word heard, but no words understood", self._wake_at)
+            self._wake_at = None
         if self._last_prune is None or now - self._last_prune >= PRUNE_EVERY_S:
             self._last_prune = now
             self.store.prune()

@@ -272,13 +272,19 @@ if AioHTTPTestCase is not None:
             self.webapp.state.on_message("sensor/vision/pose", {"frame_ts": 1, "keypoints": body})
             self.webapp.state.on_message("sensor/vision/pose", {"frame_ts": 1, "keypoints": []}, retain=True)
             self.webapp.state.on_message("arbiter/gesture", {"gesture": "wave", "action": "wave", "ts": 1})
+            self.webapp.state.on_message("arbiter/gesture", {"gesture": "left arm up", "action": None,
+                                                             "reason": "body is off", "ts": 2})
+            rows = await (await self.client.get("/api/log?label=gesture")).json()
+            self.assertEqual(sorted(r["detail"] for r in rows), ["left arm up (no action: body is off)", "wave → wave"])
             await asyncio.sleep(0.1)
             last = (await (await self.post("/api/recording/stop", {}, csrf)).json())["last"]
             self.assertEqual(last["boxes"], 1)
             track = (await (await self.client.get("/api/recordings/%s/boxes" % rec_id)).json())["track"]
             self.assertEqual([e["objects"] for e in track], [[box]])
             track = (await (await self.client.get("/api/recordings/%s/poses" % rec_id)).json())["track"]
-            self.assertEqual([e.get("keypoints") or e["gesture"] for e in track], [body, "wave"])
+            self.assertEqual([e.get("keypoints") or e["gesture"] for e in track], [body, "wave", "left arm up"])
+            self.assertEqual({k: v for k, v in track[-1].items() if k != "t"},
+                             {"gesture": "left arm up", "reason": "body is off"})
             self.assertEqual((await self.client.get("/api/recordings/nope/poses")).status, 400)
             track = (await (await self.client.get("/api/recordings/%s/map" % rec_id)).json())["track"]
             self.assertEqual([(e["t"], e["map"]["status"]) for e in track], [(0.0, "done")])

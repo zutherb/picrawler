@@ -664,7 +664,8 @@ class GestureGoals(Behavior):
 
     Only looked for while nothing else moves the robot: its own steps move
     the camera, and a standing person then seems to wave. Plain goals, so
-    every safety stop wins.
+    every safety stop wins. With the body service off nothing can move either:
+    gestures are then still found and reported, with no action.
     """
 
     POSE_TOPIC = "sensor/vision/pose"
@@ -688,7 +689,7 @@ class GestureGoals(Behavior):
             return
         a = self.arbiter
         now = a._mono()
-        if not self.free() or not self.ready():
+        if not self.free() or (a.body_online and not self.ready()):
             self.tracker.reset()
             self.quiet_from = now + self.settle_s
             return
@@ -696,6 +697,10 @@ class GestureGoals(Behavior):
             return
         gesture = self.tracker.feed(payload.get("keypoints"), now)
         if gesture is None:
+            return
+        if not a.body_online:
+            a.publish(self.GESTURE_TOPIC, {"gesture": gesture, "action": None, "reason": "body is off",
+                                           "ts": a._wall()}, 1, False)
             return
         action = self.ACTIONS[gesture]
         a.publish(self.GESTURE_TOPIC, {"gesture": gesture, "action": action, "ts": a._wall()}, 1, False)
