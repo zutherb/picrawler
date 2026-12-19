@@ -27,7 +27,9 @@ With record_dir set, every transcribed utterance is kept as WAV + JSON
 (monitor.UtteranceArchive).
 """
 import os
+import re
 import signal
+import subprocess
 import threading
 import time
 
@@ -46,10 +48,58 @@ STATUS_TOPIC = "sensor/speech/status"
 STALL_EXIT_CODE = 3
 RELEASE_EXIT_CODE = 4
 MIC_OFF = "off"
+# PortAudio makes the ALSA buffer two of these blocks long; one frame (60 ms
+# in all) is too short for a busy Pi.
+BLOCK_FRAMES = 4
+
+
+class Arecord:
+    """Raw S16 mono from an ALSA hw device through arecord.
+
+    PortAudio reads such devices by mmap, and the USB microphone overran with
+    it about once a second, lost audio each time and sometimes never came back
+    (2026-12-19: 9 overruns in 8 s with arecord -M and the same 60 ms buffer,
+    none without -M).
+    """
+
+    def __init__(self, device, rate, command="arecord"):
+        self._proc = subprocess.Popen(
+            [command, "-q", "-D", device, "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", str(rate),
+             "--period-time=30000", "--buffer-time=500000"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+    def read(self, samples):
+        pcm = self._proc.stdout.read(2 * samples)
+        if len(pcm) < 2 * samples:
+            raise OSError("arecord ended (exit code %s)" % self._proc.wait())
+        return pcm
+
+    def close(self):
+        self._proc.kill()
+        self._proc.wait()
+        self._proc.stdout.close()
+
+
+def open_arecord(name, rate, samples, command="arecord"):
+    """Arecord for a PortAudio device name like "USB Audio (hw:3,0)", or None when
+    the device does not record mono S16 at this rate by itself (the HAT: 32 bit stereo)."""
+    hw = re.search(r"\((hw:\d+,\d+)\)", name)
+    if not hw:
+        return None
+    try:
+        stream = Arecord(hw.group(1), rate, command)
+    except OSError:                       # alsa-utils not installed
+        return None
+    try:
+        stream.read(samples)
+        return stream
+    except OSError:
+        stream.close()
+        return None
 
 
 class Microphone:
-    """16 kHz mono capture via PyAudio (python3-pyaudio from apt).
+    """16 kHz mono capture via arecord or PyAudio (python3-pyaudio from apt).
 
     Opens the device at 16 kHz, or at a multiple of it (48/32 kHz) and
     downsamples: raw ALSA hw devices of cheap USB microphones often offer
@@ -83,17 +133,26 @@ class Microphone:
                 continue
         if self._factor is None:
             raise RuntimeError("%s supports neither 16, 32 nor 48 kHz" % self.name)
+        self._arecord = open_arecord(self.name, SAMPLE_RATE * self._factor, FRAME_SAMPLES * self._factor)
+        if self._arecord:
+            return
         self._stream = self._pa.open(format=pyaudio.paInt16, channels=1, rate=SAMPLE_RATE * self._factor,
                                      input=True, input_device_index=index,
-                                     frames_per_buffer=FRAME_SAMPLES * self._factor)
+                                     frames_per_buffer=FRAME_SAMPLES * self._factor * BLOCK_FRAMES)
 
     def read(self):
-        pcm = self._stream.read(FRAME_SAMPLES * self._factor, exception_on_overflow=False)
+        samples = FRAME_SAMPLES * self._factor
+        if self._arecord:
+            return downsample(self._arecord.read(samples), self._factor)
+        pcm = self._stream.read(samples, exception_on_overflow=False)
         return downsample(pcm, self._factor)
 
     def close(self):
-        self._stream.stop_stream()
-        self._stream.close()
+        if self._arecord:
+            self._arecord.close()
+        else:
+            self._stream.stop_stream()
+            self._stream.close()
         if self._own_pa:
             self._pa.terminate()
 

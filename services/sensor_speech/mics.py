@@ -4,10 +4,11 @@ The microphones (e.g. the USB microphone and the Fusion HAT+'s MEMS
 microphone) have their own clocks, so they are not combined sample by
 sample. Instead:
 
-- MicSet reads them frame by frame; the first one paces the loop, the
-  others are read by their own threads and their frames are taken one per
-  paced frame (a backlog from clock drift is dropped, a gap is filled with
-  silence).
+- MicSet reads each of them in a thread of its own, also the first one,
+  which paces the loop: the sound card's buffer holds a quarter of a second,
+  and the loop stands still for longer while an utterance is recognized. The
+  others' frames are taken one per paced frame (a backlog from clock drift
+  is dropped, a gap is filled with silence).
 - MultiDetector cuts one utterance for all of them at once: speech starts
   and ends by the loudest microphone relative to its own noise floor, so
   the same time window is transcribed from every microphone.
@@ -25,6 +26,7 @@ from .audio import FRAME_BYTES, FRAME_MS, rms
 from .monitor import dbfs
 
 NAME = re.compile(r"^[a-z0-9_-]{1,16}$")
+QUEUE_FRAMES = 300         # 9 s of audio kept while the loop is busy
 CONF_TIE = 0.05            # confidences closer than this count as equal: SNR decides
 
 
@@ -156,7 +158,7 @@ class MicSet:
     Specific names are matched first. The first microphone that opens paces
     read(); one that fails to open is left out (reported in `missing`)."""
 
-    def __init__(self, configured, opener, backlog=3):
+    def __init__(self, configured, opener, backlog=10):     # two blocks of 4 frames and some drift
         self.mics = {}            # name -> microphone object (read(), close(), name)
         self.missing = {}         # name -> reason
         self.order = []
@@ -180,10 +182,11 @@ class MicSet:
             raise RuntimeError("no microphone could be opened: %s" % "; ".join(
                 "%s: %s" % kv for kv in self.missing.items()))
         self.backlog = backlog
-        self._queues = {n: collections.deque(maxlen=50) for n in self.order[1:]}
-        self._stalled = {n: False for n in self.order[1:]}
+        self._queues = {n: collections.deque(maxlen=QUEUE_FRAMES) for n in self.order}
+        self._stalled = {n: False for n in self.order}
         self._stop = threading.Event()
-        for name in self.order[1:]:
+        self._arrived = threading.Semaphore(0)      # frames of the pacing microphone
+        for name in self.order:
             threading.Thread(target=self._pump, args=(name,), name="mic-%s" % name, daemon=True).start()
 
     @property
@@ -195,6 +198,9 @@ class MicSet:
         while not self._stop.is_set():
             try:
                 self._queues[name].append(mic.read())
+                self._stalled[name] = False
+                if name == self.order[0]:
+                    self._arrived.release()
             except Exception as e:
                 if not self._stalled[name]:
                     print("sensor-speech: microphone %s stopped: %s" % (name, e), flush=True)
@@ -203,9 +209,18 @@ class MicSet:
 
     def read(self):
         """{name: frame}; blocks on the first microphone only."""
-        frames = {self.order[0]: self.mics[self.order[0]].read()}
-        for name, q in self._queues.items():
-            while len(q) > self.backlog:          # the other clock ran ahead
+        pace = self._queues[self.order[0]]
+        while True:
+            self._arrived.acquire()
+            try:
+                frames = {self.order[0]: pace.popleft()}
+                break
+            except IndexError:            # the queue was full and dropped it
+                continue
+        waiting = len(pace)               # still to come after a pause: the others wait as well
+        for name in self.order[1:]:
+            q = self._queues[name]
+            while len(q) > waiting + self.backlog:          # the other clock ran ahead
                 q.popleft()
             frames[name] = q.popleft() if q else bytes(FRAME_BYTES)
         return frames

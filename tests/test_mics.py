@@ -3,6 +3,8 @@ import json
 import os
 import shutil
 import tempfile
+import threading
+import time
 import unittest
 
 from services.sensor_speech.audio import FRAME_SAMPLES, UtteranceDetector
@@ -64,6 +66,7 @@ class MicSetTest(unittest.TestCase):
                 self.index, self.name = index, "dev%d" % index
 
             def read(self):
+                time.sleep(0.001)
                 return QUIET
 
             def close(self):
@@ -82,12 +85,86 @@ class MicSetTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             MicSet([{"name": "hat", "device": "fusion"}], opener)
 
+    def numbered(self):
+        class Mic:
+            """Hands out the numbers 0, 1, ... as frames, as far as allowed."""
+            def __init__(self, name):
+                self.name, self.index, self.n = name, name, 0
+                self.allowed, self.taken = threading.Semaphore(0), threading.Semaphore(0)
+
+            def read(self):
+                if self.n:
+                    self.taken.release()           # the frame before is in the queue
+                self.allowed.acquire()
+                self.n += 1
+                return self.n - 1
+
+            def record(self, frames):
+                for _ in range(frames):
+                    self.allowed.release()
+                for _ in range(frames):
+                    if not self.taken.acquire(timeout=5):
+                        raise AssertionError("%s is not read while the loop is busy" % self.name)
+
+            def close(self):
+                self.allowed.release()
+
+        opened = {}
+        mics = MicSet([{"name": "usb", "device": "usb"}, {"name": "hat", "device": "hat"}],
+                      lambda device, taken: opened.setdefault(device, Mic(device)))
+        self.addCleanup(mics.close)
+        return mics, opened
+
+    def test_blocks_at_different_times_lose_nothing(self):
+        mics, opened = self.numbered()
+        heard = []
+        for _ in range(30):                        # usb delivers 4 frames, read at once, then hat 4
+            opened["usb"].record(4)
+            heard += [mics.read()["hat"] for _ in range(4)]
+            opened["hat"].record(4)
+        self.assertEqual(heard[4:], list(range(116)))       # late by one block, then without a gap
+
+    def test_recording_goes_on_while_the_loop_is_busy(self):
+        mics, opened = self.numbered()
+        opened["hat"].record(40)                   # nobody calls read() meanwhile, e.g. 1.2 s of recognition
+        opened["usb"].record(40)
+        pairs = [mics.read() for _ in range(40)]
+        self.assertEqual([p["usb"] for p in pairs], list(range(40)))          # nothing lost
+        self.assertEqual([p["hat"] for p in pairs], list(range(40)))          # and still side by side
+
     def test_configuration(self):
         self.assertEqual(configured_microphones({"device_name": "USB"}), [{"name": "mic", "device": "USB"}])
         self.assertEqual(configured_microphones({"microphones": [{"name": "USB", "device": "x"}]}),
                          [{"name": "usb", "device": "x"}])
         with self.assertRaises(ValueError):
             configured_microphones({"microphones": [{"name": "a"}, {"name": "a"}]})
+
+
+class ArecordTest(unittest.TestCase):
+
+    def command(self, script):
+        fd, path = tempfile.mkstemp()
+        with os.fdopen(fd, "w") as f:
+            f.write("#!/bin/sh\n" + script)
+        os.chmod(path, 0o755)
+        self.addCleanup(os.remove, path)
+        return path
+
+    def test_reads_whole_frames_and_reports_the_end(self):
+        from services.sensor_speech.__main__ import open_arecord
+        # two frames of 4 samples in odd pieces, then the device is gone
+        stream = open_arecord("USB Audio (hw:3,0)", 48000, 4, self.command(
+            "printf 'aaaaa'; printf 'aaabbbb'; printf 'bbbb'; exit 1\n"))
+        self.assertEqual(stream.read(4), b"b" * 8)
+        with self.assertRaises(OSError):
+            stream.read(4)
+        stream.close()
+
+    def test_falls_back_when_the_device_cannot(self):
+        from services.sensor_speech.__main__ import open_arecord
+        self.assertIsNone(open_arecord("voicehat (hw:2,0)", 48000, 4, self.command("exit 1\n")))
+        self.assertIsNone(open_arecord("pulse", 48000, 4, self.command("cat /dev/zero\n")))
+        self.assertIsNone(open_arecord("USB (hw:3,0)", 48000, 4, "/nonexistent/arecord"))
 
 
 class TracksAndStatsTest(unittest.TestCase):
