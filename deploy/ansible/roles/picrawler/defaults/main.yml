@@ -561,11 +561,12 @@ picrawler_vision_face_model_url: >-
   {{ picrawler_hailo_zoo ~ '/scrfd_2.5g.hef' if picrawler_hailo | bool else
      'https://github.com/google-coral/test_data/raw/master/ssd_mobilenet_v2_face_quant_postprocess_edgetpu.tflite' }}
 picrawler_vision_face_threshold: 0.5
-# Body keypoints for gestures, whenever a person is seen: MoveNet Lightning. Empty
+# Body keypoints for gestures, whenever a person is seen: MoveNet Thunder
+# (movenet_single_pose_lightning_ptq_edgetpu.tflite is faster but misses more hands). Empty
 # on a Hailo-10H: no class for its pose models yet, the mode then says so.
 picrawler_vision_pose_model_url: >-
   {{ '' if picrawler_hailo | bool else
-     'https://github.com/google-coral/test_data/raw/master/movenet_single_pose_lightning_ptq_edgetpu.tflite' }}
+     'https://github.com/google-coral/test_data/raw/master/movenet_single_pose_thunder_ptq_edgetpu.tflite' }}
 # Right arm up -> stand, left arm up -> sit, wave -> wave. Off also saves the
 # vision service the search for poses in mode "detect".
 picrawler_gestures_enabled: true
