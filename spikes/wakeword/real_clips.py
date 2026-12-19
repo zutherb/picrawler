@@ -15,9 +15,17 @@ Writes <out>/positive_train/real-*.wav and <out>/negative_train/real-*.wav;
 openwakeword's augmentation adds room echo and background noise on top.
 
     .venv-train/bin/python ../wakeword/real_clips.py --data work/wake --out /tmp/real
+
+--labels takes the utterances labelled on the Speech page instead (a copy of
+the robot's speech/utterances, every microphone's WAV): a label with
+"Roboter" in it is a positive, "noise" a negative. --before keeps the later
+ones for testing, --skip leaves out doubtful labels.
+
+    ... real_clips.py --labels utterances --before 2026-12-18/0923 --skip 2026-12-11/162705-838 --out /tmp/labels
 """
 import argparse
 import difflib
+import glob
 import json
 import os
 import sys
@@ -82,22 +90,55 @@ class WordTimes:
         return None
 
 
+def load_labels(root, before=None, skip=()):
+    """Takes like load_takes() from labelled utterances (<day>/<time>[.<mic>].wav + .label.json)."""
+    takes = []
+    for path in sorted(glob.glob(os.path.join(root, "*", "*.label.json"))):
+        base = path[:-len(".label.json")]
+        key = os.path.relpath(base, root)
+        if key in skip or (before and key >= before):
+            continue
+        with open(path, encoding="utf-8") as f:
+            label = json.load(f)
+        if "roboter" in (label.get("text") or "").lower():
+            kind = "positive"
+        elif label.get("verdict") == "noise":
+            kind = "utterance"
+        else:                              # a command without the wake word: it may have been cut off
+            continue
+        wavs = {p[len(base) + 1:-4]: p for p in glob.glob(base + ".*.wav")} or {"main": base + ".wav"}
+        for mic, wav in sorted(wavs.items()):
+            with wave.open(wav, "rb") as w:
+                if w.getframerate() != RATE or w.getnchannels() != 1:
+                    raise ValueError("%s is not 16 kHz mono" % wav)
+                takes.append({"mic": mic, "session": key.replace("/", "-"), "kind": kind,
+                              "text": label.get("text") or "", "pcm": w.readframes(w.getnframes())})
+    return takes
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--data", default=os.path.join(ROOT, "spikes/functiongemma/work/wake"))
     p.add_argument("--out", required=True)
     p.add_argument("--variants", type=int, default=20, help="copies per positive/confusable take")
     p.add_argument("--vosk-model", default=VOSK)
+    p.add_argument("--labels", help="labelled utterances of the robot instead of --data")
+    p.add_argument("--before", help="with --labels: only utterances before this <day>/<time>")
+    p.add_argument("--skip", nargs="*", default=[], help="with --labels: <day>/<time> to leave out")
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
     rng = np.random.default_rng(args.seed)
     for d in ("positive_train", "negative_train"):
         os.makedirs(os.path.join(args.out, d), exist_ok=True)
     wt = WordTimes(args.vosk_model)
-    counts = {"positive": 0, "positive_no_word": 0, "confusable": 0, "negative": 0}
-    held_out = test_sessions()
-    print("left out (test_sessions.txt): %s" % ", ".join(sorted(held_out)) or "-")
-    for n, take in enumerate(load_takes(args.data, None, exclude=held_out)):
+    counts = {"positive": 0, "positive_no_word": 0, "confusable": 0, "negative": 0, "utterance": 0}
+    if args.labels:
+        takes = load_labels(args.labels, args.before, args.skip)
+    else:
+        held_out = test_sessions()
+        print("left out (test_sessions.txt): %s" % ", ".join(sorted(held_out)) or "-")
+        takes = load_takes(args.data, None, exclude=held_out)
+    for n, take in enumerate(takes):
         a = np.frombuffer(take["pcm"], np.int16).astype(np.float32)
         a = a - a.mean()
         tag = "real-%s-%s-%04d" % (take["mic"], take["session"][-6:], n)
@@ -113,6 +154,14 @@ def main():
             for v in range(args.variants - 1):
                 write(os.path.join(args.out, "positive_train", "%s-v%02d.wav" % (tag, v)), variant(a, rng))
             counts["positive"] += 1
+        elif take["kind"] == "utterance":
+            for i in range(0, max(1, len(a) - RATE), 3 * RATE):      # a last piece of 1 s or more counts
+                piece = normalize(a[i:i + 3 * RATE])
+                name = os.path.join(args.out, "negative_train", "%s-%03d" % (tag, i // (3 * RATE)))
+                write(name + ".wav", piece)
+                for v in range(2):
+                    write("%s-v%02d.wav" % (name, v), variant(piece, rng))
+            counts["utterance"] += 1
         elif take["kind"] == "confusable":
             a = normalize(a)
             write(os.path.join(args.out, "negative_train", tag + ".wav"), a)

@@ -31,3 +31,17 @@ Noise filters do not help (`denoise.py`): the servo noise comes in bursts
 (16-28 dB swing), so a noise-floor subtraction lags it (v2 at 5 dB: 30 vs 31
 of 50), and DeepFilterNet changes the voice too much for the model (28 vs 41
 of 50 without noise). Training on the noise does help.
+
+## Labelled utterances from the Speech page (2026-12-19)
+
+`real_clips.py --labels` adds them to the training. 14 calls and 113 noise
+utterances on top of the 341 real takes, two runs of l128, 150k steps: no gain
+beyond chance, so the deployed model stays. Two-stage, t=0.02:
+
+| model | 10 later calls | held-out test | + servo noise 5 dB |
+|---|---|---|---|
+| deployed | 8/10 | 43/50 | 30/50 |
+| with labels, run 1 | 9/10 | 44/50 | 30/50 |
+| with labels, run 2 | 9/10 | 43/50 | 28/50 |
+
+More calls are what is missing (distance, quiet, other speakers), not more noise.
