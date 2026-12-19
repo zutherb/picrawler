@@ -5,7 +5,7 @@ import os
 import tempfile
 import unittest
 
-from spikes.accel import bench
+from spikes.accel import bench, public
 
 
 def result(card, objects):
@@ -44,6 +44,42 @@ class AccelBenchTest(unittest.TestCase):
     def test_refuses_different_frames(self):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit):
             self.compare(tmp, [result("coral", {"a.jpg": []}), result("hailo", {"b.jpg": []})])
+
+    def test_matches_boxes(self):
+        def thing(label, box, crowd=False, score=0.9):
+            return {"label": label, "box": box, "crowd": crowd, "score": score}
+        left, right = [0, 0, 0.4, 0.4], [0.6, 0.6, 1, 1]
+        truth = {"a.jpg": [thing("cat", left), thing("cat", right), thing("person", [0, 0, 1, 1], crowd=True)]}
+        found = {"a.jpg": [thing("cat", left), thing("cat", left, score=0.5), thing("person", right),
+                           thing("dog", right)]}
+        self.assertEqual(bench.match(found, truth), {"cat": [1, 1, 1], "person": [0, 0, 0], "dog": [0, 0, 1]})
+        self.assertIn("1 of 2 objects found (50.0 %), 2 false alarms", bench.quality("coral", bench.match(found, truth)))
+
+    def test_plays_in_real_time_and_skips(self):
+        now = [0.0]
+
+        def sleep(seconds):
+            now[0] += seconds
+        taken = []
+        done, skipped, ages = bench.play(10, 10, lambda i: (taken.append(i), sleep(0.25)), lambda: now[0], sleep)
+        self.assertEqual(taken, [0, 2, 5, 7])
+        self.assertEqual((done, skipped), (4, 6))
+        done, skipped, _ = bench.play(10, 10, lambda i: sleep(0.01), lambda: now[0], sleep)
+        self.assertEqual((done, skipped), (10, 0))
+
+    def test_counts_blinks(self):
+        self.assertEqual(bench.blinks([{"cat"}, set(), {"cat"}, {"cat", "dog"}, {"cat"}]), 2)
+        self.assertEqual(bench.blinks([{"cat"}, {"cat"}, set(), set()]), 0)
+
+    def test_selects_public_images(self):
+        def image(number, width):
+            return {"id": number, "file_name": "%d.jpg" % number, "width": width, "height": 480}
+        coco = {"images": [image(3, 640), image(2, 500), image(1, 640), image(4, 640)],
+                "categories": [{"id": 7, "name": "cat"}],
+                "annotations": [{"image_id": 3, "category_id": 7, "bbox": [64, 48, 64, 48], "iscrowd": 0},
+                                {"image_id": 4, "category_id": 7, "bbox": [0, 0, 1, 1], "iscrowd": 0}]}
+        self.assertEqual(public.select(coco, 2), {
+            "1.jpg": [], "3.jpg": [{"label": "cat", "box": [0.1, 0.1, 0.2, 0.2], "crowd": False}]})
 
 
 if __name__ == "__main__":

@@ -9,6 +9,54 @@ Everything lies on the SD card in `/home/picrawler/bench` (frames, models, own
 Python environment, Hailo packages), so it runs without the NVMe. The frames
 show the home: they stay on the robot and out of git.
 
+## Public data, for everybody
+
+`public.py` downloads the same bytes for everybody (pinned by SHA-256):
+
+- 500 images of [COCO val2017](https://cocodataset.org) with their truth: the
+  first ones with 640x480 pixels. Annotations CC BY 4.0, the images keep their
+  Flickr licences.
+- Four of [Intel's sample videos](https://github.com/intel-iot-devkit/sample-videos)
+  (CC BY 4.0): street, walking faces, classroom, bottles.
+
+```bash
+cd ~/bench
+(cd src && python3 -m spikes.accel.public ../public)     # 110 MB stay, 240 MB more on the way
+./measure.sh coral public public                         # timing twice, then the videos
+cd src && ../venv/bin/python -m spikes.accel.bench compare ../coral-public-1.json --truth ../public/truth.json
+```
+
+On another machine: `src` is this repository, `venv` has numpy, pillow and
+ai-edge-litert, ffmpeg and the Edge TPU runtime come from the system. `models`
+needs the files named in `bench.py`: the two SSD models and `coco_labels.txt`
+from [google-coral/test_data](https://github.com/google-coral/test_data), MiDaS
+compiled as in `spikes/depth`, the Hailo files from the model zoo
+(`docs/hailo-10h.md`).
+
+- **Images:** an object counts as found with the right label and an IoU of at
+  least 0.5, at the service's own settings (score 0.4, at most 10 objects). This
+  is not COCO's mAP and not comparable with published values.
+- **Videos** play in real time like a camera, the newest frame is always taken:
+  frames done per second, frames skipped, age of a frame when its result is
+  ready. Once with the object model only, once with all three. `blinks_per_100`
+  = labels gone or there for one frame only, per 100 frames, over every frame.
+  There is no truth for the videos.
+- Not measured: how good faces and depth are, and the camera and web stream.
+
+## Coral alone on the HatDrive
+
+The same conditions the Hailo will get later: no NVMe, everything from the SD
+card, so the robot services are off. The Coral goes straight into the E-key
+slot, without the adapter. Do not run the playbook meanwhile.
+
+```bash
+cd ~/bench
+lspci -nn | grep 1ac1 && ls /dev/apex_0      # card and driver
+./measure.sh coral hatdrive-sd               # two runs
+vcgencmd get_throttled                       # must be 0x0
+cd src && ../venv/bin/python -m spikes.accel.bench compare ../coral-hatdrive-1.json ../coral-hatdrive-sd-1.json
+```
+
 ## Both cards on the Seeed board
 
 The Coral Dual Edge TPU needs an adapter from its E key to the board's M key;
@@ -58,5 +106,39 @@ services were running, the vision service was stopped.
 In turn costs 45 ms more than the sum of the three (51.9 ms), probably because
 the models evict each other from the Edge TPU's small on-chip memory. Coral
 58 to 61 C, no under-voltage.
+
+Repeated on 2026-12-19 after refitting the HatDrive, again with the NVMe and the
+robot services: medians within 0.2 ms, same detections. Coral 42 to 52 C (cold start).
+
+### Public data
+
+Coral on the HatDrive, 2026-12-19, vision service stopped, the other robot
+services running. Two runs with equal detections, Coral 54 to 59 C, no
+under-voltage.
+
+| | median ms | p95 ms | CPU ms |
+|---|---|---|---|
+| objects | 6.2 | 6.6 | 1.4 |
+| faces | 7.3 | 7.5 | 2.5 |
+| depth | 38.8 | 38.9 | 5.0 |
+| all in turn | 97.6 | 97.8 | 9.8 |
+
+Objects: 1151 of 3873 found (29.7 %), 305 false alarms, 79.1 % of the
+detections right. Size decides (share of the image's area):
+
+| object covers | found |
+|---|---|
+| 10 % or more | 620 of 764 (81 %) |
+| 1 to 10 % | 409 of 1287 (32 %) |
+| less than 1 % | 129 of 1822 (7 %) |
+
+(The sizes are matched separately, so their sum is slightly above 1151.)
+
+| video, 20 s | frames/s | objects only: skipped | all three: frames/s | skipped | age p95 ms | blinks per 100 |
+|---|---|---|---|---|---|---|
+| bottle-detection | 29.8 | 0 | 10.3 | 391 of 597 | 129 | 0.5 |
+| classroom | 30 | 0 | 10.3 | 393 of 600 | 129 | 3.2 |
+| face-demographics-walking | 12 | 0 | 10.3 | 33 of 240 | 176 | 0.0 |
+| person-bicycle-car-detection | 12 | 0 | 10.3 | 33 of 240 | 176 | 3.8 |
 
 Hailo-10H: not measured yet.

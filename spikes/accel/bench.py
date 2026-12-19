@@ -2,10 +2,12 @@
 
     python -m spikes.accel.bench frames  --out frames video.mp4 ...     # video -> JPEGs (ffmpeg)
     python -m spikes.accel.bench run     --card coral --models models --frames frames --out coral.json
-    python -m spikes.accel.bench compare coral.json hailo.json [--truth truth.csv]
+    python -m spikes.accel.bench video   --card coral --models models --out coral-video.json video.mp4 ...
+    python -m spikes.accel.bench compare coral.json hailo.json [--truth truth.json|truth.csv]
 
 See README.md. Frames are decoded and scaled before the clock starts (on the
-robot the camera's ISP does that), so the disk does not matter.
+robot the camera's ISP does that), so the disk does not matter. public.py
+fetches images with truth and videos that everybody can use.
 """
 import argparse
 import csv
@@ -18,6 +20,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
+from fractions import Fraction
 
 MODELS = {
     "coral": {"objects": "ssd_mobilenet_v2_coco_quant_postprocess_edgetpu.tflite",
@@ -144,6 +147,70 @@ def run(args):
     print("\nwritten to", args.out)
 
 
+def probe(video):
+    """(width, height, frames per second)"""
+    text = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                           "stream=width,height,r_frame_rate", "-of", "csv=p=0", video],
+                          capture_output=True, text=True, check=True).stdout
+    width, height, rate = text.strip().rstrip(",").split(",")[:3]
+    return int(width), int(height), float(Fraction(rate))
+
+
+def decode(video, size, seconds):
+    import numpy as np
+    raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-t", str(seconds), "-i", video, "-an", "-vsync", "0",
+                          "-vf", "scale=%d:%d" % size, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         stdout=subprocess.PIPE, check=True).stdout
+    return np.frombuffer(raw, np.uint8).reshape(-1, size[1], size[0], 3)
+
+
+def play(count, fps, work, clock=time.perf_counter, sleep=time.sleep):
+    """Frames arrive like from a camera, work(index) always takes the newest. -> (done, skipped, [age ms when done])"""
+    start, last, done, ages = clock(), -1, 0, []
+    while True:
+        now = clock() - start
+        index = int(now * fps + 1e-6)
+        if index >= count:
+            return done, count - done, ages
+        if index == last:
+            sleep(max(0.0, (last + 1) / fps - now))
+            continue
+        work(index)
+        done, last = done + 1, index
+        ages.append((clock() - start - index / fps) * 1000)
+
+
+def blinks(labels):
+    """labels: [set per frame]. Labels that are gone, or there, for a single frame only."""
+    return sum(len((before & after) - now) + len(now - before - after)
+               for before, now, after in zip(labels, labels[1:], labels[2:]))
+
+
+def video(args):
+    labels = args.labels or os.path.join(args.models, "coco_labels.txt")
+    before, clips = board_state(), {}
+    for path in args.videos:
+        width, height, fps = probe(path)
+        jobs = make_jobs(args.card, args.models, labels, width / height)
+        frames = decode(path, jobs["objects"][0], args.seconds)
+        for frame in frames[:WARMUP]:
+            for job in JOBS:
+                jobs[job][1](frame)
+        clip = {"fps": round(fps, 2), "frames": len(frames)}
+        for name, wanted in (("objects", JOBS[:1]), ("all", JOBS)):
+            done, skipped, ages = play(len(frames), fps, lambda i: [jobs[job][1](frames[i]) for job in wanted])
+            clip[name] = {"done_fps": round(done * fps / len(frames), 1), "skipped": skipped,
+                          "age_p95_ms": round(sorted(ages)[int(len(ages) * 0.95)], 1)}
+        # every frame, whatever the speed: otherwise the slower card would blink more
+        seen = [{o["label"] for o in jobs["objects"][1](frame)} for frame in frames]
+        clip["blinks_per_100"] = round(100 * blinks(seen) / len(frames), 1)
+        clips[os.path.basename(path)] = clip
+        print(path, json.dumps(clip), flush=True)
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump({"card": args.card, "seconds": args.seconds, "kernel": platform.release(), "pcie": pcie_links(),
+                   "before": before, "after": board_state(), "clips": clips}, f, indent=1)
+
+
 def timing_table(results):
     lines = ["| | " + " | ".join("%s median / p95 / CPU ms" % r["card"] for r in results) + " |",
              "|---|" + "---|" * len(results)]
@@ -172,6 +239,43 @@ def score(found, truth):
     return hits, missed, false
 
 
+def iou(a, b, over=None):
+    """Overlap of two boxes over their union, or over the area of `over`."""
+    def area(box):
+        return max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
+    both = area([max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])])
+    whole = area(over) if over else area(a) + area(b) - both
+    return both / whole if whole else 0.0
+
+
+def match(found, truth, least=0.5):
+    """Same label and IoU >= least, best score first. -> {label: [hits, missed, false alarms]}; crowds do not count."""
+    table = {}
+    for name, wanted in truth.items():
+        free = [t for t in wanted if not t["crowd"]]
+        for o in sorted(found.get(name, []), key=lambda o: -o["score"]):
+            row = table.setdefault(o["label"], [0, 0, 0])
+            best = max((t for t in free if t["label"] == o["label"]), key=lambda t: iou(o["box"], t["box"]), default=None)
+            if best and iou(o["box"], best["box"]) >= least:
+                free.remove(best)
+                row[0] += 1
+            elif not any(t["crowd"] and t["label"] == o["label"] and iou(o["box"], t["box"], o["box"]) >= least
+                         for t in wanted):
+                row[2] += 1
+        for t in free:
+            table.setdefault(t["label"], [0, 0, 0])[1] += 1
+    return table
+
+
+def quality(card, table):
+    hits, missed, false = (sum(row[i] for row in table.values()) for i in range(3))
+    worst = sorted(table.items(), key=lambda item: -item[1][2])[:5]
+    return ("\n%s: %d of %d objects found (%.1f %%), %d false alarms, %.1f %% of its detections right\n"
+            "  most false alarms: %s"
+            % (card, hits, hits + missed, 100 * hits / max(1, hits + missed), false, 100 * hits / max(1, hits + false),
+               ", ".join("%s %d" % (label, row[2]) for label, row in worst if row[2]) or "none"))
+
+
 def compare(args):
     results = []
     for path in args.results:
@@ -180,13 +284,21 @@ def compare(args):
     if len({tuple(sorted(r["found"]["objects"])) for r in results}) > 1:
         raise SystemExit("the results come from different frames")
     print(timing_table(results))
-    truth = read_truth(args.truth) if args.truth else None
+    boxes = bool(args.truth) and args.truth.endswith(".json")
+    if boxes:
+        with open(args.truth, encoding="utf-8") as f:
+            truth = json.load(f)
+    else:
+        truth = read_truth(args.truth) if args.truth else None
     for r in results:
         objects = r["found"]["objects"]
         if truth:
             unknown = set(truth) - set(objects)
             if unknown:
-                raise SystemExit("in the truth file but not measured: %s" % ", ".join(sorted(unknown)))
+                raise SystemExit("%d frames of the truth file were not measured, e.g. %s" % (len(unknown), min(unknown)))
+            if boxes:
+                print(quality(r["card"], match(objects, truth)))
+                continue
             print("\n%s: %d hits, %d missed, %d false alarms" % ((r["card"],) + score(objects, truth)))
         else:
             seen = Counter(o["label"] for found in objects.values() for o in found)
@@ -221,6 +333,14 @@ def main(argv=None):
                                              "300 = what the service's camera delivers today)")
     p.add_argument("--out", required=True)
     p.set_defaults(call=run)
+    p = commands.add_parser("video")
+    p.add_argument("videos", nargs="+")
+    p.add_argument("--card", choices=sorted(MODELS), required=True)
+    p.add_argument("--models", required=True)
+    p.add_argument("--labels")
+    p.add_argument("--seconds", type=float, default=20, help="of each video; its frames are kept in memory")
+    p.add_argument("--out", required=True)
+    p.set_defaults(call=video)
     p = commands.add_parser("compare")
     p.add_argument("results", nargs="+")
     p.add_argument("--truth")
