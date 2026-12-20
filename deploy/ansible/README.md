@@ -163,4 +163,6 @@ sudo systemctl stop picrawler.target
 - Calibration values are stored per user in `~/.config/.picrawler.config`,
   so for the services under `/var/lib/picrawler/.config/`. Run the
   calibration as that user:
-  `sudo -u picrawler /opt/picrawler/venv/bin/python /opt/picrawler/src/examples/0_calibration.py`
+  `sudo systemctl stop picrawler-body`, then
+  (`<user>` = `picrawler_user`) `sudo -u <user> -H env PYTHONPATH=/opt/picrawler/src /opt/picrawler/venv/bin/python /opt/picrawler/src/examples/0_calibration.py`,
+  then start the body again (it reads the offsets at start)
