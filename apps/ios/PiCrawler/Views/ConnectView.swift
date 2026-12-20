@@ -29,15 +29,8 @@ struct ConnectView: View {
                 .plainInput()
             Button("Connect") {
                 let entry = manualHost.trimmingCharacters(in: .whitespaces)
-                // "host" or "host:port" (older setups listen on 8080); IPv6 addresses need no port
-                var host = entry, port: UInt16 = 443
-                if let colon = entry.lastIndex(of: ":"), entry.filter({ $0 == ":" }).count == 1,
-                   let given = UInt16(entry[entry.index(after: colon)...]), given > 0 {
-                    host = String(entry[..<colon])
-                    port = given
-                }
-                guard !host.isEmpty else { return }
-                model.choose(Robot(id: "manual-\(entry)", name: entry, host: host, port: port, tls: true))
+                guard !entry.isEmpty else { return }
+                model.choose(.manual(entry))
             }
             Button("Cancel", role: .cancel) {}
         }

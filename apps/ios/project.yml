@@ -18,3 +18,19 @@ targets:
         INFOPLIST_FILE: PiCrawler/Support/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  PiCrawlerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{target: PiCrawler}]
+    settings: {base: {GENERATE_INFOPLIST_FILE: YES, SWIFT_VERSION: "5.10"}}
+  PiCrawlerUITests:                            # against the web mock, skipped without one (README.md)
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{target: PiCrawler}]
+    settings: {base: {GENERATE_INFOPLIST_FILE: YES, SWIFT_VERSION: "5.10"}}
+schemes:
+  PiCrawler:
+    build: {targets: {PiCrawler: all}}
+    test: {targets: [PiCrawlerTests, PiCrawlerUITests]}

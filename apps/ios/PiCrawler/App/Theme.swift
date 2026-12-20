@@ -62,31 +62,23 @@ struct Panel<Content: View>: View {
 
 /// Pill with a status dot, like `.chip` on the remote page.
 struct Chip: View {
-    enum Level { case ok, warn, bad, neutral }
     let text: String
     var level: Level = .neutral
 
     var body: some View {
         HStack(spacing: 7) {
-            Circle().fill(color).frame(width: 8, height: 8)
+            Circle().fill(level.color).frame(width: 8, height: 8)
             Text(text).font(.system(size: 12, design: .monospaced))
         }
         .foregroundStyle(Theme.text)
         .padding(.horizontal, 11).padding(.vertical, 5)
         .overlay(Capsule().stroke(Color.white.opacity(0.2)))
     }
-
-    private var color: Color {
-        switch level {
-        case .ok: return Theme.ok
-        case .warn: return Theme.warn
-        case .bad: return Theme.bad
-        case .neutral: return Theme.muted
-        }
-    }
 }
 
 struct OutlineButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 15, weight: .medium))
@@ -96,6 +88,8 @@ struct OutlineButtonStyle: ButtonStyle {
                         in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8)
                 .stroke(configuration.isPressed ? Theme.accent : Color.white.opacity(0.2)))
+            .contentShape(Rectangle())
+            .opacity(enabled ? 1 : 0.45)
     }
 }
 
@@ -118,4 +112,164 @@ struct StopButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(Theme.stop.opacity(configuration.isPressed ? 0.85 : 1), in: RoundedRectangle(cornerRadius: 10))
     }
+}
+
+/// How good a value is; the colours are the style guide's status colours.
+enum Level: Equatable {
+    case ok, warn, bad, neutral
+
+    var color: Color {
+        switch self {
+        case .ok: return Theme.ok
+        case .warn: return Theme.warn
+        case .bad: return Theme.bad
+        case .neutral: return Theme.muted
+        }
+    }
+
+    /// From `warn` on orange, from `bad` on red (or downwards, for values that should be high).
+    init(_ value: Double?, warn: Double, bad: Double, lowIsBad: Bool = false) {
+        guard let value else { self = .neutral; return }
+        if lowIsBad { self = value <= bad ? .bad : value <= warn ? .warn : .ok }
+        else { self = value >= bad ? .bad : value >= warn ? .warn : .ok }
+    }
+}
+
+/// Eyebrow title with something behind it (tag, button).
+struct PanelHeader<Trailing: View>: View {
+    let title: String
+    @ViewBuilder var trailing: Trailing
+
+    init(_ title: String, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
+        self.title = title
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Theme.eyebrow(title).fixedSize()
+            HStack(spacing: 10) { trailing }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Small pill like `.tag` in the web UI.
+struct Tag: View {
+    let text: String
+    var color = Theme.accent
+
+    init(_ text: String, color: Color = Theme.accent) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11, design: .monospaced))
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .padding(.horizontal, 9).padding(.vertical, 2)
+            .background(color.opacity(0.1), in: Capsule())
+            .overlay(Capsule().stroke(color.opacity(0.35)))
+            .foregroundStyle(Theme.text)
+    }
+}
+
+/// Explanation under a panel.
+struct Note: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Label, value with a status dot, and a detail line, like `.tile`.
+struct Tile: View {
+    let label: String
+    let value: String
+    var level: Level = .neutral
+    var detail: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label.uppercased()).font(.system(size: 10, design: .monospaced)).tracking(0.8).foregroundStyle(Theme.muted)
+            HStack(spacing: 7) {
+                Circle().fill(level.color).frame(width: 8, height: 8)
+                Text(value).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
+            }
+            if let detail, !detail.isEmpty {
+                Text(detail).font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.deep2, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Tiles side by side, as many as fit.
+struct TileGrid: View {
+    let tiles: [Tile]
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 148), spacing: 10)], spacing: 10) {
+            ForEach(tiles, id: \.label) { $0 }
+        }
+    }
+}
+
+/// Compact button for rows and toolbars.
+struct SmallButtonStyle: ButtonStyle {
+    enum Kind { case normal, primary, danger }
+    var kind = Kind.normal
+    var selected = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let edge = kind == .danger ? Theme.bad : selected || kind == .primary ? Theme.accent : Color.white.opacity(0.2)
+        configuration.label
+            .font(.system(size: 13, weight: .medium))
+            .lineLimit(1)
+            .foregroundStyle(kind == .primary ? Color(hex: 0x101018) : Theme.text)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 34)
+            .background(kind == .primary ? Theme.accent : selected || configuration.isPressed ? Theme.accent.opacity(0.15) : .clear,
+                        in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(edge))
+            .contentShape(Rectangle())
+            .opacity(enabled ? 1 : 0.45)
+    }
+}
+
+/// Text field on the dark panel colour.
+struct FieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        configuration
+            .font(.system(size: 15))
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 11).padding(.vertical, 9)
+            .background(Theme.deep2, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.2)))
+    }
+}
+
+extension Binding where Value == Bool {
+    /// For dialogs about an item: shown while there is one, dismissing clears it.
+    init<T>(shows item: Binding<T?>) {
+        self.init(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
+    }
+}
+
+/// The system share sheet (save to Files, AirDrop …) for a downloaded file.
+struct ShareItem: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let item: ShareItem
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [item.url], applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

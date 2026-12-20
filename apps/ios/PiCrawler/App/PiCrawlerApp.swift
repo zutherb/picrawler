@@ -27,7 +27,7 @@ struct RootView: View {
             case .login(let robot):
                 LoginView(robot: robot)
             case .connected(let robot):
-                RemoteView(robot: robot)
+                MainView(robot: robot).environment(model.live)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: model.phase)

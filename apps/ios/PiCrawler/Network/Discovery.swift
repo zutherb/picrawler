@@ -20,6 +20,17 @@ struct Robot: Identifiable, Hashable {
     /// Address as shown to people: no interface suffix, no number grouping.
     var displayAddress: String { "\(host):\(String(port))" }
 
+    /// An address typed in: "host" or "host:port" (older setups listen on 8080); IPv6 needs no port.
+    static func manual(_ entry: String) -> Robot {
+        var host = entry, port: UInt16 = 443
+        if let colon = entry.lastIndex(of: ":"), entry.filter({ $0 == ":" }).count == 1,
+           let given = UInt16(entry[entry.index(after: colon)...]), given > 0 {
+            host = String(entry[..<colon])
+            port = given
+        }
+        return Robot(id: "manual-\(entry)", name: entry, host: host, port: port, tls: true)
+    }
+
     /// The robot's own hotspot: the Pi is always at 10.42.0.1.
     static func hotspot(id: String = "1") -> Robot {
         Robot(id: "hotspot-\(id)", name: "PiCrawler \(id) (hotspot)", host: "10.42.0.1", port: 443, tls: true)

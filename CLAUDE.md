@@ -41,6 +41,7 @@ services/         # python -m services.<name> --config x.toml [--fake]; needs Py
   power/          # hold the HAT's RST button: cmd/stop sit, then systemctl poweroff (logic.py, own user + polkit rule)
 deploy/ansible/   # Pi provisioning; roles/hardware detects board/RAM/Coral/NVMe first (pcie, coral, storage and the big models are auto: a Pi 4 gets fewer features); unit names/configs must match services/; TLS certs from a local CA kept on the control machine (credentials/ca/, tasks/ca.yml); optional tailscale role (tailscale serve for services/mcp)
 deploy/mast3r/    # standalone MCP server for a GPU machine: reconstruct_3d (MASt3R, 2-4 JPEGs -> .ply) and photo sets (photo_sets.py upload/jobs, photogrammetry.py COLMAP poses + own plane sweep -> GLB); no robot code, an MCP client pairs it with services/mcp's capture_frame
+apps/ios/         # SwiftUI app with the web UI's pages (XcodeGen), only talks to services/web's HTTP API; a feature added to static/ is missing there until ported; UITests run against `services.web --fake`
 tests/            # unittest; tests/fake_board.py stands in for the servo board; aiohttp/numpy tests skip if missing
 examples/         # motion demos, must run on the robot with sudo
 rl_coral/         # sim-to-real RL gait: PyBullet env, PPO -> int8 TFLite, 50 Hz loop on the Coral; bypasses MQTT

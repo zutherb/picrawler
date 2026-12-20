@@ -225,7 +225,7 @@ contrast("#9A5B00", "#FAF8F3")   # 5.11
 | `services/display/splash.py` | `BACKGROUND = (20, 22, 29)` key colour (#14161D), pink-cheek/amber thresholds for 1-bit dithering | Python |
 | `apps/ios/PiCrawler/App/Theme.swift` | all iOS colours | Swift |
 | `apps/ios/PiCrawler/Views/ConnectView.swift` | `RobotMark`: the mark drawn natively (tile, legs, ball, joints, side lenses, camera ring, screen, comic eyes, cheeks, smile), same geometry as `logo-mark.svg` | Swift |
-| `apps/ios/PiCrawler/Views/{MapView,RemoteView,JoystickView}.swift` | use `Theme.*`, `MapView` has `0x3A3E4A` | Swift |
+| `apps/ios/PiCrawler/Views/*.swift` | use `Theme.*`; own values: `MapView` `0x3A3E4A`, `CameraView` box and pose colours (as `app.js`), `SystemView` chart series (`--series-1…4`, dark), `Room3DView` voxel shades (as `room3d.js`) | Swift |
 | `apps/ios/PiCrawler/Assets.xcassets/AppIcon.appiconset/icon-1024.png` | app icon, rendered from `logo-mark.svg` | PNG |
 | `apps/ios/PiCrawler/Assets.xcassets/LaunchBackground.colorset/Contents.json` | launch colour `0x14 0x16 0x1D` | JSON |
 

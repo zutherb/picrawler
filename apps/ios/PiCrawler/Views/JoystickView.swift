@@ -12,6 +12,9 @@ struct JoystickView: View {
     @State private var offset: CGSize = .zero
     @State private var limit: CGFloat = 100      // how far the thumb can move, in points
     @State private var active = false
+    /// Resets by itself when the system cancels the drag (a call, Control Center), where onEnded never comes.
+    @GestureState private var touching = false
+    @Environment(\.scenePhase) private var scenePhase
     private let sendEvery: Duration = .milliseconds(150)
     private let deadzone = 0.2
 
@@ -44,6 +47,7 @@ struct JoystickView: View {
             .contentShape(Circle())
             .gesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($touching) { _, state, _ in state = true }
                     .onChanged { value in
                         let limit = radius - thumb / 2
                         self.limit = limit
@@ -60,6 +64,8 @@ struct JoystickView: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .onDisappear { end() }
+        .onChange(of: touching) { if !touching { end() } }
+        .onChange(of: scenePhase) { if scenePhase != .active { end() } }
         .task(id: active) {
             // while held: report the stick every 150 ms (dead man's switch)
             while active && !Task.isCancelled {
