@@ -2,8 +2,15 @@
 
 A standalone MCP server (JSON-RPC 2.0 over HTTP, POST /mcp) running on a
 GPU workstation in the LAN, not on the robot's Pi (MASt3R needs a real
-GPU; the Pi has none). One tool: `reconstruct_3d`, taking 2 to 4 base64
-JPEGs and returning a point count, extent and a saved `.ply` file.
+GPU; the Pi has none). Two ways from photos to 3D:
+
+| | `reconstruct_3d` (MASt3R) | photo set tools (COLMAP) |
+|---|---|---|
+| Input | 2 to 4 base64 JPEGs in the call | 8 to 150 photos, uploaded with curl |
+| Good for | a quick look at a room from a few robot photos | a clean model of one object, photographed all around |
+| Result | loose point cloud (`.ply`) | closed, coloured mesh (GLB), web viewer, preview, cloud |
+| Scale | metres, estimated | none |
+| Licence of the method | CC BY-NC-SA 4.0, non-commercial | COLMAP is BSD |
 
 This server knows nothing about the robot. The intended use is an MCP
 client (e.g. Claude Code) connected to BOTH this server and the robot's
@@ -42,6 +49,41 @@ python3 reconstruct_server.py   # PORT env var, default 8095 (not 8090 -
 On first run it writes a random bearer token to `/work/reconstruct_token.txt`
 (or wherever `TOKEN_FILE` points); whatever MCP client calls `reconstruct_3d`
 needs that token as its `Authorization: Bearer ...` header.
+
+## Photo sets (COLMAP)
+
+Dozens of photos do not fit into a tool call and the work takes many
+minutes, so there are three tools instead of one:
+
+1. `create_photo_set` returns an id and an upload address.
+2. `for f in *.jpg; do curl -sSf -T "$f" https://<server>/upload/<id>/; done`
+3. `reconstruct_photos` starts the job and returns at once (one job at a time).
+   Options: `credit` (attribution, stored in the GLB and shown in the
+   viewer), `remove_ground`, `crop`.
+4. `reconstruction_status` gives the step, later the links
+   `https://<server>/files/<id>/{viewer.html,model.glb,cloud.ply,preview.png}`.
+
+The id is 128 random bits and the only key to that one set, so uploads and
+downloads need no bearer token. Treat the address as a secret; the server
+log shortens it.
+
+`photo_sets.py` keeps the sets (standard library only, tested in
+`tests/test_mast3r_photos.py`), `photogrammetry.py` computes: COLMAP camera
+poses (CPU), one plane-sweep depth map per photo (PyTorch, so ROCm works;
+COLMAP's own dense stereo is CUDA-only), fusion, Poisson surface, export.
+Both files must lie next to `reconstruct_server.py`. COLMAP comes as a wheel
+into its own folder, the container's Python packages stay as they are:
+
+```
+pip install --no-deps --target /work/colmap_lib pycolmap   # PYCOLMAP_PATH to change it
+```
+
+Sets stay in `/work/photo_sets` (`PHOTO_DIR`) until someone deletes them.
+Links use the address of the request; set `PUBLIC_URL` if that is wrong.
+
+Good photos: sharp, all around the object in two heights, about 70 %
+overlap, one camera and zoom, nothing moving. Smooth, shiny or transparent
+surfaces fail.
 
 ## Network exposure: loopback only, reached via `tailscale serve`
 

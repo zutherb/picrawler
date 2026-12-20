@@ -2,9 +2,15 @@
 
 POST /mcp, one message, JSON reply - like picrawler's own services/mcp, but
 standalone (this runs on a GPU workstation, not the robot, and does not
-import anything from that repo). One tool: reconstruct_3d, taking 2 to 4
-base64 JPEGs from slightly different angles and returning a point count,
-extent and the saved .ply file name as a text result.
+import anything from that repo). reconstruct_3d takes 2 to 4 base64 JPEGs
+from slightly different angles and returns a point count, extent and the
+saved .ply file name as a text result.
+
+For a clean model of one object there are three more tools around COLMAP
+(photo_sets.py, photogrammetry.py): create_photo_set, reconstruct_photos and
+reconstruction_status. Dozens of photos do not fit into a tool call, so they
+come in as PUT /upload/<set>/<name>, and the results are GET
+/files/<set>/<name>; the random set id in the address is the credential.
 
 Meant to be called directly by an MCP client that also talks to the
 robot's own MCP server (services/mcp in the picrawler repo) and does the
@@ -26,7 +32,9 @@ import hmac
 import http.server
 import json
 import os
+import re
 import secrets
+import shutil
 import sys
 import time
 import traceback
@@ -38,12 +46,16 @@ sys.path.insert(0, '/work/mast3r/dust3r/croco')
 import numpy as np
 import torch
 
+from photo_sets import MAX_PHOTO_BYTES, TOOL_NAMES, TOOLS, PhotoSets, PhotoTools, Refused
+
 from mast3r.model import AsymmetricMASt3R
 from dust3r.inference import inference
 from dust3r.utils.image import load_images
 
 CKPT = "/work/mast3r/checkpoints/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth"
 OUTPUT_DIR = "/work/scans"
+PHOTO_DIR = os.environ.get("PHOTO_DIR", "/work/photo_sets")
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")    # for links; empty: taken from the request
 TOKEN_FILE = "/work/reconstruct_token.txt"
 MAX_BODY = 16 * 1024 * 1024    # a few JPEGs at robot-camera resolution
 CONF_PERCENTILE = 50            # keep the upper half of points by confidence
@@ -214,6 +226,8 @@ class RateLimiter:
 
 LOCKOUT = Lockout()
 CALLS = RateLimiter(limit=CALLS_PER_MINUTE, window_s=60.0)
+SETS = PhotoSets(PHOTO_DIR)
+PHOTO_TOOLS = PhotoTools(SETS)
 
 
 def token_ok(auth_header):
@@ -226,9 +240,9 @@ def token_ok(auth_header):
 
 class McpHandler:
     """Answers one JSON-RPC message; mirrors picrawler's services/mcp/protocol.py
-    structure but has exactly one tool and no scopes/auth split by client."""
+    structure but has no scopes/auth split by client."""
 
-    def handle(self, message):
+    def handle(self, message, base_url=""):
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
             return error(None, INVALID_REQUEST, "expected a single JSON-RPC 2.0 message")
         method, msg_id = message.get("method"), message.get("id")
@@ -244,19 +258,23 @@ class McpHandler:
             version = requested if requested in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
             return result(msg_id, {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}},
                                    "serverInfo": {"name": "mast3r-reconstruct", "title": "MASt3R reconstruction",
-                                                  "version": "0.1"},
-                                   "instructions": "One tool, reconstruct_3d: 2 to 4 images of the same scene in, "
-                                                   "a point cloud summary out. Slow; needs a real GPU."})
+                                                  "version": "0.2"},
+                                   "instructions": "reconstruct_3d (MASt3R): 2 to 4 images of a scene in, a rough "
+                                                   "point cloud out. For a clean closed model of one object from "
+                                                   "dozens of photos: create_photo_set, upload with curl, "
+                                                   "reconstruct_photos (COLMAP), reconstruction_status."})
         if method == "ping":
             return result(msg_id, {})
         if method == "tools/list":
-            return result(msg_id, {"tools": [TOOL]})
+            return result(msg_id, {"tools": [TOOL] + TOOLS})
         if method == "tools/call":
-            return self.call(msg_id, params)
+            return self.call(msg_id, params, base_url)
         return error(msg_id, METHOD_NOT_FOUND, "method not found: %s" % method[:64])
 
-    def call(self, msg_id, params):
+    def call(self, msg_id, params, base_url):
         name, args = params.get("name"), params.get("arguments") or {}
+        if isinstance(name, str) and name in TOOL_NAMES:
+            return tool_result(msg_id, *PHOTO_TOOLS.call(name, args, base_url))
         if name != TOOL["name"]:
             return error(msg_id, INVALID_PARAMS, "unknown tool")
         images_b64 = args.get("images") if isinstance(args, dict) else None
@@ -283,7 +301,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     mcp = McpHandler()
 
     def log_message(self, fmt, *args):
-        print("reconstruct:", fmt % args)
+        # a set id is a credential: keep only its beginning in the log
+        print("reconstruct:", re.sub(r"([0-9a-f]{8})[0-9a-f]{24}", r"\1...", fmt % args), flush=True)
 
     def _send_json(self, status, payload):
         body = json.dumps(payload).encode("utf-8")
@@ -305,8 +324,60 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def _base_url(self):
+        """How the caller reached us, for links in tool results."""
+        if PUBLIC_URL:
+            return PUBLIC_URL
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
+        if not re.fullmatch(r"[A-Za-z0-9.-]+(:[0-9]+)?", host):
+            host = "127.0.0.1"
+        return "%s://%s" % ("https" if self.headers.get("X-Forwarded-Proto") == "https" else "http", host)
+
+    def _foreign_origin(self):
+        origin = self.headers.get("Origin")
+        return bool(origin and ALLOWED_ORIGINS and origin not in ALLOWED_ORIGINS)
+
     def do_GET(self):
-        self._empty(405, {"Allow": "POST"})
+        match = re.fullmatch(r"/files/([0-9a-f]{32})/([a-z.]+)", self.path)
+        if not match:
+            self._empty(405, {"Allow": "POST"})
+            return
+        try:
+            path, kind = SETS.result(*match.groups())
+        except Refused as e:
+            self._send_json(404, {"error": str(e)})
+            return
+        with open(path, "rb") as f:
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")       # the address is the key
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; "
+                                                        "style-src 'unsafe-inline'; img-src 'self'")
+            self.end_headers()
+            shutil.copyfileobj(f, self.wfile)
+
+    def do_PUT(self):
+        # a refused upload leaves its body unread, so the connection cannot be reused
+        self.close_connection = True
+        match = re.fullmatch(r"/upload/([0-9a-f]{32})/([^/?#]+)", self.path)
+        if not match or self._foreign_origin():
+            self._send_json(404 if not match else 403, {"error": "not found" if not match else "origin"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        self.connection.settimeout(60)
+        try:
+            count = SETS.add(*match.groups(), length, self.rfile.read)
+        except Refused as e:
+            self._send_json(413 if length > MAX_PHOTO_BYTES else 400, {"error": str(e)})
+            return
+        except TimeoutError:
+            return
+        self._send_json(201, {"photos": count})
 
     def do_POST(self):
         if self.path != "/mcp":
@@ -350,7 +421,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not CALLS.allow(address):
             self._empty(429, {"Retry-After": "10"})
             return
-        reply = self.mcp.handle(message)
+        reply = self.mcp.handle(message, self._base_url())
         if reply is None:
             self._empty(202)
             return
