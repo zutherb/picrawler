@@ -1,4 +1,4 @@
-"""deploy/mast3r: photo sets and the geometry of the COLMAP reconstruction (no GPU, no COLMAP)."""
+"""deploy/reconstruct: photo sets and the geometry of the COLMAP reconstruction (no GPU, no COLMAP)."""
 import io
 import json
 import os
@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deploy", "mast3r"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deploy", "reconstruct"))
 
 import photo_sets
 from photo_sets import MIN_PHOTOS, TOOLS, PhotoSets, PhotoTools, Refused, read_json, write_json

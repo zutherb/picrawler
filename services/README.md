@@ -281,12 +281,12 @@ Claude Code, over Streamable HTTP at `https://<pi>:8090/mcp`. Off by default.
 stream); FunctionGemma and the keyword brain do not use it. `say` speaks a
 text through the robot's speaker, only for clients with `say: true`.
 
-**3D scans with MASt3R.** `deploy/mast3r/` is a separate MCP server for a
-GPU machine (tool `reconstruct_3d`: 2-4 JPEGs -> point cloud, `.ply`). It
+**3D scans.** `deploy/reconstruct/` is a separate MCP server for a
+GPU machine (tool `reconstruct_3d`, MapAnything: 2-8 JPEGs -> point cloud, `.ply`). It
 knows nothing about the robot: an MCP client connected to both servers does
 `capture_frame`, `turn`, `capture_frame`, then `reconstruct_3d`. The
 optional `tailscale` role (`tailscale_enabled`) makes both reachable over
-the tailnet with `tailscale serve`; see `deploy/mast3r/README.md`.
+the tailnet with `tailscale serve`; see `deploy/reconstruct/README.md`.
 
 **Setup.** On the control machine, one token per client:
 

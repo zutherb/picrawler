@@ -1,10 +1,11 @@
-"""MASt3R reconstruction as its own MCP server (JSON-RPC 2.0 over HTTP).
+"""3D reconstruction (MapAnything, COLMAP) as its own MCP server (JSON-RPC 2.0 over HTTP).
 
 POST /mcp, one message, JSON reply - like picrawler's own services/mcp, but
 standalone (this runs on a GPU workstation, not the robot, and does not
-import anything from that repo). reconstruct_3d takes 2 to 4 base64 JPEGs
+import anything from that repo). reconstruct_3d takes 2 to 8 base64 JPEGs
 from slightly different angles and returns a point count, extent and the
-saved .ply file name as a text result.
+saved .ply file name as a text result. The model must be MapAnything's Apache
+2.0 variant; the plain facebook/map-anything is non-commercial.
 
 For a clean model of one object there are three more tools around COLMAP
 (photo_sets.py, photogrammetry.py): create_photo_set, reconstruct_photos and
@@ -23,7 +24,7 @@ Auth/hardening ported inline from services/mcp/app.py and
 services/web/auth.py (copied, not imported - this file stays standalone):
 constant-time bearer-token check, an Origin check against DNS rebinding,
 a Lockout after repeated bad tokens from one address, and a per-address
-call-rate limit. Local network (or Tailscale, see deploy/mast3r/README.md)
+call-rate limit. Local network (or Tailscale, see deploy/reconstruct/README.md)
 only by design regardless - this hardening narrows the blast radius of a
 stray exposure, it is not a substitute for keeping it off the open LAN.
 """
@@ -35,30 +36,26 @@ import os
 import re
 import secrets
 import shutil
-import sys
+import tempfile
+import threading
 import time
 import traceback
-
-sys.path.insert(0, '/work/mast3r')
-sys.path.insert(0, '/work/mast3r/dust3r')
-sys.path.insert(0, '/work/mast3r/dust3r/croco')
 
 import numpy as np
 import torch
 
 from photo_sets import MAX_PHOTO_BYTES, TOOL_NAMES, TOOLS, PhotoSets, PhotoTools, Refused
 
-from mast3r.model import AsymmetricMASt3R
-from dust3r.inference import inference
-from dust3r.utils.image import load_images
+from mapanything.models import MapAnything
+from mapanything.utils.image import load_images
 
-CKPT = "/work/mast3r/checkpoints/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth"
+MODEL_PATH = os.environ.get("MODEL_PATH", "facebook/map-anything-apache")    # or a local copy of it
+MIN_IMAGES, MAX_IMAGES = 2, 8
 OUTPUT_DIR = "/work/scans"
 PHOTO_DIR = os.environ.get("PHOTO_DIR", "/work/photo_sets")
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")    # for links; empty: taken from the request
 TOKEN_FILE = "/work/reconstruct_token.txt"
 MAX_BODY = 16 * 1024 * 1024    # a few JPEGs at robot-camera resolution
-CONF_PERCENTILE = 50            # keep the upper half of points by confidence
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR = -32700, -32600, -32601, -32602, -32603
 # Allowed Origin headers for a browser-style caller; an MCP client sends
@@ -69,14 +66,14 @@ FAIL_LIMIT, FAIL_WINDOW_S, LOCKOUT_S = 10, 60.0, 300.0   # same defaults as serv
 CALLS_PER_MINUTE = int(os.environ.get("CALLS_PER_MINUTE", "20"))
 TOOL = {
     "name": "reconstruct_3d",
-    "description": "Dense 3D point-cloud reconstruction from 2 to 4 JPEG images taken from "
+    "description": "Dense 3D point-cloud reconstruction from 2 to 8 JPEG images taken from "
                    "slightly different angles of the same scene. Slow (seconds, not millis); "
                    "needs a real GPU, runs on this workstation. Returns a point count, the "
                    "scene extent in metres and the saved .ply file name.",
     "inputSchema": {"type": "object", "additionalProperties": False,
-                    "properties": {"images": {"type": "array", "minItems": 2, "maxItems": 4,
+                    "properties": {"images": {"type": "array", "minItems": MIN_IMAGES, "maxItems": MAX_IMAGES,
                                               "items": {"type": "string"},
-                                              "description": "Base64-encoded JPEG bytes, 2 to 4 images."}},
+                                              "description": "Base64-encoded JPEG bytes, 2 to 8 images."}},
                     "required": ["images"]},
     "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
 }
@@ -93,10 +90,11 @@ else:
         f.write(TOKEN)
 print("reconstruct: bearer token at", TOKEN_FILE)
 
-print("reconstruct: loading MASt3R...")
+print("reconstruct: loading MapAnything...", flush=True)
 _t0 = time.time()
-MODEL = AsymmetricMASt3R.from_pretrained(CKPT).to("cuda")
+MODEL = MapAnything.from_pretrained(MODEL_PATH).to("cuda")
 MODEL.eval()
+MODEL_LOCK = threading.Lock()    # the HTTP server is threaded, the GPU memory is shared with other services
 print("reconstruct: model ready in %.1fs" % (time.time() - _t0))
 
 
@@ -110,52 +108,36 @@ def write_ply(path, pts, colors):
 
 
 def reconstruct(image_bytes_list):
-    """Run MASt3R over the given JPEG bytes; returns a result dict."""
-    tmp_paths = []
-    try:
+    """Run MapAnything over the given JPEG bytes; returns a result dict."""
+    with tempfile.TemporaryDirectory(prefix="reconstruct_") as folder:
+        paths = []
         for i, data in enumerate(image_bytes_list):
-            p = "/tmp/reconstruct_in_%d_%d.jpg" % (os.getpid(), i)
-            with open(p, "wb") as f:
+            paths.append(os.path.join(folder, "%02d.jpg" % i))
+            with open(paths[-1], "wb") as f:
                 f.write(data)
-            tmp_paths.append(p)
-        images = load_images(tmp_paths, size=512, verbose=False)
-        n = len(images)
-        pairs = [(images[i], images[j]) for i in range(n) for j in range(n) if i != j]
-        t0 = time.time()
-        with torch.no_grad():
-            output = inference(pairs, MODEL, "cuda", batch_size=1, verbose=False)
-        ms = int((time.time() - t0) * 1000)
+        views = load_images(paths)
+    t0 = time.time()
+    with MODEL_LOCK, torch.no_grad():
+        # the mask drops sky and smeared depth edges; the confidence is nearly constant, so it is no filter
+        output = MODEL.infer(views, memory_efficient_inference=True, minibatch_size=1, use_amp=True,
+                             amp_dtype="bf16", apply_mask=True, mask_edges=True)
+    ms = int((time.time() - t0) * 1000)
 
-        # One point set per ordered pair (first image of each pair); simple
-        # concatenation, not a bundle-adjusted merge, so overlapping pairs add
-        # redundant but reasonably-aligned points. Good enough for a one-shot
-        # demo scan, not for building a clean single mesh.
-        all_pts, all_colors = [], []
-        for p1_idx, (img1, _) in enumerate(pairs):
-            pts = output["pred1"]["pts3d"][p1_idx].cpu().numpy().reshape(-1, 3)
-            conf = output["pred1"]["conf"][p1_idx].cpu().numpy().reshape(-1)
-            img = img1["img"][0].permute(1, 2, 0).cpu().numpy()
-            img = ((img - img.min()) / max(1e-6, img.max() - img.min()) * 255).astype(np.uint8)
-            colors = img.reshape(-1, 3)
-            mask = conf > np.percentile(conf, CONF_PERCENTILE)
-            all_pts.append(pts[mask])
-            all_colors.append(colors[mask])
-        pts = np.concatenate(all_pts, axis=0) if all_pts else np.zeros((0, 3))
-        colors = np.concatenate(all_colors, axis=0) if all_colors else np.zeros((0, 3), dtype=np.uint8)
+    # All images are solved together: the points share one frame, that of the first camera.
+    all_pts, all_colors = [], []
+    for view in output:
+        mask = view["mask"][0, ..., 0].bool().cpu().numpy()
+        all_pts.append(view["pts3d"][0].float().cpu().numpy()[mask])
+        all_colors.append((view["img_no_norm"][0].float().cpu().numpy()[mask] * 255).clip(0, 255).astype(np.uint8))
+    pts, colors = np.concatenate(all_pts), np.concatenate(all_colors)
+    good = np.isfinite(pts).all(axis=1)
+    pts, colors = pts[good], colors[good]
 
-        stamp = time.strftime("%Y%m%d-%H%M%S")
-        fname = "scan_%s.ply" % stamp
-        write_ply(os.path.join(OUTPUT_DIR, fname), pts, colors)
-
-        extent = (pts.max(axis=0) - pts.min(axis=0)).tolist() if len(pts) else [0, 0, 0]
-        return {"ok": True, "points": int(len(pts)), "images_used": n, "inference_ms": ms,
-                "extent_m": [round(float(v), 2) for v in extent], "file": fname}
-    finally:
-        for p in tmp_paths:
-            try:
-                os.remove(p)
-            except OSError:
-                pass
+    fname = "scan_%s_%s.ply" % (time.strftime("%Y%m%d-%H%M%S"), secrets.token_hex(2))
+    write_ply(os.path.join(OUTPUT_DIR, fname), pts, colors)
+    extent = (pts.max(axis=0) - pts.min(axis=0)).tolist() if len(pts) else [0, 0, 0]
+    return {"ok": True, "points": int(len(pts)), "images_used": len(output), "inference_ms": ms,
+            "extent_m": [round(float(v), 2) for v in extent], "file": fname}
 
 
 def error(msg_id, code, message):
@@ -257,9 +239,9 @@ class McpHandler:
             requested = params.get("protocolVersion")
             version = requested if requested in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
             return result(msg_id, {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}},
-                                   "serverInfo": {"name": "mast3r-reconstruct", "title": "MASt3R reconstruction",
-                                                  "version": "0.2"},
-                                   "instructions": "reconstruct_3d (MASt3R): 2 to 4 images of a scene in, a rough "
+                                   "serverInfo": {"name": "reconstruct", "title": "3D reconstruction",
+                                                  "version": "0.3"},
+                                   "instructions": "reconstruct_3d (MapAnything): 2 to 8 images of a scene in, a rough "
                                                    "point cloud out. For a clean closed model of one object from "
                                                    "dozens of photos: create_photo_set, upload with curl, "
                                                    "reconstruct_photos (COLMAP), reconstruction_status."})
@@ -278,8 +260,8 @@ class McpHandler:
         if name != TOOL["name"]:
             return error(msg_id, INVALID_PARAMS, "unknown tool")
         images_b64 = args.get("images") if isinstance(args, dict) else None
-        if not isinstance(images_b64, list) or not 2 <= len(images_b64) <= 4:
-            return tool_result(msg_id, "Invalid arguments: need 2 to 4 base64 images.", True)
+        if not isinstance(images_b64, list) or not MIN_IMAGES <= len(images_b64) <= MAX_IMAGES:
+            return tool_result(msg_id, "Invalid arguments: need %d to %d base64 images." % (MIN_IMAGES, MAX_IMAGES), True)
         try:
             image_bytes = [base64.b64decode(s) for s in images_b64]
         except Exception as e:
@@ -396,7 +378,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if not token_ok(self.headers.get("Authorization", "")):
             LOCKOUT.fail(address)
-            self._empty(401, {"WWW-Authenticate": 'Bearer realm="mast3r-reconstruct"'})
+            self._empty(401, {"WWW-Authenticate": 'Bearer realm="reconstruct"'})
             return
         LOCKOUT.clear(address)
         # "application/json; charset=utf-8" is fine too
@@ -432,7 +414,7 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8095"))
     # Loopback only by default - deliberately not reachable from the
     # container's bridge network at all; run the container with
-    # --network host (see deploy/mast3r/README.md) so this loopback is
+    # --network host (see deploy/reconstruct/README.md) so this loopback is
     # the HOST's loopback, which tailscale serve (running on the host)
     # can then reach. Override with HOST=0.0.0.0 only if you have your
     # own reason to accept connections from the bridge network too.

@@ -37,8 +37,7 @@ TOOLS = [
      "annotations": _NOTES},
     {"name": "reconstruct_photos",
      "description": "Compute a closed, coloured 3D model (GLB plus web viewer) from an uploaded photo set with "
-                    "COLMAP and a plane-sweep stereo step. No MASt3R involved, so its non-commercial licence does "
-                    "not apply to the result. Returns at once; takes many minutes, one job at a time: ask "
+                    "COLMAP and a plane-sweep stereo step. Returns at once; takes many minutes, one job at a time: ask "
                     "reconstruction_status. The first photo by name defines the front. No real-world scale.",
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["photo_set"], "properties": {
          "photo_set": _SET,

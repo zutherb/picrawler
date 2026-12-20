@@ -1011,8 +1011,8 @@ Next, in this order: ultrasonic wiring (unblocks M3, M6, M-W2), IMU on I2C
   to the loopback port (`picrawler_mcp_listen: "127.0.0.1:8090"`, then the
   MCP server speaks plain HTTP; tailnet port 8090, because the web UI has
   443) - satisfies `check_listen`'s loopback-or-TLS rule without the local CA, and gives an MCP client (e.g. Claude Code) stable
-  reachability from outside the home LAN without port forwarding. Separate
-  MASt3R reconstruction server (`deploy/mast3r/`) benefits the same way if
+  reachability from outside the home LAN without port forwarding. The separate
+  3D reconstruction server (`deploy/reconstruct/`) benefits the same way if
   it also joins the tailnet, though its own TLS is not enforced in code.
   **Two manual, one-time steps outside Ansible's reach, do these in the
   Tailscale admin console before (or right after) the first run:**
@@ -1025,8 +1025,8 @@ Next, in this order: ultrasonic wiring (unblocks M3, M6, M-W2), IMU on I2C
      user that will manage it afterwards, run once as root:
      `tailscale set --operator=<user>` - otherwise even that user gets
      "Access denied: serve config denied" and is told to use `sudo`.
-  Both were hit and resolved this way while verifying the MASt3R server's
-  reachability over Tailscale Serve (`deploy/mast3r/README.md`); expect
+  Both were hit and resolved this way while verifying the reconstruction server's
+  reachability over Tailscale Serve (`deploy/reconstruct/README.md`); expect
   the same two prompts the first time this role runs against the robot.
 
 ## 13. Open questions
