@@ -278,7 +278,8 @@ after 1 s. On the Mac use the MCP server instead. Without a Pi:
 `stop`, `look`, `distance`, `search`, `capture_frame`) to MCP clients such as
 Claude Code, over Streamable HTTP at `https://<pi>:8090/mcp`. Off by default.
 `capture_frame` returns one camera JPEG as an image (faces blurred, like the
-stream); FunctionGemma and the keyword brain do not use it.
+stream); FunctionGemma and the keyword brain do not use it. `say` speaks a
+text through the robot's speaker, only for clients with `say: true`.
 
 **3D scans with MASt3R.** `deploy/mast3r/` is a separate MCP server for a
 GPU machine (tool `reconstruct_3d`: 2-4 JPEGs -> point cloud, `.ply`). It
@@ -301,6 +302,7 @@ picrawler_mcp_enabled: true
 picrawler_mcp_clients:
   - name: laptop
     scope: move            # observe: look, distance and stop only
+    say: true              # may speak through the speaker; default false
     token_sha256: "{{ vault_mcp_token_sha256_laptop }}"
 ```
 
@@ -327,18 +329,22 @@ claude mcp add --transport http --scope user picrawler https://picrawler.local:8
   SHA-256 and compares in constant time. Revoke a client by removing it and
   running Ansible.
 - Scopes: `observe` sees the camera and distance and may stop, `move` may
-  also walk. Stop is never refused and never rate limited.
+  also walk. Stop is never refused and never rate limited. `say: true` is a
+  separate grant on top of either scope: at most 300 characters, 6
+  announcements a minute for all clients together. It uses its own topic
+  `voice/say`, not the agent's `agent/reply`, and waiting agent replies go first.
 - 10 bad tokens within a minute lock the address out for 5 minutes; each
   client may make 60 tool calls a minute.
 - Requests with an `Origin` header (web pages, DNS rebinding) are refused;
   bodies over 64 KiB, batches and unknown protocol versions too; tool
   arguments are checked against the schema before anything moves.
 - The service runs as its own user `picrawler-mcp` (no I2C, GPIO, camera or
-  API keys) with its own MQTT account. Its ACL allows `agent/goal` and
-  `cmd/stop`, never `cmd/action`: the arbiter decides, manual control wins,
+  API keys) with its own MQTT account. Its ACL allows `agent/goal`,
+  `cmd/stop` and `voice/say`, never `cmd/action`: the arbiter decides, manual control wins,
   and the body's obstacle interlock and watchdog still apply. One movement at
   a time; a second is refused, not queued.
-- Every call is logged with the client name: `journalctl -u picrawler-mcp`.
+- Every call is logged with the client name: `journalctl -u picrawler-mcp`. For
+  `say` only the length is logged, not the text.
 - Keep the port in the LAN; do not forward it from the router. For access
   from outside use a VPN (WireGuard, Tailscale).
 

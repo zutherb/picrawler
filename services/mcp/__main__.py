@@ -5,7 +5,8 @@
 Uses the agent's tools and World: movement goes to the arbiter as
 agent/goal (manual control, the obstacle stop and the body's interlock
 still win), stop goes to the body as cmd/stop. mcp/status says whether a
-movement runs, so the arbiter pauses wander meanwhile.
+movement runs, so the arbiter pauses wander meanwhile. say goes to the voice
+service as voice/say, for clients with say = true.
 """
 import time
 
@@ -20,11 +21,12 @@ from services.common.mqtt import make_bus
 from .app import McpApp, check_listen, ssl_context
 from .auth import Clients
 from .protocol import McpServer
+from .say import Say
 
 STATUS_TOPIC = "mcp/status"
 EVENT_TOPIC = "mcp/event"
 SUBSCRIPTIONS = ("status", "arbiter/status", "arbiter/rejected", "state/motion", "event/#",
-                 "sensor/vision/detections", "sensor/ultrasonic/distance")
+                 "sensor/vision/detections", "sensor/ultrasonic/distance", "voice/status")
 
 
 def main():
@@ -38,9 +40,14 @@ def main():
 
     bus = make_bus(cfg, "picrawler-mcp", STATUS_TOPIC, fake=args.fake)
     world = World(bus.publish)
-    if args.fake:                          # no broker: pretend body and arbiter are there
-        world.body_online = world.arbiter_online = True
+    say = Say(bus.publish)
+    if args.fake:                          # no broker: pretend body, arbiter and voice are there
+        world.body_online = world.arbiter_online = say.voice_online = True
     tools = build_tools(world, speed=cfg.get("mcp", {}).get("speed", 60))
+
+    def on_message(suffix, payload, retain=False):
+        world.on_message(suffix, payload, retain)
+        say.on_message(suffix, payload, retain)
 
     def on_busy(busy, client):
         bus.publish(STATUS_TOPIC, {"status": "online", "busy": busy, "client": client, "ts": time.time()}, 1, True)
@@ -48,12 +55,12 @@ def main():
     def on_event(event):
         bus.publish(EVENT_TOPIC, dict(event, ts=time.time()), 1, False)
 
-    server = McpServer(tools, __version__, on_busy=on_busy, on_event=on_event)
+    server = McpServer(tools + [say.say], __version__, on_busy=on_busy, on_event=on_event)
     mcp = McpApp(server, clients, allowed_origins=http_cfg.get("allowed_origins", []),
                  calls_per_minute=cfg.get("mcp", {}).get("calls_per_minute", 60), on_event=on_event)
     for topic in SUBSCRIPTIONS:
         bus.subscribe(topic, qos=0 if topic.startswith("sensor/") else 1)
-    bus.on_message = world.on_message
+    bus.on_message = on_message
     bus.on_connect = lambda: on_busy(server.moving, None)
     bus.start()
 

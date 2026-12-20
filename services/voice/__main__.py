@@ -2,13 +2,14 @@
 
     python -m services.voice --config /etc/picrawler/voice.toml [--fake]
 
-Subscribes agent/reply, synthesizes with the `piper` binary and plays the
-WAV with `aplay`: on the Bluetooth speaker ([voice] bluetooth_speaker, via
+Subscribes agent/reply and voice/say (an MCP client's say tool), synthesizes
+with the `piper` binary and plays the WAV with `aplay`: on the Bluetooth speaker ([voice] bluetooth_speaker, via
 BlueALSA) while it is connected, else on `device` (the board's speaker); with
 [voice] all_outputs = true on both at once (the Bluetooth one lags by its
 A2DP buffer, roughly 0.1-0.3 s). Publishes voice/speaking {"speaking": bool} so the speech
 sensor ignores the robot's own voice. Replies are spoken one after another;
-when several queue up, older ones are dropped.
+when several queue up, older ones are dropped. A voice/say never pushes out a
+waiting reply: it is dropped itself when the queue is full.
 """
 import math
 import os
@@ -205,6 +206,36 @@ def voice_model(models, language, current):
     return model if isinstance(model, str) and model else current
 
 
+class Speeches:
+    """Texts waiting to be spoken, from agent/reply and voice/say."""
+
+    def __init__(self, maxsize=2):
+        self._queue = queue.Queue(maxsize=maxsize)
+
+    def on_message(self, suffix, payload, retain):
+        if suffix not in ("agent/reply", "voice/say") or retain or not isinstance(payload, dict):
+            return
+        text = payload.get("text")
+        if not isinstance(text, str) or not text.strip():
+            return
+        while True:
+            try:
+                self._queue.put_nowait(text.strip()[:MAX_CHARS])
+                return
+            except queue.Full:
+                if suffix == "voice/say":
+                    print("voice: busy, dropped a voice/say", flush=True)
+                    return
+                try:
+                    self._queue.get_nowait()      # drop the oldest
+                except queue.Empty:
+                    pass
+
+    def get(self, timeout):
+        """The next text; raises queue.Empty."""
+        return self._queue.get(timeout=timeout)
+
+
 class FakeVoice:
     model = "fake"
 
@@ -226,7 +257,7 @@ def main():
             enable_board_speaker(cfg.get("board", "auto"))
         voice = Piper(v.get("piper", "piper"), v["model"], v.get("device", ""), v.get("bluetooth_speaker", ""),
                       all_outputs=bool(v.get("all_outputs", False)), gain_db=float(v.get("gain_db", 0)))
-    replies = queue.Queue(maxsize=2)
+    speeches = Speeches()
     # [voice] model is the preset language's voice; [voice.models] one per
     # language, picked by the retained config/language (web UI)
     models = v.get("models", {})
@@ -245,22 +276,10 @@ def main():
                 print("voice: language %s, %s" % (language, os.path.basename(model)), flush=True)
                 status()
             return
-        if suffix != "agent/reply" or retain or not isinstance(payload, dict):
-            return
-        text = payload.get("text")
-        if not isinstance(text, str) or not text.strip():
-            return
-        while True:
-            try:
-                replies.put_nowait(text.strip()[:MAX_CHARS])
-                return
-            except queue.Full:
-                try:
-                    replies.get_nowait()      # drop the oldest
-                except queue.Empty:
-                    pass
+        speeches.on_message(suffix, payload, retain)
 
     bus.subscribe("agent/reply")
+    bus.subscribe("voice/say")
     bus.subscribe("config/language")
     bus.on_message = on_message
     bus.on_connect = status
@@ -272,7 +291,7 @@ def main():
     print("voice: ready%s" % (" (fake)" if args.fake else ""))
     while not stopping.is_set():
         try:
-            text = replies.get(timeout=0.5)
+            text = speeches.get(timeout=0.5)
         except queue.Empty:
             continue
         bus.publish("voice/speaking", {"speaking": True, "ts": time.time()})

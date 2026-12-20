@@ -635,10 +635,11 @@ picrawler_tls_sans: >-
 # LAN, e.g. Claude Code on a laptop. Off by default. Needs at least one
 # client; token and hash: python3 -m services.mcp.token <name>, the hash goes
 # into the vault, the token to the client. Scopes: observe (look, distance,
-# stop) or move (also walk, turn, actions, search).
+# stop) or move (also walk, turn, actions, search). say: true also lets the
+# client speak through the robot's speaker.
 picrawler_mcp_enabled: false
 picrawler_mcp_listen: "0.0.0.0:8090"
-# [{name, scope: observe|move, token_sha256}]
+# [{name, scope: observe|move, token_sha256, say: false}]
 picrawler_mcp_clients: []
 picrawler_mcp_calls_per_minute: 60
 picrawler_mcp_speed: 60

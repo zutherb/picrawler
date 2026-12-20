@@ -124,7 +124,8 @@ class McpApp:
         if self._limited(message) and not self.calls.allow(name):
             return web.Response(status=429, text="too many calls", headers={"Retry-After": "10"})
         loop = asyncio.get_running_loop()
-        reply = await loop.run_in_executor(None, self.server.handle, message, name, scope)
+        reply = await loop.run_in_executor(None, self.server.handle, message, name, scope,
+                                           self.clients.grants(name))
         if reply is None:
             return web.Response(status=202)
         return self._rpc(reply)

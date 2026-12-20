@@ -142,6 +142,8 @@ class AclTest(unittest.TestCase):
             self.assertTrue(topics.allowed("mcp", "write", topic), topic)
         self.assertFalse(topics.allowed("mcp", "write", "agent/ask"))
         self.assertFalse(topics.allowed("mcp", "write", "agent/reply"))
+        self.assertTrue(topics.allowed("mcp", "write", "voice/say"))
+        self.assertFalse(topics.allowed("mcp", "write", "voice/speaking"))
 
     def test_scanner_sees_the_known_topics(self):
         writes, reads, _ = scan_service("agent")

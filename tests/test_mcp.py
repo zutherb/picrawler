@@ -3,7 +3,8 @@ import threading
 import unittest
 
 from services.mcp.auth import Clients, hash_token, new_token
-from services.mcp.protocol import PROTOCOL_VERSIONS, McpServer, check_arguments, mcp_tools
+from services.mcp.protocol import PROTOCOL_VERSIONS, SAY_MAX_CHARS, McpServer, check_arguments, mcp_tools
+from services.mcp.say import SAYS_PER_MINUTE, Say
 
 TOKEN_MOVE = new_token()
 TOKEN_LOOK = new_token()
@@ -151,7 +152,69 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn("64", check_arguments({"properties": {"label": {"type": "string"}}}, {"label": "x" * 65}))
 
 
+class SayTest(unittest.TestCase):
+
+    def setUp(self):
+        self.sent, self.log, self.events = [], [], []
+        self.say = Say(lambda *message: self.sent.append(message))
+        self.say.on_message("voice/status", {"status": "online"}, True)
+        self.server = McpServer(fake_tools([]) + [self.say.say], "3.0.0", log=self.log.append,
+                                on_event=self.events.append)
+
+    def call(self, text, grants=("say",), scope="observe"):
+        return self.server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                   "params": {"name": "say", "arguments": {"text": text}}},
+                                  "laptop", scope, grants)["result"]
+
+    def test_needs_the_grant_whatever_the_scope(self):
+        for scope in ("observe", "move"):
+            self.assertTrue(self.call("Hallo", grants=(), scope=scope)["isError"])
+        self.assertTrue(self.call("Hallo", scope="nonsense")["isError"])
+        self.assertEqual(self.sent, [])
+        self.assertFalse(self.call("Hallo")["isError"])
+
+        def listed(grants):
+            reply = self.server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, "x", "observe", grants)
+            return {t["name"] for t in reply["result"]["tools"]}
+        self.assertNotIn("say", listed(()))
+        self.assertEqual(listed(("say",)), {"look", "distance", "stop", "say"})
+        self.assertNotIn("walk", listed(("walk",)))          # only known grants
+
+    def test_publishes_one_line_on_its_own_topic(self):
+        self.call("  Hallo\n Welt ")
+        self.assertEqual(self.sent, [("voice/say", {"text": "Hallo Welt"}, 1, False)])
+
+    def test_length_empty_and_offline(self):
+        self.assertFalse(self.call("x" * SAY_MAX_CHARS)["isError"])
+        self.assertTrue(self.call("x" * (SAY_MAX_CHARS + 1))["isError"])
+        self.assertTrue(self.call(" \n ")["isError"])
+        self.say.on_message("voice/status", {"status": "offline"})
+        self.assertIn("offline", self.call("Hallo")["content"][0]["text"])
+        self.assertEqual(len(self.sent), 1)
+
+    def test_rate_limit(self):
+        for _ in range(SAYS_PER_MINUTE):
+            self.assertFalse(self.call("Hallo")["isError"])
+        self.assertTrue(self.call("Hallo")["isError"])
+        self.assertEqual(len(self.sent), SAYS_PER_MINUTE)
+
+    def test_the_text_is_not_logged(self):
+        self.call("geheim")
+        self.call("geheim", grants=())
+        self.assertEqual([e["kind"] for e in self.events], ["call", "denied"])
+        self.assertEqual([e["args"] for e in self.events], [{"chars": 6}] * 2)
+        self.assertNotIn("geheim", repr(self.events) + repr(self.log))
+
+
 class ClientsTest(unittest.TestCase):
+
+    def test_say_is_off_by_default(self):
+        digest = hash_token(TOKEN_MOVE)
+        clients = Clients({"a": {"scope": "move", "token_sha256": digest},
+                           "b": {"scope": "observe", "token_sha256": digest, "say": True}})
+        self.assertEqual((clients.grants("a"), clients.grants("b"), clients.grants("c")), ((), ("say",), ()))
+        with self.assertRaises(ValueError):
+            Clients({"a": {"scope": "move", "token_sha256": digest, "say": "false"}})
 
     def test_tokens(self):
         clients = Clients(CLIENTS)
@@ -212,6 +275,18 @@ if AioHTTPTestCase is not None:
                                     "params": {"name": "distance", "arguments": {}}},
                                    **{"MCP-Protocol-Version": "2025-06-18"})
             self.assertEqual((await resp.json())["result"]["content"][0]["text"], "Obstacle 42 cm ahead.")
+
+        async def test_say_follows_the_client_config(self):
+            sent = []
+            say = Say(lambda *message: sent.append(message))
+            say.voice_online = True
+            self.mcp.server = McpServer([say.say], "3.0.0", log=lambda line: None)
+            body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": "say", "arguments": {"text": "Hallo"}}}
+            self.assertTrue((await (await self.post(body)).json())["result"]["isError"])
+            self.mcp.clients = Clients({"laptop": dict(CLIENTS["laptop"], say=True)})
+            self.assertFalse((await (await self.post(body)).json())["result"]["isError"])
+            self.assertEqual(len(sent), 1)
 
         async def test_token_is_required_and_bad_tokens_lock_out(self):
             ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}

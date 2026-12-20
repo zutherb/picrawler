@@ -60,6 +60,8 @@ mosquitto_acl:
     - {access: read, topic: "sensor/ultrasonic/distance"}
     - {access: write, topic: "agent/goal"}
     - {access: write, topic: "cmd/stop"}
+    - {access: read, topic: "voice/status"}
+    - {access: write, topic: "voice/say"}
     - {access: write, topic: "mcp/status"}
     - {access: write, topic: "mcp/event"}
   cli:
@@ -70,6 +72,7 @@ mosquitto_acl:
     - {access: write, topic: "cli/status"}
   voice:
     - {access: read, topic: "agent/reply"}
+    - {access: read, topic: "voice/say"}
     - {access: read, topic: "config/language"}
     - {access: write, topic: "voice/#"}
   display:

@@ -28,10 +28,11 @@ def new_token():
 
 
 class Clients:
-    """name -> (scope, token hash), from [clients.<name>] in mcp.toml."""
+    """name -> (scope, token hash) and grants, from [clients.<name>] in mcp.toml."""
 
     def __init__(self, clients_cfg):
         self._clients = []
+        self._grants = {}                 # name -> tools on top of the scope
         for name, spec in (clients_cfg or {}).items():
             scope = spec.get("scope", "observe")
             if scope not in SCOPES:
@@ -39,10 +40,17 @@ class Clients:
             digest = str(spec.get("token_sha256", "")).lower()
             if not HASH_RE.match(digest):
                 raise ValueError("client %s: token_sha256 must be 64 hex digits (python3 -m services.mcp.token)" % name)
+            say = spec.get("say", False)
+            if not isinstance(say, bool):
+                raise ValueError("client %s: say must be true or false" % name)
+            self._grants[name] = ("say",) if say else ()
             self._clients.append((name, scope, bytes.fromhex(digest)))
 
     def __len__(self):
         return len(self._clients)
+
+    def grants(self, name):
+        return self._grants.get(name, ())
 
     def check(self, authorization):
         """(name, scope) for a valid 'Authorization: Bearer <token>' header, else None.

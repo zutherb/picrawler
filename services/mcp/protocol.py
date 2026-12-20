@@ -8,6 +8,7 @@ Scopes:
   observe  look, distance and stop
   move     everything, including walking and turning
 Stop is in every scope, like the STOP button for viewers in the web UI.
+Grants are tools a client gets on top of its scope, one by one: say.
 """
 import base64
 import threading
@@ -21,6 +22,18 @@ SCOPES = {
     "observe": ("look", "distance", "stop", "capture_frame"),
     "move": ("walk", "turn", "do_action", "stop", "look", "distance", "search", "capture_frame"),
 }
+GRANTS = ("say",)
+MAX_STRING = 64                            # string arguments without their own maxLength
+SAY_MAX_CHARS = 300                        # the voice service cuts there too (MAX_CHARS)
+SAY_TOOL = {
+    "name": "say",
+    "description": "Speak a short text aloud through the robot's speaker. Everyone in the room hears it. "
+                   "Write it in the robot's current speech language, as plain sentences without markup.",
+    "inputSchema": {"type": "object", "additionalProperties": False, "required": ["text"],
+                    "properties": {"text": {"type": "string", "maxLength": SAY_MAX_CHARS,
+                                            "description": "What to say, at most %d characters." % SAY_MAX_CHARS}}},
+    "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
+}
 MOVING = ("walk", "turn", "do_action", "search")
 INSTRUCTIONS = (
     "Tools of a PiCrawler, a small four-legged robot. Movement goes through the robot's arbiter: "
@@ -31,8 +44,8 @@ PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR =
 
 
 def mcp_tools():
-    """TOOL_SCHEMAS (OpenAI format) as MCP tool definitions."""
-    tools = {}
+    """TOOL_SCHEMAS (OpenAI format) as MCP tool definitions, plus say."""
+    tools = {"say": SAY_TOOL}
     for schema in TOOL_SCHEMAS:
         fn = schema["function"]
         name = fn["name"]
@@ -46,6 +59,20 @@ def mcp_tools():
                             "idempotentHint": read_only or name == "stop", "openWorldHint": False},
         }
     return tools
+
+
+def allowed_tools(scope, grants=()):
+    """Tool names of a scope plus the client's grants; nothing for an unknown scope."""
+    names = SCOPES.get(scope)
+    return names + tuple(g for g in grants if g in GRANTS) if names else ()
+
+
+def loggable(name, args):
+    """Arguments for the logs: what was said may be private, its length is enough."""
+    if name != "say":
+        return args
+    text = args.get("text") if isinstance(args, dict) else None
+    return {"chars": len(text) if isinstance(text, str) else 0}
 
 
 def check_arguments(schema, args):
@@ -62,8 +89,9 @@ def check_arguments(schema, args):
     for key, value in args.items():
         spec = properties[key]
         if spec.get("type") == "string":
-            if not isinstance(value, str) or len(value) > 64:
-                return "%s must be a string of at most 64 characters" % key
+            longest = spec.get("maxLength", MAX_STRING)
+            if not isinstance(value, str) or len(value) > longest:
+                return "%s must be a string of at most %d characters" % (key, longest)
         elif spec.get("type") == "integer":
             if isinstance(value, bool) or not isinstance(value, int):
                 return "%s must be an integer" % key
@@ -98,7 +126,7 @@ class McpServer:
     def moving(self):
         return self._moving.locked()
 
-    def handle(self, message, client, scope):
+    def handle(self, message, client, scope, grants=()):
         """Response dict for a request, None for a notification or a response."""
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
             return error(None, INVALID_REQUEST, "expected a single JSON-RPC 2.0 message")
@@ -117,10 +145,10 @@ class McpServer:
         if method == "ping":
             return self._result(msg_id, {})
         if method == "tools/list":
-            allowed = SCOPES.get(scope, ())
+            allowed = allowed_tools(scope, grants)
             return self._result(msg_id, {"tools": [t for name, t in self.tools.items() if name in allowed]})
         if method == "tools/call":
-            return self.call(msg_id, params, client, scope)
+            return self.call(msg_id, params, client, scope, grants)
         return error(msg_id, METHOD_NOT_FOUND, "method not found: %s" % method[:64])
 
     def initialize(self, params):
@@ -131,13 +159,14 @@ class McpServer:
                 "serverInfo": {"name": "picrawler", "title": "PiCrawler", "version": self.server_version},
                 "instructions": INSTRUCTIONS}
 
-    def call(self, msg_id, params, client, scope):
+    def call(self, msg_id, params, client, scope, grants=()):
         name, args = params.get("name"), params.get("arguments") or {}
         if not isinstance(name, str) or name not in self.tools:
             return error(msg_id, INVALID_PARAMS, "unknown tool")
-        if name not in SCOPES.get(scope, ()):
+        if name not in allowed_tools(scope, grants):
             self.log("mcp: %s denied %s (scope %s)" % (client, name, scope))
-            self.on_event({"kind": "denied", "client": client, "tool": name, "args": args, "scope": scope})
+            self.on_event({"kind": "denied", "client": client, "tool": name, "args": loggable(name, args),
+                           "scope": scope})
             return self._tool_result(msg_id, "Not allowed for this client (scope %s)." % scope, True)
         problem = check_arguments(self.tools[name]["inputSchema"], args)
         if problem:                        # a tool error, so the model can correct itself
@@ -158,18 +187,18 @@ class McpServer:
             text = self.functions[name](**args)
         except Exception:
             traceback.print_exc()
-            self.log("mcp: %s %s %s -> internal error" % (client, name, args))
+            self.log("mcp: %s %s %s -> internal error" % (client, name, loggable(name, args)))
             self._event(client, name, args, "internal error", True)
             return self._tool_result(msg_id, "Internal error in the robot tool.", True)
-        self.log("mcp: %s %s %s -> %s" % (client, name, args, text))
+        self.log("mcp: %s %s %s -> %s" % (client, name, loggable(name, args), text))
         failed = text.startswith(("Failed", "The body refused", "Not walking", "Stopped (", "direction must",
                                   "unknown action")) and name != "stop"
         self._event(client, name, args, text, failed)
         return self._tool_result(msg_id, text, failed)
 
     def _event(self, client, name, args, text, failed):
-        self.on_event({"kind": "call", "client": client, "tool": name, "args": args, "result": text[:200],
-                       "error": failed})
+        self.on_event({"kind": "call", "client": client, "tool": name, "args": loggable(name, args),
+                       "result": text[:200], "error": failed})
 
     @staticmethod
     def _result(msg_id, result):

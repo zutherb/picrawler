@@ -18,3 +18,4 @@ calls_per_minute = {{ picrawler_mcp_calls_per_minute }}
 scope = "{{ client.scope }}"
 token_sha256 = "{{ client.token_sha256 }}"
 {% endfor %}
+say = {{ client.say | default(false) | bool | lower }}

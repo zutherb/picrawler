@@ -1,5 +1,6 @@
 """Voice playback device choice (services/voice/__main__.py)."""
 import os
+import queue
 import shutil
 import subprocess
 import tempfile
@@ -7,7 +8,8 @@ import unittest
 import wave
 from array import array
 
-from services.voice.__main__ import Piper, louder, playback_devices, to_stereo, voice_model
+from services.mcp.protocol import SAY_MAX_CHARS
+from services.voice.__main__ import MAX_CHARS, Piper, Speeches, louder, playback_devices, to_stereo, voice_model
 
 
 def write_wav(path, samples, rate=22050, channels=1):
@@ -37,6 +39,37 @@ class FakeRun:
         device = cmd[cmd.index("-D") + 1] if "-D" in cmd else None
         if cmd[0] == "aplay" and device in self.down:
             raise subprocess.CalledProcessError(1, cmd)
+
+
+class SpeechesTest(unittest.TestCase):
+
+    def drain(self, speeches):
+        texts = []
+        while True:
+            try:
+                texts.append(speeches.get(timeout=0.01))
+            except queue.Empty:
+                return texts
+
+    def test_a_reply_drops_the_oldest_a_say_drops_itself(self):
+        speeches = Speeches()
+        for suffix, text in (("agent/reply", "1"), ("voice/say", "2"), ("voice/say", "3")):
+            speeches.on_message(suffix, {"text": text}, False)
+        self.assertEqual(self.drain(speeches), ["1", "2"])
+        for text in "123":
+            speeches.on_message("agent/reply", {"text": text}, False)
+        self.assertEqual(self.drain(speeches), ["2", "3"])
+
+    def test_ignores_retained_other_and_empty(self):
+        speeches = Speeches()
+        speeches.on_message("voice/say", {"text": "old"}, True)
+        speeches.on_message("voice/status", {"text": "x"}, False)
+        for payload in ({"text": " "}, {"text": 5}, {}, "x"):
+            speeches.on_message("voice/say", payload, False)
+        self.assertEqual(self.drain(speeches), [])
+
+    def test_say_limit_matches_the_voice(self):
+        self.assertEqual(SAY_MAX_CHARS, MAX_CHARS)
 
 
 class PlaybackTest(unittest.TestCase):

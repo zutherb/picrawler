@@ -236,6 +236,7 @@ JSON in UTF-8 and contain `ts` (Unix time in seconds, float).
 | `display/frame` | display → web | 0 | yes (`{"w", "h", "data"}`, 1-bit pixels base64, only when the picture changes) |
 | `remote/state` | web → arbiter | 0 | no (`{"x", "y", "speed"?, "action"?, "user"}`, while a remote control is held) |
 | `agent/mission` | agent → web | 1 | no (`{"event": "started", "mission", "label"}` or `{"event": "ended", "mission", "status", "reason", "steps", "seconds"}`, for the event log) |
+| `voice/say` | MCP → voice | 1 | no (`{"text"}`, at most 300 characters; dropped while two texts wait) |
 | `mcp/status` | MCP → arbiter | 1 | yes (LWT `offline`, plus `busy`, `client`) |
 | `mcp/event` | MCP → web | 1 | no (`{"kind": "call", "client", "tool", "args", "result", "error"}`, `{"kind": "denied", …, "scope"}` or `{"kind": "lockout", "address"}`, for the event log) |
 | `agent/goal` | agent → arbiter | 1 | no (`{"id", "name", "steps", "speed"}`; started as `cmd/action` with the same id) |

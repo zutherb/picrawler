@@ -73,7 +73,8 @@ ACL = {
         (WRITE, "agent/#"),
     ],
     # MCP clients in the LAN: the agent's tools, so the same path as the agent
-    # (agent/goal to the arbiter, cmd/stop), but no agent/ask or agent/reply
+    # (agent/goal to the arbiter, cmd/stop), but no agent/ask or agent/reply;
+    # the say tool has its own topic, voice/say
     "mcp": [
         (READ, "status"),
         (READ, "arbiter/status"),
@@ -84,6 +85,8 @@ ACL = {
         (READ, "sensor/ultrasonic/distance"),
         (WRITE, "agent/goal"),
         (WRITE, "cmd/stop"),
+        (READ, "voice/status"),
+        (WRITE, "voice/say"),            # say tool, only for clients with say = true
         (WRITE, "mcp/status"),
         (WRITE, "mcp/event"),            # tool calls and lockouts, for the event log
     ],
@@ -99,6 +102,7 @@ ACL = {
     ],
     "voice": [
         (READ, "agent/reply"),
+        (READ, "voice/say"),             # an MCP client's say tool
         (READ, "config/language"),       # Piper voice of the language
         (WRITE, "voice/#"),
     ],
