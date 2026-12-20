@@ -144,11 +144,16 @@ picrawler_mqtt_users:
 
 # MCP server for Claude Code & co. in the LAN (services/README.md, "MCP server").
 # Token + hash: python3 -m services.mcp.token laptop; hash into vault.yml.
-picrawler_mcp_enabled: false
-# picrawler_mcp_clients:
-#   - name: laptop
-#     scope: move                  # or observe: look, distance, stop only
-#     token_sha256: "{{ vault_mcp_token_sha256_laptop }}"
+picrawler_mcp_enabled: true
+picrawler_mcp_clients:
+  - name: laptop
+    scope: move                  # or observe: look, distance, stop only
+    token_sha256: "{{ vault_mcp_token_sha256_laptop }}"
+# Reached through Tailscale only: the server stays on loopback, `tailscale
+# serve` offers it at https://picrawler-<robot_id>.<tailnet>.ts.net:8090/mcp.
+# First run: vault_tailscale_authkey in vault.yml.
+picrawler_mcp_listen: "127.0.0.1:8090"
+tailscale_enabled: true
 
 # Web UI logins. Hash: python3 -m services.web.hashpw (store the hash in vault.yml).
 picrawler_web_users:

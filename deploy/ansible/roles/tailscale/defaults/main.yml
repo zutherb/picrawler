@@ -15,4 +15,7 @@ tailscale_authkey: "{{ vault_tailscale_authkey | default('') }}"
 # loopback-or-TLS rule without a locally-issued certificate. Needs HTTPS
 # certificates enabled for the tailnet (Settings -> HTTPS Certificates).
 tailscale_serve_enabled: true
-tailscale_serve_port: 8090        # the robot's own MCP server, see services/mcp
+# The robot's own MCP server (services/mcp), also the port in the tailnet:
+# https://<tailscale_hostname>.<tailnet>.ts.net:8090/mcp. Not 443, the web UI
+# has that. Needs picrawler_mcp_listen: "127.0.0.1:8090" (plain HTTP behind it).
+tailscale_serve_port: 8090

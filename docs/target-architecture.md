@@ -1008,8 +1008,9 @@ Next, in this order: ultrasonic wiring (unblocks M3, M6, M-W2), IMU on I2C
   joins a tailnet with an auth key (`vault_tailscale_authkey`) and, when
   `tailscale_serve_enabled` (default on), runs `tailscale serve` to
   terminate TLS for `services/mcp` on its tailnet MagicDNS name, proxying
-  to the loopback port - satisfies `check_listen`'s loopback-or-TLS rule
-  without the local CA, and gives an MCP client (e.g. Claude Code) stable
+  to the loopback port (`picrawler_mcp_listen: "127.0.0.1:8090"`, then the
+  MCP server speaks plain HTTP; tailnet port 8090, because the web UI has
+  443) - satisfies `check_listen`'s loopback-or-TLS rule without the local CA, and gives an MCP client (e.g. Claude Code) stable
   reachability from outside the home LAN without port forwarding. Separate
   MASt3R reconstruction server (`deploy/mast3r/`) benefits the same way if
   it also joins the tailnet, though its own TLS is not enforced in code.

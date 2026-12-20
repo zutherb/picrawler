@@ -1,17 +1,16 @@
 ---
-# Official apt repo (works for Raspberry Pi OS Bookworm, which is Debian 12
-# based); see https://tailscale.com/download/linux - this mirrors what
+# Official apt repo for the Pi's Debian release (bookworm, trixie); see https://tailscale.com/download/linux - this mirrors what
 # install.sh does, just idempotently and without piping a remote script
 # through a shell.
 - name: Add the Tailscale apt signing key
   ansible.builtin.get_url:
-    url: https://pkgs.tailscale.com/stable/debian/bookworm.noarmor.gpg
+    url: https://pkgs.tailscale.com/stable/debian/{{ ansible_facts['distribution_release'] }}.noarmor.gpg
     dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
     mode: "0644"
 
 - name: Add the Tailscale apt repository
   ansible.builtin.get_url:
-    url: https://pkgs.tailscale.com/stable/debian/bookworm.tailscale-keyring.list
+    url: https://pkgs.tailscale.com/stable/debian/{{ ansible_facts['distribution_release'] }}.tailscale-keyring.list
     dest: /etc/apt/sources.list.d/tailscale.list
     mode: "0644"
   register: tailscale_repo
@@ -31,6 +30,7 @@
     name: tailscaled.service
     state: started
     enabled: true
+  when: not ansible_check_mode       # --check did not install it
 
 - name: Check whether this device is already in a tailnet
   ansible.builtin.command: tailscale status --json
@@ -45,8 +45,8 @@
   register: tailscale_up
   changed_when: "'Success' in tailscale_up.stdout or tailscale_up.rc == 0"
   when: >-
-    tailscale_status.rc != 0
-    or (tailscale_status.stdout | from_json).BackendState | default('') != 'Running'
+    not ansible_check_mode and (tailscale_status.rc != 0
+    or (tailscale_status.stdout | from_json).BackendState | default('') != 'Running')
   no_log: true          # the authkey would otherwise land in the play log
 
 - name: Fail clearly when no authkey was given and the device is not yet logged in
@@ -56,7 +56,7 @@
       Run `tailscale up --hostname={{ tailscale_hostname }}` by hand once,
       open the printed login link, then rerun the playbook.
   when: >-
-    not tailscale_authkey
+    not ansible_check_mode and not tailscale_authkey
     and tailscale_status.rc != 0
     and tailscale_up is failed
 
@@ -74,7 +74,7 @@
   # separate `tailscale set --operator=...` step is only needed for a
   # human running `tailscale serve`/`status` by hand afterwards.
   ansible.builtin.command: >-
-    timeout 20 tailscale serve --bg https / http://127.0.0.1:{{ tailscale_serve_port }}
+    timeout 20 tailscale serve --bg --https={{ tailscale_serve_port }} http://127.0.0.1:{{ tailscale_serve_port }}
   register: tailscale_serve
   changed_when: "'already' not in (tailscale_serve.stderr | default(''))"
   failed_when: >-
