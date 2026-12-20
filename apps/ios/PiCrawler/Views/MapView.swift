@@ -168,9 +168,7 @@ struct MapPanel: View {
                 legend(Theme.text, "object")
                 Text("rings every 50 cm").font(.system(size: 11)).foregroundStyle(Theme.muted)
             }
-            Button("Scan") { Task { await model.run("Scan") { try await $0.post("api/map/scan") } } }
-                .buttonStyle(OutlineButtonStyle())
-                .disabled(live.localMap?.scanning == true)
+            ScanButton()
         }
     }
 
@@ -236,5 +234,17 @@ struct WorldMapPanel: View {
             + "floor \(n("flow")), scan \(n("scan")), known place \(n("loop")))"
             + (held > 0 ? " · \(held)× held back or bumped" : "")
             + " · IMU drift \(Fmt.number(m["yaw_bias_deg_s"].double, 3))°/s. Up is where it faced when the map started; the dashed line is its path."
+    }
+}
+
+/// The look-around scan: the crawler turns once on the spot. Admins only.
+struct ScanButton: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(LiveData.self) private var live
+
+    var body: some View {
+        Button("Scan") { Task { await model.run("Scan") { try await $0.post("api/map/scan") } } }
+            .buttonStyle(OutlineButtonStyle())
+            .disabled(live.localMap?.scanning == true)
     }
 }

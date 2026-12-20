@@ -47,6 +47,12 @@ final class MockTests: XCTestCase {
         field.typeText("hello\n")
         XCTAssertTrue(app.staticTexts["(fake) Okay: hello"].waitForExistence(timeout: 5))
         shot("live-agent")
+        let scan = app.buttons["Scan"].firstMatch
+        find(scan)
+        scan.tap()
+        let progress = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] 'scanning'")).firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 8))
+        shot("live-scan")
     }
 
     func testDriveAndStop() throws {

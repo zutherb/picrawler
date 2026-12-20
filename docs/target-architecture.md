@@ -356,8 +356,8 @@ flight and only sends while the body is idle):
 ## 6a. Local map (look around)
 
 A robot-centric 2D map from the ultrasonic sensor and the camera, without
-new hardware. On `map/scan` (button "Scan" on the Remote page, web and
-iOS) the arbiter's Scan behaviour turns on the spot (`[scan] turns` = 16
+new hardware. On `map/scan` (button "Scan" on the Live and Remote pages,
+web and iOS) the arbiter's Scan behaviour turns on the spot (`[scan] turns` = 16
 headings). After each turn it waits `settle_s` for the body to stand
 still, then collects:
 
