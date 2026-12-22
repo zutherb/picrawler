@@ -13,3 +13,6 @@ apps/ios/*.xcodeproj/
 apps/ios/build/
 rl_coral/models/
 spikes/depth/results/
+
+# simulation videos (rl_coral/record_videos.py)
+rl_coral/videos/
