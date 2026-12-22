@@ -1,37 +1,167 @@
 ---
-# Hailo-10H from Raspberry Pi's apt archive. The metapackage hailo-h10-all also
-# pulls in TAPPAS and OpenCV, which the robot does not use.
-- name: Install DKMS and the headers of the running kernel flavour
+# Hailo-10H from Hailo's public sources (see defaults): DKMS driver, firmware,
+# libhailort + hailortcli in /usr/local, /dev/h1x-0 for the hailo group.
+- name: Install DKMS, the kernel headers and the build tools
   ansible.builtin.apt:
     name:
       - dkms
+      - git
+      - build-essential
+      - cmake
       - "linux-headers-{{ 'rpi-v8' if ansible_facts.kernel is search('rpi-v8') else 'rpi-2712' }}"
     state: present
 
-- name: Install the Hailo-10H packages
+# The earlier version of this role held them; apt does not remove held packages.
+- name: Release the hold on Raspberry Pi's Hailo-10H packages
+  ansible.builtin.command: apt-mark unhold {{ pcie_hailo_old_packages | join(' ') }}
+  register: pcie_hailo_unhold
+  changed_when: "'Canceled hold' in pcie_hailo_unhold.stdout"
+
+- name: Remove Raspberry Pi's Hailo-10H packages (5.1.1, no firmware for M.2 modules)
   ansible.builtin.apt:
-    name: "{{ pcie_hailo_packages | map('regex_replace', '$', '=' ~ pcie_hailo_version ~ '*') | list }}"
-    state: present
-    allow_change_held_packages: true
-  register: pcie_hailo_install
+    name: "{{ pcie_hailo_old_packages }}"
+    state: absent
+    purge: true
 
-- name: Hold them (a newer runtime needs matching models)
-  ansible.builtin.dpkg_selections:
-    name: "{{ item }}"
-    selection: hold
-  loop: "{{ pcie_hailo_packages }}"
+# --- driver -----------------------------------------------------------------
+- name: Fetch the Hailo PCIe driver source
+  ansible.builtin.git:
+    repo: "{{ pcie_hailo_driver_repo }}"
+    version: "{{ pcie_hailo_driver_commit }}"
+    dest: "{{ pcie_hailo_driver_src }}"
+    force: true
+  register: pcie_hailo_driver_git
 
-# The package falls back quietly when the build fails; look at the module itself.
-- name: Check that the driver was built for this kernel
-  ansible.builtin.command: modinfo -F version hailo1x_pci
+- name: Read the driver's DKMS state
+  ansible.builtin.command: dkms status -m hailo1x_pci -v {{ pcie_hailo_version }} -k {{ ansible_facts.kernel }}
+  register: pcie_hailo_dkms
+  changed_when: false
+  check_mode: false
+
+# install_dkms removes older DKMS versions of the driver first
+- name: Build and install the driver with DKMS
+  ansible.builtin.command: make install_dkms
+  args:
+    chdir: "{{ pcie_hailo_driver_src }}/linux/pcie"
+  when: pcie_hailo_driver_git is changed or 'installed' not in pcie_hailo_dkms.stdout
+  changed_when: true
+
+# --- firmware ---------------------------------------------------------------
+- name: Download the Hailo-10H firmware
+  ansible.builtin.get_url:
+    url: "{{ pcie_hailo_firmware_url }}"
+    dest: /var/cache/hailo10h_fw-{{ pcie_hailo_version }}.tar.gz
+    checksum: "sha256:{{ pcie_hailo_firmware_sha256 }}"
+    mode: "0644"
+  register: pcie_hailo_firmware
+
+- name: Create the firmware directory
+  ansible.builtin.file:
+    path: /lib/firmware/hailo/hailo10h
+    state: directory
+    mode: "0755"
+
+# SKU 10 is the ASUS UGen300 M.2; Raspberry Pi's 5.1.1 package lacked its file
+- name: Check for the firmware of the M.2 modules
+  ansible.builtin.stat:
+    path: /lib/firmware/hailo/hailo10h/u-boot-10.dtb.signed
+  register: pcie_hailo_firmware_there
+
+- name: Unpack the firmware
+  ansible.builtin.unarchive:
+    src: /var/cache/hailo10h_fw-{{ pcie_hailo_version }}.tar.gz
+    dest: /lib/firmware/hailo/hailo10h
+    remote_src: true
+  when: pcie_hailo_firmware is changed or not pcie_hailo_firmware_there.stat.exists
+
+# --- device access ----------------------------------------------------------
+- name: Let the hailo group use the Hailo-10H
+  ansible.builtin.copy:
+    dest: /etc/udev/rules.d/65-hailo.rules
+    content: |
+      # Managed by Ansible (pcie role)
+      KERNEL=="h1x-[0-9]*", GROUP="{{ pcie_hailo_group }}", MODE="0660"
+    mode: "0644"
+  register: pcie_hailo_udev
+
+- name: Reload the udev rules
+  ansible.builtin.command: udevadm control --reload-rules
+  when: pcie_hailo_udev is changed
+  changed_when: true
+
+# --- runtime ----------------------------------------------------------------
+- name: Fetch the HailoRT source
+  ansible.builtin.git:
+    repo: "{{ pcie_hailort_repo }}"
+    version: "{{ pcie_hailort_commit }}"
+    dest: "{{ pcie_hailort_src }}"
+    force: true
+  register: pcie_hailort_git
+
+- name: Check for an installed HailoRT {{ pcie_hailo_version }}
+  ansible.builtin.stat:
+    path: /usr/local/lib/libhailort.so.{{ pcie_hailo_version }}
+  register: pcie_hailort_lib
+
+# HAILO_BUILD_TOOLS needs Hailo's internal sources; hailortcli is built anyway
+- name: Build and install HailoRT (libhailort, hailortcli; about 15 minutes)
+  ansible.builtin.shell: |
+    set -eu
+    rm -rf build
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local
+    cmake --build build -j3
+    cmake --install build
+    ldconfig
+  args:
+    chdir: "{{ pcie_hailort_src }}"
+    executable: /bin/bash
+  async: 3600
+  poll: 30
+  when: pcie_hailort_git is changed or not pcie_hailort_lib.stat.exists
+  changed_when: true
+
+# --- bring the card up --------------------------------------------------------
+- name: Load the driver
+  ansible.builtin.command: modprobe hailo1x_pci
   changed_when: false
 
-- name: Reboot into the new driver
+- name: Apply the udev rule to an existing device
+  ansible.builtin.command: udevadm trigger --subsystem-match=hailo1x --action=change
+  when: pcie_hailo_udev is changed
+  changed_when: true
+
+- name: Wait for /dev/h1x-0
+  ansible.builtin.wait_for:
+    path: /dev/h1x-0
+    timeout: 20
+  failed_when: false
+
+- name: Look at the device
+  ansible.builtin.stat:
+    path: /dev/h1x-0
+  register: pcie_hailo_device
+
+- name: Read the loaded driver's version
+  ansible.builtin.slurp:
+    src: /sys/module/hailo1x_pci/version
+  register: pcie_hailo_loaded
+  failed_when: false
+
+# The card keeps what an older driver loaded into it (or a failed first try)
+# until it is reset; only a reboot does that.
+- name: Reboot to reset the card for the new driver and firmware
   ansible.builtin.include_tasks: reboot.yml
-  when: pcie_hailo_install is changed
+  when: >-
+    not pcie_hailo_device.stat.exists
+    or (pcie_hailo_loaded.content | default('') | b64decode | trim) != pcie_hailo_version
+
+- name: Wait for /dev/h1x-0 after a reboot
+  ansible.builtin.wait_for:
+    path: /dev/h1x-0
+    timeout: 60
 
 - name: Ask the Hailo-10H who it is
-  ansible.builtin.command: hailortcli fw-control identify
+  ansible.builtin.command: /usr/local/bin/hailortcli fw-control identify
   register: pcie_hailo_identify
   changed_when: false
   retries: 6

@@ -43,6 +43,15 @@ info = {{ m.info | default(false) | bool | lower }}
 {% endif %}
 {% endfor %}
 {% endif %}
+{% if picrawler_llm_enabled | bool %}
+
+# small talk FunctionGemma hands on: the chat model on the Hailo-10H (picrawler-llm), no tools
+[chat]
+url = "http://127.0.0.1:{{ picrawler_llm_port }}"
+model = "{{ picrawler_llm_chat_model }}"
+timeout_s = 30
+max_sentences = 2
+{% endif %}
 {% if picrawler_agent_model_url | length > 0 %}
 
 [litert]

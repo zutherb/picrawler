@@ -86,7 +86,8 @@ picrawler_services: >-
      + (picrawler_display_services if picrawler_display_enabled | bool else [])
      + (picrawler_power_services if picrawler_hat_enabled | bool else [])
      + (picrawler_mapper_services if picrawler_mapper_enabled | bool else [])
-     + (picrawler_mcp_services if picrawler_mcp_enabled | bool else []) }}
+     + (picrawler_mcp_services if picrawler_mcp_enabled | bool else [])
+     + (picrawler_llm_services if picrawler_llm_enabled | bool else []) }}
 
 picrawler_core_services:
   - name: body
@@ -103,9 +104,9 @@ picrawler_core_services:
     stop_timeout: 5
   - name: vision
     module: services.vision
-    description: PiCrawler vision (camera, stream, Coral TPU)
+    description: PiCrawler vision (camera, stream, Coral TPU or Hailo-10H)
     mqtt_user: sensor-vision
-    groups: [video, apex]
+    groups: [video, apex, hailo]
     restart: on-failure
     stop_timeout: 5
   - name: web
@@ -207,6 +208,45 @@ picrawler_mapper_services:
     restart: on-failure
     stop_timeout: 5
 
+# Language model on the Hailo-10H: hailo-ollama (Hailo's Ollama-compatible
+# server, also /v1/chat/completions) as picrawler-llm, localhost only, as the
+# picrawler user (group hailo). It joins the vision service's VDevice group
+# (SHARED in services/vision/hailo.py), so both use the card at the same time.
+# Try it: curl localhost:8000/api/chat -d '{"model": "qwen3:1.7b", "messages": [...]}'
+picrawler_llm_enabled: "{{ picrawler_hailo | bool }}"
+picrawler_llm_port: 8000
+# hailo_model_zoo_genai at the tag of pcie_hailo_version
+picrawler_llm_repo: https://github.com/hailo-ai/hailo_model_zoo_genai.git
+picrawler_llm_version: "v{{ pcie_hailo_version | default('5.3.0') }}"
+picrawler_llm_dir: "{{ picrawler_install_dir }}/hailo-ollama"
+# XDG_DATA_HOME of the server: blobs (the HEF files) in hailo-ollama/models/blob
+picrawler_llm_data_dir: "{{ picrawler_state_dir }}/llm"
+# Models loaded at deploy (others come with /api/pull). The manifest is
+# written here: v5.3.0 ships qwen3's without a tag directory, the server then
+# lists it as "manifests:qwen3". sha256 is the HEF's, from Hailo's manifest.
+picrawler_llm_models:
+  - name: qwen3
+    tag: "1.7b"
+    url: https://dev-public.hailo.ai/v5.3.0/blob/Qwen3-1.7B-Instruct.hef
+    sha256: cc9b9d1c92e35249b5a9b7bc31fbd652f03bba1232e99b9a8271845ad6f17821
+    parameter_size: "1.7B"
+# The agent's small talk (services/agent/chat.py), "name:tag" of a model above
+picrawler_llm_chat_model: "qwen3:1.7b"
+picrawler_llm_services:
+  - name: llm
+    description: hailo-ollama language model server on the Hailo-10H (localhost only)
+    exec: "{{ picrawler_llm_dir }}/bin/hailo-ollama"
+    groups: [hailo]
+    # core 3; the agent (FunctionGemma) runs on 0-2
+    cpu_affinity: "3"
+    environment:
+      OLLAMA_HOST: "127.0.0.1:{{ picrawler_llm_port }}"
+      HAILO_OLLAMA_VDEVICE_GROUP_ID: SHARED
+      XDG_DATA_HOME: "{{ picrawler_llm_data_dir }}"
+      XDG_DATA_DIRS: "{{ picrawler_llm_dir }}/share"
+    restart: on-failure
+    stop_timeout: 10
+
 # Voice stack: USB microphone -> whisper.cpp -> agent (Gemma 4 E2B) -> Piper.
 picrawler_speech_enabled: true
 picrawler_speech_services:
@@ -228,6 +268,8 @@ picrawler_speech_services:
     nice: 10
     # leave one core for body, vision and the stream
     cpu_quota: 300%
+    # with the chat model: cores 0-2, hailo-ollama gets core 3 (FunctionGemma ~0.1 s faster)
+    cpu_affinity: "{{ '0-2' if picrawler_llm_enabled | bool else '' }}"
     restart: on-failure
     stop_timeout: 10
   - name: voice
@@ -512,7 +554,7 @@ picrawler_location:
   auto: true
 # What FunctionGemma does with requests that call no tool: "next" hands them
 # to the next brain (remote server, Gemma 4, keywords), "self" answers itself.
-picrawler_agent_command_chat: "{{ 'next' if (picrawler_agent_model_url | length > 0 or picrawler_agent_remote_url | length > 0 or picrawler_agent_claude_api_key | length > 0) else 'self' }}"
+picrawler_agent_command_chat: "{{ 'next' if (picrawler_llm_enabled | bool or picrawler_agent_model_url | length > 0 or picrawler_agent_remote_url | length > 0 or picrawler_agent_claude_api_key | length > 0) else 'self' }}"
 # Optional stronger brain in the LAN (OpenAI-compatible, e.g. llama-server
 # or Ollama on a Mac); tried first, skipped while unreachable.
 picrawler_agent_remote_url: ""
@@ -565,10 +607,14 @@ picrawler_vision_face_model_url: >-
      'https://github.com/google-coral/test_data/raw/master/ssd_mobilenet_v2_face_quant_postprocess_edgetpu.tflite' }}
 picrawler_vision_face_threshold: 0.5
 # Body keypoints for gestures, whenever a person is seen: MoveNet Thunder
-# (movenet_single_pose_lightning_ptq_edgetpu.tflite is faster but misses more hands). Empty
-# on a Hailo-10H: no class for its pose models yet, the mode then says so.
+# (movenet_single_pose_lightning_ptq_edgetpu.tflite is faster but misses more hands).
+# On a Hailo-10H ViTPose small (top-down like MoveNet, on the cut-out person):
+# on COCO people squeezed into the 300x300 lores frame it gets 83 % of the
+# wrists right against MSPN's 77 % (66 against 50 % for people under 60 px),
+# at 21 against 7 ms (spikes/accel/pose_eval.py).
 picrawler_vision_pose_model_url: >-
-  {{ '' if picrawler_hailo | bool else
+  {{ 'https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.3.0/hailo10h/vit_pose_small.hef'
+     if picrawler_hailo | bool else
      'https://github.com/google-coral/test_data/raw/master/movenet_single_pose_thunder_ptq_edgetpu.tflite' }}
 # Right arm up -> stand, left arm up -> sit, wave -> wave. Off also saves the
 # vision service the search for poses in mode "detect".

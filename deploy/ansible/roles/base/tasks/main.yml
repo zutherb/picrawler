@@ -40,6 +40,11 @@
     name: apex
     system: true
 
+- name: Create the hailo group for the Hailo-10H
+  ansible.builtin.group:
+    name: hailo
+    system: true
+
 - name: Create service user
   ansible.builtin.user:
     name: "{{ base_user }}"
@@ -47,8 +52,9 @@
     home: "{{ base_home }}"
     create_home: true
     shell: /usr/sbin/nologin
-    # video: camera, input: gamepad, apex: Coral TPU (see spikes/coral)
-    groups: [i2c, gpio, video, input, apex]
+    # video: camera, input: gamepad, apex: Coral TPU (see spikes/coral),
+    # hailo: Hailo-10H (/dev/h1x-0, pcie role), also for hailortcli and the LLM
+    groups: [i2c, gpio, video, input, apex, hailo]
     append: true
 
 - name: Let the input group read the raw HID report of gamepads whose D-pad evdev misses

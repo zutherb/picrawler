@@ -4,7 +4,7 @@
 # truth.json, i.e. comes from public.py -> CARD-TAG-video.json.
 # Run in the bench folder (README.md). Stops the vision service meanwhile if it runs.
 set -u
-card=${1:?coral or hailo}; tag=${2:?a name for this setup, e.g. seeed}
+card=${1:?coral or hailo}; tag=${2:?a name for this setup, e.g. raft}
 here=$(dirname "$(readlink -f "$0")")
 data=$(readlink -f "${3:-$here}")
 cd "$here/src" || exit 1

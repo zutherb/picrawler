@@ -1,0 +1,95 @@
+---
+# hailo-ollama on the Hailo-10H (picrawler-llm): built against the HailoRT the
+# pcie role installed in /usr/local, models into the state directory.
+- name: Install the build dependencies of hailo-ollama
+  ansible.builtin.apt:
+    name: [build-essential, cmake, git, libssl-dev]
+    state: present
+
+- name: Fetch hailo_model_zoo_genai (hailo-ollama)
+  ansible.builtin.git:
+    repo: "{{ picrawler_llm_repo }}"
+    dest: "{{ picrawler_install_dir }}/hailo_model_zoo_genai"
+    version: "{{ picrawler_llm_version }}"
+    depth: 1
+    force: true
+  register: picrawler_llm_src
+
+- name: Check for an existing hailo-ollama build
+  ansible.builtin.stat:
+    path: "{{ picrawler_llm_dir }}/bin/hailo-ollama"
+  register: picrawler_llm_prebuilt
+
+- name: Build and install hailo-ollama (about 10 minutes on the Pi)
+  ansible.builtin.shell: |
+    set -eu
+    rm -rf build
+    cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX={{ picrawler_llm_dir }}
+    cmake --build build -j3
+    cmake --install build
+  args:
+    chdir: "{{ picrawler_install_dir }}/hailo_model_zoo_genai"
+    executable: /bin/bash
+  async: 3600
+  poll: 30
+  when: picrawler_llm_src.changed or not picrawler_llm_prebuilt.stat.exists
+  changed_when: true
+  notify: Restart picrawler
+
+# v5.3.0 installs it as manifests/qwen3/manifest.json (no tag directory); the
+# server would list it as "manifests:qwen3". The models below write their own.
+- name: Remove manifests without a tag directory
+  ansible.builtin.file:
+    path: "{{ picrawler_llm_dir }}/share/hailo-ollama/models/manifests/{{ item.name }}/manifest.json"
+    state: absent
+  loop: "{{ picrawler_llm_models }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the manifest directories
+  ansible.builtin.file:
+    path: "{{ picrawler_llm_dir }}/share/hailo-ollama/models/manifests/{{ item.name }}/{{ item.tag }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ picrawler_llm_models }}"
+  loop_control:
+    label: "{{ item.name }}:{{ item.tag }}"
+
+- name: Write the models' manifests
+  ansible.builtin.copy:
+    dest: "{{ picrawler_llm_dir }}/share/hailo-ollama/models/manifests/{{ item.name }}/{{ item.tag }}/manifest.json"
+    content: "{{ {'hef_h10h': item.sha256, 'license': None,
+                  'details': {'parent_model': '', 'format': 'hef', 'family': item.name, 'families': [item.name],
+                              'parameter_size': item.parameter_size, 'quantization_level': 'Q4_0'}} | to_nice_json }}\n"
+    mode: "0644"
+  loop: "{{ picrawler_llm_models }}"
+  loop_control:
+    label: "{{ item.name }}:{{ item.tag }}"
+  notify: Restart picrawler
+
+- name: Create the model store
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0755"
+  loop:
+    - "{{ picrawler_llm_data_dir }}"
+    - "{{ picrawler_llm_data_dir }}/hailo-ollama"
+    - "{{ picrawler_llm_data_dir }}/hailo-ollama/models"
+    - "{{ picrawler_llm_data_dir }}/hailo-ollama/models/blob"
+
+# the server's own pull would do the same, but only once it runs
+- name: Download the language models (about 3 GB each)
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "{{ picrawler_llm_data_dir }}/hailo-ollama/models/blob/sha256_{{ item.sha256 }}"
+    checksum: "sha256:{{ item.sha256 }}"
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0644"
+    timeout: 60
+  loop: "{{ picrawler_llm_models }}"
+  loop_control:
+    label: "{{ item.name }}:{{ item.tag }}"

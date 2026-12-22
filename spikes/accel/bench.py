@@ -27,6 +27,9 @@ MODELS = {
               "faces": "ssd_mobilenet_v2_face_quant_postprocess_edgetpu.tflite",
               "depth": "midas_v2_1_small_quant_hpc0_edgetpu.tflite"},
     "hailo": {"objects": "yolov8s.hef", "faces": "scrfd_2.5g.hef", "depth": "scdepthv3.hef"},
+    # the Coral's object model on the Hailo; no SSD face model or MiDaS is compiled for it,
+    # so the smallest SCRFD and SC-DepthV3 stand in
+    "hailo-ssd": {"objects": "ssd_mobilenet_v2.hef", "faces": "scrfd_500m.hef", "depth": "scdepthv3.hef"},
 }
 JOBS = ("objects", "faces", "depth")
 WARMUP = 5
@@ -82,7 +85,7 @@ def make_jobs(card, folder, labels, aspect):
     objects = make_detector(path["objects"], labels, 0.4)
     faces = make_detector(path["faces"], None, 0.5, max_objects=20, faces=True)
     box = Letterbox(aspect, faces.input_size)
-    if card == "hailo":
+    if card.startswith("hailo"):
         from services.vision.hailo import HailoDepth
         depth = HailoDepth(path["depth"])
     else:

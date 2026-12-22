@@ -147,6 +147,40 @@
     virtualenv: "{{ picrawler_venv }}"
   when: pcie_coral_enabled | default(false) | bool
 
+# hailo_platform is not on PyPI for this runtime: built from the HailoRT tree
+# the pcie role installed (/usr/local), for this virtualenv's Python
+- name: Read the installed HailoRT Python binding
+  ansible.builtin.command: "{{ picrawler_venv }}/bin/python -c \"import importlib.metadata as m; print(m.version('hailort'))\""
+  register: picrawler_hailort_py
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: picrawler_hailo | bool
+
+- name: Install the build tools of the HailoRT Python binding
+  ansible.builtin.pip:
+    name: [setuptools, wheel]
+    virtualenv: "{{ picrawler_venv }}"
+  when: picrawler_hailo | bool and picrawler_hailort_py.stdout | default('') | trim != pcie_hailo_version
+
+- name: Build and install the HailoRT Python binding (about 10 minutes)
+  ansible.builtin.shell: |
+    set -eu
+    rm -rf build.* {{ picrawler_install_dir }}/wheels/hailort-*.whl
+    {{ picrawler_venv }}/bin/pip wheel --no-build-isolation --no-deps -w {{ picrawler_install_dir }}/wheels .
+    {{ picrawler_venv }}/bin/pip install --no-deps --force-reinstall {{ picrawler_install_dir }}/wheels/hailort-*.whl
+  args:
+    chdir: "{{ pcie_hailort_src }}/hailort/libhailort/bindings/python/platform"
+    executable: /bin/bash
+  environment:
+    CMAKE_PREFIX_PATH: /usr/local
+    CMAKE_BUILD_PARALLEL_LEVEL: "3"
+  async: 3600
+  poll: 30
+  when: picrawler_hailo | bool and picrawler_hailort_py.stdout | default('') | trim != pcie_hailo_version
+  changed_when: true
+  notify: Restart picrawler
+
 - name: Install agent python dependencies
   ansible.builtin.pip:
     name: "{{ picrawler_agent_pip_packages }}"
@@ -316,6 +350,10 @@
 - name: Set up the voice stack
   ansible.builtin.include_tasks: speech.yml
   when: picrawler_speech_enabled | bool
+
+- name: Set up the language model on the Hailo-10H
+  ansible.builtin.include_tasks: llm.yml
+  when: picrawler_llm_enabled | bool
 
 - name: Create vision model directory
   ansible.builtin.file:

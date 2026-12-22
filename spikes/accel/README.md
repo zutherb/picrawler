@@ -57,21 +57,28 @@ vcgencmd get_throttled                       # must be 0x0
 cd src && ../venv/bin/python -m spikes.accel.bench compare ../coral-hatdrive-1.json ../coral-hatdrive-sd-1.json
 ```
 
-## Both cards on the Seeed board
+## Hailo-10H on the SunFounder Raft
 
-The Coral Dual Edge TPU needs an adapter from its E key to the board's M key;
-the NVMe comes out. Robot on the bench, strong supply, servos idle. Do not run
-the playbook meanwhile: without the NVMe it would write to the SD card.
+ASUS UGen300 M.2 in one slot of the SunFounder Dual NVMe Raft (same ASM1182e
+switch and Gen 2 x1 link as the HatDrive), no NVMe, robot services off, the
+original Pi power supply, servos idle. Do not run the playbook meanwhile:
+without the NVMe it would write to the SD card.
+
+Raspberry Pi's 5.1.1 packages cannot start this module (no firmware for board
+SKU 10, `docs/hailo-10h.md`). Driver (DKMS, installed by hand with `sudo make
+install_dkms`), firmware and HailoRT 5.3.0 come from Hailo's public sources;
+HailoRT and its Python binding are built into `~/bench` without root:
 
 ```bash
+cd ~/bench/hailo-src        # hailort-drivers, hailort (master-v5.3.0), fw-5.3.0
+cmake -S hailort -B hailort/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/bench/hailort-5.3.0
+cmake --build hailort/build -j3 && cmake --install hailort/build
+cd hailort/hailort/libhailort/bindings/python/platform
+CMAKE_PREFIX_PATH=$HOME/bench/hailort-5.3.0 ~/bench/venv/bin/pip wheel --no-build-isolation --no-deps -w ../wheels .
+~/bench/venv/bin/pip install --no-deps ../wheels/hailort-*.whl
 cd ~/bench
-lspci -nn | grep -E "1ac1|1e60"              # both cards
-sudo apt install ./debs/*.deb && sudo reboot  # once, the Hailo driver
-hailortcli fw-control identify
-./measure.sh coral seeed
-./measure.sh hailo seeed
-vcgencmd get_throttled                       # must be 0x0
-cd src && ../venv/bin/python -m spikes.accel.bench compare ../coral-seeed-1.json ../hailo-seeed-1.json
+./measure.sh hailo raft && ./measure.sh hailo public public
+./measure.sh hailo-ssd raft && ./measure.sh hailo-ssd public public    # the Coral's SSD on the Hailo
 ```
 
 `bench run --lores 300` gives the Hailo the 300x300 frames of today's service
@@ -141,4 +148,45 @@ detections right. Size decides (share of the image's area):
 | face-demographics-walking | 12 | 0 | 10.3 | 33 of 240 | 176 | 0.0 |
 | person-bicycle-car-detection | 12 | 0 | 10.3 | 33 of 240 | 176 | 3.8 |
 
-Hailo-10H: not measured yet.
+### Hailo-10H
+
+ASUS UGen300 M.2 on the SunFounder Raft (PCIe Gen 2 x1), HailoRT 5.3.0,
+2026-12-22, everything else as above; two runs each with equal detections,
+Pi 46 to 50 C, no under-voltage. `hailo` = YOLOv8s 640x640, SCRFD-2.5G,
+SC-DepthV3 (model zoo v5.1.0); `hailo-ssd` = the Coral's object model
+(SSD MobileNet v2 300x300, same TF1 checkpoint, zoo v5.3.0) on the same
+300x300 frames, SCRFD-500M, SC-DepthV3. No SSD face model or MiDaS is
+compiled for the Hailo-10H, so faces and depth stay different models.
+
+Public data, median / p95 / CPU ms:
+
+| | coral | hailo | hailo-ssd |
+|---|---|---|---|
+| objects | 6.2 / 6.6 / 1.4 | 21.4 / 22.1 / 2.5 | 13.7 / 14.2 / 1.6 |
+| faces | 7.3 / 7.5 / 2.5 | 27.6 / 28.1 / 12.1 | 28.0 / 29.3 / 12.4 |
+| depth | 38.8 / 38.9 / 5.0 | 13.9 / 14.1 / 5.9 | 13.0 / 14.4 / 5.4 |
+| all in turn | 97.6 / 97.8 / 9.8 | 70.9 / 72.0 / 22.0 | 63.0 / 65.5 / 21.4 |
+
+The home frames give the same picture (all in turn: Coral 97.2, hailo 68.0,
+hailo-ssd 60.0 ms).
+
+| objects found (of 3873) | found | false alarms | detections right |
+|---|---|---|---|
+| coral (SSD) | 1151 (29.7 %) | 305 | 79.1 % |
+| hailo (YOLOv8s) | 1765 (45.6 %) | 371 | 82.6 % |
+| hailo-ssd (SSD) | 1243 (32.1 %) | 310 | 80.0 % |
+
+Videos, all three models: Coral 10.3 frames/s (age p95 129-176 ms), hailo
+14.5-14.7 (69-101 ms), hailo-ssd 16.9 (61-92 ms); objects alone keep up with
+30 frames/s on all three.
+
+- The same small model takes twice as long on the Hailo as on the Coral
+  (13.7 against 6.2 ms): one frame at a time over PCIe and the runtime costs
+  more than the network itself. Hailo's own figure for this model, 450
+  frames/s, needs several frames in flight.
+- The Hailo wins the round only through depth (14 against 39 ms), and costs
+  twice the CPU, mostly SCRFD's decoding in Python (~12 ms). SCRFD-500M is
+  no faster than 2.5G: the time is the 640x640 input and the decoding.
+- YOLOv8s finds half again as many objects as SSD, with fewer false persons.
+- The 4K page kernel and the Coral's settings stayed; the Hailo did not need
+  more.

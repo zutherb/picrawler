@@ -1,9 +1,9 @@
 ---
-# External PCIe on the Pi 5 for the Pineboards HatDrive! AI (NVMe + Coral
-# behind an ASMedia Gen 2 switch). The storage role needs the PCIe part too.
+# External PCIe on the Pi 5 for a dual M.2 carrier behind an ASMedia Gen 2
+# switch (ASM1182e): Pineboards HatDrive! AI (NVMe + Coral) or SunFounder
+# Dual NVMe Raft (NVMe + Hailo-10H). The storage role needs the PCIe part too.
 pcie_config_file: /boot/firmware/config.txt
-# The HatDrive's switch is Gen 2 anyway; Gen 2 also links more reliably.
-# Seeed's dual M.2 HAT (ASM2806) can do 3: switch once Gen 2 runs cleanly.
+# Both carriers' switch is Gen 2 anyway; Gen 2 also links more reliably.
 pcie_gen: 2
 
 # Coral Edge TPU: 4K page kernel, MSI overlay, gasket/apex driver via DKMS.
@@ -23,12 +23,28 @@ pcie_libedgetpu_sha256: df9e9b16c802f4e4ad6fd8d9d0866d25eff8ddef989813f398794546
 # kernel updates, so DKMS rebuilds the driver after an apt upgrade.
 pcie_kernel_headers: linux-headers-rpi-v8
 
-# Hailo-10H instead of the Coral (docs/hailo-10h.md), auto: when one is on the
-# bus. Driver, runtime and the models' HEF files (picrawler_hailo_zoo) must fit
-# together, so the packages are held. 5.1.1 builds on kernel 6.18.65 (4K pages).
+# Hailo-10H (docs/hailo-10h.md), auto: when one is on the bus. Built from
+# Hailo's public sources: Raspberry Pi's h10-hailort 5.1.1 packages only carry
+# the firmware of the AI HAT+ 2 (board SKUs 0-6), not of M.2 modules such as
+# the ASUS UGen300 (SKU 10). Driver, firmware, runtime, the models' HEF files
+# (picrawler_hailo_zoo) and hailo-ollama must fit together: change them as one.
 pcie_hailo_enabled: auto
-pcie_hailo_version: "5.1.1"
-pcie_hailo_packages: [h10-hailort-pcie-driver, h10-hailort, python3-h10-hailort]
+pcie_hailo_version: "5.3.0"
+# the 5.3.0 driver with Hailo's fix for kernels 6.15 and newer (6.18.65 here)
+pcie_hailo_driver_repo: https://github.com/hailo-ai/hailort-drivers.git
+pcie_hailo_driver_commit: b40b8df50bfbacebfaa011e2e75a34a922c1ba73
+pcie_hailo_driver_src: /usr/local/src/hailort-drivers
+pcie_hailo_firmware_url: https://hailo-hailort.s3.eu-west-2.amazonaws.com/Hailo10H/{{ pcie_hailo_version }}/FW/hailo10h_fw.tar.gz
+pcie_hailo_firmware_sha256: 01f8624d57e6b0a9892e9c8a71c5a2d6c3b4a794fc5848c81d5443e345c3d1db
+# libhailort + hailortcli into /usr/local; the picrawler role builds the
+# Python binding from the same tree into its virtualenv
+pcie_hailort_repo: https://github.com/hailo-ai/hailort.git
+pcie_hailort_commit: d503417f2a0db186a838390fb08690c4ea0f415e
+pcie_hailort_src: /usr/local/src/hailort
+# /dev/h1x-0 for this group (base role creates it, the picrawler user is in it)
+pcie_hailo_group: hailo
+# installed by the earlier version of this role; their firmware lacks SKU 10
+pcie_hailo_old_packages: [h10-hailort-pcie-driver, h10-hailort, python3-h10-hailort]
 
 # Reboot automatically when config.txt changed (needed before the driver
 # can be built and before the storage role can see the NVMe).

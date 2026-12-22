@@ -1,16 +1,23 @@
 # Moving from the Coral to a Hailo-10H
 
-Plan for replacing the Coral Edge TPU by a Hailo-10H M.2 module (8 GB) on
-Seeed Studio's PCIe 3.0 to dual M.2 HAT, next to the existing NVMe.
-Status 2026-12-18: software prepared, **nothing run on a Hailo yet**.
+Replacing the Coral Edge TPU by a Hailo-10H M.2 module (8 GB) on a dual M.2
+carrier, next to the NVMe.
+Status 2026-12-22: runs on an ASUS UGen300 M.2 (Hailo-10H, 8 GB, board SKU 10)
+on a SunFounder Dual NVMe Raft (ASM1182e, PCIe Gen 2 x1), with HailoRT 5.3.0
+built from Hailo's public sources. Benchmark against the Coral:
+`spikes/accel/README.md`. The Ansible path below is written but not yet run.
 
 ## Hardware
 
-| | today | planned |
+| | before | now |
 |---|---|---|
-| Carrier | Pineboards HatDrive! AI, ASM1182e, PCIe Gen 2 | Seeed dual M.2 HAT, ASM2806, up to Gen 3 x1 |
-| Accelerator | Coral Edge TPU | Hailo-10H, 8 GB, M.2 key M |
-| Slots | | both key M, 2230 to 2280; the HAT mounts under the Pi, the 40-pin header stays free for the Fusion HAT+ |
+| Carrier | Pineboards HatDrive! AI, ASM1182e, PCIe Gen 2 x1 | SunFounder Dual NVMe Raft, ASM1182e, PCIe Gen 2 x1 |
+| Accelerator | Coral Edge TPU | ASUS UGen300 M.2 (Hailo-10H, 8 GB LPDDR4, M.2 key M, board SKU 10) |
+| Slots | M key (NVMe) + E key (Coral) | two M key, 2230 to 2280; mounts under the Pi, the 40-pin header stays free for the Fusion HAT+ |
+
+Both carriers have the same switch and link, so the Coral and Hailo numbers in
+`spikes/accel/README.md` compare at equal bandwidth. A Coral on the Raft
+needs an M.2 key M version or an E-to-M adapter that carries PCIe.
 
 Check before buying or building:
 
@@ -24,8 +31,10 @@ Check before buying or building:
   the robot, also for the 50 mm PCIe cable and the module's heatsink.
 - **Cooling.** The Pi runs at 65 to 73 C already; the module needs its own
   heatsink and some air.
-- Seeed lists Hailo-8/8L, not the 10H. Hailo specifies PCIe x4; x1 through
-  the switch is expected to work (the Raspberry Pi AI HAT+ 2 is x1) but unproven here.
+- Hailo specifies PCIe x4; x1 through the switch works (measured 2026-12-22).
+- With the original Pi power supply `get_throttled` stayed 0x0 through the
+  benchmarks; on the robot's own supply it reported under-voltage before the
+  card was even busy. Walking with the card on battery is still unmeasured.
 
 ## Software
 
@@ -36,12 +45,22 @@ Check before buying or building:
 | Depth grid | MiDaS small | SC-DepthV3, **off** until compared |
 | Commands, speech | CPU | unchanged, CPU |
 
-- Packages from Raspberry Pi's archive: `h10-hailort-pcie-driver`,
-  `h10-hailort`, `python3-h10-hailort`, all 5.1.1, held. They conflict with the
-  Hailo-8 packages (`hailo-all`). The driver compiled cleanly against
-  6.18.65+rpt-rpi-v8 on the robot (not loaded).
-- Models: model zoo v5.1.0 for hailo10h. There is no v5.1.1 set; runtime 5.1.1
-  parses the v5.1.0 files. Hailo-8 files do not work.
+- **Not** Raspberry Pi's `h10-hailort*` 5.1.1 packages: their firmware only
+  covers the AI HAT+ 2 (SKUs 0, 1, 3-6). An M.2 module such as the UGen300
+  reports SKU 10 and the driver fails with `u-boot-10.dtb.signed` error -2.
+- Instead, all public, pinned in `roles/pcie/defaults/main.yml`:
+  driver `hailo-ai/hailort-drivers` (branch `v5.3.0-hotfix-kernel-above-6-15`,
+  DKMS), firmware from Hailo's S3 (`Hailo10H/5.3.0/FW`, has SKUs 0-14),
+  `hailo-ai/hailort` 5.3.0 built into `/usr/local` (`HAILO_BUILD_TOOLS` needs
+  internal sources: leave it off, `hailortcli` is built anyway). The Python
+  binding is built from the same tree into the robot's virtualenv.
+- The device is `/dev/h1x-0` (not `/dev/hailo0`), root only by default; a udev
+  rule gives it to the group `hailo`, the picrawler user is in it.
+- A card that an older driver touched only comes up again after a reboot
+  (`Timeout waiting for firmware file ... stage 1`).
+- HailoRT 5.3 refuses read-only input arrays (`ValueError: array is not writeable`).
+- Models: model zoo v5.1.0 HEFs run on 5.3.0 (YOLOv8s, SCRFD, SC-DepthV3);
+  `ssd_mobilenet_v2` and `scrfd_500m` from v5.3.0 too.
 - `services/vision/hailo.py` has the classes; a model path ending in `.hef`
   selects them (`inference.make_detector`).
 - Ansible finds the card (`pcie_hailo_enabled: auto`), installs the packages,
@@ -57,7 +76,7 @@ To measure both cards against each other first: `spikes/accel/README.md`.
    Keep the Coral and the HatDrive for the way back.
 2. `sudo rpi-eeprom-update -a`, then `sudo poweroff`, disconnect the battery.
 3. Swap the carrier, NVMe first, **without the Hailo**. Boot and check:
-   `lspci` shows ASM2806 and the NVMe, `findmnt /mnt/picrawler-data`, no new
+   `lspci` shows the ASM1182e and the NVMe, `findmnt /mnt/picrawler-data`, no new
    `nvme ... timeout` in `journalctl -k`.
 4. Power off, add the Hailo with its heatsink. Boot: `lspci -nn | grep 1e60`.
 5. `ansible-playbook site.yml` (reboots once after the driver).
@@ -74,10 +93,25 @@ To measure both cards against each other first: `spikes/accel/README.md`.
 7. In the web UI: objects are labelled correctly, **faces are blurred** (the
    stream goes black if the face model fails), then walk while watching
    `get_throttled`.
-8. Only when all of this is stable for a day: `pcie_gen: 3`, repeat 6 and 7.
 
 Way back: put the HatDrive and Coral in, run the playbook. `auto` picks the
 Coral's driver and models again.
+
+## Language model (picrawler-llm)
+
+`hailo-ollama` from `hailo-ai/hailo_model_zoo_genai` (tag of the runtime,
+v5.3.0) runs as `picrawler-llm`: user picrawler, localhost:8000, Ollama API
+and `/v1/chat/completions`. Qwen3-1.7B-Instruct (2.9 GB, v5.3.0 HEF) is
+loaded at deploy; v5.3.0 ships its manifest without a tag directory, the role
+writes its own. Gemma 4 E2B and Qwen3-4B need a runtime newer than 5.4.
+
+It joins the VDevice group `SHARED`: without it the vision models get
+`HAILO_OUT_OF_PHYSICAL_DEVICES` while the server runs; with it both work, with
+unchanged vision times (YOLOv8s 20.5 ms, SSD 13.2 ms).
+
+Measured 2026-12-22: about 7 s to load, first token after 0.65 s, then about
+4.8 tokens/s; the Pi's CPU stays free. German answers are clumsy, and it got
+"obstacle ahead on the left, which way?" wrong: not for motion decisions.
 
 ## Open questions, to measure on the robot
 
@@ -91,11 +125,9 @@ Coral's driver and models again.
   could use it. Hailo lists 5 to 10 tokens/s for models of 1 to 2 B. Gemma 4
   E2B (5.5 tokens/s) needs a runtime newer than 5.4.0, the archive has 5.1.1.
   The fine-tuned FunctionGemma is not available as HEF and stays on the CPU.
-- Whether vision and `hailo-ollama` can share the card (group id `SHARED`).
 
 ## Sources
 
-- [Seeed dual M.2 HAT](https://www.seeedstudio.com/PCIe3-0-to-dual-M-2-hat-for-Raspberry-Pi-5-p-6358.html), [wiki](https://wiki.seeedstudio.com/raspberry_pi_5_uses_pcie_hat_dual_hat/)
 - [Hailo-10H M.2 module](https://hailo.ai/products/generative-ai-accelerators/hailo-10h-m-2-generative-ai-acceleration-module/), [datasheet](https://hailo.ai/hailo-files/hailo-10h-m-2-key-m-et-datasheet-en/)
 - [Raspberry Pi AI software](https://www.raspberrypi.com/documentation/computers/ai.html)
 - [Vision models](https://github.com/hailo-ai/hailo_model_zoo), [language models](https://github.com/hailo-ai/hailo_model_zoo_genai/blob/main/docs/MODELS.rst)

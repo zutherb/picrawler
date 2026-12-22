@@ -33,6 +33,9 @@ ExecStartPre=+/usr/bin/systemctl stop {{ unit }}
 {% if service.nice is defined %}
 Nice={{ service.nice }}
 {% endif %}
+{% if service.cpu_affinity | default('') | length > 0 %}
+CPUAffinity={{ service.cpu_affinity }}
+{% endif %}
 {% if service.cpu_quota is defined %}
 CPUQuota={{ service.cpu_quota }}
 {% endif %}
@@ -45,6 +48,9 @@ TimeoutStopSec={{ service.stop_timeout | default(10) }}
 Restart={{ service.restart | default('on-failure') }}
 RestartSec=2
 Environment=PYTHONUNBUFFERED=1
+{% for name, value in service.environment | default({}) | dictsort %}
+Environment={{ name }}={{ value }}
+{% endfor %}
 # lgpio creates its notify FIFO in the working directory (root-owned source
 # tree); point it to the private /tmp instead
 Environment=LG_WD=/tmp
