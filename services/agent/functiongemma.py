@@ -248,7 +248,7 @@ class FunctionGemmaBrain:
     name = "functiongemma"
 
     def __init__(self, model_path, tools, cache_dir=None, chat="self", max_calls=3, min_score=-0.3,
-                 unsure="ask", engine=None, missions=False, language="de", info=False):
+                 unsure="ask", engine=None, missions=False, language="de", info=False, hand_on=None):
         try:
             if engine is None:
                 try:
@@ -271,6 +271,7 @@ class FunctionGemmaBrain:
         self.max_calls = max_calls
         self.min_score = min_score        # None: never check
         self.unsure = unsure
+        self.hand_on = hand_on            # fn(text) -> True: hand an unsure call on even if unsure = "ask"
         self.language = language
         self.info = info
         self._declared = declared(missions, info)
@@ -310,13 +311,13 @@ class FunctionGemmaBrain:
         self.last_score = None
         self.last_invalid = invalid(calls, self._declared)
         if self.last_invalid:
-            if self.unsure == "next":
+            if self.unsure == "next" or (self.hand_on is not None and self.hand_on(text)):
                 raise BrainUnavailable("invalid call %s: %s" % (calls, self.last_invalid))
             return REPLIES.get(self.language, REPLIES["en"])["not_sure"]
         if self.min_score is not None and any(name in MOVES or name in MISSION_TOOLS for name, _ in calls):
             self.last_score = self._score(turn, output)
             if self.last_score < self.min_score:
-                if self.unsure == "next":
+                if self.unsure == "next" or (self.hand_on is not None and self.hand_on(text)):
                     raise BrainUnavailable("unsure about %s (score %.2f)" % (calls, self.last_score))
                 return REPLIES.get(self.language, REPLIES["en"])["not_sure"]
         results = [(name, self.run_tool(name, args)) for name, args in calls]

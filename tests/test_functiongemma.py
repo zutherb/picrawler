@@ -138,6 +138,14 @@ class FunctionGemmaBrainTest(unittest.TestCase):
         self.engine.score = -0.69
         with self.assertRaises(BrainUnavailable):
             brain.ask("x")
+        # small talk the model was unsure about goes to the chat model, a command does not
+        brain = self.brain([("model\n", call("walk", direction="backward", steps=1))],
+                           hand_on=lambda text: text.startswith("Erzähl"))
+        self.engine.score = -0.69
+        with self.assertRaises(BrainUnavailable):
+            brain.ask("Erzähl mir etwas über Spinnen.")
+        self.assertEqual(brain.ask("Geh zurück."), NOT_SURE)
+        self.assertEqual(self.body.actions(), [])
         brain = self.brain([("model\n", call("walk", direction="backward", steps=1))], min_score=None)
         self.engine.score = -0.69
         brain.ask("Verabschiede dich.")

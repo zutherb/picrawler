@@ -100,7 +100,7 @@ class LiveState:
             self._wake_at = self._wall()
         elif suffix == "sensor/speech/text" and not retain:
             self._log_speech(payload)
-        elif suffix == "agent/reply" and not retain:
+        elif suffix == "agent/reply" and not retain and not payload.get("partial"):
             self._log_agent(payload)
         elif suffix == "sensor/vision/status":
             self._set("vision", payload)
@@ -142,6 +142,13 @@ class LiveState:
             self.push("gesture", payload)
             if self.on_gesture:
                 self.on_gesture(payload)
+        elif suffix == "agent/body" and not retain:
+            event = str(payload.get("event", "?"))[:16]
+            extra = payload.get("side") or payload.get("posture") or payload.get("arm") or ""
+            self._log("gesture", "%s %s" % (event, str(extra)[:16]) if extra else event, payload.get("ts"))
+        elif suffix == "agent/alert" and not retain:
+            self._log("alert", str(payload.get("kind", "?"))[:32], payload.get("ts"))
+            self.push("alert", payload)
         elif suffix == "agent/mission" and not retain:
             self._log_mission(payload)
         elif suffix == "mcp/event" and not retain:

@@ -124,6 +124,10 @@ TEXTS = {
         "patrol_done": "Meine Runde ist beendet.",
         "follow_done": "Ich höre jetzt auf zu folgen.",
         "arrived": "Da bin ich.",
+        "go_to_point_started": "Ich gehe dorthin.",
+        "point_arrived": "Hier?",
+        "point_blocked": "Weiter komme ich nicht.",
+        "point_unknown": "Ich sehe nicht, wohin du zeigst.",
         "lost": "Ich habe %(label)s aus den Augen verloren.",
         "lost_person": "Ich habe dich aus den Augen verloren.",
         "no_camera": "Meine Kamera liefert gerade nichts.",
@@ -179,6 +183,10 @@ TEXTS = {
         "patrol_done": "Patrol finished.",
         "follow_done": "Stopped following.",
         "arrived": "Arrived.",
+        "go_to_point_started": "Started mission go_to_point: walking where the person pointed.",
+        "point_arrived": "Here?",
+        "point_blocked": "I can't get any further.",
+        "point_unknown": "I can't tell where you are pointing.",
         "lost": "Lost sight of %(label)s.",
         "lost_person": "Lost sight of the person.",
         "no_camera": "The camera reports nothing.",
@@ -212,6 +220,7 @@ SPOKEN_EN = {
     "follow_started": "I'm keeping an eye on %(label)s and following it.",
     "follow_started_person": "I'm following you.",
     "come_here_started": "Coming.",
+    "go_to_point_started": "I'm going there.",
     "calibrate_step_started": "I'm measuring my step length. Please don't disturb me.",
     "explore_room_started": "I'm exploring the room.",
     "explore_named_started": "I'm exploring the %(label)s.",
@@ -459,7 +468,8 @@ class FollowMission(LookingMission):
     max_steps = 150                           # many short steps; the runner caps it
 
     def __init__(self, label="person", language="de", stay=True, duration_s=120.0, stop_cm=45.0,
-                 center_deg=10.0, far_cm=150.0, lost_looks=2, close_height=0.8, **kwargs):
+                 center_deg=10.0, far_cm=150.0, lost_looks=2, close_height=0.8, bearing_deg=None,
+                 back_cm=None, **kwargs):
         kwargs.setdefault("settle_s", self.settle_s)
         super().__init__(language, **kwargs)
         self.label = label
@@ -473,7 +483,10 @@ class FollowMission(LookingMission):
         self.close_height = close_height
         self.name = "follow" if stay else "come_here"
         self.started_at = None
-        self.last_bearing = None
+        # the person who beckoned or waved: of several, the one nearest this bearing
+        self.last_bearing = bearing_deg
+        # staying: step back when the person comes closer than this (keeps the distance)
+        self.back_cm = stop_cm * 0.6 if back_cm is None else back_cm
         self.lost = 0
         self.search_turns = 0
 
@@ -500,6 +513,8 @@ class FollowMission(LookingMission):
         if not isinstance(bearing, (int, float)):
             bearing = 0.0
         self.last_bearing = bearing
+        if self.stay and self.too_close(target, world):
+            return self.act("backward", 1)
         if self.is_close(target, world):
             return self.arrived()
         if abs(bearing) > self.center_deg:
@@ -526,6 +541,14 @@ class FollowMission(LookingMission):
             return True
         centred = abs(target.get("bearing_deg", 0.0) or 0.0) <= self.center_deg
         return centred and world.distance_cm is not None and world.distance_cm <= self.stop_cm
+
+    def too_close(self, target, world):
+        if not self.back_cm or abs(target.get("bearing_deg", 0.0) or 0.0) > self.center_deg * 2:
+            return False
+        floor_cm = target.get("floor_cm")
+        if isinstance(floor_cm, (int, float)) and floor_cm < self.back_cm:
+            return True
+        return world.distance_cm is not None and world.distance_cm < self.back_cm
 
     def arrived(self):
         if not self.stay:
@@ -803,6 +826,62 @@ class GoToRoomMission:
             return self._act("turn left", self.look_steps)
         step_cm = r.get("step_cm") if isinstance(r.get("step_cm"), (int, float)) and r["step_cm"] > 0 else 4.5
         return self._act("forward", max(1, min(self.max_walk_steps, int(room // step_cm))))
+
+
+class GoToPointMission:
+    """Walk to a floor point a person pointed at (body_language.point_target):
+    turn toward it, then walk, the ultrasonic reading having the last word.
+    Dead reckoning from one look: the point is a rough guess (the arm only
+    shows a side and how steeply it points down), so this ends with a
+    question ("Hier?") rather than a claim."""
+
+    name = "go_to_point"
+    max_duration_s = 120.0
+    max_steps = 40
+
+    def __init__(self, bearing_deg, distance_cm, language="de", step_cm=4.5, clear_cm=30.0, center_deg=15.0,
+                 max_walk_steps=4, deg_per_step=DEG_PER_STEP, settle_s=SETTLE_S):
+        self.label = None
+        self.bearing, self.remaining = float(bearing_deg), float(distance_cm)
+        self.language = language
+        self.t = texts(language)
+        self.step_cm, self.clear_cm, self.center_deg = step_cm, clear_cm, center_deg
+        self.max_walk_steps, self.deg_per_step, self.settle_s = max_walk_steps, deg_per_step, settle_s
+        self.turned = False
+        self._settled_at = None
+        self._last_action = None
+
+    def _act(self, name, steps):
+        self._last_action = {"name": name, "steps": steps}
+        self._settled_at = None
+        return running(self._last_action)
+
+    def tick(self, world, now):
+        if world.last_outcome is not None and world.last_outcome[0] != "done" and self._last_action:
+            if self._last_action["name"] == "forward":
+                return MissionResult(MissionStatus.DONE, reason=self.t["point_blocked"])
+            return running(self._last_action)
+        if self._settled_at is None:
+            self._settled_at = now
+        if now - self._settled_at < self.settle_s:
+            return running()
+        if not self.turned:
+            self.turned = True
+            if abs(self.bearing) > self.center_deg:
+                steps = max(1, min(8, int(round(abs(self.bearing) / self.deg_per_step))))
+                return self._act("turn left" if self.bearing > 0 else "turn right", steps)
+        if self.remaining <= 0:
+            return MissionResult(MissionStatus.DONE, reason="")          # only turned to look there
+        ahead = world.distance_cm
+        if ahead is None:
+            return MissionResult(MissionStatus.FAILED, reason=self.t["no_distance"])
+        room = min(self.remaining, ahead - self.clear_cm)
+        if room < self.step_cm:
+            done = self.remaining <= 2 * self.step_cm
+            return MissionResult(MissionStatus.DONE, reason=self.t["point_arrived" if done else "point_blocked"])
+        steps = max(1, min(self.max_walk_steps, int(room // self.step_cm)))
+        self.remaining -= steps * self.step_cm
+        return self._act("forward", steps)
 
 
 def _is_box(box):

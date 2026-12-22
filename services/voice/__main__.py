@@ -7,7 +7,9 @@ with the `piper` binary and plays the WAV with `aplay`: on the Bluetooth speaker
 BlueALSA) while it is connected, else on `device` (the board's speaker); with
 [voice] all_outputs = true on both at once (the Bluetooth one lags by its
 A2DP buffer, roughly 0.1-0.3 s). Publishes voice/speaking {"speaking": bool} so the speech
-sensor ignores the robot's own voice. Replies are spoken one after another;
+sensor ignores the robot's own voice. A chat model's reply comes sentence by
+sentence ("partial": true), the final one naming what was said ("spoken"):
+only the rest is spoken then. Replies are spoken one after another;
 when several queue up, older ones are dropped. A voice/say never pushes out a
 waiting reply: it is dropped itself when the queue is full.
 """
@@ -218,6 +220,14 @@ class Speeches:
         text = payload.get("text")
         if not isinstance(text, str) or not text.strip():
             return
+        spoken = payload.get("spoken")
+        if suffix == "agent/reply" and isinstance(spoken, str) and spoken.strip():
+            # the first sentences came as partial replies and are said already
+            text = text.strip()
+            if text.startswith(spoken.strip()):
+                text = text[len(spoken.strip()):]
+            if not text.strip():
+                return
         while True:
             try:
                 self._queue.put_nowait(text.strip()[:MAX_CHARS])

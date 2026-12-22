@@ -295,4 +295,4 @@ def cli_user():
 
 def reply_for(payload, user):
     """True if an agent/reply answers a question this CLI user asked."""
-    return isinstance(payload, dict) and payload.get("source") == user
+    return isinstance(payload, dict) and payload.get("source") == user and not payload.get("partial")

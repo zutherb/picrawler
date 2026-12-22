@@ -27,6 +27,7 @@ import threading
 import time
 import traceback
 
+from .body_language import BECKON, FALL, POINT, POSTURE, SITTING, STANDING, BodyLanguage
 from .brains import BrainUnavailable
 from .world import World
 
@@ -48,14 +49,25 @@ WAKE_SIMILARITY = 0.8
 # else means the robot is talked about, not to: "Der Krabbler ist süß",
 # "Mein Roboter kann tanzen" (room talk made these dance and turn).
 LEAD_WORDS = {"hey", "hei", "he", "ey", "hallo", "hi", "ok", "okay", "also", "na", "ja", "so", "du"}
+# Body language (body_language.py) answered by voice (data, German words kept)
+WHAT_IS_THAT = re.compile(r"\b(was ist (denn )?(das|da)|was ist das da|what is that|what's that)\b", re.I)
+GO_THERE = re.compile(r"\b((geh|lauf|komm) (doch )?(da|dort)hin|go (over )?there|walk there)\b", re.I)
+MIRROR_ON = re.compile(r"\b(mach (mir |alles )?nach|mirror me|copy me)\b", re.I)
+MIRROR_OFF = re.compile(r"\b(nicht mehr nach(zu)?machen|stop (mirroring|copying)( me)?)\b", re.I)
+POINT_KEEP_S = 20.0       # "was ist das" / "geh dahin" refer to a pointing this recent
+POINT_MATCH_DEG = 25.0    # an object this close to where the arm pointed
 # Fixed replies the robot speaks, by [agent] language (data, not code).
 MESSAGES = {
     "de": {"stopping": "Ich stoppe.", "busy": "Ich bin noch beschäftigt.", "done": "Erledigt.",
            "failed": "Ich konnte das gerade nicht ausführen.", "mission_cancelled": "Mission abgebrochen.",
-           "no_mission": "Es läuft gerade keine Mission."},
+           "no_mission": "Es läuft gerade keine Mission.", "fall": "Alles in Ordnung? Brauchst du Hilfe?",
+           "this_is": "Das ist %s.", "nothing_there": "Da erkenne ich nichts.", "no_point": "Zeig mir bitte, wohin.",
+           "mirror_on": "Ich mache dir nach.", "mirror_off": "Ich mache nicht mehr nach."},
     "en": {"stopping": "Stopping.", "busy": "I am still busy.", "done": "Done.",
            "failed": "I could not do that right now.", "mission_cancelled": "Mission cancelled.",
-           "no_mission": "No mission is running."},
+           "no_mission": "No mission is running.", "fall": "Are you all right? Do you need help?",
+           "this_is": "That is %s.", "nothing_there": "I don't recognize anything there.",
+           "no_point": "Please show me where.", "mirror_on": "I'll copy you.", "mirror_off": "I've stopped copying you."},
 }
 
 
@@ -90,6 +102,13 @@ class Agent:
         self._stopping = threading.Event()
         self.busy = False
         self.last_brain = None
+        # body language: [body_language] point, beckon, fall (on), mirror, facing_wakes (off)
+        body = cfg.get("body_language", {})
+        self.body = BodyLanguage()
+        self.body_cfg = {"point": body.get("point", True), "beckon": body.get("beckon", True),
+                         "fall": body.get("fall", True), "facing_wakes": body.get("facing_wakes", False)}
+        self.mirror = bool(body.get("mirror", False))
+        self.last_point = None            # (event, mono time, looked there): for "was ist das", "geh dahin"
 
     # --- incoming (network thread) ---
 
@@ -101,6 +120,9 @@ class Agent:
             return
         self.world.on_message(suffix, payload, retain)
         if retain or not isinstance(payload, dict):
+            return
+        if suffix == "sensor/vision/pose":
+            self.on_pose(payload)
             return
         if suffix == "sensor/speech/wake":
             if self.require_wake_word:
@@ -133,6 +155,8 @@ class Agent:
                 return
             if command is None and (self.listening or wake):
                 command = text            # the follow-up after a bare wake word, or a misspelt one
+            if command is None and self.body_cfg["facing_wakes"] and self.body.facing(self._mono()):
+                command = text            # said while looking at the robot
             if command is None:
                 print("agent: ignored, no wake word: %r" % text, flush=True)
                 return
@@ -141,6 +165,7 @@ class Agent:
                 self.status()
             text = command
         if STOP_WORDS.search(text):
+            self.mirror = False
             if self.runner:
                 self.runner.cancel("stop")
             self.world.stop("voice" if source == "speech" else "agent")
@@ -223,9 +248,15 @@ class Agent:
             self.busy = True
             self.status()
             started = time.monotonic()
-            reply, used = self.think(text)
+            spoken = []
+
+            def early(sentence):
+                # a streaming brain's sentence, spoken while the next is generated
+                spoken.append(sentence)
+                self.reply(sentence, text, source, "chat", time.monotonic() - started, partial=True)
+            reply, used = self.think(text, early)
             self.busy = False
-            self.reply(reply, text, source, used, time.monotonic() - started)
+            self.reply(reply, text, source, used, time.monotonic() - started, spoken=" ".join(spoken))
             self.status()
 
     def apply_language(self):
@@ -248,17 +279,34 @@ class Agent:
         self.status()
         return True
 
-    def think(self, text):
+    def think(self, text, on_sentence=None):
+        reply = self.body_reply(text)
+        if reply is not None:
+            return reply, "body language"
         if self.fast_path:
             reply = self.fast_path(text)
             if reply is not None:
                 return reply, "missions"
+        # a chat model starts on small talk at once, while the command model still decides
+        chats = [b for b in self.brains if hasattr(b, "prefetch")]
+        for chat in chats:
+            chat.prefetch(text)
+        try:
+            return self._ask_brains(text, on_sentence)
+        finally:
+            for chat in chats:
+                chat.cancel()          # unused: a command was found first
+
+    def _ask_brains(self, text, on_sentence):
         context = "Robot state: %s Obstacle ahead: %s." % (
             self.world.describe(),
             "%.0f cm" % self.world.fresh_distance() if self.world.fresh_distance() is not None else "unknown")
         for brain in self.brains:
             try:
-                reply = brain.ask(text, context)
+                if getattr(brain, "streams", False):
+                    reply = brain.ask(text, context, on_sentence=on_sentence)
+                else:
+                    reply = brain.ask(text, context)
                 self.last_brain = brain.name
                 return reply or self.messages["done"], brain.name
             except BrainUnavailable as e:
@@ -269,6 +317,103 @@ class Agent:
 
     def stop(self):
         self._stopping.set()
+
+    # --- body language (network thread for poses, worker thread for replies) ---
+
+    def on_pose(self, payload):
+        now = self._mono()
+        motion = self.world.motion.get("status") if isinstance(self.world.motion, dict) else None
+        mission = self.runner.mission if self.runner else None
+        if self.busy or motion not in (None, "idle", "error") or mission is not None:
+            self.body.reset()             # its own steps shake the picture: a standing person seems to move
+            return
+        aspect = payload.get("aspect")
+        person = payload.get("person")
+        events = self.body.feed(payload.get("keypoints"), now,
+                                aspect=aspect if isinstance(aspect, (int, float)) and aspect > 0 else 16 / 9,
+                                person=person)
+        for event in events:
+            self.on_body(event, person, now)
+
+    def on_body(self, event, person, now):
+        kind = event["event"]
+        self.publish("agent/body", dict(event, ts=self._wall()), 1, False)       # for the web log
+        print("agent: body language %s" % event, flush=True)
+        if kind == POINT:
+            self.last_point = (event, now, False)
+            if self.body_cfg["point"] and "bearing_deg" in event:
+                self._start_point(event, walk=False)          # turn to look there; "geh dahin" walks
+                self.last_point = (event, now, True)
+        elif kind == BECKON and self.body_cfg["beckon"]:
+            from .missions import FollowMission
+            bearing = person.get("bearing_deg") if isinstance(person, dict) else None
+            self._start(FollowMission("person", self.language, stay=False, bearing_deg=bearing),
+                        "come_here_started", "beckon")
+        elif kind == FALL and self.body_cfg["fall"]:
+            self.publish("agent/alert", {"kind": "fall", "ts": self._wall()}, 1, False)
+            self.reply(self.messages["fall"], "fall", "gesture", "body language")
+            self.open_listening("asked after a fall")
+        elif kind == POSTURE and self.mirror and event.get("was") is not None \
+                and event["posture"] in (SITTING, STANDING):
+            cmd_id = self.world.send_goal("sit" if event["posture"] == SITTING else "stand")
+            if cmd_id:
+                self.world.forget(cmd_id)         # nobody waits for it
+
+    def _start(self, mission, key, request):
+        from .missions import spoken_texts
+        if self.runner is None:
+            return
+        snapshot = self.world.snapshot()
+        refused = self.runner.start(mission, snapshot, snapshot.now)
+        text = spoken_texts(self.language)[refused or key]
+        if text:
+            self.reply(text, request, "gesture", "body language")
+
+    def _start_point(self, event, walk):
+        from .missions import GoToPointMission
+        distance = event["distance_cm"] if walk else 0.0
+        mission = GoToPointMission(event["bearing_deg"], distance, self.language)
+        if walk:
+            self._start(mission, "go_to_point_started", "geh dahin")
+        elif self.runner is not None:
+            snapshot = self.world.snapshot()
+            self.runner.start(mission, snapshot, snapshot.now)       # just turning: nothing to say
+
+    def body_reply(self, text):
+        """Replies that need the body language: mirroring on/off, "was ist das", "geh dahin"; else None."""
+        if MIRROR_OFF.search(text):
+            self.mirror = False
+            return self.messages["mirror_off"]
+        if MIRROR_ON.search(text):
+            self.mirror = True
+            return self.messages["mirror_on"]
+        what, there = WHAT_IS_THAT.search(text), GO_THERE.search(text)
+        if not (what or there):
+            return None
+        point = self.last_point if self.last_point and self._mono() - self.last_point[1] <= POINT_KEEP_S else None
+        if point is None or "bearing_deg" not in point[0]:
+            return self.messages["no_point"] if there else None      # "was ist das" without pointing: the model
+        event, _, looked = point
+        if there:
+            target = dict(event, bearing_deg=0.0) if looked else event
+            self._start_point(target, walk=True)
+            self.last_point = None
+            from .missions import spoken_texts
+            return spoken_texts(self.language)["go_to_point_started"]
+        return self.pointed_object(0.0 if looked else event["bearing_deg"])
+
+    def pointed_object(self, bearing):
+        from .missions import spoken_label
+        objects = [o for o in (self.world.fresh_detections() or []) if isinstance(o, dict)
+                   and o.get("label") != "person" and isinstance(o.get("bearing_deg"), (int, float))]
+        near = [o for o in objects if abs(o["bearing_deg"] - bearing) <= POINT_MATCH_DEG]
+        if not near:
+            return self.messages["nothing_there"]
+        best = min(near, key=lambda o: abs(o["bearing_deg"] - bearing))
+        label = spoken_label(best["label"], self.language)
+        if self.language == "de":
+            label = re.sub(r"^einen ", "ein ", label)                 # "Das ist ein Hund"
+        return self.messages["this_is"] % label
 
     # --- missions (own thread) ---
 
@@ -298,13 +443,20 @@ class Agent:
 
     # --- outgoing ---
 
-    def reply(self, text, request, source, brain, seconds=None):
+    def reply(self, text, request, source, brain, seconds=None, partial=False, spoken=""):
+        """agent/reply. partial: one sentence of a reply still being generated,
+        for the voice only; the final reply then names in `spoken` what was
+        already said, so the voice says only the rest."""
         # the journal is where a missing reaction is looked for first
-        print("agent: %s %r -> %s%s: %r" % (source, request, brain,
-                                           "" if seconds is None else " in %.1f s" % seconds, text), flush=True)
+        print("agent: %s %r -> %s%s%s: %r" % (source, request, brain, " (part)" if partial else "",
+                                             "" if seconds is None else " in %.1f s" % seconds, text), flush=True)
         payload = {"text": text, "request": request, "source": source, "brain": brain, "ts": self._wall()}
         if seconds is not None:
             payload["seconds"] = round(seconds, 1)
+        if partial:
+            payload["partial"] = True
+        if spoken:
+            payload["spoken"] = spoken
         self.publish("agent/reply", payload, 1, False)
 
     def status(self):

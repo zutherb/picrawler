@@ -9,6 +9,9 @@ Brains in order of preference, from agent.toml:
                    model, missions, info (a model trained on calculate/current_time/weather)
   [location]       latitude, longitude, name: where the weather tool asks Open-Meteo for;
                    or auto = true: from the public IP (geoip_url, default ipinfo.io)
+  [chat]           url, model (default qwen3:1.7b), timeout_s, max_sentences: small talk with a
+                   local model (hailo-ollama on the Hailo-10H, chat.py), right after FunctionGemma;
+                   never gets tools; started early when the intent classifier sees no command
   [claude]         Claude via the Anthropic API (needs internet and a key)
   [remote]         OpenAI-compatible server in the LAN (optional, e.g. a Mac)
   [litert]         Gemma 4 E2B on the Pi via LiteRT-LM
@@ -33,8 +36,9 @@ from services.common.mqtt import make_bus
 
 from .agent import Agent
 from .brains import BrainUnavailable, ClaudeBrain, KeywordBrain, LiteRtBrain, OpenAiBrain
+from .chat import ChatBrain
 from .functiongemma import FunctionGemmaBrain
-from .intent import DEFAULT_MODEL, IntentBrain
+from .intent import DEFAULT_MODEL, IntentBrain, IntentModel
 from .missions import MissionRunner
 from .info import GEOIP_URL, Weather
 from .tools import build_tools
@@ -57,8 +61,9 @@ def command_models(cfg, language):
     return {}
 
 
-def command_brain(cfg, tools, language):
-    """The FunctionGemma model of `language`, or None."""
+def command_brain(cfg, tools, language, hand_on=None):
+    """The FunctionGemma model of `language`, or None. hand_on(text): an
+    unsure or invalid call is handed to the next brain instead of asking back."""
     commands = cfg.get("functiongemma", {})
     model = command_models(cfg, language)
     if not model.get("model"):
@@ -67,7 +72,7 @@ def command_brain(cfg, tools, language):
         brain = FunctionGemmaBrain(model["model"], tools, cache_dir=commands.get("cache_dir"),
                                    chat=commands.get("chat", "self"), min_score=commands.get("min_score", -0.3),
                                    unsure=commands.get("unsure", "ask"), missions=model.get("missions", False),
-                                   info=model.get("info", False), language=language)
+                                   info=model.get("info", False), language=language, hand_on=hand_on)
         print("agent: loaded %s" % model["model"])
         return brain
     except BrainUnavailable as e:
@@ -88,6 +93,31 @@ def keyword_brain(cfg, tools, language, command=None):
         except (OSError, ImportError, ValueError, KeyError) as e:
             print("agent: intent classifier not available, keyword rules only: %s" % e)
     return KeywordBrain(tools, language)
+
+
+def command_check(cfg):
+    """fn(text) -> True (a command), False (no command, e.g. small talk) or
+    None, from the intent classifier; None without numpy or a model."""
+    model_path = cfg.get("intent", {}).get("model", DEFAULT_MODEL)
+    if not model_path:
+        return lambda text: None
+    try:
+        model = IntentModel(model_path)
+    except (OSError, ImportError, ValueError, KeyError) as e:
+        print("agent: no intent classifier for the chat model: %s" % e)
+        return lambda text: None
+
+    def is_command(text):
+        return model.predict(text, top=1)[0][0] != "none"
+    return is_command
+
+
+def chat_brain(cfg, language, is_command):
+    chat = cfg.get("chat", {})
+    if not chat.get("url"):
+        return None
+    return ChatBrain(chat["url"], chat.get("model", "qwen3:1.7b"), language, is_command=is_command,
+                     timeout=chat.get("timeout_s", 30), max_sentences=chat.get("max_sentences", 2))
 
 
 def shared_brains(cfg, tools, fake):
@@ -121,18 +151,22 @@ def shared_brains(cfg, tools, fake):
 
 class Languages:
     """Brains per language, built on first use and kept: [FunctionGemma of the
-    language] + shared brains + [keywords of the language]."""
+    language] + [chat model in the language] + shared brains + [keywords of the language]."""
 
     def __init__(self, cfg, tools, fake):
         self.cfg, self.tools, self.fake = cfg, tools, fake
         self.shared = shared_brains(cfg, tools, fake)
+        self.is_command = command_check(cfg) if cfg.get("chat", {}).get("url") and not fake else None
         self._built = {}
 
     def __call__(self, language):
         if language not in self._built:
-            command = None if self.fake else command_brain(self.cfg, self.tools, language)
+            chat = chat_brain(self.cfg, language, self.is_command) if self.is_command else None
+            # unsure about something that is no command: let the chat model answer it
+            hand_on = (lambda text: self.is_command(text) is False) if chat else None
+            command = None if self.fake else command_brain(self.cfg, self.tools, language, hand_on)
             keywords = keyword_brain(self.cfg, self.tools, language, command)
-            self._built[language] = ([command] if command else []) + self.shared + [keywords]
+            self._built[language] = ([command] if command else []) + ([chat] if chat else []) + self.shared + [keywords]
         brains = self._built[language]
         return list(brains), brains[-1].mission
 
