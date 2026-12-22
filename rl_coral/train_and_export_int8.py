@@ -8,6 +8,12 @@ weights copied over -> checked against PyTorch -> full-integer quantization
 with 1000 rollout observations as representative data -> int8 model checked
 against the float model -> edgetpu_compiler, if it is installed (it only
 exists for x86-64 Linux; otherwise the command to run is printed).
+
+Where PyTorch and TensorFlow cannot share a process (both bring their own
+LLVM, "registered more than once"), split the export in two:
+
+    python -m rl_coral.train_and_export_int8 --export-only --dump-actor     # torch: actor.npz
+    python -m rl_coral.train_and_export_int8 --from-actor                   # tensorflow: int8 model
 """
 import argparse
 import os
@@ -110,7 +116,7 @@ def convert_int8(keras_model, samples, path):
         for obs in samples:
             yield [obs.reshape(1, common.OBS_DIM).astype(np.float32)]
 
-    # The input has batch size 1, so the model's signature is (1, 32) -> (1, 12).
+    # The input has batch size 1, so the model's signature is (1, OBS_DIM) -> (1, 12).
     converter = tf.lite.TFLiteConverter.from_keras_model(keras_model)
     converter.optimizations = [tf.lite.Optimize.DEFAULT]
     converter.representative_dataset = representative_dataset
@@ -177,19 +183,35 @@ def main(argv=None):
     parser.add_argument("--samples", type=int, default=1000, help="representative observations")
     parser.add_argument("--out", default=DEFAULT_OUT)
     parser.add_argument("--export-only", action="store_true", help="skip training, load gait_policy_ppo.zip")
+    parser.add_argument("--dump-actor", action="store_true",
+                        help="write actor weights, samples and torch outputs to actor.npz, no tensorflow")
+    parser.add_argument("--from-actor", action="store_true", help="export from actor.npz, no torch")
     args = parser.parse_args(argv)
 
     os.makedirs(args.out, exist_ok=True)
     zip_path = os.path.join(args.out, "gait_policy_ppo.zip")
-    if args.export_only:
-        from stable_baselines3 import PPO
-        model = PPO.load(zip_path, device="cpu")
+    actor_path = os.path.join(args.out, "actor.npz")
+    if args.from_actor:
+        data = np.load(actor_path)
+        weights = [(data["w%d" % i], data["b%d" % i]) for i in range(3)]
+        samples, reference = data["samples"], data["reference"]
     else:
-        model = train(args, zip_path)
+        if args.export_only:
+            from stable_baselines3 import PPO
+            model = PPO.load(zip_path, device="cpu")
+        else:
+            model = train(args, zip_path)
+        weights = torch_actor(model.policy)
+        samples = rollout_observations(model, args.samples, args.seed + 1000)
+        reference = torch_reference(model.policy, samples)
+        if args.dump_actor:
+            np.savez(actor_path, samples=samples, reference=reference,
+                     **{k: v for i, (w, b) in enumerate(weights) for k, v in (("w%d" % i, w), ("b%d" % i, b))})
+            print("wrote %s" % actor_path)
+            return
 
-    keras_model = build_keras(torch_actor(model.policy))
-    samples = rollout_observations(model, args.samples, args.seed + 1000)
-    diff = np.abs(keras_model(samples, training=False).numpy() - torch_reference(model.policy, samples)).max()
+    keras_model = build_keras(weights)
+    diff = np.abs(keras_model(samples, training=False).numpy() - reference).max()
     print("keras vs torch: max difference %.2e" % diff)
     if diff > 1e-4:
         raise RuntimeError("weight copy is wrong (difference %.2e)" % diff)

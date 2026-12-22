@@ -1,4 +1,4 @@
-"""PyBullet environment for the residual gait policy (50 Hz, 32 -> 12).
+"""PyBullet environment for the residual gait policy (50 Hz, 40 -> 12).
 
 The action is the same thing the robot loop sends: residual foot offsets
 in mm on top of the CPG trot, turned into servo angles by the SunFounder
@@ -6,10 +6,16 @@ inverse kinematics (picrawler.kinematics.coord2polar via
 rl_coral.common.servo_angles, including the robot's servo clamping).
 
 Sim-to-real measures:
-- domain randomization: floor/foot friction 0.5..1.2, link masses +-10 %
-- vision features (roll, pitch, yaw rate, obstacle distance) computed
-  like the camera does (roll/pitch high-passed), delayed by 2 steps and
-  perturbed with Gaussian noise
+- domain randomization: floor/foot friction 0.3..0.8 (hard plastic tips on
+  parquet), link masses +-15 %, servo torque 0.25..0.5 Nm and speed
+  5..7 rad/s (SF006 datasheet: 2.2 kgf*cm dynamic, 5 stall, 0.17 s/60 deg)
+- servos: command latency of 0..2 control steps and a 0.5 degree deadband
+- sensors as on the robot (see Sensors): IMU roll/pitch/gyro at 17-50 Hz
+  with mounting bias, camera roll/pitch (high-passed) and flow yaw rate 2
+  steps late, ultrasonic distance with misses and spurious echoes
+- sensor failures: per episode each sensor is fitted and fine, missing
+  all along, or drops out for a while (the observation then shows its ok
+  flag at 0), so one policy works with any subset, none included
 - first-order low-pass on the action (0.7 new + 0.3 old) for servo inertia
 
 The policy's mean goes through tanh in the env, so the exported network
@@ -31,7 +37,10 @@ SUBSTEPS = 4
 EPISODE_STEPS = 1000                 # 20 s
 COMMAND_STEPS = 200                  # new command every 4 s
 TILT_LIMIT = 0.7                     # rad, episode ends beyond this
-CAMERA_OFFSET = (0.0, 0.065, 0.02)   # m in the body frame, in front of the torso
+CAMERA_OFFSET = (0.0, 0.066, 0.026)  # m in the body frame, camera in the head (make_urdf.py)
+ULTRASONIC_OFFSET = (0.0, 0.066, 0.002)
+DEADBAND_RAD = math.radians(0.5)     # SF006: <= 6 us dead band, <= 0.5 deg backlash
+MAX_SERVO_DELAY = 2                  # control steps between command and servo
 LEG_NAMES = ("rf", "lf", "lr", "rr")
 
 
@@ -46,10 +55,8 @@ class PiCrawlerVisionEnv(gym.Env):
         # Wide bounds plus tanh inside: SB3 clips samples to the box, the
         # tanh keeps the offsets in [-1, 1] and matches the exported model.
         self.action_space = gym.spaces.Box(-3.0, 3.0, (common.ACT_DIM,), np.float32)
-        low = np.full(common.OBS_DIM, -1.0, np.float32)
-        high = np.full(common.OBS_DIM, 1.0, np.float32)
-        low[4:8], high[4:8] = common.VISION_LIMITS[:, 0], common.VISION_LIMITS[:, 1]
-        self.observation_space = gym.spaces.Box(low, high, dtype=np.float32)
+        self.observation_space = gym.spaces.Box(-1.0, 1.0, (common.OBS_DIM,), np.float32)
+        self.sensor_modes = None             # fixed {"imu"|"vision"|"ultrasonic": "ok"|"missing"}, else drawn
 
         self.client = p.connect(p.GUI if render_mode == "human" else p.DIRECT)
         p.setAdditionalSearchPath(pybullet_data.getDataPath(), physicsClientId=self.client)
@@ -67,6 +74,8 @@ class PiCrawlerVisionEnv(gym.Env):
             basePosition=[0, 50, 0.08], physicsClientId=self.client)
         self.nominal_mass = {link: p.getDynamicsInfo(self.robot, link, physicsClientId=self.client)[0]
                              for link in [-1] + list(range(p.getNumJoints(self.robot, physicsClientId=self.client)))}
+        # PyBullet places the base by its centre of mass, not by the URDF origin (hip plane)
+        self.com = np.array(p.getDynamicsInfo(self.robot, -1, physicsClientId=self.client)[3])
         self.leak = common.leak(common.DT)
         if seed is not None:
             self.reset(seed=seed)
@@ -89,11 +98,15 @@ class PiCrawlerVisionEnv(gym.Env):
         super().reset(seed=seed)
         rng = self.np_random
         if self.randomize:
-            friction = rng.uniform(0.5, 1.2)
+            friction = rng.uniform(0.3, 0.8)
             for link, mass in self.nominal_mass.items():
-                p.changeDynamics(self.robot, link, mass=mass * rng.uniform(0.9, 1.1), physicsClientId=self.client)
+                p.changeDynamics(self.robot, link, mass=mass * rng.uniform(0.85, 1.15), physicsClientId=self.client)
+            self.force = [rng.uniform(0.25, 0.5)] * len(self.max_force)
+            self.velocity = [rng.uniform(5.0, 7.0)] * len(self.max_velocity)
+            self.servo_delay = int(rng.integers(0, MAX_SERVO_DELAY + 1))
         else:
-            friction = 0.8
+            friction = 0.5
+            self.force, self.velocity, self.servo_delay = list(self.max_force), list(self.max_velocity), 1
         p.changeDynamics(self.plane, -1, lateralFriction=friction, physicsClientId=self.client)
         for foot in self.feet:
             p.changeDynamics(self.robot, foot, lateralFriction=friction, physicsClientId=self.client)
@@ -105,7 +118,9 @@ class PiCrawlerVisionEnv(gym.Env):
         self.filtered = np.zeros(common.ACT_DIM, np.float32)
         yaw = rng.uniform(-math.pi, math.pi)
         stance = common.joint_angles(common.servo_angles(common.foot_targets(0.0, 0.0, 0.0, self.filtered)))
-        p.resetBasePositionAndOrientation(self.robot, [0, 0, 0.058], p.getQuaternionFromEuler([0, 0, yaw]),
+        self.servo_target = stance.copy()
+        self.servo_queue = collections.deque([stance] * (self.servo_delay + 1), maxlen=self.servo_delay + 1)
+        p.resetBasePositionAndOrientation(self.robot, [0, 0, 0.058 + self.com[2]], p.getQuaternionFromEuler([0, 0, yaw]),
                                           physicsClientId=self.client)
         p.resetBaseVelocity(self.robot, [0, 0, 0], [0, 0, 0], physicsClientId=self.client)
         for joint, angle in zip(self.joints.ravel(), stance.ravel()):
@@ -116,13 +131,8 @@ class PiCrawlerVisionEnv(gym.Env):
             self._drive(stance)
             p.stepSimulation(physicsClientId=self.client)
 
-        state = self._state()
-        self.roll_hp, self.pitch_hp = 0.0, 0.0
-        self.last_roll, self.last_pitch = state["roll"], state["pitch"]
-        self.last_yaw = state["yaw"]
-        clean = np.array([0.0, 0.0, 0.0, self._obstacle_distance(state)], np.float32)
-        self.vision_fifo = collections.deque([clean] * (common.VISION_DELAY_STEPS + 1),
-                                             maxlen=common.VISION_DELAY_STEPS + 1)
+        self.sensors = Sensors(self, rng, self.randomize, self.sensor_modes)
+        self.sensors.update(self._state(), 0)
         return self._observe(), {}
 
     def step(self, action):
@@ -130,7 +140,7 @@ class PiCrawlerVisionEnv(gym.Env):
         self.filtered = 0.7 * raw + 0.3 * self.filtered
         vx_used, wz = self.cmd_used
         targets = common.foot_targets(self.phase, vx_used, wz, self.filtered)
-        joints = common.joint_angles(common.servo_angles(targets))
+        joints = self._servo(common.joint_angles(common.servo_angles(targets)))
         for _ in range(SUBSTEPS):
             self._drive(joints)
             p.stepSimulation(physicsClientId=self.client)
@@ -143,7 +153,7 @@ class PiCrawlerVisionEnv(gym.Env):
 
         state = self._state()
         reward, terminated = self._reward(state, raw, vx_used, wz)
-        self._push_vision(state)
+        self.sensors.update(state, self.step_count)
         obs = self._observe()
         truncated = self.step_count >= EPISODE_STEPS
         info = {"v_forward": state["v_forward"], "yaw_rate": state["yaw_rate"],
@@ -157,9 +167,17 @@ class PiCrawlerVisionEnv(gym.Env):
 
     # --- internals ---
 
+    def _servo(self, joints):
+        """What the servos aim at: the command from servo_delay steps ago, deadband applied."""
+        self.servo_queue.append(joints)
+        late = self.servo_queue[0]
+        move = np.abs(late - self.servo_target) > DEADBAND_RAD
+        self.servo_target = np.where(move, late, self.servo_target)
+        return self.servo_target
+
     def _drive(self, joints):
         for joint, angle, force, velocity in zip(self.joints.ravel(), np.ravel(joints),
-                                                 self.max_force, self.max_velocity):
+                                                 self.force, self.velocity):
             p.setJointMotorControl2(self.robot, int(joint), p.POSITION_CONTROL, targetPosition=float(angle),
                                     force=force, maxVelocity=velocity, physicsClientId=self.client)
 
@@ -203,7 +221,7 @@ class PiCrawlerVisionEnv(gym.Env):
         }
 
     def _obstacle_distance(self, state):
-        start = state["pos"] + state["rot"] @ np.array(CAMERA_OFFSET)
+        start = state["pos"] + state["rot"] @ (np.array(ULTRASONIC_OFFSET) - self.com)
         forward = state["rot"][:, 1].copy()
         forward[2] = 0.0
         forward /= max(1e-6, np.linalg.norm(forward))
@@ -211,29 +229,17 @@ class PiCrawlerVisionEnv(gym.Env):
         hit = p.rayTest(start.tolist(), end.tolist(), physicsClientId=self.client)[0]
         return float(hit[2]) if hit[0] == self.obstacle else 1.0
 
-    def _push_vision(self, state):
-        """What the camera would report now; it reaches the policy 2 steps later."""
-        self.roll_hp = self.leak * self.roll_hp + (state["roll"] - self.last_roll)
-        self.pitch_hp = self.leak * self.pitch_hp + (state["pitch"] - self.last_pitch)
-        self.last_roll, self.last_pitch = state["roll"], state["pitch"]
-        # like the camera: heading change between two frames, not the instantaneous rate
-        flow_yaw = ((state["yaw"] - self.last_yaw + math.pi) % (2 * math.pi) - math.pi) / common.DT
-        self.last_yaw = state["yaw"]
-        clean = np.array([self.roll_hp, self.pitch_hp, flow_yaw, self._obstacle_distance(state)], np.float32)
-        noisy = clean + self.np_random.normal(0.0, common.VISION_NOISE_STD).astype(np.float32)
-        noisy[3] = min(1.0, max(0.0, noisy[3]))
-        self.vision_fifo.append(noisy)
-
     def _observe(self):
-        vision = self.vision_fifo[0]                     # oldest entry = 2 steps late
+        imu, vision, obstacle = self.sensors.read()
         vx, wz = self.cmd
-        self.cmd_used = (common.effective_vx(vx, float(vision[3])), wz)
-        return common.build_observation(self.phase, self.cmd_used[0], self.cmd_used[1], vision,
+        self.cmd_used = (common.effective_vx(vx, obstacle), wz)
+        return common.build_observation(self.phase, self.cmd_used[0], self.cmd_used[1], imu, vision, obstacle,
                                         self.last_action, self.prev_action)
 
     def _reward(self, state, action, vx_used, wz):
         vx_err = (state["v_forward"] - vx_used * common.MAX_VX) / 0.03
-        wz_err = (state["yaw_rate"] - wz * common.MAX_WZ) / 0.25
+        # tight: a 0.06 rad/s drift (35 deg in 10 s) must cost, not only a wrong turn
+        wz_err = (state["yaw_rate"] - wz * common.MAX_WZ) / 0.1
         reward = (1.0 * math.exp(-vx_err ** 2)
                   + 0.5 * math.exp(-wz_err ** 2)
                   - 2.0 * (state["roll"] ** 2 + state["pitch"] ** 2)
@@ -247,3 +253,81 @@ class PiCrawlerVisionEnv(gym.Env):
         if fallen or torso_down:
             return reward - 5.0, True
         return reward, False
+
+
+class Sensors:
+    """IMU, camera and ultrasonic as the robot loop sees them, faults included.
+
+    Per episode each sensor gets a mode: "ok", "missing" (not fitted or
+    dead, None all along) or "dropout" (None for a window of 1-8 s).
+    read() returns (imu, vision, obstacle_dist), None for a sensor that is
+    out, which is what the robot loop passes for a stale or offline topic.
+    """
+
+    MODES = ("ok", "missing", "dropout")
+    MODE_P = (0.6, 0.15, 0.25)
+
+    def __init__(self, env, rng, randomize, modes=None):
+        self.env, self.rng, self.randomize = env, rng, randomize
+        self.mode, self.window = {}, {}
+        for name in ("imu", "vision", "ultrasonic"):
+            mode = (modes or {}).get(name) or (rng.choice(self.MODES, p=self.MODE_P) if randomize else "ok")
+            self.mode[name] = str(mode)
+            start = int(rng.integers(0, EPISODE_STEPS))
+            self.window[name] = (start, start + int(rng.integers(50, 400)))
+        noisy = 1.0 if randomize else 0.0
+        # IMU: mounting bias, noise, update every 1-3 control steps (the service runs at 20 Hz)
+        self.imu_bias = np.concatenate([rng.normal(0.0, math.radians(2.0), 2), rng.normal(0.0, 0.03, 3)]) * noisy
+        self.imu_noise = np.array([0.005, 0.005, 0.02, 0.02, 0.02]) * noisy
+        self.imu_every = int(rng.integers(1, 4)) if randomize else 1
+        # ultrasonic: ~17 Hz, misses (reads free) and spurious echoes
+        self.us_every = 3
+        self.us_miss = rng.uniform(0.0, 0.1) * noisy
+        self.us_spurious = rng.uniform(0.0, 0.03) * noisy
+        self.vision_noise = common.VISION_NOISE_STD * noisy
+        state = env._state()
+        self.roll_hp = self.pitch_hp = 0.0
+        self.last_roll, self.last_pitch, self.last_yaw = state["roll"], state["pitch"], state["yaw"]
+        self.imu = None
+        self.obstacle = 1.0
+        self.vision_fifo = collections.deque([np.zeros(3, np.float32)] * (common.VISION_DELAY_STEPS + 1),
+                                             maxlen=common.VISION_DELAY_STEPS + 1)
+        self.step = 0
+
+    def up(self, name):
+        if self.mode[name] == "missing":
+            return False
+        if self.mode[name] == "dropout":
+            start, end = self.window[name]
+            return not start <= self.step < end
+        return True
+
+    def update(self, state, step):
+        self.step = step
+        rng = self.rng
+        if step % self.imu_every == 0 or self.imu is None:
+            gyro = state["rot"].T @ np.array(p.getBaseVelocity(self.env.robot, physicsClientId=self.env.client)[1])
+            clean = np.array([state["roll"], state["pitch"], gyro[0], gyro[1], gyro[2]])
+            self.imu = (clean + self.imu_bias + rng.normal(0.0, 1.0, 5) * self.imu_noise).astype(np.float32)
+        # camera: roll/pitch high-passed, heading change between two frames
+        self.roll_hp = self.env.leak * self.roll_hp + (state["roll"] - self.last_roll)
+        self.pitch_hp = self.env.leak * self.pitch_hp + (state["pitch"] - self.last_pitch)
+        self.last_roll, self.last_pitch = state["roll"], state["pitch"]
+        flow_yaw = ((state["yaw"] - self.last_yaw + math.pi) % (2 * math.pi) - math.pi) / common.DT
+        self.last_yaw = state["yaw"]
+        clean = np.array([self.roll_hp, self.pitch_hp, flow_yaw], np.float32)
+        self.vision_fifo.append(clean + rng.normal(0.0, 1.0, 3).astype(np.float32) * self.vision_noise)
+        if step % self.us_every == 0:
+            dist = self.env._obstacle_distance(state)
+            if rng.random() < self.us_miss:
+                dist = 1.0
+            elif rng.random() < self.us_spurious:
+                dist = rng.uniform(0.05, 1.0)
+            elif self.randomize:
+                dist += rng.normal(0.0, 0.01)
+            self.obstacle = float(min(1.0, max(0.0, dist)))
+
+    def read(self):
+        return (self.imu if self.up("imu") else None,
+                self.vision_fifo[0] if self.up("vision") else None,
+                self.obstacle if self.up("ultrasonic") else None)

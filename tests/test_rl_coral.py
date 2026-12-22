@@ -33,14 +33,25 @@ class ContractTest(unittest.TestCase):
     def test_observation_layout(self):
         last = np.linspace(-1, 1, 12)
         prev = -last
-        obs = common.build_observation(math.pi / 2, 0.5, -0.25, [0.1, -0.2, 3.0, 0.4], last, prev)
-        self.assertEqual(obs.shape, (32,))
+        obs = common.build_observation(math.pi / 2, 0.5, -0.25, [0.1, -0.2, 0.4, 0.0, 8.0], [0.1, -0.2, 3.0], 0.4,
+                                       last, prev)
+        self.assertEqual(obs.shape, (40,))
         self.assertEqual(obs.dtype, np.float32)
         np.testing.assert_allclose(obs[0:4], [1.0, 0.0, 0.5, -0.25], atol=1e-6)
-        np.testing.assert_allclose(obs[4:8], [0.1, -0.2, 1.0, 0.4], atol=1e-6)    # flow clipped to 1
-        np.testing.assert_allclose(obs[8:20], last, atol=1e-6)
-        np.testing.assert_allclose(obs[20:32], prev, atol=1e-6)
+        np.testing.assert_allclose(obs[4:10], [0.2, -0.4, 0.1, 0.0, 1.0, 1.0], atol=1e-6)  # gyro z clipped
+        np.testing.assert_allclose(obs[10:14], [0.1, -0.2, 1.0, 1.0], atol=1e-6)           # flow clipped to 1
+        np.testing.assert_allclose(obs[14:16], [0.4, 1.0], atol=1e-6)
+        np.testing.assert_allclose(obs[16:28], last, atol=1e-6)
+        np.testing.assert_allclose(obs[28:40], prev, atol=1e-6)
         self.assertTrue(np.all(np.abs(obs) <= 1.0))
+
+    def test_missing_sensors_are_zero_with_their_flag_off(self):
+        obs = common.build_observation(0.0, 0.5, 0.0, None, None, None, np.zeros(12), np.zeros(12))
+        np.testing.assert_allclose(obs[4:16], np.zeros(12))
+
+    def test_no_ultrasonic_caps_forward_speed(self):
+        self.assertEqual(common.effective_vx(1.0, None), common.BLIND_VX)
+        self.assertEqual(common.effective_vx(-0.5, None), -0.5)
 
     def test_zero_action_standing_is_the_base_stance(self):
         self.assertEqual(common.foot_targets(0.0, 0.0, 0.0, np.zeros(12)), [[60.0, 60.0, -50.0]] * 4)

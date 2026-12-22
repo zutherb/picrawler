@@ -1,7 +1,7 @@
 """Data contract shared by the simulator, the exporter and the robot loop.
 
 Everything that must be identical in simulation and on the robot lives
-here: the 32-dim observation layout, the CPG trot, the conversion from
+here: the 40-dim observation layout, the CPG trot, the conversion from
 policy output to SunFounder leg coordinates and the int8 (de)quantization.
 
 Frames:
@@ -21,7 +21,7 @@ from picrawler import kinematics
 
 DT = 0.02                   # control period, 50 Hz
 GAIT_HZ = 2.0
-OBS_DIM = 32
+OBS_DIM = 40
 ACT_DIM = 12
 OFFSET_MM = 15.0            # policy output 1.0 -> 15 mm
 
@@ -40,15 +40,22 @@ LIFT_MM = 18.0              # swing height when walking
 MAX_VX = STRIDE_MM / 1000.0 * 2 * GAIT_HZ                 # 0.08 m/s
 MAX_WZ = 0.6                                               # rad/s, roughly TURN_MM at the feet
 
-# Vision features: [vis_roll, vis_pitch, flow_yaw, obstacle_dist]
+# Sensors. Each one can be missing: the robot loop passes None for a sensor
+# that is not fitted, offline or stale, and the observation then holds zeros
+# plus a 0 in that sensor's ok flag. The policy is trained with dropouts.
+# IMU (BNO085 game rotation vector): roll, pitch (rad; right side down and
+# nose up positive) and gyro (rad/s, body axes x right, y forward, z up).
+IMU_ANGLE_SCALE = 0.5       # rad -> observation 1.0
+IMU_GYRO_SCALE = 4.0        # rad/s -> observation 1.0
+# Camera: [vis_roll, vis_pitch, flow_yaw], roll/pitch high-passed, yaw rad/s.
+VISION_TAU_S = 0.5          # roll/pitch are high-passed with this time constant
+VISION_DELAY_STEPS = 2      # camera latency, 40 ms at 50 Hz
+VISION_NOISE_STD = np.array([0.02, 0.02, 0.05], np.float32)
+# Ultrasonic: free distance ahead / OBSTACLE_RANGE_M.
 OBSTACLE_RANGE_M = 1.0      # obstacle_dist 1.0 = free for at least this far
 STOP_DIST = 0.15            # no forward command closer than 15 cm (like the body interlock)
 SLOW_DIST = 0.40            # full forward command from here on
-VISION_TAU_S = 0.5          # roll/pitch are high-passed with this time constant
-# All inputs stay within [-1, 1]: one int8 scale per tensor covers the whole vector.
-VISION_LIMITS = np.array([[-1.0, 1.0], [-1.0, 1.0], [-1.0, 1.0], [0.0, 1.0]], np.float32)
-VISION_DELAY_STEPS = 2      # camera latency, 40 ms at 50 Hz
-VISION_NOISE_STD = np.array([0.02, 0.02, 0.05, 0.03], np.float32)
+BLIND_VX = 0.3              # forward command cap while the ultrasonic is missing
 
 
 def leak(dt, tau=VISION_TAU_S):
@@ -65,9 +72,12 @@ def effective_vx(vx_cmd, obstacle_dist):
 
     Applied the same way in simulation and on the robot, before the
     command enters the observation and the CPG. Backing up stays allowed.
+    obstacle_dist None (no ultrasonic) caps forward motion at BLIND_VX.
     """
     if vx_cmd <= 0.0:
         return float(vx_cmd)
+    if obstacle_dist is None:
+        return float(min(vx_cmd, BLIND_VX))
     free = (obstacle_dist - STOP_DIST) / (SLOW_DIST - STOP_DIST)
     return float(vx_cmd * min(1.0, max(0.0, free)))
 
@@ -122,17 +132,31 @@ def stance_mask(phase, vx_cmd, wz_cmd):
     return cpg_body(phase, vx_cmd, wz_cmd)[:, 2] < 1.0
 
 
-def build_observation(phase, vx_cmd, wz_cmd, vision, last_action, prev_action):
-    """The 32-dim float32 policy input (see docs in rl_coral/README.md)."""
-    obs = np.empty(OBS_DIM, np.float32)
+def build_observation(phase, vx_cmd, wz_cmd, imu, vision, obstacle_dist, last_action, prev_action):
+    """The 40-dim float32 policy input (layout in rl_coral/README.md).
+
+    imu: (roll, pitch, gx, gy, gz) or None; vision: (vis_roll, vis_pitch,
+    flow_yaw) or None; obstacle_dist: free distance / OBSTACLE_RANGE_M or None.
+    """
+    obs = np.zeros(OBS_DIM, np.float32)
     obs[0] = math.sin(phase)
     obs[1] = math.cos(phase)
-    obs[2] = np.clip(vx_cmd, -1.0, 1.0)
-    obs[3] = np.clip(wz_cmd, -1.0, 1.0)
-    obs[4:8] = np.clip(np.asarray(vision, np.float32), VISION_LIMITS[:, 0], VISION_LIMITS[:, 1])
-    obs[8:20] = np.clip(last_action, -1.0, 1.0)
-    obs[20:32] = np.clip(prev_action, -1.0, 1.0)
-    return obs
+    obs[2] = vx_cmd
+    obs[3] = wz_cmd
+    if imu is not None:
+        imu = np.asarray(imu, np.float32)
+        obs[4:6] = imu[0:2] / IMU_ANGLE_SCALE
+        obs[6:9] = imu[2:5] / IMU_GYRO_SCALE
+        obs[9] = 1.0
+    if vision is not None:
+        obs[10:13] = vision
+        obs[13] = 1.0
+    if obstacle_dist is not None:
+        obs[14] = obstacle_dist
+        obs[15] = 1.0
+    obs[16:28] = last_action
+    obs[28:40] = prev_action
+    return np.clip(obs, -1.0, 1.0)
 
 
 def servo_angles(leg_coords):

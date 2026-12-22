@@ -10,14 +10,15 @@ the robot.
 camera 30 fps ──> vision_proprioception_tpu0.py ──┐ [roll, pitch, yaw rate, obstacle], [vx, wz]
                   flow 64x48 + SSD on pci:0        │
                                                    v
-run_picrawler_dual_tpu.py, 50 Hz: observation (32) ─> int8 policy on pci:1 ─> 12 offsets
+run_picrawler_dual_tpu.py, 50 Hz: observation (40) ─> int8 policy on pci:1 ─> 12 offsets
                                   CPG trot + offsets ─> SunFounder IK ─> Picrawler.do_step()
 ```
 
 | File | Runs on | What it does |
 |---|---|---|
 | `common.py` | everywhere | Data contract: observation layout, CPG, body→leg frames, quantization |
-| `picrawler.urdf` | desktop | Geometry from `picrawler/kinematics.py` (C 33, A 48, B 78 mm), torso 0.55 kg |
+| `make_urdf.py` | desktop | Writes `picrawler.urdf`: legs from `picrawler/kinematics.py` (C 33, A 48, B 78 mm), torso parts as boxes with estimated masses (~670 g), SF006 servo limits |
+| `record_videos.py` | desktop | Side-by-side MP4s of policy and plain CPG per scenario, sensor failures included, plus metrics.json |
 | `sim_env.py` | desktop | `PiCrawlerVisionEnv`: 50 Hz, 4 substeps, domain randomization, vision delay |
 | `train_and_export_int8.py` | desktop | PPO → Keras → int8 TFLite → `edgetpu_compiler` |
 | `vision_proprioception_tpu0.py` | Pi | `VisionStateTracker`: optical flow, floor edge, SSD on TPU 0, target following |
@@ -27,16 +28,25 @@ run_picrawler_dual_tpu.py, 50 Hz: observation (32) ─> int8 policy on pci:1 ─
 
 ## Data contract
 
-Observation `(1, 32)` float32. It is quantized to int8 with one scale, so
-every value stays in [-1, 1].
+Observation `(1, 40)` float32. It is quantized to int8 with one scale, so
+every value stays in [-1, 1]. Every sensor may be missing (not fitted,
+offline, stale): its values are then 0 and its ok flag is 0. The policy is
+trained with each sensor fine, missing or dropping out for 1-8 s, so one
+model covers every subset, no sensors at all included.
 
 | Index | Content |
 |---|---|
 | 0:2 | `sin(phase)`, `cos(phase)`, 2 Hz |
 | 2:4 | `vx_cmd`, `wz_cmd` in [-1, 1] (1 = 0.08 m/s, 0.6 rad/s), after the obstacle slow-down |
-| 4:8 | `vis_roll`, `vis_pitch` (rad, high-passed, τ 0.5 s), `flow_yaw` (rad/s, clipped ±1), `obstacle_dist` (free distance / 1 m) |
-| 8:20 | last action a(t-1) |
-| 20:32 | action a(t-2) |
+| 4:6 | IMU roll, pitch / 0.5 rad (right side down, nose up positive) |
+| 6:9 | IMU gyro x, y, z / 4 rad/s (body axes: x right, y forward, z up) |
+| 9 | IMU ok |
+| 10:13 | camera `vis_roll`, `vis_pitch` (rad, high-passed, τ 0.5 s), `flow_yaw` (rad/s) |
+| 13 | camera ok |
+| 14 | ultrasonic free distance / 1 m |
+| 15 | ultrasonic ok; without it forward commands are capped at 0.3 |
+| 16:28 | last action a(t-1) |
+| 28:40 | action a(t-2) |
 
 Action `(1, 12)` in [-1, 1]. It holds (dx, dy, dz) per leg in the body frame
 (x right, y forward, z up), scaled by 15 mm. The offsets are added to the stance

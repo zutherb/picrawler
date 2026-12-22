@@ -24,21 +24,26 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 640, 400
 FPS = 25                     # every second control step (50 Hz)
 
-# name, vx, wz in [-1, 1], seconds, obstacle ahead (m) or None
+ALL_OK = {"imu": "ok", "vision": "ok", "ultrasonic": "ok"}
+NO_SENSORS = {"imu": "missing", "vision": "missing", "ultrasonic": "missing"}
+# name, vx, wz in [-1, 1], seconds, obstacle ahead (m) or None, sensor modes
 SCENARIOS = [
-    ("forward", 1.0, 0.0, 10.0, None),
-    ("turn_left", 0.0, 1.0, 8.0, None),
-    ("curve", 0.6, 0.5, 10.0, None),
-    ("backward", -0.5, 0.0, 8.0, None),
-    ("obstacle", 1.0, 0.0, 10.0, 0.5),
+    ("forward", 1.0, 0.0, 10.0, None, ALL_OK),
+    ("turn_left", 0.0, 1.0, 8.0, None, ALL_OK),
+    ("curve", 0.6, 0.5, 10.0, None, ALL_OK),
+    ("backward", -0.5, 0.0, 8.0, None, ALL_OK),
+    ("obstacle", 1.0, 0.0, 10.0, 0.5, ALL_OK),
+    ("no_sensors", 1.0, 0.0, 10.0, None, NO_SENSORS),
+    ("imu_only", 0.6, 0.5, 10.0, None, {"imu": "ok", "vision": "missing", "ultrasonic": "missing"}),
 ]
 
 
-def make_env(seed, obstacle):
+def make_env(seed, obstacle, sensors=None):
     env = sim_env.PiCrawlerVisionEnv(randomize=False, obstacles=False, seed=None)
+    env.sensor_modes = sensors
     env.reset(seed=seed)
     # face along +y (body forward), so both robots and their cameras line up
-    pos = [0, 0, 0.058]
+    pos = [0, 0, 0.058 + env.com[2]]
     p.resetBasePositionAndOrientation(env.robot, pos, p.getQuaternionFromEuler([0, 0, 0]), physicsClientId=env.client)
     if obstacle is not None:
         p.resetBasePositionAndOrientation(env.obstacle, [0, obstacle, 0.08], [0, 0, 0, 1], physicsClientId=env.client)
@@ -62,8 +67,8 @@ def label(frame, lines):
     return np.asarray(im)
 
 
-def run(model, name, vx, wz, seconds, obstacle, out_dir, seed=3):
-    envs = {"policy": make_env(seed, obstacle), "cpg only": make_env(seed, obstacle)}
+def run(model, name, vx, wz, seconds, obstacle, sensors, out_dir, seed=3):
+    envs = {"policy": make_env(seed, obstacle, sensors), "cpg only": make_env(seed, obstacle, sensors)}
     for env in envs.values():
         env.cmd = (vx, wz)
         env._sample_command = lambda: None           # keep the scenario's command
@@ -84,7 +89,7 @@ def run(model, name, vx, wz, seconds, obstacle, out_dir, seed=3):
                 action = np.zeros(common.ACT_DIM, np.float32)
             if not stats[key]["fell"]:
                 obs[key], _, terminated, _, _ = env.step(action)
-                stats[key]["fell"] = bool(terminated) and env._state()["pos"][2] < 0.03
+                stats[key]["fell"] = bool(terminated)
             state = env._state()
             stats[key]["tilt"] = max(stats[key]["tilt"], abs(state["roll"]), abs(state["pitch"]))
             # summed, not end minus start: a turn past 180 degrees must not wrap
@@ -94,7 +99,8 @@ def run(model, name, vx, wz, seconds, obstacle, out_dir, seed=3):
             if step % 2 == 0:
                 moved = np.linalg.norm(state["pos"][:2] - start[key]["pos"][:2])
                 halves.append(label(chase_frame(env, state), [
-                    "%s   %s   vx %.1f  wz %.1f" % (key, name, vx, wz),
+                    "%s   %s   vx %.1f  wz %.1f   sensors: %s" % (key, name, vx, wz, " ".join(
+                        k for k, v in sensors.items() if v == "ok") or "none"),
                     "t %4.1f s   walked %5.1f cm   turned %+5.0f deg" % ((step + 1) * common.DT, moved * 100, turned),
                     "tilt max %4.1f deg%s" % (math.degrees(stats[key]["tilt"]), "   FELL" if stats[key]["fell"] else "")]))
         if halves:
@@ -103,7 +109,8 @@ def run(model, name, vx, wz, seconds, obstacle, out_dir, seed=3):
             ffmpeg.stdin.write(frame.tobytes())
     ffmpeg.stdin.close()
     ffmpeg.wait()
-    result = {"video": os.path.basename(path), "command": [vx, wz], "seconds": seconds, "obstacle_m": obstacle}
+    result = {"video": os.path.basename(path), "command": [vx, wz], "seconds": seconds, "obstacle_m": obstacle,
+              "sensors": sensors}
     for key, env in envs.items():
         state = env._state()
         moved = float(np.linalg.norm(state["pos"][:2] - start[key]["pos"][:2]))
@@ -129,6 +136,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     from stable_baselines3 import PPO
     model = PPO.load(args.policy, device="cpu")
+    if model.observation_space.shape != (common.OBS_DIM,):
+        parser.error("%s expects %s inputs, the contract has %d: train a new one"
+                     % (args.policy, model.observation_space.shape, common.OBS_DIM))
     os.makedirs(args.out, exist_ok=True)
     results = {s[0]: run(model, *s, args.out) for s in SCENARIOS if not args.only or s[0] in args.only}
     with open(os.path.join(args.out, "metrics.json"), "w") as f:

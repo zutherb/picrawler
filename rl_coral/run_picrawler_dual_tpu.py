@@ -154,9 +154,11 @@ class ControlLoop:
                 tilted_since = None
 
             phase = common.phase_at(step)
+            # no IMU in this loop yet; the camera's obstacle estimate stands in for the ultrasonic
             vx = common.effective_vx(cmd[0], float(vision[3]))
             wz = cmd[1]
-            obs = common.build_observation(phase, vx, wz, vision, last_action, prev_action)
+            obs = common.build_observation(phase, vx, wz, None, vision[:3], float(vision[3]),
+                                           last_action, prev_action)
             t0 = time.perf_counter()
             action = self.policy(obs)
             t1 = time.perf_counter()
