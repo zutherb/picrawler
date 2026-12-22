@@ -389,8 +389,25 @@ class Vision:
         self.blur.update_heads([box] if box else [], now)
         if now - self._pose_at >= self.pose_every_s:
             self._pose_at = now
-            self.bus.publish(POSE_TOPIC, {"frame_ts": frame_ts, "score": score,
-                                          "keypoints": keypoints if score else []})
+            payload = {"frame_ts": frame_ts, "score": score, "keypoints": keypoints if score else [],
+                       "aspect": round(self.aspect, 4)}
+            where = self.stands_at(rgb, keypoints) if score else None
+            if where:
+                payload["person"] = where
+            self.bus.publish(POSE_TOPIC, payload)
+
+    def stands_at(self, rgb, keypoints):
+        """{bearing_deg, floor_cm} where the person's feet are (seen ankles), for pointing gestures; or None."""
+        if rgb is None:
+            return None
+        feet = [p for p in keypoints[15:17] if p[2] >= 0.3 and p[1] < 0.98]
+        if not feet:
+            return None
+        h, w = rgb.shape[:2]
+        x = sum(p[0] for p in feet) / len(feet)
+        y = max(p[1] for p in feet)
+        hit = self.geometry(rgb).ground(x * w, y * h)
+        return {"bearing_deg": round(hit[1], 1), "floor_cm": round(hit[0], 1)} if hit else None
 
     def detect_objects(self, detector, rgb):
         """One run of the object detector, published. Returns the boxes of the people."""

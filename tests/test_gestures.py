@@ -350,7 +350,7 @@ class PoseTest(unittest.TestCase):
 
     def test_without_a_model_the_mode_stays(self):
         from services.vision.pose import make_pose
-        for factory, text in ((None, "no pose model configured"), (lambda: make_pose("x.hef", 1.0), "Hailo")):
+        for factory, text in ((None, "no pose model configured"), (lambda: make_pose("x.hef", 1.0), "hailo")):
             vision = self.vision(factory, mode="detect")
             self.assertTrue(vision.set_mode("detect"))
             self.assertFalse(vision.set_mode("pose"))

@@ -49,7 +49,8 @@ class HefModel:
 
     def run(self, frame):
         bindings = self._configured.create_bindings()
-        bindings.input().set_buffer(np.ascontiguousarray(frame))
+        # HailoRT 5.3 refuses read-only arrays; a decoded frame often is one
+        bindings.input().set_buffer(np.require(frame, np.uint8, ("C", "W")))
         for name, shape in self._outputs.items():
             bindings.output(name).set_buffer(np.empty(shape, dtype=np.float32))
         self._configured.run([bindings], TIMEOUT_MS)
@@ -133,14 +134,18 @@ class _Detector:
 
 
 class HailoDetector(_Detector):
-    """YOLOv8 with HailoRT's built-in postprocessing."""
+    """YOLOv8 or SSD with HailoRT's built-in postprocessing."""
 
     def __init__(self, model_path, labels_path=None, threshold=0.4, max_objects=10, model=None):
         super().__init__(model_path, threshold, max_objects, model)
-        self.labels = coco80(load_labels(labels_path)) if labels_path else []
+        labels = load_labels(labels_path) if labels_path else {}
+        self.labels = coco80(labels)
+        # SSD from the TF zoo counts COCO's 90 ids, gaps included, like the Coral's label file
+        self.labels90 = [labels.get(i, str(i)) for i in range(max(labels, default=-1) + 1)]
 
     def objects(self, outputs):
-        return nms_objects(outputs[0], self.labels, self.threshold)
+        classes = outputs[0]
+        return nms_objects(classes, self.labels90 if len(classes) > 80 else self.labels, self.threshold)
 
 
 class HailoFaceDetector(_Detector):
@@ -173,3 +178,47 @@ class HailoDepth:
         raw = next(iter(self.model.run(resize(rgb, height, width)).values())).reshape(height, width)
         inverse = 10.0 / (1.0 + np.exp(-raw)) + 0.009
         return resize(inverse, self.size, self.size), (time.perf_counter() - started) * 1000
+
+
+def heatmap_keypoints(heat):
+    """[h, w, 17] heatmaps (MSPN, ViTPose) -> 17 rows (y, x, score) normalized
+    to the model input: the peak, moved a quarter cell towards the higher
+    neighbour as mmpose does; the score is the peak's height."""
+    h, w, joints = heat.shape
+    flat = heat.reshape(-1, joints)
+    peaks = flat.argmax(axis=0)
+    rows = []
+    for k, index in enumerate(peaks):
+        y, x = divmod(int(index), w)
+        fx, fy = float(x), float(y)
+        if 0 < x < w - 1:
+            fx += 0.25 * np.sign(heat[y, x + 1, k] - heat[y, x - 1, k])
+        if 0 < y < h - 1:
+            fy += 0.25 * np.sign(heat[y + 1, x, k] - heat[y - 1, x, k])
+        rows.append((fy / h, fx / w, float(flat[index, k])))
+    return rows
+
+
+class HailoPose:
+    """Top-down pose (MSPN or ViTPose, 192x256 in, 48x64x17 heatmaps out)
+    behind TpuPose's interface: the person is cut out (pose.Crop) in the
+    input's 3:4 shape."""
+
+    backend = "hailo"
+    tpu = True
+
+    def __init__(self, model_path, aspect, model=None):
+        from .privacy import Letterbox
+        self.model = model or HefModel(model_path)
+        height, width = self.model.input_shape[:2]
+        self._aspect, self._size = aspect, (width, height)
+        self._letterbox = Letterbox(aspect, self._size)
+
+    def estimate(self, rgb, box=None):
+        """(keypoints, ms) of the person in `box`, without one of the clearest person in the lores frame."""
+        from .pose import Crop, to_keypoints
+        started = time.perf_counter()
+        view = Crop(box, self._aspect, self._size) if box else self._letterbox
+        heat = next(iter(self.model.run(view(rgb)).values()))
+        rows = heatmap_keypoints(np.asarray(heat).reshape(heat.shape[-3:]))
+        return to_keypoints(rows, view), (time.perf_counter() - started) * 1000

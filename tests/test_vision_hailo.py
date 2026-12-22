@@ -37,6 +37,18 @@ class HailoTest(unittest.TestCase):
         self.assertEqual(objects, [{"label": "stop sign", "score": 0.9, "box": [0.0, 0.0, 0.5, 1.0]},
                                    {"label": "person", "score": 0.7, "box": [0.2, 0.1, 0.6, 0.5]}])
 
+    def test_ssd_counts_coco_ids_with_gaps(self):
+        from services.vision.hailo import HailoDetector
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "labels.txt")
+            with open(path, "w") as f:
+                f.write("person\nbicycle\nn/a\nstop sign\n")
+            classes = [np.zeros((0, 5)) for _ in range(90)]
+            classes[3] = np.array([[0.1, 0.2, 0.5, 0.6, 0.8]])
+            detector = HailoDetector("x.hef", path, 0.4, model=Net((300, 300, 3), classes))
+            objects, _ = detector.detect(np.zeros((300, 300, 3), np.uint8))
+        self.assertEqual([o["label"] for o in objects], ["stop sign"])
+
     def test_scrfd_decodes_and_merges_neighbours(self):
         from services.vision.hailo import HailoFaceDetector
         outputs = []
@@ -63,6 +75,69 @@ class HailoTest(unittest.TestCase):
         pred, _ = depth.predict(np.zeros((256, 256, 3), np.uint8))
         self.assertEqual((depth.size, pred.shape), (256, (256, 256)))
         self.assertGreater(pred[0, 255], pred[0, 0])
+
+    def test_run_hands_hailort_a_writeable_frame(self):
+        from services.vision.hailo import HefModel
+
+        class Stream:
+            def set_buffer(self, buf):
+                if not buf.flags.writeable or not buf.flags.c_contiguous:
+                    raise ValueError("array is not writeable")
+                self.buf = buf
+
+            def get_buffer(self):
+                return self.buf
+
+        class Bindings:
+            def __init__(self):
+                self.streams = {}
+
+            def input(self):
+                return self.streams.setdefault("in", Stream())
+
+            def output(self, name):
+                return self.streams.setdefault(name, Stream())
+
+        class Configured:
+            def create_bindings(self):
+                return Bindings()
+
+            def run(self, bindings, timeout):
+                pass
+
+        model = HefModel.__new__(HefModel)
+        model._configured, model._outputs = Configured(), {"out": (2,)}
+        frame = np.zeros((4, 4, 3), np.uint8)
+        frame.flags.writeable = False
+        self.assertEqual({"out": (2,)}, {k: v.shape for k, v in model.run(frame).items()})
+
+    def test_heatmap_peaks_become_keypoints(self):
+        from services.vision.hailo import heatmap_keypoints
+        heat = np.zeros((64, 48, 17), np.float32)
+        heat[16, 12, 0] = 0.9                 # nose: a quarter of the way in both directions
+        heat[16, 13, 0] = 0.5                 # its right neighbour is higher: a quarter cell to the right
+        heat[48, 36, 9] = 0.2                 # left wrist, a weak guess
+        rows = heatmap_keypoints(heat)
+        self.assertEqual(len(rows), 17)
+        y, x, score = rows[0]
+        self.assertAlmostEqual(y, 16 / 64)
+        self.assertAlmostEqual(x, 12.25 / 48)
+        self.assertAlmostEqual(score, 0.9, places=5)
+        self.assertAlmostEqual(rows[9][0], 48 / 64)
+        self.assertAlmostEqual(rows[9][2], 0.2, places=5)
+
+    def test_pose_cuts_the_person_out_in_three_to_four(self):
+        from services.vision.hailo import HailoPose
+        heat = np.zeros((64, 48, 17), np.float32)
+        heat[32, 24, :] = 1.0                 # every point in the middle of the cut-out
+        net = Net((256, 192, 3), heat)
+        pose = HailoPose("x.hef", 16 / 9, model=net)
+        points, _ = pose.estimate(np.zeros((300, 300, 3), np.uint8), box=[0.4, 0.2, 0.6, 0.8])
+        self.assertEqual(net.frame.shape, (256, 192, 3))
+        self.assertEqual(len(points), 17)
+        self.assertAlmostEqual(points[0][0], 0.5, places=2)       # middle of the box
+        self.assertAlmostEqual(points[0][1], 0.5, places=2)
+        self.assertEqual(points[0][2], 1.0)
 
     def test_without_hailo_the_detector_is_unavailable(self):
         from services.vision.inference import DetectorUnavailable, make_detector

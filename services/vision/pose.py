@@ -1,4 +1,5 @@
-"""Body keypoints of one person: MoveNet (Thunder) on the Edge TPU.
+"""Body keypoints of one person: MoveNet (Thunder) on the Edge TPU, or a
+top-down heatmap model (MSPN, ViTPose) on the Hailo-10H (hailo.HailoPose).
 
 Output: 17 points [x, y, score] in COCO order, normalized to the camera
 frame, x to the right and y down. Only facts leave this service
@@ -26,22 +27,28 @@ SAME_PERSON = 0.2        # overlap (IoU) with the box followed so far
 
 
 class Crop:
-    """A square (in true pixels) around a normalized box, as model input, and the way back.
-    Same interface as Letterbox; what lies outside the frame is black."""
+    """A cut-out with the model input's shape (in true pixels, a square for
+    MoveNet, 3:4 for the Hailo's 192x256 models) around a normalized box, as
+    model input, and the way back. Same interface as Letterbox; what lies
+    outside the frame is black."""
 
     def __init__(self, box, aspect, size, margin=CROP_MARGIN):
         x0, y0, x1, y1 = box
+        tw, th = size
         self.aspect, self.size = aspect, size
-        self.side = max(0.05, margin * max((x1 - x0) * aspect, y1 - y0))     # in picture heights
-        self.left = (x0 + x1) / 2 * aspect - self.side / 2
-        self.top = (y0 + y1) / 2 - self.side / 2
+        # in picture heights; side_w / side_h = tw / th
+        self.side_h = max(0.05, margin * max((x1 - x0) * aspect * th / tw, y1 - y0))
+        self.side_w = self.side_h * tw / th
+        self.side = self.side_h
+        self.left = (x0 + x1) / 2 * aspect - self.side_w / 2
+        self.top = (y0 + y1) / 2 - self.side_h / 2
 
     def __call__(self, rgb):
         import numpy as np
         tw, th = self.size
         h, w = rgb.shape[:2]
-        xs = np.floor((self.left + (np.arange(tw) + 0.5) * self.side / tw) / self.aspect * w).astype(int)
-        ys = np.floor((self.top + (np.arange(th) + 0.5) * self.side / th) * h).astype(int)
+        xs = np.floor((self.left + (np.arange(tw) + 0.5) * self.side_w / tw) / self.aspect * w).astype(int)
+        ys = np.floor((self.top + (np.arange(th) + 0.5) * self.side_h / th) * h).astype(int)
         out = rgb[ys.clip(0, h - 1)][:, xs.clip(0, w - 1)]
         out[(ys < 0) | (ys >= h)] = 0
         out[:, (xs < 0) | (xs >= w)] = 0
@@ -51,10 +58,10 @@ class Crop:
         x0, y0, x1, y1 = box
 
         def fx(v):
-            return min(1.0, max(0.0, (self.left + v * self.side) / self.aspect))
+            return min(1.0, max(0.0, (self.left + v * self.side_w) / self.aspect))
 
         def fy(v):
-            return min(1.0, max(0.0, self.top + v * self.side))
+            return min(1.0, max(0.0, self.top + v * self.side_h))
 
         return [fx(x0), fy(y0), fx(x1), fy(y1)]
 
@@ -137,7 +144,8 @@ def head_box(keypoints, aspect):
 
 def make_pose(model_path, aspect):
     if model_path.endswith(".hef"):
-        raise DetectorUnavailable("no pose model for the Hailo-10H yet")
+        from .hailo import HailoPose
+        return HailoPose(model_path, aspect)
     return TpuPose(model_path, aspect)
 
 
