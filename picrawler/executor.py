@@ -44,8 +44,12 @@ COMMAND_KINDS = ("action", "frame", "sit")
 
 class MotionExecutor:
 
-    def __init__(self, crawler, on_state=None, queue_max=8, lockout_s=1.0, clock=time.monotonic, io_lock=None):
+    def __init__(self, crawler, on_state=None, queue_max=8, lockout_s=1.0, clock=time.monotonic, io_lock=None,
+                 walker=None):
         self._crawler = crawler
+        # Optional other source of frames for some actions (services/body/walker.py):
+        # walker.handles(name) -> bool, walker.frames(cmd) -> iterable of (frame, speed).
+        self._walker = walker
         # Held while a frame is sent, so other readers of the HAT's
         # microcontroller (e.g. the battery ADC) do not interleave on I2C.
         self._io_lock = io_lock or threading.Lock()
@@ -180,14 +184,17 @@ class MotionExecutor:
             frames = self._crawler.step_list["sit"]
         elif cmd.kind == "frame":
             frames = [cmd.frame]
+        elif self._walker is not None and self._walker.handles(cmd.name):
+            frames = self._walker.frames(cmd)
         else:
             frames = self._crawler.iter_action(cmd.name, cmd.steps)
         for frame in frames:
             if self._epoch != epoch:
                 self._emit(status="stopping", cmd=cmd)
                 return
+            frame, speed = frame if isinstance(frame, tuple) else (frame, cmd.speed)
             with self._io_lock:
-                self._crawler.do_step(frame, speed=cmd.speed)
+                self._crawler.do_step(frame, speed=speed)
 
     def _legs(self):
         try:

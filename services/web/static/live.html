@@ -50,6 +50,12 @@
         <section class="panel">
           <div class="row">
             <h2>Status</h2>
+            <label class="muted admin-only hidden" id="gait-label">gait
+              <select id="gait" disabled>
+                <option value="classic">classic</option>
+                <option value="policy">policy (RL)</option>
+              </select>
+            </label>
             <button class="push-right" id="stop-sit">Stop and sit down</button>
           </div>
           <div class="tiles" id="tiles"></div>

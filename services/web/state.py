@@ -34,6 +34,7 @@ class LiveState:
         self.snapshot = {
             "body": None, "motion": None, "arbiter": None, "vision": None,
             "sensors": {}, "gamepad": None, "distance_cm": None, "agent": None, "voice": None, "battery": None,
+            "gait": None,
         }
         self.vision_mode = "detect"
         self.display_frame = None         # latest OLED picture (display/frame)
@@ -68,6 +69,8 @@ class LiveState:
             self._set("motion", payload)
         elif suffix == "state/battery":
             self._set("battery", payload)
+        elif suffix == "state/gait":
+            self._set("gait", payload)
         elif suffix == "arbiter/status":
             self._set("arbiter", payload)
         elif suffix == "agent/status":

@@ -212,6 +212,15 @@ if AioHTTPTestCase is not None:
             self.assertEqual(self.bus.sent[-1][0], "config/language")
             self.assertEqual(self.bus.sent[-1][1]["language"], "en")
 
+        async def test_gait_switch_is_retained_and_admin_only(self):
+            csrf = await self.login("gus")
+            self.assertEqual((await self.post("/api/gait", {"gait": "policy"}, csrf)).status, 403)
+            csrf = await self.login("anna")
+            self.assertEqual((await self.post("/api/gait", {"gait": "fast"}, csrf)).status, 400)
+            self.assertEqual((await self.post("/api/gait", {"gait": "policy"}, csrf)).status, 200)
+            self.assertEqual(self.bus.sent[-1][0], "config/gait")
+            self.assertEqual(self.bus.sent[-1][1]["gait"], "policy")
+
         async def test_microphone_mode_and_stats(self):
             mics = {"usb": {"ok": True}, "hat": {"ok": True}}
             self.webapp.state.on_message("sensor/speech/status", {"status": "online", "mode": "auto", "microphones": mics})

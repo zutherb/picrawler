@@ -370,3 +370,27 @@ PC.init("live").then(() => {
   loadOled();
   requestAnimationFrame(draw);
 });
+
+// walking gait: SunFounder's frames or the RL policy (config/gait, answered by state/gait)
+const gait = document.getElementById("gait");
+let gaitPending = false;
+gait.addEventListener("change", async () => {
+  gaitPending = true;
+  gait.disabled = true;
+  try {
+    await PC.api("POST", "/api/gait", { gait: gait.value });
+  } catch (err) {
+    PC.toast("Gait: " + err.message, true);
+  }
+  gaitPending = false;
+});
+
+PC.on("status", (s) => {
+  if (gaitPending) return;
+  const g = s.gait;
+  const ok = online(s.body) && g && g.gait;
+  if (ok) gait.value = g.gait;
+  gait.disabled = !ok;
+  document.getElementById("gait-label").title = !ok ? "body offline or without policy gait"
+    : g.error ? `policy unavailable: ${g.error}` : `policy model ${g.model}; walks: ${(g.actions || []).join(", ")}`;
+});

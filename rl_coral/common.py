@@ -192,3 +192,46 @@ def quantize(x, scale, zero_point):
 
 def dequantize(q, scale, zero_point):
     return (np.asarray(q, np.float32) - zero_point) * scale
+
+
+# --- robot side helpers, shared with the simulation ---
+
+HEADING_GAIN = 1.0          # rad/s of turn per rad of heading error
+HEADING_MAX_WZ = 0.5        # correction limit, in wz_cmd units
+
+
+def wrap_pi(angle):
+    return (angle + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def heading_hold(wz_cmd, target_yaw, yaw):
+    """Outer heading loop around the policy: with no turn commanded, steer
+    back to target_yaw (rad, counter-clockwise positive, e.g. the IMU yaw
+    when the walk started). The policy only follows a yaw rate, so small
+    rate errors add up to drift without this. No target or no yaw: wz_cmd."""
+    if wz_cmd != 0.0 or target_yaw is None or yaw is None:
+        return wz_cmd
+    wz = HEADING_GAIN * wrap_pi(target_yaw - yaw) / MAX_WZ
+    return float(np.clip(wz, -HEADING_MAX_WZ, HEADING_MAX_WZ))
+
+
+def imu_from_message(msg):
+    """sensor/imu payload -> ((roll, pitch, gx, gy, gz), yaw) in this module's frame.
+
+    The IMU service uses x forward, y left, z up, degrees, pitch > 0 nose
+    down (services/sensor_imu/attitude.py); the policy x right, y forward,
+    z up, radians, pitch > 0 nose up. Roll (right side down) and yaw (left)
+    agree. Returns (None, None) for a message without roll/pitch.
+    """
+    try:
+        roll, pitch = math.radians(float(msg["roll"])), -math.radians(float(msg["pitch"]))
+    except (KeyError, TypeError, ValueError):
+        return None, None
+    gyro = msg.get("gyro")
+    if isinstance(gyro, (list, tuple)) and len(gyro) == 3:
+        fwd, left, up = (math.radians(float(g)) for g in gyro)
+        rates = (-left, fwd, up)                # about right, forward, up
+    else:
+        rates = (0.0, 0.0, 0.0)
+    yaw = msg.get("yaw")
+    return (roll, pitch) + rates, (math.radians(float(yaw)) if isinstance(yaw, (int, float)) else None)

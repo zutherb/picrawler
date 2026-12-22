@@ -18,6 +18,8 @@ ACL = {
     "body": [
         (READ, "cmd/#"),
         (READ, "sensor/ultrasonic/distance"),
+        (READ, "sensor/imu/attitude"),     # policy gait: observation and heading hold
+        (READ, "config/gait"),             # classic or policy gait, retained
         (WRITE, "state/#"),
         (WRITE, "status"),
         (WRITE, "event/#"),
@@ -54,6 +56,7 @@ ACL = {
         (WRITE, "map/scan"),
         (WRITE, "config/language"),      # de/en switch, retained; read by agent, speech, voice
         (WRITE, "config/microphone"),    # speech: auto, one forced microphone or off (released), retained
+        (WRITE, "config/gait"),          # walking gait: classic or policy, retained; read by body
     ],
     # asks the arbiter for movement (agent/goal) and may always stop
     "agent": [

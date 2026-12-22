@@ -26,6 +26,17 @@ run_picrawler_dual_tpu.py, 50 Hz: observation (40) ─> int8 policy on pci:1 ─
 | `occupancy_mapper_2d.py` | Pi | 2D log-odds grid from leg odometry + flow, floor edge + ultrasonic |
 | `demo_kitchen.py` | desktop | Kitchen demo: records camera, detections and the rolling map; MP4 + replay for the web mock |
 
+## On the robot
+
+The body service runs the policy itself: with the gait set to "policy" in
+the web UI (Live, Status panel; retained `config/gait`), forward, backward
+and the turns come from `services/body/walker.py`: CPG plus the int8 policy
+from `policies/` on the CPU at 50 Hz, IMU and ultrasonic as available, a
+heading hold on the IMU yaw for straight walks. Stop, priorities, watchdog
+and the obstacle interlock stay those of the MotionExecutor. The dual-Coral
+scripts below (`run_picrawler_dual_tpu.py`, `vision_proprioception_tpu0.py`)
+predate that and bypass MQTT; they are kept for reference.
+
 ## Data contract
 
 Observation `(1, 40)` float32. It is quantized to int8 with one scale, so

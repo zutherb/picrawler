@@ -203,3 +203,75 @@ class InterlockTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeSensors:
+    def __init__(self):
+        self.imu = []
+
+    def feed_imu(self, msg):
+        self.imu.append(msg)
+
+
+class FakeWalker:
+    def __init__(self, loads=True):
+        self.gait = "classic"
+        self.loads = loads
+        self.sensors = FakeSensors()
+
+    def select(self, gait):
+        if gait == "policy" and not self.loads:
+            return "FileNotFoundError: no model"
+        self.gait = gait
+        return None
+
+    def state(self):
+        return {"gait": self.gait}
+
+
+class GaitTest(unittest.TestCase):
+
+    def make(self, walker, cfg=None):
+        self.sent = []
+        body = BodyAdapter(FakeExecutor(), lambda *m: self.sent.append(m), cfg or {}, wall=Clock(NOW),
+                           mono=Clock(500.0), walker=walker)
+        body.on_connect()
+        return body
+
+    def gait_states(self):
+        return [m[1]["gait"] for m in self.sent if m[0] == "state/gait"]
+
+    def test_subscribes_to_gait_and_imu_only_with_a_walker(self):
+        self.assertNotIn("config/gait", BodyAdapter(FakeExecutor(), lambda *m: None).topics)
+        topics = self.make(FakeWalker()).topics
+        self.assertIn("config/gait", topics)
+        self.assertIn("sensor/imu/attitude", topics)
+
+    def test_retained_gait_switches_and_is_reported(self):
+        walker = FakeWalker()
+        body = self.make(walker)
+        self.assertEqual(self.gait_states(), ["classic"])
+        body.on_message("config/gait", {"gait": "policy"}, retain=True)
+        self.assertEqual(walker.gait, "policy")
+        self.assertEqual(self.gait_states()[-1], "policy")
+        state = [m for m in self.sent if m[0] == "state/gait"][-1]
+        self.assertEqual(state[2:], (1, True))
+
+    def test_policy_that_cannot_load_stays_classic_with_an_event(self):
+        walker = FakeWalker(loads=False)
+        body = self.make(walker)
+        body.on_message("config/gait", {"gait": "policy"})
+        self.assertEqual(walker.gait, "classic")
+        self.assertTrue(any(m[0] == "event/gait" for m in self.sent))
+
+    def test_default_gait_from_config(self):
+        walker = FakeWalker()
+        self.make(walker, {"gait": {"default": "policy"}})
+        self.assertEqual(walker.gait, "policy")
+
+    def test_imu_goes_to_the_walker_sensors(self):
+        walker = FakeWalker()
+        body = self.make(walker)
+        body.on_message("sensor/imu/attitude", {"roll": 1.0, "pitch": 0.0})
+        body.on_message("sensor/imu/attitude", {"roll": 2.0, "pitch": 0.0}, retain=True)   # old: ignored
+        self.assertEqual(walker.sensors.imu, [{"roll": 1.0, "pitch": 0.0}])

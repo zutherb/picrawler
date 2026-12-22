@@ -196,3 +196,34 @@ class IterActionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ListWalker:
+    """Frames with their own speed for "forward" only."""
+
+    def __init__(self, crawler):
+        self.frame = crawler.real.current_step_all_leg_value()
+
+    def handles(self, name):
+        return name == "forward"
+
+    def frames(self, cmd):
+        for _ in range(3):
+            yield self.frame, 100
+
+
+class WalkerTest(unittest.TestCase):
+
+    def test_walker_frames_replace_the_gait_with_their_own_speed(self):
+        crawler = GatedCrawler()
+        executor = MotionExecutor(crawler, walker=ListWalker(crawler))
+        executor.start()
+        try:
+            executor.submit(Command("action", name="forward", steps=1, speed=40))
+            for _ in range(3):
+                crawler.wait_frame()
+                crawler.release.release()
+            self.assertTrue(executor.wait_idle(timeout=2))
+            self.assertEqual([speed for _, speed in crawler.frames], [100, 100, 100])
+        finally:
+            executor.shutdown(sit=False)

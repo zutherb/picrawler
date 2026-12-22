@@ -21,6 +21,11 @@ low_blocked_actions = {{ picrawler_battery_low_blocked_actions | to_json }}
 learn_path = "{{ picrawler_state_dir }}/body/battery.json"
 require_mount = "{{ picrawler_state_dir if (storage_enabled | default(false) | bool) else '' }}"
 
+[gait]
+# classic (SunFounder frames) or policy (RL gait, services/body/walker.py) at start;
+# the web UI switches at run time (retained config/gait)
+default = "{{ picrawler_gait_default }}"
+
 [limits]
 steps_max = {{ picrawler_steps_max }}
 actions = {{ picrawler_allowed_actions | to_json }}

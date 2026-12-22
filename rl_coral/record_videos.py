@@ -47,6 +47,8 @@ def make_env(seed, obstacle, sensors=None):
     p.resetBasePositionAndOrientation(env.robot, pos, p.getQuaternionFromEuler([0, 0, 0]), physicsClientId=env.client)
     if obstacle is not None:
         p.resetBasePositionAndOrientation(env.obstacle, [0, obstacle, 0.08], [0, 0, 0, 1], physicsClientId=env.client)
+    env.sensors = sim_env.Sensors(env, env.np_random, env.randomize, sensors)   # readings after the move
+    env.sensors.update(env._state(), 0)
     return env
 
 
@@ -67,12 +69,14 @@ def label(frame, lines):
     return np.asarray(im)
 
 
-def run(model, name, vx, wz, seconds, obstacle, sensors, out_dir, seed=3):
+def run(model, name, vx, wz, seconds, obstacle, sensors, out_dir, seed=3, heading=True):
     envs = {"policy": make_env(seed, obstacle, sensors), "cpg only": make_env(seed, obstacle, sensors)}
     for env in envs.values():
         env.cmd = (vx, wz)
         env._sample_command = lambda: None           # keep the scenario's command
     obs = {k: e._observe() for k, e in envs.items()}
+    # the robot loop's outer heading hold (common.heading_hold), on the policy only
+    target = envs["policy"].sensors.imu_yaw() if heading else None
     start = {k: e._state() for k, e in envs.items()}
     stats = {k: {"tilt": 0.0, "fell": False, "turned": 0.0, "yaw": start[k]["yaw"]} for k in envs}
     path = os.path.join(out_dir, "%s.mp4" % name)
@@ -84,6 +88,9 @@ def run(model, name, vx, wz, seconds, obstacle, sensors, out_dir, seed=3):
         halves = []
         for key, env in envs.items():
             if key == "policy":
+                if target is not None:
+                    env.cmd = (vx, common.heading_hold(wz, target, env.sensors.imu_yaw()))
+                    obs[key] = env._observe()
                 action, _ = model.predict(obs[key], deterministic=True)
             else:
                 action = np.zeros(common.ACT_DIM, np.float32)
@@ -133,6 +140,7 @@ def main(argv=None):
     parser.add_argument("--policy", default=os.path.join(HERE, "models", "gait_policy_ppo.zip"))
     parser.add_argument("--out", default="videos")
     parser.add_argument("--only", nargs="*", help="scenario names")
+    parser.add_argument("--no-heading", action="store_true", help="policy without the outer heading hold")
     args = parser.parse_args(argv)
     from stable_baselines3 import PPO
     model = PPO.load(args.policy, device="cpu")
@@ -140,7 +148,8 @@ def main(argv=None):
         parser.error("%s expects %s inputs, the contract has %d: train a new one"
                      % (args.policy, model.observation_space.shape, common.OBS_DIM))
     os.makedirs(args.out, exist_ok=True)
-    results = {s[0]: run(model, *s, args.out) for s in SCENARIOS if not args.only or s[0] in args.only}
+    results = {s[0]: run(model, *s, args.out, heading=not args.no_heading)
+               for s in SCENARIOS if not args.only or s[0] in args.only}
     with open(os.path.join(args.out, "metrics.json"), "w") as f:
         json.dump(results, f, indent=1)
 

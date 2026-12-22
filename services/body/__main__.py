@@ -29,6 +29,16 @@ def make_crawler(fake, board="auto"):
     return Picrawler(board=board)
 
 
+def make_walker(gait_cfg, ultrasonic_cm):
+    """PolicyWalker for config/gait, or None where numpy or rl_coral is missing."""
+    try:
+        from .walker import DEFAULT_MODEL, PolicyWalker, Sensors
+    except ImportError as e:
+        print("body: policy gait unavailable (%s), classic only" % e, flush=True)
+        return None
+    return PolicyWalker(Sensors(ultrasonic_cm), gait_cfg.get("policy_model") or DEFAULT_MODEL)
+
+
 def main():
     args = config.arg_parser("PiCrawler body service").parse_args()
     cfg = config.load(args.config)
@@ -50,14 +60,16 @@ def main():
         print("body: %s" % e, flush=True)
         raise SystemExit(1)
     print("body: servo board %s" % crawler.board.describe(), flush=True)
+    walker = make_walker(cfg.get("gait", {}), lambda: adapter.interlock.distance() if adapter else None)
     executor = MotionExecutor(
         crawler,
         on_state=lambda state: adapter and adapter.on_state(state),
         queue_max=executor_cfg.get("queue_max", 8),
         lockout_s=executor_cfg.get("lockout_s", 1.0),
         io_lock=io_lock,
+        walker=walker,
     )
-    adapter = BodyAdapter(executor, bus.publish, cfg)
+    adapter = BodyAdapter(executor, bus.publish, cfg, walker=walker)
     adapter.board = crawler.board.board
 
     for topic in adapter.topics:

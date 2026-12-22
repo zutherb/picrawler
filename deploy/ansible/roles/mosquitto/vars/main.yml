@@ -5,6 +5,8 @@ mosquitto_acl:
   body:
     - {access: read, topic: "cmd/#"}
     - {access: read, topic: "sensor/ultrasonic/distance"}
+    - {access: read, topic: "sensor/imu/attitude"}
+    - {access: read, topic: "config/gait"}
     - {access: write, topic: "state/#"}
     - {access: write, topic: "status"}
     - {access: write, topic: "event/#"}
@@ -35,6 +37,7 @@ mosquitto_acl:
     - {access: write, topic: "map/scan"}
     - {access: write, topic: "config/language"}
     - {access: write, topic: "config/microphone"}
+    - {access: write, topic: "config/gait"}
   agent:
     - {access: read, topic: "status"}
     - {access: read, topic: "arbiter/status"}

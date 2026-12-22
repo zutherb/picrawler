@@ -280,6 +280,8 @@ class Sensors:
         self.imu_bias = np.concatenate([rng.normal(0.0, math.radians(2.0), 2), rng.normal(0.0, 0.03, 3)]) * noisy
         self.imu_noise = np.array([0.005, 0.005, 0.02, 0.02, 0.02]) * noisy
         self.imu_every = int(rng.integers(1, 4)) if randomize else 1
+        self.yaw_drift = rng.normal(0.0, 0.002) * noisy      # game rotation vector: no compass, slow drift
+        self.yaw = None
         # ultrasonic: ~17 Hz, misses (reads free) and spurious echoes
         self.us_every = 3
         self.us_miss = rng.uniform(0.0, 0.1) * noisy
@@ -309,6 +311,7 @@ class Sensors:
             gyro = state["rot"].T @ np.array(p.getBaseVelocity(self.env.robot, physicsClientId=self.env.client)[1])
             clean = np.array([state["roll"], state["pitch"], gyro[0], gyro[1], gyro[2]])
             self.imu = (clean + self.imu_bias + rng.normal(0.0, 1.0, 5) * self.imu_noise).astype(np.float32)
+            self.yaw = common.wrap_pi(state["yaw"] + self.yaw_drift * step * common.DT)
         # camera: roll/pitch high-passed, heading change between two frames
         self.roll_hp = self.env.leak * self.roll_hp + (state["roll"] - self.last_roll)
         self.pitch_hp = self.env.leak * self.pitch_hp + (state["pitch"] - self.last_pitch)
@@ -326,6 +329,10 @@ class Sensors:
             elif self.randomize:
                 dist += rng.normal(0.0, 0.01)
             self.obstacle = float(min(1.0, max(0.0, dist)))
+
+    def imu_yaw(self):
+        """IMU yaw for the heading loop (rad), None while the IMU is out."""
+        return self.yaw if self.up("imu") else None
 
     def read(self):
         return (self.imu if self.up("imu") else None,

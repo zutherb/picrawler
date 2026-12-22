@@ -26,6 +26,7 @@ LOGIN_CSRF_MAX_AGE_S = 300
 PUBLIC_PATHS = ("/login", "/ca.crt")
 VISION_MODES = ("detect", "pose", "imprint", "off")
 LANGUAGES = ("de", "en")          # speech languages with a model set (config/language)
+GAITS = ("classic", "policy")     # walking gaits of the body (config/gait, services/body/walker.py)
 BT_ACTIONS = ("pair", "connect", "disconnect", "remove")
 REMOTE_ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
                   "nod", "shake head", "excited")
@@ -148,6 +149,7 @@ class WebApp:
         r.add_post("/api/vision/privacy", self.vision_privacy)
         r.add_post("/api/agent/ask", self.agent_ask)
         r.add_post("/api/language", self.language)
+        r.add_post("/api/gait", self.gait)
         r.add_post("/api/remote", self.remote)
         r.add_post("/api/map/scan", self.map_scan)
         r.add_get("/api/bluetooth", self.bt_devices)
@@ -614,6 +616,17 @@ class WebApp:
             return json_error(400, "language must be one of %s" % ", ".join(LANGUAGES))
         self.bus.publish("config/language", {"language": language, "user": request[SESSION]["user"],
                                              "ts": time.time()}, 1, True)
+        return web.json_response({"ok": True})
+
+    @requires_admin
+    async def gait(self, request):
+        """Walking gait of the body: SunFounder's frames or the RL policy.
+        Retained; the body answers with state/gait (and an event if the
+        policy cannot be loaded)."""
+        gait = (await read_json(request)).get("gait")
+        if gait not in GAITS:
+            return json_error(400, "gait must be one of %s" % ", ".join(GAITS))
+        self.bus.publish("config/gait", {"gait": gait, "user": request[SESSION]["user"], "ts": time.time()}, 1, True)
         return web.json_response({"ok": True})
 
     @requires_admin

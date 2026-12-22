@@ -27,7 +27,7 @@ picrawler/
   executor.py     # MotionExecutor: sole owner of the crawler, priorities GOAL<REFLEX<SAFETY
 services/         # python -m services.<name> --config x.toml [--fake]; needs Python 3.11 (tomllib)
   common/         # config, paho wrapper (Bus), schema validation
-  body/           # BodyAdapter: MQTT <-> executor, watchdog
+  body/           # BodyAdapter: MQTT <-> executor, watchdog; walker.py = policy gait (RL policy on the CPU for forward/backward/turns, retained config/gait switches classic/policy, IMU heading hold)
   arbiter/        # Arbiter: rules, heartbeat, Manual > Scan (scan.py, local map) > AgentGoals > GestureGoals (gestures.py: right/left arm up, wave) > Wander
   sensor_ultrasonic/, sensor_gamepad/, sensor_imu/ (BNO085, attitude.py = pure quaternion math + compass diagnosis, System tab, BumpDetector), sensor_hat/ (HAT buttons + status LED, logic.py; Robot HAT GPIOs or Fusion HAT+ sysfs)
   vision/         # camera, MJPEG on 127.0.0.1:8081, Edge TPU detector; geometry.py + floor.py (floor edge for the map); depth.py (MiDaS on the TPU -> 8x8 ToF-like grid, sensor/vision/depth, plus a 32x32 point cloud on sensor/vision/points); privacy.py blurs faces before encoding, fail-closed; pose.py = MoveNet keypoints on the Coral, ViTPose small (hailo.HailoPose, heatmaps, 3:4 crop) on a Hailo (in mode detect while a person is seen, or mode pose)

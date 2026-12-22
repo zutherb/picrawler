@@ -17,6 +17,8 @@ from services.common import schema
 
 PRIORITY = {"goal": Priority.GOAL, "reflex": Priority.REFLEX}
 COMMAND_TOPICS = ("cmd/action", "cmd/frame", "cmd/stop", "cmd/heartbeat")
+GAIT_TOPIC = "config/gait"                # retained {"gait": "classic" | "policy"} (services/body/walker.py)
+IMU_TOPIC = "sensor/imu/attitude"
 LOW_BLOCKED_ACTIONS = ("dance", "push up", "excited")
 
 
@@ -44,17 +46,20 @@ class Interlock:
         value = payload.get(self.field) if isinstance(payload, dict) else None
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return
+        if self._last is not None and self._mono() - self._last > self.stale_s:
+            self.window.clear()                  # old readings must not mix with new ones
         self.window.append(value)
         self._last = self._mono()
 
     def distance(self):
-        """Median distance if fresh and complete, else None."""
+        """Median distance if fresh and complete, else None. Also called
+        from the executor thread (policy gait): reads a copy of the window."""
         if self._last is None or self._mono() - self._last > self.stale_s:
-            self.window.clear()
             return None
-        if len(self.window) < self.window.maxlen:
+        values = list(self.window)
+        if len(values) < self.window.maxlen:
             return None
-        return statistics.median(self.window)
+        return statistics.median(values)
 
     def blocks(self, name):
         """Distance in cm if this action must not run now, else None."""
@@ -66,8 +71,10 @@ class Interlock:
 
 class BodyAdapter:
 
-    def __init__(self, executor, publish, cfg=None, wall=time.time, mono=time.monotonic):
+    def __init__(self, executor, publish, cfg=None, wall=time.time, mono=time.monotonic, walker=None):
         cfg = cfg or {}
+        self.walker = walker              # PolicyWalker or None (no numpy / rl_coral)
+        self.default_gait = cfg.get("gait", {}).get("default", "classic")
         self.board = None       # servo board name, for state/battery (picrawler/board.py)
         watchdog = cfg.get("watchdog", {})
         self.executor = executor
@@ -102,7 +109,10 @@ class BodyAdapter:
     @property
     def topics(self):
         """Everything the body subscribes to."""
-        return COMMAND_TOPICS + ((self.interlock.topic,) if self.interlock.enabled else ())
+        topics = COMMAND_TOPICS + ((self.interlock.topic,) if self.interlock.enabled else ())
+        if self.walker is not None:
+            topics += (GAIT_TOPIC, IMU_TOPIC)
+        return topics
 
     # --- connection ---
 
@@ -111,6 +121,10 @@ class BodyAdapter:
         self._sat_after_disconnect = False
         self.publish("status", {"status": "online", "ts": self._wall()}, 1, True)
         self.on_state(self.executor.state)
+        if self.walker is not None:
+            if self.default_gait != self.walker.gait:
+                self.walker.select(self.default_gait)
+            self._gait_state()
 
     def on_disconnect(self):
         if self._disconnected_since is None:
@@ -120,6 +134,18 @@ class BodyAdapter:
     # --- incoming ---
 
     def on_message(self, suffix, payload, retain=False):
+        if self.walker is not None and suffix == IMU_TOPIC:
+            if not retain:
+                self.walker.sensors.feed_imu(payload)
+            return
+        if self.walker is not None and suffix == GAIT_TOPIC:
+            gait = payload.get("gait") if isinstance(payload, dict) else None
+            error = self.walker.select(gait if gait is not None else self.default_gait)
+            if error is not None:
+                self._event("gait", "gait %s not available: %s" % (gait, error))
+            print("body: gait %s%s" % (self.walker.gait, " (%s)" % error if error else ""), flush=True)
+            self._gait_state()
+            return
         if self.interlock.enabled and suffix == self.interlock.topic:
             if not retain:
                 self.interlock.feed(payload)
@@ -250,6 +276,9 @@ class BodyAdapter:
         }, 1, True)
         if state.legs is not None and state.status in ("idle", "error"):
             self.publish("state/legs", {"legs": state.legs, "ts": self._wall()}, 0, True)
+
+    def _gait_state(self):
+        self.publish("state/gait", dict(self.walker.state(), ts=self._wall()), 1, True)
 
     def _reject(self, suffix, payload, reason):
         cmd_id = payload.get("id") if isinstance(payload, dict) else None

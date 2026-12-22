@@ -1,0 +1,152 @@
+"""Policy gait: walking actions from the trained RL policy instead of SunFounder's frames.
+
+The gait is chosen at run time by the retained config/gait topic
+({"gait": "classic"} or {"gait": "policy"}). With "policy", the actions in
+ACTIONS are played by PolicyWalker: CPG trot plus the policy's foot offsets
+(rl_coral/common.py), 50 Hz, one gait cycle (0.5 s) per step. Everything
+else (stand, sit, wave, ...) stays classic. The MotionExecutor runs the
+frames like any other action, so stop, priorities, the watchdog and the
+obstacle interlock work unchanged.
+
+Sensors are optional, each one on its own: the policy was trained with
+any subset missing (observation ok flags). Missing ultrasonic caps forward
+speed (common.BLIND_VX); with an IMU a straight walk holds its heading
+(common.heading_hold).
+"""
+import os
+import threading
+import time
+
+import numpy as np
+
+from rl_coral import common
+
+GAITS = ("classic", "policy")
+# action name -> (vx_cmd, wz_cmd) at full speed
+ACTIONS = {"forward": (1.0, 0.0), "backward": (-0.5, 0.0), "turn left": (0.0, 1.0), "turn right": (0.0, -1.0)}
+CYCLE_TICKS = int(round(1.0 / (common.GAIT_HZ * common.DT)))     # 25 control steps per step
+SERVO_SPEED = 100           # robot_hat servo_move: one interpolation step, the loop sets the pace
+SETTLE_SPEED = 60           # into and out of the stance
+IMU_STALE_S = 0.3
+DEFAULT_MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                             "rl_coral", "policies", "gait_policy_int8.tflite")
+
+
+def magnitude(speed):
+    """cmd/action speed (0-100) -> command scale: 50 walks at 0.75, 75 and up at full speed."""
+    return float(np.clip(0.25 + speed / 100.0, 0.3, 1.0))
+
+
+class TflitePolicy:
+    """The int8 model on the CPU (ai_edge_litert, as in services/vision)."""
+
+    def __init__(self, path):
+        from ai_edge_litert.interpreter import Interpreter
+        self.interpreter = Interpreter(model_path=path, num_threads=1)
+        self.interpreter.allocate_tensors()
+        self.inp = self.interpreter.get_input_details()[0]
+        self.out = self.interpreter.get_output_details()[0]
+        if tuple(self.inp["shape"]) != (1, common.OBS_DIM) or tuple(self.out["shape"]) != (1, common.ACT_DIM):
+            raise ValueError("%s is %s -> %s, the contract is (1, %d) -> (1, %d)"
+                             % (path, self.inp["shape"], self.out["shape"], common.OBS_DIM, common.ACT_DIM))
+
+    def __call__(self, obs):
+        scale, zero = self.inp["quantization"]
+        self.interpreter.set_tensor(self.inp["index"], common.quantize(obs.reshape(1, -1), scale, zero))
+        self.interpreter.invoke()
+        scale, zero = self.out["quantization"]
+        return common.dequantize(self.interpreter.get_tensor(self.out["index"]), scale, zero).reshape(-1)
+
+
+class Sensors:
+    """Latest IMU message and the body's ultrasonic median; thread-safe."""
+
+    def __init__(self, ultrasonic_cm=lambda: None, mono=time.monotonic):
+        self._ultrasonic_cm = ultrasonic_cm
+        self._mono = mono
+        self._lock = threading.Lock()
+        self._imu = None
+
+    def feed_imu(self, msg):
+        imu, yaw = common.imu_from_message(msg) if isinstance(msg, dict) else (None, None)
+        if imu is not None:
+            with self._lock:
+                self._imu = (self._mono(), imu, yaw)
+
+    def imu(self):
+        """((roll, pitch, gx, gy, gz), yaw) if fresh, else (None, None)."""
+        with self._lock:
+            entry = self._imu
+        if entry is None or self._mono() - entry[0] > IMU_STALE_S:
+            return None, None
+        return entry[1], entry[2]
+
+    def obstacle(self):
+        cm = self._ultrasonic_cm()
+        return None if cm is None else float(min(1.0, max(0.0, cm / 100.0 / common.OBSTACLE_RANGE_M)))
+
+
+class PolicyWalker:
+    """Frames for the walking actions while the gait is "policy"."""
+
+    def __init__(self, sensors, model_path=DEFAULT_MODEL, load=TflitePolicy, sleep=time.sleep,
+                 clock=time.monotonic):
+        self.sensors = sensors
+        self.model_path = model_path
+        self._load = load
+        self._sleep = sleep
+        self._clock = clock
+        self.gait = "classic"
+        self.policy = None
+        self.error = None
+
+    def select(self, gait):
+        """Switch the gait; returns None or why "policy" is not possible."""
+        if gait not in GAITS:
+            return "unknown gait %r" % (gait,)
+        if gait == "policy" and self.policy is None:
+            try:
+                self.policy = self._load(self.model_path)
+                self.error = None
+            except Exception as e:           # missing model or runtime: stay classic
+                self.error = "%s: %s" % (type(e).__name__, e)
+                self.gait = "classic"
+                return self.error
+        self.gait = gait
+        return None
+
+    def state(self):
+        return {"gait": self.gait, "gaits": list(GAITS), "actions": sorted(ACTIONS), "error": self.error,
+                "model": os.path.basename(self.model_path)}
+
+    def handles(self, name):
+        return self.gait == "policy" and self.policy is not None and name in ACTIONS
+
+    def frames(self, cmd):
+        """Yield (frame, speed) at 50 Hz; the executor checks for a stop between frames."""
+        vx_full, wz_full = ACTIONS[cmd.name]
+        scale = magnitude(cmd.speed)
+        stance = common.foot_targets(0.0, 0.0, 0.0, np.zeros(common.ACT_DIM))
+        _, target = self.sensors.imu() if wz_full == 0.0 else (None, None)     # heading at the command
+        yield stance, SETTLE_SPEED
+        last = prev = np.zeros(common.ACT_DIM, np.float32)
+        filtered = np.zeros(common.ACT_DIM, np.float32)
+        next_tick = self._clock()
+        for step in range(cmd.steps * CYCLE_TICKS):
+            phase = common.phase_at(step)
+            imu, yaw = self.sensors.imu()
+            obstacle = self.sensors.obstacle()
+            vx = common.effective_vx(vx_full * scale, obstacle)
+            wz = common.heading_hold(wz_full * scale, target, yaw)
+            obs = common.build_observation(phase, vx, wz, imu, None, obstacle, last, prev)
+            action = np.clip(self.policy(obs), -1.0, 1.0)
+            filtered = 0.7 * action + 0.3 * filtered          # as in sim_env.step
+            prev, last = last, action
+            yield common.foot_targets(phase, vx, wz, filtered), SERVO_SPEED
+            next_tick += common.DT
+            pause = next_tick - self._clock()
+            if pause > 0:
+                self._sleep(pause)
+            else:
+                next_tick = self._clock()                     # late: do not try to catch up
+        yield stance, SETTLE_SPEED
