@@ -193,3 +193,12 @@ class MapperTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(np is None, "numpy not installed")
+class UrdfTest(unittest.TestCase):
+
+    def test_urdf_is_generated_from_make_urdf(self):
+        from rl_coral import make_urdf
+        with open(make_urdf.OUT) as f:
+            self.assertEqual(f.read(), make_urdf.urdf(), "run python -m rl_coral.make_urdf")
