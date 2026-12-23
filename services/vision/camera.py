@@ -5,6 +5,7 @@ arrays (the "lores" stream) for inference. `set_filter(fn)` installs a
 function that changes every stream frame in place before it is encoded
 (face blurring, services/vision/privacy.py).
 """
+import glob
 import io
 import os
 import threading
@@ -56,19 +57,64 @@ class _JpegSink(io.BufferedIOBase):
         return len(data)
 
 
+def sensor_names(pattern="/sys/class/video4linux/v4l-subdev*/name"):
+    """Names of the V4L2 subdevices ("imx708", "ov5647 11-0036"): which sensor is plugged in.
+
+    Read from sysfs because libcamera loads the tuning file when it first
+    lists the cameras; asking it for the model would be too late.
+    """
+    names = []
+    for path in sorted(glob.glob(pattern)):
+        try:
+            with open(path) as f:
+                names.append(f.read().strip())
+        except OSError:
+            pass
+    return names
+
+
+def pick_profile(profiles, names):
+    """(sensor, settings) of the first configured sensor among the subdevice names, else (None, {})."""
+    for name in names:
+        sensor = name.split(" ")[0]
+        if sensor in profiles:
+            return sensor, profiles[sensor]
+    return None, {}
+
+
 class PiCamera:
-    def __init__(self, buffer, size=(960, 540), lores=(300, 300), fps=15, quality=70):
+    """`profile` holds what depends on the sensor and its lens: `tuning` (name of
+    a libcamera tuning file), `sensor_size` (sensor mode, e.g. the one that
+    reads the full width of a wide-angle module) and `lens_position` (fixed
+    focus in dioptres, 1 / distance in m, for a lens with a focus motor)."""
+
+    def __init__(self, buffer, size=(960, 540), lores=(300, 300), fps=15, quality=70, profile=None):
         from picamera2 import Picamera2
         from picamera2.encoders import JpegEncoder
         from picamera2.outputs import FileOutput
 
-        self._cam = Picamera2()
+        profile = profile or {}
+        tuning = None
+        if profile.get("tuning"):
+            try:
+                tuning = Picamera2.load_tuning_file(profile["tuning"] + ".json")
+            except RuntimeError as e:       # wrong colors are better than no picture
+                print("vision: %s, using the default tuning" % e, flush=True)
+        self._cam = Picamera2(tuning=tuning)
+        controls = {"FrameRate": fps}
+        if "lens_position" in profile and "LensPosition" in self._cam.camera_controls:
+            # fixed: continuous autofocus fails on plain walls and then leaves the lens at infinity
+            from libcamera import controls as lc
+            controls["AfMode"] = lc.AfModeEnum.Manual
+            controls["LensPosition"] = float(profile["lens_position"])
+        extra = {}
+        if profile.get("sensor_size"):
+            extra["sensor"] = {"output_size": tuple(profile["sensor_size"]), "bit_depth": 10}
         # Pi 5 can deliver lores as 24-bit color directly, no YUV conversion needed.
         config = self._cam.create_video_configuration(
             main={"size": tuple(size), "format": "RGB888"},
             lores={"size": tuple(lores), "format": "RGB888"},
-            controls={"FrameRate": fps},
-        )
+            controls=controls, **extra)
         self._cam.configure(config)
         # The Pi 5 has no hardware JPEG/H.264 encoder: software JPEG it is.
         self._encoder = JpegEncoder(q=quality)

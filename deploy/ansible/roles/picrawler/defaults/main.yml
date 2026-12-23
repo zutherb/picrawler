@@ -594,6 +594,20 @@ picrawler_camera_hfov_deg: 53.5
 picrawler_camera_vfov_deg: 31.0
 picrawler_camera_height_cm: 9.0
 picrawler_camera_tilt_deg: 8.0
+# Settings per camera sensor, picked by the one that is plugged in. imx708:
+# 120 degree (diagonal) NoIR module; tuning = libcamera tuning file (colors
+# without an IR filter, lens shading), sensor_size = the mode that reads the
+# full width, lens_position = fixed focus in dioptres (2 = 50 cm, sharp from
+# about 25 cm on), angles from the data of Raspberry Pi's wide module (102 x 67),
+# not measured on ours. For an imx708 with an IR filter: imx708_wide, with
+# the normal lens: imx708 and 66 x 41 degrees.
+picrawler_camera_sensors:
+  imx708:
+    tuning: imx708_wide_noir
+    sensor_size: [2304, 1296]
+    lens_position: 2.0
+    hfov_deg: 102.0
+    vfov_deg: 67.0
 picrawler_vision_model_dir: "{{ picrawler_state_dir }}/vision/models"
 # Coral test model (SSD MobileNet v2, COCO) from google-coral/test_data
 picrawler_vision_download_models: true

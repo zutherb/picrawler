@@ -12,6 +12,15 @@ lores = [300, 300]
 fps = {{ picrawler_vision_fps }}
 quality = 70
 
+# Used when this sensor is plugged in (services/vision/camera.py); any other
+# camera gets libcamera's default tuning and the angles under [geometry].
+{% for sensor, settings in picrawler_camera_sensors | dictsort %}
+[camera.sensors.{{ sensor }}]
+{% for key, value in settings | dictsort %}
+{{ key }} = {{ value | to_json }}
+{% endfor %}
+{% endfor %}
+
 # Free floor ahead from the camera, for the arbiter's look-around map.
 [floor]
 enabled = {{ picrawler_vision_floor | to_json }}

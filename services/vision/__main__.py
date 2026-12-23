@@ -29,7 +29,7 @@ from services.common import config
 from services.common.mqtt import make_bus
 
 from . import floor
-from .camera import FakeCamera, FrameBuffer, PiCamera
+from .camera import FakeCamera, FrameBuffer, PiCamera, pick_profile, sensor_names
 from .geometry import CameraGeometry, locate
 from .inference import DetectorUnavailable, FakeDetector, FakeFaceDetector, make_detector
 from .privacy import FaceBlur, Letterbox
@@ -487,14 +487,20 @@ def main():
     depth_cfg = cfg.get("depth", {})
     size = cam_cfg.get("size", [960, 540])
 
+    geometry_cfg = cfg.get("geometry", {})
+
     buffer = FrameBuffer()
     if args.fake:
         camera = FakeCamera(buffer)
         factory = FakeDetector
         face_factory = FakeFaceDetector
     else:
+        sensor, profile = pick_profile(cam_cfg.get("sensors", {}), sensor_names())
+        if sensor:
+            print("vision: camera settings for %s" % sensor, flush=True)
+            geometry_cfg = {**geometry_cfg, **{k: profile[k] for k in ("hfov_deg", "vfov_deg") if k in profile}}
         camera = PiCamera(buffer, size=size, lores=cam_cfg.get("lores", [300, 300]),
-                          fps=cam_cfg.get("fps", 15), quality=cam_cfg.get("quality", 70))
+                          fps=cam_cfg.get("fps", 15), quality=cam_cfg.get("quality", 70), profile=profile)
 
         def factory():
             return make_detector(det_cfg["model"], det_cfg["labels"], det_cfg.get("threshold", 0.4))
@@ -529,7 +535,7 @@ def main():
             return FakePose() if args.fake else make_pose(cfg["pose"]["model"], size[0] / size[1])
 
     bus = make_bus(cfg, "picrawler-vision", STATUS_TOPIC, fake=args.fake)
-    vision = Vision(bus, camera, buffer, factory, cfg.get("vision", {}), cfg.get("floor", {}), cfg.get("geometry", {}),
+    vision = Vision(bus, camera, buffer, factory, cfg.get("vision", {}), cfg.get("floor", {}), geometry_cfg,
                     face_factory=face_factory, privacy_cfg=privacy_cfg, aspect=size[0] / size[1],
                     depth_factory=depth_factory, depth_cfg=depth_cfg, pose_factory=pose_factory,
                     pose_cfg=cfg.get("pose", {}))
