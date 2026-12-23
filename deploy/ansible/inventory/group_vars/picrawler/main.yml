@@ -33,9 +33,9 @@ picrawler_agent_model_sha256: 181938105e0eefd105961417e8da75903eacda102c4fce9ce9
 # one per language, tried before Gemma 4, published at
 # huggingface.co/zutherb/picrawler-functiongemma.
 # Tags <language>-round<n>, the URLs pin the commit.
-# de: round 9 with the small vocabulary (three times as fast, 0.3 instead of
-# 0.75 GB), not published: copied from this machine's git-ignored work folder.
-# Back to de-round7: replace src and tools_in_prompt by
+# de: tag de-round9, small vocabulary (three times as fast, 0.3 instead of
+# 0.75 GB), files under de-small/. Back to de-round7: remove tools_in_prompt
+# and set
 #   url: https://huggingface.co/zutherb/picrawler-functiongemma/resolve/e2de928e9bbc14ebd3db7e82858f563f49bae729/picrawler-functiongemma_q8_ekv1536.litertlm
 #   sha256: 670c85c9bc63dc76dbe3499ca5f5afb8e2a371717d47bc3f484d6d9e3b0726f3
 # en: tag en-round4 (mission and information tools), files under en/; back
@@ -43,7 +43,8 @@ picrawler_agent_model_sha256: 181938105e0eefd105961417e8da75903eacda102c4fce9ce9
 # ca795268..., info false.
 picrawler_agent_command_models:
   de:
-    src: "{{ playbook_dir }}/../../spikes/functiongemma/work/de-small9/litertlm/fg-small_q8_ekv512.litertlm"
+    url: https://huggingface.co/zutherb/picrawler-functiongemma/resolve/d0618bd8bda24c6ac20d2820f08ed9e224e14e6a/de-small/picrawler-functiongemma-small_q8_ekv512.litertlm
+    sha256: ad65d2568ad9efe610ec3e93e7f359179971be717c6ba8a177155b4aa30afe0c
     missions: true
     info: true
     tools_in_prompt: false

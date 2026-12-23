@@ -584,8 +584,8 @@ misses: "Geh ein paar Schritte weiter" walks backward, two movements in one
 sentence sometimes run only the first, "Ich gehe jetzt schlafen" sits (the
 full model too). Typed sentences only, no speech recordings yet. A second try
 with more waits, stops and double movements scored 214/230 and invented a
-tool; it was dropped. German only, not published: the deploy copies the file
-from `work/de-small9/litertlm/`.
+tool; it was dropped. German only. Published as tag
+`de-round9`, files under `de-small/`; the deploy downloads it from there.
 
 ```bash
 python gen_data.py --n 11000 --llm data/llm_phrases.jsonl --asr data/asr_heard.jsonl \
