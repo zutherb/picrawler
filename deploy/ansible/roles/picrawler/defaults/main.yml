@@ -65,10 +65,12 @@ picrawler_services_start: false
 # Hardware features: true, false or auto (decided at deploy, see tasks/features.yml)
 #   body, ultrasonic, hat (buttons, LED, power button): a servo board was found
 #   vision: a camera is listed (rpicam-hello --list-cameras)
+# auto never switches off what an earlier deploy set up (tasks/known.yml): the
+# service waits for its hardware. false switches it off.
 picrawler_body_enabled: auto
 picrawler_ultrasonic_enabled: auto
 picrawler_vision_enabled: auto
-# units switched off on a deploy when their feature is off (a Pi without the hardware)
+# units switched off on a deploy when their feature is off (never found here, or false)
 picrawler_optional_units:
   - picrawler-body.service
   - picrawler-vision.service
@@ -95,6 +97,7 @@ picrawler_core_services:
     description: PiCrawler body (servos, executor, MQTT adapter)
     mqtt_user: body
     restart: on-failure
+    waits_for_hardware: true
     stop_timeout: 10
   - name: arbiter
     module: services.arbiter
@@ -108,6 +111,7 @@ picrawler_core_services:
     mqtt_user: sensor-vision
     groups: [video, apex, hailo]
     restart: on-failure
+    waits_for_hardware: true
     stop_timeout: 5
   - name: web
     module: services.web
@@ -168,6 +172,7 @@ picrawler_power_services:
     user: "{{ picrawler_power_user }}"
     groups: []
     restart: on-failure
+    waits_for_hardware: true
     stop_timeout: 5
 picrawler_imu_pip_packages:
   - adafruit-blinka
@@ -182,6 +187,7 @@ picrawler_display_services:
     conflicts: [picrawler-splash.service]   # starting it ends the boot animation
     nice: 10
     restart: on-failure
+    waits_for_hardware: true
     stop_timeout: 5
 
 # Live map while moving (services.mapper). Idle until the IMU sends yaw,

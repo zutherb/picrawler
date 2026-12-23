@@ -11,8 +11,13 @@ After={{ unit }}
 {% if picrawler_requires_mounts | length > 0 %}
 RequiresMountsFor={{ picrawler_requires_mounts | join(' ') }}
 {% endif %}
+{% if service.waits_for_hardware | default(false) %}
+# never give up: the hardware may be missing now and come back later
+StartLimitIntervalSec=0
+{% else %}
 StartLimitIntervalSec=60
 StartLimitBurst=5
+{% endif %}
 
 [Service]
 Type=simple
@@ -47,6 +52,11 @@ KillMode={{ service.kill_mode }}
 TimeoutStopSec={{ service.stop_timeout | default(10) }}
 Restart={{ service.restart | default('on-failure') }}
 RestartSec=2
+{% if service.waits_for_hardware | default(false) %}
+# the pause grows from 2 s to 30 s
+RestartSteps=5
+RestartMaxDelaySec=30
+{% endif %}
 Environment=PYTHONUNBUFFERED=1
 {% for name, value in service.environment | default({}) | dictsort %}
 Environment={{ name }}={{ value }}

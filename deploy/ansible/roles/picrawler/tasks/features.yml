@@ -1,7 +1,9 @@
 ---
 # Turn the "auto" hardware features into true/false, after board.yml found
 # the servo board (HAT EEPROM first, so it works with the battery off).
-# Set one to true or false in the inventory to skip its detection.
+# A feature an earlier deploy set up stays on when its hardware does not
+# answer now (known.yml). Set one to true or false in the inventory to skip
+# its detection.
 
 - name: Look for a camera
   ansible.builtin.shell: "(rpicam-hello --list-cameras || libcamera-hello --list-cameras) 2>&1"
@@ -17,10 +19,11 @@
     picrawler_ultrasonic_enabled: "{{ _board if (picrawler_ultrasonic_enabled | string | lower) == 'auto' else picrawler_ultrasonic_enabled | bool }}"
     picrawler_hat_enabled: "{{ _board if (picrawler_hat_enabled | string | lower) == 'auto' else picrawler_hat_enabled | bool }}"
     picrawler_vision_enabled: >-
-      {{ ('Available cameras' in (picrawler_camera_probe.stdout | default('')))
+      {{ (_camera or 'vision' in picrawler_known_features)
          if (picrawler_vision_enabled | string | lower) == 'auto' else picrawler_vision_enabled | bool }}
   vars:
-    _board: "{{ (picrawler_board_found | default('') | trim | length) > 0 }}"
+    _board: "{{ (picrawler_board_found | default('') | trim | length) > 0 or 'body' in picrawler_known_features }}"
+    _camera: "{{ 'Available cameras' in (picrawler_camera_probe.stdout | default('')) }}"
 
 - name: Report the hardware features
   ansible.builtin.debug:
@@ -30,3 +33,24 @@
       HAT buttons/power {{ 'on' if picrawler_hat_enabled | bool else 'off' }},
       vision {{ 'on' if picrawler_vision_enabled | bool else 'off (no camera)' }},
       display {{ 'on' if picrawler_display_enabled | bool else 'off' }}
+
+- name: Warn about a camera that is set up but not found
+  ansible.builtin.debug:
+    msg: >-
+      No camera found now. The vision service stays on and keeps trying: check
+      the ribbon cable, then reboot. A module that camera_auto_detect does not
+      know needs its overlay in config.txt (docs/wiring.md).
+  when:
+    - picrawler_vision_enabled | bool
+    - picrawler_camera_probe is not skipped
+    - "'Available cameras' not in (picrawler_camera_probe.stdout | default(''))"
+
+- name: Warn about a servo board that is set up but not found
+  ansible.builtin.debug:
+    msg: >-
+      No servo board found now (battery in and switched on?). The body service
+      stays on and keeps trying.
+  when:
+    - picrawler_body_enabled | bool
+    - picrawler_board_detect is not skipped
+    - (picrawler_board_detect.stdout_lines | first | default('', true) | length) == 0

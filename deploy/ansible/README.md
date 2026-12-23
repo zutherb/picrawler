@@ -66,8 +66,17 @@ Both language models also need a CPU with the ARMv8 crypto extensions
 with SIGILL on a Pi 4 (BCM2711), so a Pi 4 gets neither.
 
 
-Set a feature to `true` or `false` in the inventory to override it. Units
-of a feature that is off are stopped and disabled on the next run
+For the display, the servo board and the camera, `auto` only ever switches
+on: once a deploy has set a feature up, it stays on even if the hardware
+does not answer during a later one (camera unplugged, battery off). The run
+prints a warning, and the service keeps trying until the hardware is back.
+A missing Hailo-10H keeps its configuration as well, unless a Coral is there
+to take over. If the NVMe of an earlier deploy is missing, the run stops
+before it would install everything again on the SD card.
+
+Set a feature to `true` or `false` in the inventory to override it; `false`
+is the way to retire hardware that was removed for good. Units of a feature
+that is off are stopped and disabled on the next run
 (`picrawler_optional_units`). The IMU and the gamepad stay
 installed either way: their services wait for the device to appear. The
 run prints what it found ("Raspberry Pi 4 Model B Rev 1.4, 1843 MB RAM;

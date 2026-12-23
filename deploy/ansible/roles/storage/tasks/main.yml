@@ -6,6 +6,26 @@
     path: "{{ storage_device }}"
   register: storage_dev
 
+# Without this check a deploy with the NVMe unplugged would install everything
+# a second time on the SD card, below the mount points.
+- name: Look for an NVMe set up by an earlier deploy
+  ansible.builtin.command: grep -qE '^[^#]\S*\s+{{ storage_mount }}\s' /etc/fstab
+  register: storage_known
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Stop when the NVMe of an earlier deploy is missing
+  ansible.builtin.assert:
+    that: storage_dev.stat.exists or storage_known.rc != 0
+    fail_msg: >-
+      This robot keeps its data on {{ storage_device }}, but the NVMe is not
+      there now. Nothing was installed on the SD card instead. Plug it in,
+      reboot and deploy again, or set storage_enabled: false to really move
+      to the SD card.
+    quiet: true
+  when: (storage_enabled | string | lower) == 'auto'
+
 - name: Decide whether to use the NVMe
   ansible.builtin.set_fact:
     storage_enabled: "{{ storage_dev.stat.exists if (storage_enabled | string | lower) == 'auto' else (storage_enabled | bool) }}"

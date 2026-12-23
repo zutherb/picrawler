@@ -2,7 +2,9 @@
 # Which servo board is on the Pi (picrawler/board.py, the same detection the
 # services run at start). Only the Fusion HAT+ overlay line in config.txt
 # depends on it: on, with a Fusion HAT+; off, with a Robot HAT (the overlay
-# claims GPIOs the Robot HAT uses). Nothing found: config.txt stays as it is.
+# claims GPIOs the Robot HAT uses). Nothing found: config.txt stays as it is,
+# and its overlay line tells that the Pi has a Fusion HAT+ (microphone and
+# speaker settings depend on the board, too).
 
 - name: Detect the servo board
   ansible.builtin.command:
@@ -15,11 +17,19 @@
   check_mode: false
   when: picrawler_board == 'auto'
 
+- name: Look for the Fusion HAT+ overlay of an earlier deploy
+  ansible.builtin.command: grep -q '^dtoverlay=sunfounder-fusionhat' {{ picrawler_boot_config }}
+  register: picrawler_board_overlay
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 - name: Settle the board
   ansible.builtin.set_fact:
     picrawler_board_found: >-
       {{ picrawler_board if picrawler_board != 'auto'
-         else picrawler_board_detect.stdout_lines | first | default('') }}
+         else (picrawler_board_detect.stdout_lines | first | default('', true))
+              or ('fusion_hat' if picrawler_board_overlay.rc == 0 else '') }}
 
 - name: Report the board
   ansible.builtin.debug:

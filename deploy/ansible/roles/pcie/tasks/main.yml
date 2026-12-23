@@ -56,12 +56,29 @@
   check_mode: false
   when: hw_hailo_setting | default('auto') == 'auto'
 
-- name: Use the Hailo-10H when one was found
+- name: Look for a Hailo-10H set up by an earlier deploy
+  ansible.builtin.stat:
+    path: /etc/udev/rules.d/65-hailo.rules
+  register: pcie_hailo_known
+
+# Unplugged for the moment, and no Coral in its place: the services keep their
+# Hailo configuration, so they work again once the card is back.
+- name: Use the Hailo-10H when one was found or was set up earlier
   ansible.builtin.set_fact:
-    hw_hailo: "{{ pcie_hailo_found.stdout | trim | length > 0 }}"
-    pcie_hailo_enabled: "{{ pcie_hailo_found.stdout | trim | length > 0 }}"
+    hw_hailo: "{{ _found }}"
+    pcie_hailo_enabled: "{{ _found or (pcie_hailo_known.stat.exists and not (pcie_coral_enabled | bool)) }}"
+  vars:
+    _found: "{{ pcie_hailo_found.stdout | trim | length > 0 }}"
   when: hw_hailo_setting | default('auto') == 'auto'
+
+- name: Warn about a Hailo-10H that is set up but not found
+  ansible.builtin.debug:
+    msg: >-
+      No Hailo-10H found now. Its configuration stays; no detection and no
+      small talk until the card is back (plug it in, reboot).
+  when: pcie_hailo_enabled | bool and not (hw_hailo | default(true) | bool) and hw_hailo_setting | default('auto') == 'auto'
 
 - name: Install the Hailo-10H driver and runtime
   ansible.builtin.include_tasks: hailo.yml
-  when: pcie_hailo_enabled | bool
+  # auto: only with the card in, the tasks reboot and wait for it
+  when: pcie_hailo_enabled | bool and (hw_hailo_setting | default('auto') != 'auto' or hw_hailo | bool)

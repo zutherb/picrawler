@@ -1,7 +1,10 @@
 ---
+- name: Find out what earlier deploys set up
+  ansible.builtin.include_tasks: known.yml
+
 # After the base role has switched I2C on. "UU" (claimed by a driver) counts too.
 # A few tries: one probe can miss while the display service or the IMU keeps
-# the bus busy, and a miss here disables the display service.
+# the bus busy.
 - name: Look for the OLED display on I2C
   ansible.builtin.command: /usr/sbin/i2cdetect -y 1 {{ picrawler_display_address }} {{ picrawler_display_address }}
   register: picrawler_display_probe
@@ -16,11 +19,12 @@
     | regex_search('\\b(' ~ (picrawler_display_address | lower | regex_replace('^0x', '')) ~ '|UU)\\b') is not none
   when: (picrawler_display_enabled | string | lower) == 'auto'
 
-- name: Use the display when it answered
+- name: Use the display when it answered now or was set up earlier
   ansible.builtin.set_fact:
     picrawler_display_enabled: >-
       {{ picrawler_display_probe.stdout | default('')
-         | regex_search('\\b(' ~ (picrawler_display_address | lower | regex_replace('^0x', '')) ~ '|UU)\\b') is not none }}
+         | regex_search('\\b(' ~ (picrawler_display_address | lower | regex_replace('^0x', '')) ~ '|UU)\\b') is not none
+         or 'display' in picrawler_known_features }}
   when: (picrawler_display_enabled | string | lower) == 'auto'
 
 - name: Decide which language models this Pi can run
@@ -722,7 +726,7 @@
 - name: Reload systemd before enabling units
   ansible.builtin.meta: flush_handlers
 
-- name: Stop and disable the units of features this Pi does not have
+- name: Stop and disable the units of features that are off
   ansible.builtin.shell: |
     for u in {{ _unwanted | join(' ') }}; do
       if systemctl is-enabled -q "$u" 2>/dev/null || systemctl is-active -q "$u"; then

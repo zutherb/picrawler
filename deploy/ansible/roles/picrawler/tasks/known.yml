@@ -1,0 +1,16 @@
+---
+# What earlier deploys set up here. "auto" only ever switches a feature on:
+# hardware that does not answer during this deploy (camera unplugged, battery
+# off, loose cable) keeps its services, which wait for it. The memory is the
+# installed unit file; `false` in the inventory switches a feature off.
+
+- name: Look for units of earlier deploys
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/picrawler-{{ item }}.service"
+  loop: [body, vision, display]
+  register: picrawler_unit_files
+
+- name: Remember the features set up earlier
+  ansible.builtin.set_fact:
+    picrawler_known_features: >-
+      {{ picrawler_unit_files.results | selectattr('stat.exists') | map(attribute='item') | list }}

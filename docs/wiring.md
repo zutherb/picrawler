@@ -115,3 +115,21 @@ The servo test moves each channel to its calibrated centre, 20 degrees out
 and back, and marks the leg in the sketch above (Enter: next, r: again,
 b: back, q: quit). Both tests run under sudo and pause the body or the
 ultrasonic service while they run.
+
+## Camera
+
+The camera goes to the Pi 5's CAM1 port (22-pin to 15-pin adapter cable).
+The firmware looks for it at boot only, so reboot after plugging one in.
+`rpicam-hello --list-cameras` lists it.
+
+Some third-party modules are not found by `camera_auto_detect`. An IMX708
+clone (SainSmart, 120 degrees, NoIR) reports the module ID 0x0000 in the kernel
+log and needs these lines in `/boot/firmware/config.txt`:
+
+```
+camera_auto_detect=0
+dtoverlay=imx708
+```
+
+To try an overlay without a reboot: `sudo dtoverlay imx708`, for the CAM0 port
+`sudo dtoverlay imx708 cam0`.
