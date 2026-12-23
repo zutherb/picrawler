@@ -1,6 +1,10 @@
 ---
 - name: Provision PiCrawler
   hosts: picrawler
+  # a slow server or Wi-Fi: the default gives up after 10 s without data
+  module_defaults:
+    ansible.builtin.get_url:
+      timeout: 60
   become: true
   roles:
     # detects board, RAM, Coral and NVMe; turns the "auto" features into true/false

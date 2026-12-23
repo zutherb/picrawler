@@ -104,13 +104,19 @@ v5.5.0) runs as `picrawler-llm`: user picrawler, localhost:8000, Ollama API
 and `/v1/chat/completions`. Qwen3-1.7B-Instruct (3.0 GB, v5.5.0 HEF) is
 loaded at deploy. 5.5 finds the HEF by file name (`hef_filename` in the
 manifest) and refuses requests without `Content-Type: application/json`.
-Qwen3-4B and Qwen3-VL-2B are published for 5.5, untested here.
+Qwen3-4B is published for 5.5, untested here.
 
 Gemma 4 E2B on 5.5.0 (2026-12-23, twelve German sentences to be sorted into
 commands): 9 of 12 like Qwen3-1.7B, first token 0.45 s, 5.6 tokens/s, 17.5 s to
 load. That was alone on the card. Next to the vision service, in the group
-SHARED, it did not load (`HAILO_INTERNAL_FAILURE`, `Failed to create LLM`);
-cause unknown. Its German had made-up words too.
+SHARED, it did not load (`HAILO_INTERNAL_FAILURE`, `Failed to create LLM`).
+With `optimize_memory_on_device` it does: the embedding tables stay on the Pi
+(1.9 GB in the process), 11 s to load, same speed, vision keeps running. That
+needs a libhailort built with `-DHAILO_BUILD_CLIENT_TOKENIZER=ON` (cargo), which
+Ansible does not do, and hailo-ollama does not set the option. Its German has
+made-up words ("Spinnweagma"), word for word the same without the option, so it
+is the published HEF: not worth switching to. Qwen3-VL-2B, also through the
+Python API next to vision: 11 of 12, 4.9 tokens/s, first token 1.5 s.
 
 It joins the VDevice group `SHARED`: without it the vision models get
 `HAILO_OUT_OF_PHYSICAL_DEVICES` while the server runs; with it both work, with

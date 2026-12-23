@@ -69,7 +69,11 @@
     dest: /var/cache/hailo10h_fw-{{ pcie_hailo_version }}.tar.gz
     checksum: "sha256:{{ pcie_hailo_firmware_sha256 }}"
     mode: "0644"
+    timeout: 60
   register: pcie_hailo_firmware
+  until: pcie_hailo_firmware is succeeded
+  retries: 4
+  delay: 10
 
 - name: Create the firmware directory
   ansible.builtin.file:
