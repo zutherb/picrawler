@@ -587,6 +587,11 @@ picrawler_agent_mission_max_duration_s: 600   # explore_room may use it all; the
 picrawler_vision_mode: detect
 picrawler_vision_size: [960, 540]
 picrawler_vision_fps: 15
+# Frame for the detectors. The Hailo's YOLOv8s takes 640x640: with 300x300 it
+# found 10 % instead of 65 % of the people seen through the wide lens (150 COCO
+# pictures). Not larger than picrawler_vision_size, picamera2 refuses that.
+# The Coral's model takes exactly 300x300.
+picrawler_vision_lores: "{{ [640, 540] if picrawler_hailo | bool else [300, 300] }}"
 # Floor edge for the local map. Camera mounting values are estimates for the
 # original module on the head; calibrate with tape at 30/60 cm on the floor.
 picrawler_vision_floor: true

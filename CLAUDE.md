@@ -51,6 +51,7 @@ spikes/accel/     # Coral against Hailo-10H on the same frames with the vision c
 spikes/gpu/       # LiteRT on the Pi 5 GPU (spike M-V1): Dawn falls back to llvmpipe, GPU unusable
 spikes/agent/     # Gemma/tool calls/whisper/Piper measured on the Pi (spike M-A1b), robot does not move
 spikes/depth/     # MiDaS depth on the Coral/CPU as a ToF stand-in (M-V2): floor-fitted cm, 8x8 grid; Pi results pending
+spikes/vlm/       # Qwen2-VL-2B on the Hailo-10H: free scene descriptions, measured alone and next to the services
 spikes/functiongemma/ # FunctionGemma 270M fine-tuned on our tools (Mac), converted to .litertlm, benched on the Pi
 spikes/intent/      # intent classifier for the Pi 4: data from the FunctionGemma generators, scikit-learn, evaluated against KeywordBrain
 spikes/voiceclone/  # Piper voice of one real speaker from their talks (Whisper, Resemblyzer, DeepFilterNet), test audio for the ASR only, never published

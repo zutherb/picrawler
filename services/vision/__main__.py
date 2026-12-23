@@ -21,6 +21,7 @@ Faces are blurred in the stream before encoding, in every mode, while
 [privacy] blur_faces is on (default); vision/privacy switches it at run
 time. Without a working face detector the stream is blanked instead.
 """
+import os
 import signal
 import threading
 import time
@@ -48,6 +49,18 @@ ECHO_FRESH_S = 0.4
 # Edge TPU holds one network at a time, and each change costs about 15 ms.
 FACES_EVERY_S = 0.15     # well below [privacy] hold_s
 OBJECTS_EVERY_S = 0.25
+# The detector failing this long does not recover by itself (the Hailo's
+# connection is gone after another process of its group died): start over.
+GIVE_UP_S = 10.0
+
+
+def small_frame(rgb):
+    """Half the size (2x2 means) of a frame made for a 640x640 detector; floor, flow and place need no more."""
+    if rgb is None or min(rgb.shape[:2]) < 500:
+        return rgb
+    h, w = rgb.shape[0] // 2 * 2, rgb.shape[1] // 2 * 2
+    a = rgb[:h, :w].astype("uint16")
+    return ((a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) // 4).astype("uint8")
 
 
 class Vision:
@@ -73,6 +86,7 @@ class Vision:
         self._pose_at = 0.0
         self._faces_at = self._objects_at = float("-inf")    # last runs
         self.error = None
+        self._failing_since = None        # the object detector raises since then
         self.inference_ms = None
         self._lock = threading.Lock()
         self._last_published = 0.0
@@ -425,19 +439,23 @@ class Vision:
             self.bus.publish("sensor/vision/detections", {"frame_ts": frame_ts, "objects": objects})
         return people
 
+    def detector_lost(self, now):
+        return self._failing_since is not None and now - self._failing_since >= GIVE_UP_S
+
     def run_inference(self, stopping):
         while not stopping.is_set():
             rgb = self.camera.capture_lores()
+            small = small_frame(rgb)
             try:
-                self.publish_floor(rgb)
+                self.publish_floor(small)
             except Exception as e:      # a bad frame must not stop detection
                 self.error = "floor estimate failed: %s" % e
             try:
-                self.publish_flow(rgb)
+                self.publish_flow(small)
             except Exception as e:
                 self.error = "floor flow failed: %s" % e
             try:
-                self.publish_place(rgb)
+                self.publish_place(small)
             except Exception as e:
                 self.error = "place descriptor failed: %s" % e
             faces_due, objects_due = self.turn(time.monotonic())
@@ -467,8 +485,12 @@ class Vision:
             if objects_due:
                 try:
                     people = self.detect_objects(detector, rgb)
+                    if self._failing_since is not None:
+                        self._failing_since = self.error = None
                 except Exception as e:
                     self.error = "inference failed: %s" % e
+                    if self._failing_since is None:
+                        self._failing_since = time.monotonic()
                     stopping.wait(1.0)
                     continue
             try:
@@ -563,6 +585,9 @@ def main():
           % (stream_cfg.get("host", "127.0.0.1"), server.port, vision.mode))
     while not stopping.wait(STATUS_EVERY_S):
         vision.publish_status()
+        if vision.detector_lost(time.monotonic()):
+            print("vision: %s; giving up, systemd starts the service again" % vision.error, flush=True)
+            os._exit(1)         # a regular exit can hang in the broken runtime
     server.stop()
     camera.stop()
     bus.stop()

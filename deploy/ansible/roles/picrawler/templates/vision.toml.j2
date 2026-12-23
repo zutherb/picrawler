@@ -8,7 +8,7 @@ max_rate_hz = 10
 
 [camera]
 size = {{ picrawler_vision_size | to_json }}
-lores = [300, 300]
+lores = {{ picrawler_vision_lores | to_json }}   # what the networks see
 fps = {{ picrawler_vision_fps }}
 quality = 70
 
