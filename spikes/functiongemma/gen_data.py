@@ -65,8 +65,8 @@ try:
 except Exception:  # bench_agent imports services.*; fine to run without
     HELD_OUT = set()
 sys.path.insert(0, HERE)
-from fresh_cases import FRESH, FRESH2, FRESH3, FRESH4, INFO_DE  # noqa: E402
-HELD_OUT |= {text.strip().lower().rstrip(".!?") for text, _ in FRESH + FRESH2 + FRESH3 + INFO_DE + FRESH4}
+from fresh_cases import FRESH, FRESH2, FRESH3, FRESH4, FRESH5, INFO_DE  # noqa: E402
+HELD_OUT |= {text.strip().lower().rstrip(".!?") for text, _ in FRESH + FRESH2 + FRESH3 + INFO_DE + FRESH4 + FRESH5}
 
 
 def norm(text):
@@ -985,6 +985,127 @@ CHAT[2][0].extend(["wie geht's dir", "wie geht's", "wie geht es dir heute", "geh
 CHAT.append((["was hörst du", "hörst du mich", "kannst du mich hören", "hörst du was"],
              ["Ja, ich höre dich.", "Ich höre dich gut."]))
 
+# --- de-round9: the small vocabulary knows its tools by heart, without the tool
+# list in the prompt, and maps household wishes to the nearest movement ("...
+# runter" -> sit). Many objects times many verbs, so that it learns the pattern
+# "do something to a thing" instead of a list. Words of FRESH4/FRESH5 are left out.
+HOUSE = {  # verb frame -> things (accusative)
+    "mach {x} {p}": (["die Jalousie", "die Markise", "das Fenster", "die Tür", "die Schublade", "den Schrank",
+                      "den Deckel", "die Luke", "das Tor", "die Kiste", "den Vorhang", "die Klappe"],
+                     ["auf", "zu", "hoch", "runter", "wieder zu", "wieder runter", "ganz auf", "ein Stück runter"]),
+    "mach {x} {p} ": (["das Licht", "die Lampe", "den Herd", "das Radio", "den Computer", "die Heizung", "die Musik",
+                       "den Ventilator", "den Drucker", "die Waschmaschine", "den Fernseher", "die Kaffeemaschine"],
+                      ["an", "aus", "leiser", "lauter", "wieder an", "wieder aus"]),
+    "schalte {x} {p}": (["das Licht", "die Lampe", "das Radio", "den Fernseher", "den Computer", "die Heizung",
+                         "die Steckdose", "den Ventilator"], ["ein", "aus", "um", "wieder ein"]),
+    "dreh {x} {p}": (["die Heizung", "das Radio", "die Musik", "den Schlüssel", "die Schraube", "den Deckel",
+                      "die Lautstärke"], ["auf", "runter", "hoch", "um", "fest", "ab", "leiser"]),
+    "{v} {x} {p}": (["das Bild", "die Lampe", "das Regal", "die Jacke", "den Mantel", "das Poster"],
+                    ["auf", "ab", "um", "gerade"]),
+    "stell {x} {p}": (["die Vase", "den Eimer", "die Leiter", "den Korb", "das Radio", "die Blumen", "die Schuhe"],
+                      ["weg", "auf den Tisch", "in den Schrank", "in die Ecke", "vor die Tür", "raus", "um"]),
+    "räum {x} {p}": (["den Tisch", "das Regal", "den Schrank", "die Küche", "den Keller", "das Spielzeug",
+                      "den Einkauf", "die Waschmaschine"], ["ab", "auf", "aus", "ein", "weg", "um"]),
+    "{w} {x}": (["die Kartoffeln", "das Gemüse", "die Suppe", "das Auto", "die Pfanne", "das Brot", "die Zwiebeln",
+                 "den Kuchen", "das Hemd", "die Treppe", "den Rasen", "die Hecke", "den Salat", "das Paket",
+                 "die Milch", "die Rechnung", "den Teppich", "die Zahnbürste"], [""]),
+}
+HOUSE_WORK = ["schneid", "wasch", "putz", "koch", "brat", "back", "reparier", "bezahl", "kauf", "hol", "trag", "bügel",
+              "kehr", "öffne", "schließ", "probier", "wieg", "verkauf", "streich", "sortier"]
+PEOPLE = ["Mama", "Papa", "Oma", "meinen Bruder", "die Nachbarin", "den Arzt", "meine Chefin", "Lisa"]
+HOUSE_FREE = ["ruf {who} an", "weck {who}", "frag {who}", "schreib {who} eine Mail", "schick {who} ein Foto",
+              "erinner mich an den Termin", "erinner mich morgen daran", "stell einen Timer auf zehn Minuten",
+              "spiel mein Lieblingslied", "spiel ein Hörbuch", "lies die Nachrichten vor", "bestell mir ein Taxi",
+              "buch einen Flug", "übersetz das ins Englische", "mach ein Feuer im Kamin", "mach den Abwasch",
+              "mach die Hausaufgaben", "mach Frühstück", "mach mir einen Tee", "mach mir die Haare",
+              "geh einkaufen", "geh mit dem Hund raus", "geh zum Bäcker", "fahr das Auto in die Garage",
+              "hilf mir beim Tragen", "halt mal die Lampe", "heb mich hoch", "nimm den Ball in die Hand",
+              "steig die Treppe hoch", "klettere auf den Stuhl", "bau ein Haus", "wechsel die Batterie",
+              "lad mein Handy auf", "druck das Dokument aus", "such mir ein Rezept raus"]
+REFUSE_REPLIES_9 = REFUSE_REPLIES + ["Das kann ich leider nicht, ich habe nur vier Beine."]
+
+
+def gen_household(r):
+    if r.random() < 0.3:
+        core = r.choice(HOUSE_FREE).format(who=r.choice(PEOPLE))
+    else:
+        frame = r.choice(list(HOUSE))
+        things, parts = HOUSE[frame]
+        core = frame.format(x=r.choice(things), p=r.choice(parts), v=r.choice(["häng", "schraub", "bau", "nimm"]),
+                            w=r.choice(HOUSE_WORK)).strip()
+        if r.random() < 0.25:                      # "mach mal das Licht aus"
+            verb, rest = core.split(" ", 1)
+            core = "%s %s %s" % (verb, r.choice(["mal", "bitte", "doch mal", "mal bitte", "mir mal"]), rest)
+    return phrase(r, core), [], [], r.choice(REFUSE_REPLIES_9)
+
+
+# questions and remarks without anything to do
+ASK_PARTS = [("wie viele {a} hat {b}", ["Beine", "Räder", "Seiten", "Zähne", "Farben", "Ecken", "Knochen", "Tasten"],
+              ["ein Hund", "ein Auto", "ein Buch", "ein Mensch", "ein Würfel", "ein Klavier", "ein Dreieck", "ein Vogel"]),
+             ("wer hat {a} {b}", ["das Auto", "das Fahrrad", "die Glühbirne", "das Radio", "Amerika", "den Computer"],
+              ["erfunden", "entdeckt", "gebaut"]),
+             ("wie {a} ist {b}", ["groß", "schwer", "alt", "hoch", "schnell", "lang"],
+              ["ein Elefant", "der Rhein", "ein Flugzeug", "die Zugspitze", "ein Wal", "die Sonne", "der Kölner Dom"]),
+             ("warum {a} {b}", ["schlafen", "fliegen", "bellen", "singen", "frieren", "lachen"],
+              ["Vögel", "Hunde", "Menschen", "Kinder", "Fische"]),
+             ("was {a} {b}", ["kostet", "bedeutet", "wiegt", "macht"],
+              ["ein Brot", "das Wort Roboter", "ein Fahrrad", "eine Ärztin", "ein Liter Milch", "ein Bäcker"])]
+REMARKS = ["ich bin müde", "ich habe Hunger", "mir ist warm", "das war ein schöner Tag", "ich komme gleich wieder",
+           "ich bin wieder da", "das Essen ist fertig", "morgen habe ich frei", "ich war heute im Büro",
+           "das ist aber schön", "das ist mein Freund", "ich lese gerade ein Buch", "wir fahren bald in den Urlaub",
+           "der Film war gut", "ich muss noch arbeiten", "das schmeckt mir nicht", "ich freue mich aufs Wochenende",
+           "ich habe Kopfschmerzen", "das war lustig", "ich mag Musik", "mein Bruder kommt zu Besuch",
+           "wir haben heute Pizza gegessen", "das ist mir egal", "ich weiß es nicht", "ach so", "na gut", "stimmt"]
+REMARK_REPLIES = ["Okay.", "Verstehe.", "Alles klar, sag Bescheid, wenn ich etwas tun soll."]
+
+
+def gen_nothing(r):
+    if r.random() < 0.5:
+        frame, a, b = r.choice(ASK_PARTS)
+        return phrase(r, frame.format(a=r.choice(a), b=r.choice(b)), question=True), [], [], r.choice(KNOWLEDGE_REPLIES)
+    return phrase(r, r.choice(REMARKS), plain=True), [], [], r.choice(REMARK_REPLIES)
+
+
+# towards and away from the speaker
+TOWARDS = {"forward": ["auf mich zu", "zu mir", "näher zu mir", "näher an mich ran", "mir entgegen", "zu mir rüber"],
+           "backward": ["von mir weg", "weg", "nach hinten weg", "weiter weg von mir"]}
+
+
+def gen_towards(r):
+    direction, n = r.choice(list(TOWARDS)), r.choice([1, 2, 2, 3, 3, 4, 5])
+    core = "%s %s %s" % (r.choice(["lauf", "geh", "komm", "beweg dich", "marschier", "krabbel"]),
+                         count_phrase(r, n), r.choice(TOWARDS[direction]))
+    res, reply = result_walk(r, direction, n)
+    return phrase(r, core), [call("walk", direction=direction, steps=n)], [("walk", res)], reply
+
+
+# objects of the detector beyond LABELS; umbrella, apple, banana, remote and scissors stay unseen (tests)
+MORE_LABELS = {"Löffel": ("spoon", "den"), "Gabel": ("fork", "die"), "Messer": ("knife", "das"),
+               "Schüssel": ("bowl", "die"), "Vase": ("vase", "die"), "Bett": ("bed", "das"), "Uhr": ("clock", "die"),
+               "Koffer": ("suitcase", "den"), "Fahrrad": ("bicycle", "das"), "Auto": ("car", "das"),
+               "Orange": ("orange", "die"), "Pizza": ("pizza", "die"), "Kuchen": ("cake", "den"),
+               "Tastatur": ("keyboard", "die"), "Maus": ("mouse", "die"), "Krawatte": ("tie", "die"),
+               "Handtasche": ("handbag", "die"), "Kühlschrank": ("refrigerator", "den"), "Toaster": ("toaster", "den"),
+               "Weinglas": ("wine glass", "das"), "Zahnbürste": ("toothbrush", "die"), "Bank": ("bench", "die")}
+
+
+def gen_search_more(r):
+    word = r.choice(list(MORE_LABELS))
+    label, art = MORE_LABELS[word]
+    core = r.choice(["such %s %s", "such mal %s %s", "suche %s %s", "finde %s %s", "find mal %s %s",
+                     "kannst du %s %s suchen", "kannst du %s %s finden", "hast du %s %s gesehen",
+                     "ich suche %s %s", "ich finde %s %s nicht"]) % (r.choice([art, POSS[art]]), word)
+    return phrase(r, core), [call("search", label=label)], \
+        [("search", "Did not find %s after a full turn." % label)], "Ich habe es leider nicht gefunden."
+
+
+CANCEL += ["such nicht länger", "du brauchst nicht weiterzusuchen", "die Suche ist vorbei", "vergiss die Suche",
+           "du musst nicht mehr suchen", "nicht weitersuchen", "das Suchen kannst du lassen"]
+ACTION_PHRASES["push up"] += ["mach Gymnastik", "mach ein paar Übungen", "mach Fitness"]
+
+# a second try with more waits, stops and double movements scored worse (README, round 9)
+ROUND9_FAMILIES = [(gen_household, 22), (gen_nothing, 10), (gen_towards, 5), (gen_search_more, 6)]
+
 ROUND7_FAMILIES = [(gen_refuse, 6), (gen_knowledge, 3), (gen_where, 4), (gen_wait, 2)]
 ROUND7_INFO_FAMILIES = [(gen_calc_order, 3)]
 
@@ -1142,7 +1263,7 @@ def main():
     global MISSIONS, INFO
     MISSIONS = not args.no_missions
     INFO = not args.no_info
-    FAMILIES.extend(ROUND7_FAMILIES)
+    FAMILIES.extend(ROUND7_FAMILIES + ROUND9_FAMILIES)
     if INFO:
         FAMILIES.extend(INFO_FAMILIES + ROUND7_INFO_FAMILIES)
     else:

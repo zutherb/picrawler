@@ -138,10 +138,13 @@ Measured 2026-12-22: about 7 s to load, first token after 0.65 s, then about
 - Language models: `hailo-ollama` speaks the OpenAI API, so `OpenAiBrain`
   could use it. Hailo lists 5 to 10 tokens/s for models of 1 to 2 B. Gemma 4
   E2B (5.5 tokens/s) needs a runtime newer than 5.4.0, the archive has 5.1.1.
-  The fine-tuned FunctionGemma stays on the CPU: compiling it with DFC 5.5
-  and a community compiler failed on 2026-12-23 after 2 h 52 (prefill kernels,
-  `cannot have buffer format DIVIDE_BY_WORDS with factor > 1`), and that
-  project reports degraded text for hidden sizes from 576 (FunctionGemma: 640).
+  The fine-tuned FunctionGemma stays on the CPU for now. Since 2026-12-23 the
+  small-vocabulary version compiles with DFC 5.5 and a community compiler: the
+  `DIVIDE_BY_WORDS` error came from a context cut between a matmul and its
+  reshape, and `resources_param` with 50 % utilization avoids it. HailoRT 5.5
+  also needs a 0/1 attention mask (that compiler assumes the 5.3 format). The
+  HEF loads in 0.6 s and gives the first token after 0.14 s, but the text is
+  nonsense, with 2 layers as with 18, so the cause is systematic and not found.
 
 ## Sources
 

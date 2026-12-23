@@ -548,7 +548,8 @@ picrawler_agent_command_models_min_mem_mb: 1500
 # missions: true only for a model trained on the mission tools (round 5 or
 # later, en-round1); older models keep the seven-tool prompt. info: true only
 # for a model trained on calculate/current_time/weather (de-round6,
-# en-round2 or later). A language without a model runs on the other
+# en-round2 or later). tools_in_prompt: false only for a small-vocabulary
+# model (de-round9), trained without the tool declarations. A language without a model runs on the other
 # brains. Stored as <language>-<file name>.
 picrawler_agent_command_models: {}
 

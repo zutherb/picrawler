@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "agent"))
 
 from bench_agent import CASES, score  # noqa: E402
-from fresh_cases import FRESH, FRESH2, FRESH3, FRESH4, INFO_DE, INFO_REMAP  # noqa: E402
+from fresh_cases import FRESH, FRESH2, FRESH3, FRESH4, FRESH5, INFO_DE, INFO_REMAP  # noqa: E402
 from gen_data import PROMPT  # noqa: E402
 from gen_data_en import PROMPT as PROMPT_EN  # noqa: E402
 from fresh_cases_en import BENCH_EN, FRESH2_EN, FRESH4_EN, FRESH_EN, INFO_EN, MISSIONS_EN  # noqa: E402
@@ -83,6 +83,8 @@ def main():
     parser.add_argument("--held-out", type=int, default=200, help="how many held-out conversations to score")
     parser.add_argument("--show", action="store_true", help="print every test case")
     parser.add_argument("--device", default="auto")
+    parser.add_argument("--no-tools", action="store_true",
+                        help="leave the tool declarations out of the prompt (short prompt, e.g. for a Hailo HEF)")
     parser.add_argument("--lang", default="de", choices=["de", "en"], help="prompt and test sets")
     parser.add_argument("--digits", action="store_true",
                         help="number words of calculations as digits first, as the robot's agent does with info")
@@ -97,7 +99,7 @@ def main():
     else:
         remap = INFO_REMAP if args.info else {}
         test_sets = [("bench", remapped(CASES, remap)), ("fresh", FRESH), ("fresh2", FRESH2), ("fresh3", FRESH3)] \
-            + ([("info", INFO_DE), ("fresh4", FRESH4)] if args.info else [])
+            + ([("info", INFO_DE), ("fresh4", FRESH4), ("fresh5", FRESH5)] if args.info else [])
 
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -105,7 +107,7 @@ def main():
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     device = pick_device(torch, args.device)
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.float32).to(device).eval()
-    tools = json.load(open(args.tools))
+    tools = None if args.no_tools else json.load(open(args.tools))
     stop_ids = [tokenizer.convert_tokens_to_ids(t) for t in ("<start_function_response>", "<end_of_turn>")]
 
     def first_turn(text):

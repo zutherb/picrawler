@@ -124,7 +124,7 @@ sudo systemctl stop picrawler.target
 | `picrawler_vision_download_models` | `true` | fetch the Coral test model and COCO labels |
 | `picrawler_speech_enabled` | `true` | voice stack: builds whisper.cpp, installs Piper and litert-lm-api, runs whisper/agent/voice and the speech sensor |
 | `picrawler_agent_model_url` | `""` | `.litertlm` download URL (Gemma 4 E2B); empty = keyword parser only; left out below `picrawler_agent_model_min_mem_mb` (3500) MB RAM |
-| `picrawler_agent_command_models` | `{}` | fine-tuned FunctionGemma per language, `{de: {url, sha256, missions}, en: {src, missions}}` (url from Hugging Face, or src copied from `spikes/functiongemma/`); fast command brain tried before Gemma 4 |
+| `picrawler_agent_command_models` | `{}` | fine-tuned FunctionGemma per language, `{de: {url, sha256, missions, info, tools_in_prompt}, en: {src, missions}}` (url from Hugging Face, or src copied from `spikes/functiongemma/`); fast command brain tried before Gemma 4 |
 | `picrawler_agent_remote_url` | `""` | optional OpenAI-compatible server in the LAN, tried first |
 | `vault_anthropic_api_key` | unset | Claude Console API key; turns on the Claude brain (after FunctionGemma, needs internet, billed per token) |
 | `picrawler_agent_claude_model` | `claude-opus-5-5` | model of the Claude brain, `picrawler_agent_claude_effort` (`low`) sets its effort |

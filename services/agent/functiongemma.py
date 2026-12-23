@@ -18,6 +18,10 @@ Speed comes from three things:
 - The prompt is written here in FunctionGemma's own format with the short
   tool descriptions it was trained on, bypassing LiteRT-LM's chat template.
 
+The small-vocabulary model (German round 9, about 6000 of 262144 tokens)
+learned the tools without their declarations: tools_in_prompt = false leaves
+them out. missions and info still say which tools it may call.
+
 Each model knows one language and is weak at free conversation; with
 chat = "next" in [functiongemma] a request without a tool call is handed to
 the next brain (e.g. Gemma 4 or a server in the LAN).
@@ -147,8 +151,11 @@ def declaration(name, description, params):
             % (name, _escape(description), parameters))
 
 
-def prefix(prompt=PROMPT, missions=False, info=False):
-    """System turn with the tool declarations, prefilled once."""
+def prefix(prompt=PROMPT, missions=False, info=False, tools_in_prompt=True):
+    """System turn with the tool declarations, prefilled once. A model trained
+    without them (tools_in_prompt = false) gets the instruction only."""
+    if not tools_in_prompt:
+        return "<start_of_turn>developer\n%s<end_of_turn>\n" % prompt
     declarations = DECLARATIONS + (MISSION_DECLARATIONS if missions else []) + (INFO_DECLARATIONS if info else [])
     return "<start_of_turn>developer\n%s%s<end_of_turn>\n" % (prompt, "".join(declaration(*d) for d in declarations))
 
@@ -248,7 +255,8 @@ class FunctionGemmaBrain:
     name = "functiongemma"
 
     def __init__(self, model_path, tools, cache_dir=None, chat="self", max_calls=3, min_score=-0.3,
-                 unsure="ask", engine=None, missions=False, language="de", info=False, hand_on=None):
+                 unsure="ask", engine=None, missions=False, language="de", info=False, hand_on=None,
+                 tools_in_prompt=True):
         try:
             if engine is None:
                 try:
@@ -261,7 +269,8 @@ class FunctionGemmaBrain:
                 engine = litert_lm.Engine(model_path, **kwargs)
             self._engine = engine
             self._base = self._engine.create_session(apply_prompt_template=False, max_output_tokens=96)
-            self._base.run_prefill([prefix(PROMPTS.get(language, PROMPT_EN), missions=missions, info=info)])
+            self._base.run_prefill([prefix(PROMPTS.get(language, PROMPT_EN), missions=missions, info=info,
+                                           tools_in_prompt=tools_in_prompt)])
         except BrainUnavailable:
             raise
         except Exception as e:

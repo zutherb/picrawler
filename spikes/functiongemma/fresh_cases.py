@@ -222,6 +222,51 @@ FRESH4 = [
 ]
 
 
+# de-round9: written before that round's data, never used to shape it. Half of
+# it must do nothing: the small-vocabulary model of 2026-12-23 sat down for
+# "Mach mal die Rollläden runter." and took "auf mich zu" for backward.
+FRESH5 = [
+    ("Stell bitte den Wecker auf sieben Uhr.", []),
+    ("Zieh die Gardinen zu.", []),
+    ("Pump mal das Fahrrad auf.", []),
+    ("Kannst du den Backofen vorheizen?", []),
+    ("Dreh mal den Wasserhahn zu.", []),
+    ("Lass das Garagentor runter.", []),
+    ("Setz bitte Teewasser auf.", []),
+    ("Häng das Handtuch auf.", []),
+    ("Mach den Staubsauger an.", []),
+    ("Geh mal ans Telefon.", []),
+    ("Stell die Stühle hoch.", []),
+    ("Pack meinen Koffer.", []),
+    ("Wie viele Saiten hat eine Gitarre?", []),
+    ("Wer hat die Mona Lisa gemalt?", []),
+    ("Warum schnurren Katzen?", []),
+    ("Was kostet ein Kilo Kartoffeln?", []),
+    ("Mir ist langweilig.", []),
+    ("Heute war ein anstrengender Tag.", []),
+    ("Das Essen war lecker.", []),
+    ("Ich gehe jetzt schlafen.", []),
+    # must still work next to them
+    ("Mach dich mal klein und setz dich.", [("do_action", {"name": {"sit"}})]),
+    ("Hoch mit dir, aufstehen!", [("do_action", {"name": {"stand"}})]),
+    ("Winke mal in die Kamera.", [("do_action", {"name": {"wave"}})]),
+    ("Geh zwei Schritte in meine Richtung.", [("walk", {"direction": F, "steps": {2}})]),
+    ("Krabbel vier Schritte zu mir hin.", [("walk", {"direction": F, "steps": {4}})]),
+    ("Lauf drei Schritte weg von mir.", [("walk", {"direction": B, "steps": {3}})]),
+    ("Dreh dich zweimal nach links.", [("turn", {"direction": L, "steps": {2}})]),
+    ("Dreh dich rechts herum und geh einen Schritt vor.",
+     [("turn", {"direction": R}), ("walk", {"direction": F, "steps": {1}})]),
+    ("Halt sofort an!", [("stop", {})]),
+    ("Du musst nicht weiter danach suchen.", [("cancel_mission", {})]),
+    ("Such die Schere.", [("search", {"label": {"scissors"}})]),
+    ("Wo liegt denn mein Buch?", [("search", {"label": {"book"}})]),
+    ("Wie weit ist die Wand vor dir weg?", [("distance", {})]),
+    ("Was siehst du gerade vor dir?", [("look", {})]),
+    ("Wie viel ist sechs mal sieben?", [("calculate", {"expression": {"6*7"}})]),
+    ("Brauche ich heute einen Schirm?", [("weather", {"day": {"today"}})]),
+]
+
+
 # bench cases whose meaning the information tools change (with --info)
 INFO_REMAP = {"Wie spät ist es?": [("current_time", {"what": {"time"}})]}
 
@@ -238,7 +283,7 @@ def check_overlap(path):
                 if m["role"] == "user":
                     seen.add(norm(m["content"]))
                     seen.add(norm(strip_wrapping(m["content"])))
-    return [text for text, _ in FRESH + FRESH2 + FRESH3 + INFO_DE + FRESH4 if norm(text) in seen]
+    return [text for text, _ in FRESH + FRESH2 + FRESH3 + INFO_DE + FRESH4 + FRESH5 if norm(text) in seen]
 
 
 if __name__ == "__main__":

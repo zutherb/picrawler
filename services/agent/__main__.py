@@ -72,7 +72,8 @@ def command_brain(cfg, tools, language, hand_on=None):
         brain = FunctionGemmaBrain(model["model"], tools, cache_dir=commands.get("cache_dir"),
                                    chat=commands.get("chat", "self"), min_score=commands.get("min_score", -0.3),
                                    unsure=commands.get("unsure", "ask"), missions=model.get("missions", False),
-                                   info=model.get("info", False), language=language, hand_on=hand_on)
+                                   info=model.get("info", False), language=language, hand_on=hand_on,
+                                   tools_in_prompt=model.get("tools_in_prompt", True))
         print("agent: loaded %s" % model["model"])
         return brain
     except BrainUnavailable as e:

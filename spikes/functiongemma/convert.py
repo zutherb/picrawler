@@ -11,12 +11,20 @@ crash ("Option 'info-output-file' registered more than once"). The README
 shows the stub package that maps the schema to ai_edge_litert instead.
 
     .venv-convert/bin/python convert.py --model work/model --out work/litertlm
+
+A model with a pruned vocabulary (prune_vocab.py) is recognized by its
+config.json: it gets its own vocabulary size and tokenizer.json. Trained
+without the tool declarations, it needs less room:
+
+    ... --model work/de-small9/model --out work/de-small9/litertlm --prefix fg-small --prefill 32 128 --kv 512
 """
 import argparse
+import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+FULL_VOCAB = 262144
 METADATA = r"""start_token: {
     token_ids: {
         ids: [ 2 ]
@@ -45,7 +53,7 @@ def main():
     parser.add_argument("--kv", type=int, default=1024)
     args = parser.parse_args()
 
-    from litert_torch.generative.examples.gemma3 import gemma3
+    from litert_torch.generative.examples.gemma3 import decoder, gemma3
     from litert_torch.generative.layers import kv_cache
     from litert_torch.generative.utilities import converter
     from litert_torch.generative.utilities.export_config import ExportConfig
@@ -54,6 +62,20 @@ def main():
     metadata_path = os.path.join(args.out, "base_llm_metadata.textproto")
     with open(metadata_path, "w") as f:
         f.write(METADATA)
+
+    with open(os.path.join(args.model, "config.json")) as f:
+        vocab = json.load(f)["vocab_size"]
+    if vocab < FULL_VOCAB:
+        full_config = decoder.get_decoder_config_270m
+
+        def small_config():
+            config = full_config()
+            config.vocab_size = vocab
+            return config
+        decoder.get_decoder_config_270m = small_config
+        tokenizer = {"hf_tokenizer_model_path": os.path.join(args.model, "tokenizer.json")}
+    else:
+        tokenizer = {"tokenizer_model_path": os.path.join(args.model, "tokenizer.model")}
 
     model = gemma3.build_model_270m(args.model)
     export_config = ExportConfig()
@@ -67,7 +89,7 @@ def main():
         kv_cache_max_len=args.kv,
         quantize="dynamic_int8",
         export_config=export_config,
-        tokenizer_model_path=os.path.join(args.model, "tokenizer.model"),
+        **tokenizer,
         base_llm_metadata_path=metadata_path,
         output_format="litertlm",
     )

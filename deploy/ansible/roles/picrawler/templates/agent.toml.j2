@@ -40,6 +40,8 @@ model = "{{ picrawler_agent_dir }}/{{ language }}-{{ file }}"
 missions = {{ m.missions | default(false) | bool | lower }}
 # true only for a model trained on calculate/current_time/weather
 info = {{ m.info | default(false) | bool | lower }}
+# false only for a model trained without the tool declarations (small vocabulary)
+tools_in_prompt = {{ m.tools_in_prompt | default(true) | bool | lower }}
 {% endif %}
 {% endfor %}
 {% endif %}

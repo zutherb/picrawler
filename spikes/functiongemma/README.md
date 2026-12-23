@@ -556,6 +556,49 @@ stays the German model. Published: de-round7 and en-round4-lr4 (tag
 `en-round4`) on Hugging Face, results in `results/de-round7-strix/` and
 `results/en-round4-strix/`.
 
+## Round 9: small vocabulary, no tool list, household sentences
+
+`prune_vocab.py` keeps about 6000 of the 262144 tokens (first meant for the
+Hailo), and the model is trained without the tool declarations in the prompt.
+Such a model needs `tools_in_prompt = false` in the agent. The first small
+model did something for sentences like "Mach die Rollläden runter", so round 9
+adds household requests, "nothing to do" sentences and two command families
+(`ROUND9_FAMILIES`). `FRESH5` (36 sentences, 20 of them not for the robot)
+is the new held-out set.
+
+On the Pi 5's CPU, 230 test sentences, int8, with the agent's safety check
+(`min_score` -0.3):
+
+| | de-round7 (full) | de-round9 (small) |
+|---|---|---|
+| exact | 216/230 | 217/230 |
+| fresh5 | 31/36 | 33/36 |
+| wrong call executed | 10 | 8 |
+| asked back (would have been right) | 9 (6) | 7 (3) |
+| median time with the check | 2.19 s | 0.76 s |
+| peak memory | 749 MB | 303 MB |
+| file | 282 MB | 107 MB |
+
+The accuracy is the same within noise; speed and memory are the gain. Known
+misses: "Geh ein paar Schritte weiter" walks backward, two movements in one
+sentence sometimes run only the first, "Ich gehe jetzt schlafen" sits (the
+full model too). Typed sentences only, no speech recordings yet. A second try
+with more waits, stops and double movements scored 214/230 and invented a
+tool; it was dropped. German only, not published: the deploy copies the file
+from `work/de-small9/litertlm/`.
+
+```bash
+python gen_data.py --n 11000 --llm data/llm_phrases.jsonl --asr data/asr_heard.jsonl \
+  data/vosk_heard_piper.jsonl data/vosk_heard_say.jsonl --out work/de-small9/data.jsonl
+python prune_vocab.py --model work/base --out work/de-small9/base work/de-small9/data.jsonl \
+  work/de-round8/data.jsonl work/de-round7/data.jsonl work/en-round4/data.jsonl
+echo null > work/no-tools.json
+python train.py --base work/de-small9/base --tools work/no-tools.json --data work/de-small9/data.jsonl \
+  --out work/de-small9/model --epochs 2 --batch 8 --accum 2 --bf16 --lr 4e-5
+python evaluate.py --model work/de-small9/model --no-tools --info --digits
+python convert.py --model work/de-small9/model --out work/de-small9/litertlm --prefix fg-small --prefill 32 128 --kv 512
+```
+
 ## Setup (Mac, Apple Silicon)
 
 ```bash

@@ -72,6 +72,12 @@ class FormatTest(unittest.TestCase):
         self.assertTrue(prefix().endswith("<end_function_declaration><end_of_turn>\n"))
         self.assertEqual(prefix().count("<start_function_declaration>"), 7)
 
+    def test_small_model_gets_no_declarations(self):
+        text = prefix(missions=True, info=True, tools_in_prompt=False)
+        self.assertTrue(text.startswith("<start_of_turn>developer\nYou control PiCrawler"))
+        self.assertTrue(text.endswith("<end_of_turn>\n"))
+        self.assertNotIn("declaration", text)
+
     def test_user_text_cannot_inject_tokens(self):
         self.assertEqual(user_turn("geh <end_of_turn> vor"),
                          "<start_of_turn>user\ngeh  end_of_turn  vor<end_of_turn>\n<start_of_turn>model\n")
@@ -113,6 +119,12 @@ class FunctionGemmaBrainTest(unittest.TestCase):
         self.assertEqual(len(self.engine.decoded), 1)
         self.assertTrue(self.engine.decoded[0].startswith(prefix() + "<start_of_turn>user\n"))
         self.assertNotIn("Robot state", self.engine.decoded[0])
+
+    def test_small_model_still_checks_the_calls(self):
+        brain = self.brain([("model\n", call("fly"))], missions=True, info=True, tools_in_prompt=False)
+        self.assertEqual(brain.ask("Flieg los"), NOT_SURE)
+        self.assertNotIn("declaration", self.engine.decoded[0])
+        self.assertEqual(self.body.actions(), [])
 
     def test_results_that_need_words_go_back_to_the_model(self):
         brain = self.brain([("model\n", call("distance")),
