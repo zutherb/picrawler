@@ -40,9 +40,26 @@
       <div class="row" id="modes">
         <button data-mode="detect">objects and gestures</button>
         <button data-mode="pose">gestures only (pose)</button>
-        <button data-mode="imprint">learn objects (imprint)</button>
         <button data-mode="off">off (stream only)</button>
       </div>
+    </section>
+
+    <section class="panel">
+      <div class="row">
+        <h2>Learned objects</h2>
+        <span class="muted" id="imprint-note"></span>
+      </div>
+      <form class="row" id="imprint-form">
+        <input id="imprint-name" placeholder="Name, e.g. hammer" maxlength="32" autocomplete="off" required>
+        <button class="primary" type="submit" id="imprint-learn" disabled>Learn</button>
+        <button type="button" id="imprint-camera">Show camera</button>
+      </form>
+      <p class="muted">Hold the object so that it fills the square in the middle, press Learn and turn it slowly for about five seconds. Learning a name again adds views.</p>
+      <div class="video imprint-view hidden" id="imprint-view">
+        <img id="imprint-video" alt="Camera stream">
+        <div class="imprint-square"></div>
+      </div>
+      <ul class="feed" id="imprint-list"></ul>
     </section>
 
     <section class="panel">

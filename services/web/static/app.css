@@ -342,6 +342,16 @@ body.login-page::after {
 /* --- live page agent --- */
 #agent-text { flex: 1; min-width: 200px; }
 
+/* --- admin page, learned objects --- */
+#imprint-name { flex: 1; min-width: 160px; }
+.imprint-view { max-width: 640px; }
+/* services/vision/imprint.py CENTRE: 60 % of the picture's height */
+.imprint-square {
+  position: absolute; top: 20%; height: 60%; left: 50%; aspect-ratio: 1; transform: translateX(-50%);
+  border: 3px solid var(--accent-1); border-radius: 8px; pointer-events: none;
+  box-shadow: 0 0 0 2px rgba(13, 15, 20, 0.8), inset 0 0 0 2px rgba(13, 15, 20, 0.8);
+}
+
 /* --- MQTT debug page --- */
 .mqtt { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(0, 3fr); gap: 20px; align-items: start; }
 @media (max-width: 860px) { .mqtt { grid-template-columns: 1fr; } }

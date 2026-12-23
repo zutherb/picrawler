@@ -325,6 +325,7 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         """Cancel the running mission (scan, search, patrol, follow)."""
         return note(english["cancelled"] if runner.cancel("cancel_mission") else english["no_mission"])
 
+    search_object.learned = lambda: list(world.learned)      # for the keyword brain: "such meine Tasse"
     return tools + [scan_surroundings, search_object, patrol, follow, come_here, calibrate_step, explore_room,
                     explore_home, go_to_room, name_room, list_rooms, cancel_mission]
 

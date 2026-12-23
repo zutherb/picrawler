@@ -212,6 +212,16 @@ if AioHTTPTestCase is not None:
             self.assertEqual(self.bus.sent[-1][0], "config/language")
             self.assertEqual(self.bus.sent[-1][1]["language"], "en")
 
+        async def test_learned_objects_are_admin_only(self):
+            csrf = await self.login("gus")
+            body = {"action": "learn", "name": " hammer "}
+            self.assertEqual((await self.post("/api/vision/imprint", body, csrf)).status, 403)
+            csrf = await self.login("anna")
+            for bad in ({"action": "eat", "name": "x"}, {"action": "learn", "name": " "}, {"action": "learn", "name": "x" * 33}):
+                self.assertEqual((await self.post("/api/vision/imprint", bad, csrf)).status, 400)
+            self.assertEqual((await self.post("/api/vision/imprint", body, csrf)).status, 200)
+            self.assertEqual((self.bus.sent[-1][0], self.bus.sent[-1][1]["name"]), ("vision/imprint", "hammer"))
+
         async def test_brain_switch_is_retained_and_admin_only(self):
             csrf = await self.login("gus")
             self.assertEqual((await self.post("/api/brain", {"brain": "chat"}, csrf)).status, 403)

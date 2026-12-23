@@ -249,6 +249,8 @@ PATTERNS = [
     (r"\b(was siehst du|siehst du|what do you see|look)\b", "look", {}),
     (r"\b(abstand|entfernung|distance)\b", "distance", {}),
 ]
+# for objects shown to the robot (vision/imprint.py), whatever they are called
+SEARCH_LEARNED = re.compile(r"\b(such\w*|find\w*|search\w*|look for|wo (ist|sind|liegt)|where (is|are|'s))\b", re.I)
 SEARCH = re.compile(r"\b(?:such|find|search)\w*\s+(?:die|den|das|eine?n?|the|a)?\s*(\w+)", re.I)
 # Questions the keyword brain answers itself: a Pi 4 runs no model, and the
 # spoken reply comes from info.spoken()'s tables anyway (tool name, kwargs)
@@ -376,6 +378,11 @@ class KeywordBrain:
             label = label_of(GERMAN_LABELS.get(word, word))
             if label in SEARCHABLE:
                 return self._mission_reply("follow", self._tools["follow"](label), label)
+        if SEARCH_LEARNED.search(lowered):
+            learned = getattr(self._tools["search_object"], "learned", list)()
+            for name in sorted(learned, key=len, reverse=True):          # "rote tasse" before "tasse"
+                if re.search(r"(?<!\w)%s(?!\w)" % re.escape(name), lowered):
+                    return self._mission_reply("search_object", self._tools["search_object"](name), name)
         m = SEARCH.search(lowered)
         if m:
             # only known objects: "ich finde dich toll" must not send the robot searching for "dich"

@@ -174,7 +174,7 @@ struct VisionModePanel: View {
     @EnvironmentObject var model: AppModel
     @Environment(LiveData.self) private var live
 
-    private static let modes = [("detect", "Objects and gestures"), ("pose", "Gestures only (pose)"), ("imprint", "Learn objects (imprint)"), ("off", "Off (stream only)")]
+    private static let modes = [("detect", "Objects and gestures"), ("pose", "Gestures only (pose)"), ("off", "Off (stream only)")]
 
     var body: some View {
         let v = live.status["vision"]

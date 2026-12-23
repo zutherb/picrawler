@@ -15,7 +15,8 @@ mapper recognize where it is after a restart (sensor/vision/place,
 place.py). Modes: detect (objects, and while a person is among them also
 body keypoints on sensor/vision/pose, pose.py; gestures are the arbiter's
 business); pose (keypoints only, no objects); off.
-imprint is planned (docs/target-architecture.md, section 7).
+With [imprint] (Hailo only) it also learns objects shown to it (vision/imprint,
+imprint.py) and reports them among the detections with "learned": true.
 
 Faces are blurred in the stream before encoding, in every mode, while
 [privacy] blur_faces is on (default); vision/privacy switches it at run
@@ -37,13 +38,13 @@ from .privacy import FaceBlur, Letterbox
 from .stream import StreamServer
 
 MODES = ("detect", "pose", "off")
-PLANNED_MODES = ("imprint",)
 STATUS_TOPIC = "sensor/vision/status"
 STATUS_EVERY_S = 2.0
 CARD_STATS_EVERY_S = 10.0
 POSE_TOPIC = "sensor/vision/pose"
 DEPTH_TOPIC = "sensor/vision/depth"      # depth.TOPIC; depth.py needs numpy, imported on demand
 POINTS_TOPIC = "sensor/vision/points"    # depth.POINTS_TOPIC: the denser cloud for the 3D room
+IMPRINT_TOPIC = "sensor/vision/imprint"  # imprint.TOPIC; imprint.py needs numpy
 ECHO_TOPIC = "sensor/ultrasonic/distance"  # anchors the depth scale (depth.echo_anchor)
 ECHO_FRESH_S = 0.4
 # While a pose is followed it gets every frame and the others take turns: the
@@ -67,7 +68,7 @@ def small_frame(rgb):
 class Vision:
     def __init__(self, bus, camera, buffer, detector_factory, cfg, floor_cfg=None, geometry_cfg=None,
                  face_factory=None, privacy_cfg=None, aspect=16 / 9, depth_factory=None, depth_cfg=None,
-                 pose_factory=None, pose_cfg=None):
+                 pose_factory=None, pose_cfg=None, imprint_factory=None):
         self.bus = bus
         self.camera = camera
         self.buffer = buffer
@@ -135,6 +136,12 @@ class Vision:
         self.points_every_s = 1.0 / points_hz if points_hz > 0 else None
         self._points_at = 0.0
         self._echo = None                 # (cm, monotonic time) of the last ultrasonic reading
+        # learned objects (imprint.py): one cut-out per frame next to everything else
+        self.imprint_factory = imprint_factory
+        self.imprint = None
+        self.imprint_error = None
+        self._things = []                 # boxes the object detector found, without people
+        self._imprint_turn = False
         privacy_cfg = privacy_cfg or {}
         self.face_factory = face_factory
         self.face_detector = None
@@ -150,9 +157,6 @@ class Vision:
 
     def set_mode(self, mode):
         with self._lock:
-            if mode in PLANNED_MODES:
-                self.error = "mode %s is not implemented yet" % mode
-                return False
             if mode not in MODES:
                 self.error = "unknown mode %r" % (mode,)
                 return False
@@ -225,6 +229,52 @@ class Vision:
             self.depth = None
             self.depth_error = "no depth model: %s" % e
             print("vision: %s" % self.depth_error)
+
+    def load_imprint(self):
+        if self.imprint_factory is None:
+            return
+        try:
+            self.imprint = self.imprint_factory()
+            print("vision: learned objects ready (%d)" % len(self.imprint.status()["objects"]))
+        except (DetectorUnavailable, OSError, ValueError, ImportError) as e:
+            self.imprint_error = "no model to learn objects: %s" % e
+            print("vision: %s" % self.imprint_error)
+        self.publish_imprint()
+
+    def publish_imprint(self, error=None):
+        """Retained: what is learned, and how far learning is. available: false without the model."""
+        state = self.imprint.status() if self.imprint else {"objects": [], "learning": None, "progress": None}
+        state["error"] = error or self.imprint_error or state.get("error")
+        self.bus.publish(IMPRINT_TOPIC, dict(state, available=self.imprint is not None, ts=time.time()), 1, True)
+
+    def on_imprint(self, payload):
+        action, name = payload.get("action"), payload.get("name")
+        if self.imprint is None or action not in ("learn", "forget"):
+            self.publish_imprint()
+            return
+        error = None
+        if action == "forget":
+            self.imprint.forget(name)
+        elif isinstance(name, str) and " ".join(name.lower().split()) in getattr(self.detector, "labels", ()):
+            error = "%s is what the detector already calls something" % name.strip()
+        elif self.mode != "detect":
+            error = "switch the vision mode to objects first"
+        else:
+            error = self.imprint.learn(name)
+        self.publish_imprint(error)
+
+    def look_for_learned(self, rgb):
+        """Mode detect: compare one cut-out with the learned objects, or take a view while learning."""
+        if self.imprint is None or rgb is None or not self.imprint.active:
+            return
+        self._imprint_turn = not self._imprint_turn
+        if self.person_near(time.monotonic()) and not self._imprint_turn:
+            return                        # the pose needs the card too
+        ms, changed = self.imprint.step(rgb, self._things, time.monotonic())
+        if ms is not None:
+            self.count_inference(ms)
+        if changed:
+            self.publish_imprint()
 
     def publish_depth(self, rgb):
         now = time.monotonic()
@@ -300,6 +350,8 @@ class Vision:
             self.set_mode(payload.get("mode"))
         elif suffix == "vision/privacy" and isinstance(payload.get("blur_faces"), bool):
             self.set_privacy(payload["blur_faces"])
+        elif suffix == "vision/imprint":
+            self.on_imprint(payload)
         elif suffix == ECHO_TOPIC:
             cm = payload.get("cm")
             if isinstance(cm, (int, float)) and not isinstance(cm, bool) and cm > 0:
@@ -449,6 +501,9 @@ class Vision:
         self.count_inference(ms)
         people = [o["box"] for o in objects if o.get("label") == "person"]
         self.blur.update_people(people, time.monotonic())
+        self._things = [o["box"] for o in objects if o.get("label") != "person"]
+        if self.imprint is not None:
+            objects = objects + self.imprint.objects(time.monotonic())
         if rgb is not None:
             locate(objects, self.geometry(rgb), rgb.shape[1], rgb.shape[0])
         now = time.monotonic()
@@ -512,6 +567,10 @@ class Vision:
                     stopping.wait(1.0)
                     continue
             try:
+                self.look_for_learned(rgb)
+            except Exception as e:
+                self.imprint_error = "learned objects failed: %s" % e     # the rest goes on
+            try:
                 self.follow_person(rgb, people)
             except Exception as e:
                 self.error = "pose failed: %s" % e     # objects go on
@@ -574,17 +633,26 @@ def main():
             from .pose import FakePose, make_pose
             return FakePose() if args.fake else make_pose(cfg["pose"]["model"], size[0] / size[1])
 
+    imprint_factory = None
+    if cfg.get("imprint", {}).get("model") and not args.fake:
+        def imprint_factory():
+            from .hailo import HailoEmbedder
+            from .imprint import Imprint
+            learn = cfg["imprint"]
+            return Imprint(HailoEmbedder(learn["model"]), learn["path"], size[0] / size[1], learn.get("threshold", 0.82))
+
     bus = make_bus(cfg, "picrawler-vision", STATUS_TOPIC, fake=args.fake)
     vision = Vision(bus, camera, buffer, factory, cfg.get("vision", {}), cfg.get("floor", {}), geometry_cfg,
                     face_factory=face_factory, privacy_cfg=privacy_cfg, aspect=size[0] / size[1],
                     depth_factory=depth_factory, depth_cfg=depth_cfg, pose_factory=pose_factory,
-                    pose_cfg=cfg.get("pose", {}))
+                    pose_cfg=cfg.get("pose", {}), imprint_factory=imprint_factory)
     if not args.fake and det_cfg.get("model", "").endswith(".hef"):
         from .hailo import card_stats
         vision.card_stats = card_stats
     camera.set_filter(vision.filter_frame)
     bus.subscribe("vision/mode")
     bus.subscribe("vision/privacy")
+    bus.subscribe("vision/imprint")
     bus.subscribe(ECHO_TOPIC)
     bus.on_message = vision.on_message
     bus.on_connect = vision.publish_status
@@ -600,6 +668,7 @@ def main():
     vision.set_mode(vision.mode)
     vision.load_depth()
     bus.start()
+    vision.load_imprint()
     worker = threading.Thread(target=vision.run_inference, args=(stopping,), daemon=True)
     worker.start()
     print("vision: streaming on http://%s:%d/stream.mjpg, mode %s"

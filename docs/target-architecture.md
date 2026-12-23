@@ -103,7 +103,8 @@ services/             # one process per service: python -m services.<name> --con
     stream.py         # MJPEG over HTTP, 127.0.0.1 only
     inference.py      # Edge TPU detector (pycoral / tflite_runtime / ai_edge_litert)
     pose.py           # body keypoints (MoveNet), while a person is seen
-    __main__.py       # imprint.py (learn custom objects) is planned
+    imprint.py        # objects shown to the robot, found again (Hailo)
+    __main__.py
   web/                # web interface, see section 8
     app.py            # aiohttp: routes, login, SSE, stream proxy
     auth.py           # scrypt, sessions, rate limit; hashpw.py prints a hash
@@ -439,7 +440,6 @@ picamera2 ─┬─ main  ─► MJPEG encoder ─► HTTP /stream.mjpg
 |---|---|---|
 | `detect` | SSD MobileNet v2 or EfficientDet-Lite0 (COCO) | Boxes + classes (person, cat, sports ball, …) |
 | `pose` | MoveNet Thunder on a cut-out around the person | 17 body keypoints of one person |
-| `imprint` | MobileNet embedding + weight imprinting | custom, self-taught object classes |
 | `off` | – | stream only (face blurring still uses the TPU) |
 
 One mode is always active. Switching reloads the model (measure duration on the
@@ -455,6 +455,8 @@ device). The start mode is set in `vision.toml`; switching is done via
 | `sensor/vision/points` | vision → | 0 | no | `{"frame_ts": …, "max_cm": 150, "points": [[bearing_deg, cm, height_cm], …]}` (1 Hz with the depth model: per 8 x 8 pixel block of the depth map the median forward distance and height above the floor of what stands there, floor left out; the mapper's 3D voxels) |
 | `sensor/vision/pose` | vision → | 0 | no | `{"frame_ts": …, "score": 0.7, "keypoints": [[x, y, score], …]}` (17 points, COCO order; in mode `detect` only while a person is or just was among the objects, in mode `pose` always) |
 | `sensor/vision/status` | vision → | 1 | yes (LWT `offline`) | `{"status": "online", "tpu": true, "mode": "detect", "fps": 18.2, "inference_ms": 9.5, "face_ms": 5.3, "tpu_busy": 61.5, "inferences_hz": 29.0, "blur_faces": true, "faces": 1, "pose_ms": 5.8}` (`pose_ms`: null while no poses are looked for; `tpu_busy`: share of the last status period spent in inference, objects + faces, in %; the Edge TPU has no utilization counter) |
+| `sensor/vision/imprint` | vision → | 1 | yes | `{"objects": [{"name": "hammer", "views": 10}], "learning": null, "progress": null, "error": null, "available": true}` |
+| `vision/imprint` | UI → vision | 1 | never | `{"id": "…", "action": "learn" or "forget", "name": "hammer", "ts": …}` |
 | `vision/mode` | Arbiter/UI → vision | 1 | never | `{"id": "…", "mode": "pose", "ts": …}` |
 | `vision/privacy` | UI → vision | 1 | never | `{"id": "…", "blur_faces": false, "user": "anna", "ts": …}` (web: switching off is admin only; a restart goes back to `[privacy] blur_faces` in `vision.toml`) |
 
@@ -468,9 +470,13 @@ very close, tilted or cut off by the frame edge; the person detector still
 finds those. Cells grow with the box (at most 8 across), so a face filling
 the frame is not recognizable either.
 
-Imprinting (show an object, assign a name, learn) is operated via the
-admin page of the web-service (section 8.4). The learned classes are stored under
-`/var/lib/picrawler/vision/`.
+Learned objects (show a thing, name it, learn) are operated on the admin page
+(section 8.4). TinyCLIP turns ten views into vectors, stored in
+`/var/lib/picrawler/vision/imprint.json` (no pictures). Next to the other
+networks one cut-out per frame is compared; a hit joins
+`sensor/vision/detections` with `"learned": true`, so boxes, the object log and
+the agent's search ("such den Hammer") use it. The mapper leaves these hits
+out, their boxes are too coarse for obstacles.
 
 ### 7.5 Behaviour in the arbiter
 
@@ -497,7 +503,7 @@ New rules, all with priority `goal` unless stated otherwise:
   MCP is in charge (the robot's own steps would look like waving). Each one
   found is also published as `arbiter/gesture` for the object log. With the body
   service off they are found as well, with `"action": null` and a `reason`.
-- **Search** (`imprint`): turn slowly until the learned object is detected,
+- **Search** (learned objects): turn slowly until the learned object is detected,
   then approach as in "Follow me".
 - The ultrasonic stop (`safety`) always overrides all vision rules.
 - `sensor/vision/status` is `offline` or `tpu: false` → all
@@ -534,8 +540,8 @@ New rules, all with priority `goal` unless stated otherwise:
   model misses can stay visible, as in mode `off`. The depth grid goes on too,
   the arbiter's cliff stop needs it. Without a model (Hailo-10H) the mode is
   refused with an `error` and the old one stays.
-- `imprint` is accepted by the UI but answered with an `error` in
-  `sensor/vision/status` until it is built (M7).
+- Learned objects (`imprint.py`) are no mode: they run next to objects and
+  poses in `detect`. They need the Hailo; the Coral has no such model yet.
 - The TPU route is not fixed yet (spike M-V0); `inference.py` tries
   pycoral, tflite_runtime and ai_edge_litert with the `libedgetpu` delegate.
   If none loads, the service streams and reports `tpu: false`.
@@ -598,7 +604,7 @@ would be unreadable. The web-service therefore aggregates them into **sightings*
   is recorded as `max_count`. There is no tracking of individual
   objects.
 - Entries: `start`, `end`, `label`, `max_score`, `max_count`, `mode`
-  (`detect`/`imprint`). Gestures from `pose` appear as separate entries
+  (`detect`). Gestures from `pose` appear as separate entries
   (`gesture: wave`), as do body events (`event/rejected`, stops
   caused by the ultrasonic sensor).
 - Storage in SQLite under `/var/lib/picrawler/web/log.db` (code default
@@ -627,8 +633,8 @@ the arbiter needs the raw per-frame data.
 - **Gamepad input** panel: live stick values and names of pressed buttons,
   to adapt the mapping to any controller.
 
-**Vision**: switch mode (`detect`/`pose`/`imprint`/`off`) via
-`vision/mode`; imprinting (hold an object in front of the camera, assign a name,
+**Vision**: switch mode (`detect`/`pose`/`off`) via
+`vision/mode`; learned objects via `vision/imprint` (hold an object in front of the camera, assign a name,
 learn, delete learned classes).
 
 **Services**: status of all `picrawler-*` units, restart of individual services,
@@ -895,7 +901,7 @@ asks for it. 🔧 = built and covered by tests, the acceptance on the robot is
 | M-V2 | Depth from the camera as a ToF stand-in (`spikes/depth/`) | Depth grid on the robot without slowing the detection below the gestures' needs | 🔧 Runs on the TPU, 53 ms, about twice a second. Open: compare its distances with a tape measure |
 | M5 | vision-service: stream + `detect` + status | Stream in the browser with login, detections under `sensor/vision/detections`, stream keeps running when the TPU is unplugged | 🔧 In daily use: 15 frames/s, 6-7 detections/s, faces blurred. Open: the stream without the TPU |
 | M6 | Follow me | Crawler follows a person, stops after 2 s of loss and at an obstacle | 🔧 Built as the agent's mission `follow` ("folge mir"). Open: never tried on the robot, needs M3 |
-| M7 | `pose` gestures + imprinting | Raise right arm → stand up, left arm → sit down, wave → wave, learned object is found | 🔧 All three gestures were recognized on the robot (48 on 2026-12-19). Open: the better pose network of the same day with a person in front of it; imprinting is not started |
+| M7 | `pose` gestures + imprinting | Raise right arm → stand up, left arm → sit down, wave → wave, learned object is found | 🔧 All three gestures were recognized on the robot (48 on 2026-12-19). Open: the better pose network of the same day with a person in front of it; learned objects are built (2026-12-23) and wait for a try with real things |
 | M-W1 | web-service: login, live page, object log, emergency stop (can be developed independently of M5 with `--fake`) | Sighting tests green, stream and log in the browser, emergency stop stops the crawler, viewer cannot access admin pages | 🔧 In daily use: login, stream, log. Roles checked on the robot on 2026-12-19 (installed code, separate test instance): a viewer gets none of the admin pages and calls, without login nothing opens. Open: press the emergency stop while the robot walks |
 | M-W2 | Admin: Bluetooth, vision mode, services, system + gamepad-service | Controller can be paired via the page and reconnects by itself after reboot, crawler controllable via gamepad, ultrasonic stop also takes effect then | ✅ Done (accepted 2026-12-23) |
 | M-A1 | Voice and agent: sensor_speech, whisper, agent (Gemma 4 E2B), voice | "Crawler, such die Katze" turns until a cat is detected and answers by voice; "stopp" stops within one frame; latency and tool-call accuracy recorded here | 🔧 Answers questions and turns on command on the robot; 1.1-1.5 s for a simple command, about 5 s with a movement (FunctionGemma instead of Gemma 4, 49/50 on new sentences). Open: searching for the cat, "stopp" while walking |

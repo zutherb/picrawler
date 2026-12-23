@@ -646,6 +646,11 @@ picrawler_vision_pose_model_url: >-
   {{ 'https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.3.0/hailo10h/vit_pose_small.hef'
      if picrawler_hailo | bool else
      'https://github.com/google-coral/test_data/raw/master/movenet_single_pose_thunder_ptq_edgetpu.tflite' }}
+# Learned objects (services/vision/imprint.py, Admin page): image encoder for
+# the Hailo-10H. Changing it means learning every object again. Empty = off.
+picrawler_vision_imprint_model_url: >-
+  {{ 'https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.1.0/hailo10h/tinyclip_vit_39m_16_text_19m_yfcc15m_image_encoder.hef'
+     if picrawler_hailo | bool else '' }}
 # Right arm up -> stand, left arm up -> sit, wave -> wave. Off also saves the
 # vision service the search for poses in mode "detect".
 picrawler_gestures_enabled: true

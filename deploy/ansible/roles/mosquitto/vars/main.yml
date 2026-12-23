@@ -31,6 +31,7 @@ mosquitto_acl:
     - {access: write, topic: "cmd/stop"}
     - {access: write, topic: "vision/mode"}
     - {access: write, topic: "vision/privacy"}
+    - {access: write, topic: "vision/imprint"}
     - {access: write, topic: "web/status"}
     - {access: write, topic: "agent/ask"}
     - {access: write, topic: "remote/state"}
@@ -121,6 +122,7 @@ mosquitto_acl_sensor:
   vision:
     - {access: read, topic: "vision/mode"}
     - {access: read, topic: "vision/privacy"}
+    - {access: read, topic: "vision/imprint"}
     - {access: read, topic: "sensor/ultrasonic/distance"}
   speech:
     - {access: read, topic: "voice/speaking"}

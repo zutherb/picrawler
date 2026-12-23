@@ -34,7 +34,7 @@ class LiveState:
         self.snapshot = {
             "body": None, "motion": None, "arbiter": None, "vision": None,
             "sensors": {}, "gamepad": None, "distance_cm": None, "agent": None, "voice": None, "battery": None,
-            "gait": None,
+            "gait": None, "imprint": None,
         }
         self.vision_mode = "detect"
         self.display_frame = None         # latest OLED picture (display/frame)
@@ -110,6 +110,8 @@ class LiveState:
             self.vision_mode = payload.get("mode", self.vision_mode)
             if payload.get("status") != "online" or payload.get("mode") != "detect":
                 self._handle(self.tracker.close_all())
+        elif suffix == "sensor/vision/imprint":
+            self._set("imprint", payload)
         elif suffix == "sensor/vision/depth":
             if not retain:
                 self.push("depth", payload)

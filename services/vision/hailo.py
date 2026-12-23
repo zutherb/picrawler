@@ -252,3 +252,19 @@ class HailoPose:
         heat = next(iter(self.model.run(view(rgb)).values()))
         rows = heatmap_keypoints(np.asarray(heat).reshape(heat.shape[-3:]))
         return to_keypoints(rows, view), (time.perf_counter() - started) * 1000
+
+
+class HailoEmbedder:
+    """Image encoder (TinyCLIP): picture -> vector, for the learned objects (imprint.py)."""
+
+    backend = "hailo"
+
+    def __init__(self, model_path, model=None):
+        self.name = os.path.basename(model_path)
+        self.model = model or HefModel(model_path)
+
+    def embed(self, rgb):
+        started = time.perf_counter()
+        height, width = self.model.input_shape[:2]
+        vector = next(iter(self.model.run(resize(rgb, height, width)).values()))
+        return np.asarray(vector, np.float32).ravel(), (time.perf_counter() - started) * 1000

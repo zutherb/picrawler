@@ -24,7 +24,7 @@ COOKIE = "picrawler_session"
 LOGIN_CSRF_COOKIE = "picrawler_login_csrf"
 LOGIN_CSRF_MAX_AGE_S = 300
 PUBLIC_PATHS = ("/login", "/ca.crt")
-VISION_MODES = ("detect", "pose", "imprint", "off")
+VISION_MODES = ("detect", "pose", "off")
 LANGUAGES = ("de", "en")          # speech languages with a model set (config/language)
 BRAINS = ("auto", "functiongemma", "chat", "litert-lm", "claude", "openai-compatible")     # config/brain
 GAITS = ("classic", "policy")     # walking gaits of the body (config/gait, services/body/walker.py)
@@ -148,6 +148,7 @@ class WebApp:
         r.add_post("/api/stop", self.stop)
         r.add_post("/api/vision/mode", self.vision_mode)
         r.add_post("/api/vision/privacy", self.vision_privacy)
+        r.add_post("/api/vision/imprint", self.vision_imprint)
         r.add_post("/api/agent/ask", self.agent_ask)
         r.add_post("/api/language", self.language)
         r.add_post("/api/brain", self.brain)
@@ -604,6 +605,19 @@ class WebApp:
         if mode not in VISION_MODES:
             return json_error(400, "unknown mode")
         self.bus.publish("vision/mode", {"id": os.urandom(8).hex(), "mode": mode, "ts": time.time()}, 1, False)
+        return web.json_response({"ok": True})
+
+    @requires_admin
+    async def vision_imprint(self, request):
+        """Learn the object in the middle of the picture, or forget one (vision/imprint.py)."""
+        body = await read_json(request)
+        action, name = body.get("action"), body.get("name")
+        if action not in ("learn", "forget"):
+            return json_error(400, "action must be learn or forget")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 32:
+            return json_error(400, "a name has 1 to 32 characters")
+        self.bus.publish("vision/imprint", {"id": os.urandom(8).hex(), "action": action, "name": name.strip(),
+                                            "user": request[SESSION]["user"], "ts": time.time()}, 1, False)
         return web.json_response({"ok": True})
 
     async def vision_privacy(self, request):

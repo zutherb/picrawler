@@ -137,6 +137,60 @@ PC.on("status", (s) => {
   document.getElementById("vision-note").textContent = note;
 });
 
+// --- learned objects (sensor/vision/imprint) ---
+
+const imprintName = document.getElementById("imprint-name");
+const imprintView = document.getElementById("imprint-view");
+const imprintCamera = document.getElementById("imprint-camera");
+
+async function imprint(action, name) {
+  try {
+    await PC.api("POST", "/api/vision/imprint", { action, name });
+  } catch (err) {
+    PC.toast("Learned objects: " + err.message, true);
+  }
+}
+
+function showImprintCamera(on) {
+  const video = document.getElementById("imprint-video");
+  imprintView.classList.toggle("hidden", !on);
+  imprintCamera.textContent = on ? "Hide camera" : "Show camera";
+  if (on) video.src = "/stream.mjpg?" + Date.now();
+  else video.removeAttribute("src");              // ends the stream
+}
+
+imprintCamera.addEventListener("click", () => showImprintCamera(imprintView.classList.contains("hidden")));
+
+document.getElementById("imprint-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (imprintName.value.trim()) imprint("learn", imprintName.value.trim());
+});
+
+let imprintShown = "";
+PC.on("status", (s) => {
+  const i = s.imprint || {};
+  const online = (s.vision || {}).status === "online";
+  document.getElementById("imprint-learn").disabled = !online || !i.available || Boolean(i.learning);
+  document.getElementById("imprint-note").textContent = !online ? "vision service offline"
+    : i.error ? i.error
+    : !i.available ? "needs a Hailo-10H and its model"
+    : i.learning ? `learning ${i.learning}: ${Math.round((i.progress || 0) * 100)} %` : "ready";
+  const objects = i.objects || [];
+  const key = JSON.stringify(objects);
+  if (key === imprintShown) return;
+  imprintShown = key;
+  const list = document.getElementById("imprint-list");
+  list.textContent = "";
+  for (const o of objects) {
+    const forget = PC.el("button", {}, "Forget");
+    forget.addEventListener("click", () => {
+      if (confirm(`Forget ${o.name}?`)) imprint("forget", o.name);
+    });
+    list.append(PC.el("li", {}, PC.el("strong", {}, o.name), " ",
+      PC.el("span", { class: "muted" }, `${o.views} views`), " ", forget));
+  }
+});
+
 // --- services ---
 
 const journal = document.getElementById("journal");

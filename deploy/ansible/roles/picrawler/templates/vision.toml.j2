@@ -59,6 +59,14 @@ hold_s = 3.0
 model = "{{ picrawler_vision_model_dir }}/{{ picrawler_vision_pose_model_url | basename }}"
 
 {% endif %}
+{% if picrawler_vision_imprint_model_url %}
+# Objects shown to the robot (services/vision/imprint.py); only vectors are stored
+[imprint]
+model = "{{ picrawler_vision_model_dir }}/{{ picrawler_vision_imprint_model_url | basename }}"
+path = "{{ picrawler_vision_model_dir | dirname }}/imprint.json"
+threshold = 0.82
+
+{% endif %}
 # Face blurring in the stream (services/vision/privacy.py). vision/privacy
 # switches it at run time; a restart goes back to this value.
 [privacy]

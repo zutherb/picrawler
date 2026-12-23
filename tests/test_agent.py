@@ -1142,3 +1142,22 @@ class BrainSwitchTest(unittest.TestCase):
         self.agent.handle("Stopp!", "web")
         self.assertEqual(self.asked, [])
         self.assertTrue(any(m[0] == "agent/reply" for m in self.sent))
+
+
+class LearnedObjectTest(unittest.TestCase):
+    """Objects shown to the robot (vision/imprint.py) can be searched by their name, without a model."""
+
+    def test_search_by_name(self):
+        body, world, _ = make_world()
+        runner = MissionRunner(world.send_goal, world.take_outcome, world.stop, language="de")
+        brain = KeywordBrain(build_tools(world, runner=runner), "de")
+        self.assertIsNone(brain.mission("such meinen Schraubenzieher"))
+        world.on_message("sensor/vision/imprint", {"objects": [{"name": "schraubenzieher"}, {"name": "tasse"},
+                                                               {"name": "rote tasse"}]}, retain=True)
+        for text, label in (("Such meinen Schraubenzieher", "schraubenzieher"), ("Wo ist die rote Tasse?", "rote tasse"),
+                            ("finde die Tasse", "tasse")):
+            self.assertIn(label, brain.mission(text))
+            self.assertEqual(runner.mission.label, label)
+            runner.cancel("test")
+        self.assertIsNone(brain.mission("Ich mag die Tasse"))
+        self.assertIsNone(brain.mission("such die Untertassen"))

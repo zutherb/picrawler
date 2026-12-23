@@ -51,6 +51,7 @@ class World:
         self._waiters = {}                # command id -> [Event, result]
         self.detections = []
         self.detections_at = None
+        self.learned = []                 # names of objects shown to the robot (vision/imprint.py)
         self.distance_cm = None
         self.distance_at = None
         self.body_online = False
@@ -90,6 +91,10 @@ class World:
             objects = payload.get("objects")
             self.detections = objects if isinstance(objects, list) else []
             self.detections_at = self._mono()
+        elif suffix == "sensor/vision/imprint":
+            objects = payload.get("objects")
+            self.learned = [o["name"] for o in objects if isinstance(o, dict) and isinstance(o.get("name"), str)] \
+                if isinstance(objects, list) else []
         elif suffix == "state/battery":
             self.battery = payload
         elif suffix == "sensor/gamepad/state" and not retain:

@@ -822,7 +822,7 @@ class WorldMapper:
         self.pose.advance(now)
         p = self.pose
         for o in objects:
-            if not isinstance(o, dict) or o.get("label") in MOVING_LABELS or not isinstance(o.get("label"), str):
+            if not isinstance(o, dict) or o.get("label") in MOVING_LABELS or o.get("learned") or not isinstance(o.get("label"), str):
                 continue
             score, bearing, cm = o.get("score"), o.get("bearing_deg"), o.get("floor_cm")
             if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (score, bearing, cm)):

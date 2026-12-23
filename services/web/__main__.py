@@ -77,6 +77,7 @@ class FakeFeed:
         self.blur_faces = True
         self.agent_language = "de"
         self.agent_brain = "auto"
+        self.learned = {"hammer": 10}
         bus.publish = self.publish
 
     def publish(self, suffix, payload, qos=0, retain=False):
@@ -104,6 +105,13 @@ class FakeFeed:
         elif suffix == "vision/privacy":
             self.blur_faces = payload.get("blur_faces") is True
             self.vision_status()
+        elif suffix == "vision/imprint":
+            if payload.get("action") == "learn":
+                name = payload["name"].lower()
+                self.learned[name] = self.learned.get(name, 0) + 10
+            else:
+                self.learned.pop(payload.get("name"), None)
+            self.imprint_status()
         elif suffix == "vision/mode":
             if payload.get("mode") in ("detect", "pose", "off"):
                 self.mode = payload["mode"]
@@ -120,6 +128,10 @@ class FakeFeed:
         level = {"usb": {"rms_db": -52.0, "peak_db": -40.0, "noise_db": -58.5, "threshold_db": -52.5},
                  "hat": {"rms_db": -47.0, "peak_db": -38.0, "noise_db": -49.0, "threshold_db": -43.0}}
         self.inject("sensor/speech/level", dict(level["usb"], mics=level, ts=time.time()))
+
+    def imprint_status(self):
+        self.inject("sensor/vision/imprint", {"objects": [{"name": n, "views": v} for n, v in sorted(self.learned.items())],
+                                              "learning": None, "progress": None, "error": None, "available": True})
 
     def agent_status(self):
         self.inject("agent/status", {"status": "online", "busy": False, "brains": ["fake"],
@@ -239,6 +251,7 @@ class FakeFeed:
         self.speech_status()
         self.inject("sensor/gamepad/status", {"status": "online", "connected": True, "name": "Fake gamepad"})
         self.agent_status()
+        self.imprint_status()
         self.inject("sensor/imu/status", {"status": "online"}, retain=True)
         self.vision_status()
         try:
