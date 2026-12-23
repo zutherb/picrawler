@@ -235,6 +235,13 @@ row. Sentences with "und"/"dann" go to the model. With the Vosk sentence
 grammar, only the search phrases and "komm her" are heard so far
 (spikes/functiongemma/README.md, "Round 5").
 
+Who talks can be chosen in the web UI (Live > agent panel > brain, admins;
+retained `config/brain`): "automatic" is the order Ansible set up,
+"FunctionGemma only" answers everything itself, any other choice gets what
+FunctionGemma finds no command in. Commands, missions and stop work the same
+with every choice, the keyword parser stays the fallback. A choice whose
+model is not loaded counts as "automatic".
+
 The agent model is a `.litertlm` file of Gemma 4 E2B from the
 `litert-community` organisation on Hugging Face; set its download URL as
 `picrawler_agent_model_url`. Without it the agent still understands simple

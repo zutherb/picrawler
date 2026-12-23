@@ -199,6 +199,16 @@ class FunctionGemmaBrainTest(unittest.TestCase):
         with self.assertRaises(BrainUnavailable):
             self.brain(script, chat="next").ask("Wie heißt du?")
 
+    def test_talk_can_be_switched(self):
+        script = [("model\n", "Hallo!<end_of_turn>")] * 3
+        brain = self.brain(script, chat="self", hand_on=lambda text: True)
+        brain.set_talk("next")
+        self.assertRaises(BrainUnavailable, brain.ask, "Wie geht's?")
+        brain.set_talk("self")
+        self.assertIsNone(brain.hand_on)
+        brain.set_talk()
+        self.assertEqual((brain.chat, brain.hand_on("x")), ("self", True))
+
     def test_invalid_calls_do_not_run(self):
         """Invented tools, unknown parameters and values outside the declared
         choices: nothing runs, no second pass, the robot says it is unsure."""

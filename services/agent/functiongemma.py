@@ -276,16 +276,21 @@ class FunctionGemmaBrain:
         except Exception as e:
             raise BrainUnavailable("cannot load %s: %s" % (model_path, e))
         self._tools = {fn.__name__: fn for fn in tools}
-        self.chat = chat
+        self.chat = self._chat = chat
         self.max_calls = max_calls
         self.min_score = min_score        # None: never check
         self.unsure = unsure
-        self.hand_on = hand_on            # fn(text) -> True: hand an unsure call on even if unsure = "ask"
+        self.hand_on = self._hand_on = hand_on    # fn(text) -> True: hand an unsure call on even if unsure = "ask"
         self.language = language
         self.info = info
         self._declared = declared(missions, info)
         self.last_score = None
         self.last_invalid = None
+
+    def set_talk(self, talk=None):
+        """Who answers what is no command: "self", "next" (the next brain) or None (as configured)."""
+        self.chat = talk or self._chat
+        self.hand_on = None if talk == "self" else self._hand_on      # "self": ask back when unsure
 
     def _generate(self, text):
         session = self._base.clone()

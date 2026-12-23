@@ -76,6 +76,7 @@ class FakeFeed:
         self.mode = "detect"
         self.blur_faces = True
         self.agent_language = "de"
+        self.agent_brain = "auto"
         bus.publish = self.publish
 
     def publish(self, suffix, payload, qos=0, retain=False):
@@ -96,6 +97,9 @@ class FakeFeed:
             self.speech_status()
         elif suffix == "config/language":
             self.agent_language = payload.get("language", self.agent_language)
+            self.agent_status()
+        elif suffix == "config/brain":
+            self.agent_brain = payload.get("brain", self.agent_brain)
             self.agent_status()
         elif suffix == "vision/privacy":
             self.blur_faces = payload.get("blur_faces") is True
@@ -119,6 +123,8 @@ class FakeFeed:
 
     def agent_status(self):
         self.inject("agent/status", {"status": "online", "busy": False, "brains": ["fake"],
+                                     "brain_mode": self.agent_brain,
+                                     "brain_choices": ["auto", "functiongemma", "chat", "litert-lm"],
                                      "language": self.agent_language, "languages": ["de", "en"], "preset": "de"})
 
     def remote_step(self, payload):

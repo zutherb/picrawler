@@ -212,6 +212,14 @@ if AioHTTPTestCase is not None:
             self.assertEqual(self.bus.sent[-1][0], "config/language")
             self.assertEqual(self.bus.sent[-1][1]["language"], "en")
 
+        async def test_brain_switch_is_retained_and_admin_only(self):
+            csrf = await self.login("gus")
+            self.assertEqual((await self.post("/api/brain", {"brain": "chat"}, csrf)).status, 403)
+            csrf = await self.login("anna")
+            self.assertEqual((await self.post("/api/brain", {"brain": "hal"}, csrf)).status, 400)
+            self.assertEqual((await self.post("/api/brain", {"brain": "chat"}, csrf)).status, 200)
+            self.assertEqual((self.bus.sent[-1][0], self.bus.sent[-1][1]["brain"]), ("config/brain", "chat"))
+
         async def test_gait_switch_is_retained_and_admin_only(self):
             csrf = await self.login("gus")
             self.assertEqual((await self.post("/api/gait", {"gait": "policy"}, csrf)).status, 403)

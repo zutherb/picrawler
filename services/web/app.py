@@ -26,6 +26,7 @@ LOGIN_CSRF_MAX_AGE_S = 300
 PUBLIC_PATHS = ("/login", "/ca.crt")
 VISION_MODES = ("detect", "pose", "imprint", "off")
 LANGUAGES = ("de", "en")          # speech languages with a model set (config/language)
+BRAINS = ("auto", "functiongemma", "chat", "litert-lm", "claude", "openai-compatible")     # config/brain
 GAITS = ("classic", "policy")     # walking gaits of the body (config/gait, services/body/walker.py)
 BT_ACTIONS = ("pair", "connect", "disconnect", "remove")
 REMOTE_ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
@@ -149,6 +150,7 @@ class WebApp:
         r.add_post("/api/vision/privacy", self.vision_privacy)
         r.add_post("/api/agent/ask", self.agent_ask)
         r.add_post("/api/language", self.language)
+        r.add_post("/api/brain", self.brain)
         r.add_post("/api/gait", self.gait)
         r.add_post("/api/remote", self.remote)
         r.add_post("/api/map/scan", self.map_scan)
@@ -624,6 +626,16 @@ class WebApp:
             return json_error(400, "language must be one of %s" % ", ".join(LANGUAGES))
         self.bus.publish("config/language", {"language": language, "user": request[SESSION]["user"],
                                              "ts": time.time()}, 1, True)
+        return web.json_response({"ok": True})
+
+    @requires_admin
+    async def brain(self, request):
+        """Which of the agent's brains talks. Retained; agent/status answers
+        with brain_mode ("auto" if the chosen one is not loaded)."""
+        brain = (await read_json(request)).get("brain")
+        if brain not in BRAINS:
+            return json_error(400, "brain must be one of %s" % ", ".join(BRAINS))
+        self.bus.publish("config/brain", {"brain": brain, "user": request[SESSION]["user"], "ts": time.time()}, 1, True)
         return web.json_response({"ok": True})
 
     @requires_admin

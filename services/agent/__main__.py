@@ -46,7 +46,8 @@ from .world import World
 
 SUBSCRIPTIONS = ("status", "arbiter/status", "state/motion", "state/battery", "event/rejected", "arbiter/rejected",
                  "event/stop", "sensor/vision/detections", "sensor/ultrasonic/distance", "sensor/gamepad/state",
-                 "sensor/speech/text", "sensor/speech/wake", "agent/ask", "map/frontier", "map/route", "map/rooms", "config/language")
+                 "sensor/speech/text", "sensor/speech/wake", "agent/ask", "map/frontier", "map/route", "map/rooms", "config/language",
+                 "config/brain")
 
 
 def command_models(cfg, language):

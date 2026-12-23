@@ -55,6 +55,7 @@ ACL = {
         (WRITE, "remote/state"),
         (WRITE, "map/scan"),
         (WRITE, "config/language"),      # de/en switch, retained; read by agent, speech, voice
+        (WRITE, "config/brain"),         # who talks: auto or one of the agent's brains, retained
         (WRITE, "config/microphone"),    # speech: auto, one forced microphone or off (released), retained
         (WRITE, "config/gait"),          # walking gait: classic or policy, retained; read by body
     ],
@@ -72,6 +73,7 @@ ACL = {
         (READ, "map/route"),             # go_to_room: the way there
         (READ, "map/rooms"),             # which rooms the map knows
         (READ, "config/language"),       # model and replies of the language chosen in the web UI
+        (READ, "config/brain"),          # which brain talks, chosen in the web UI
         (WRITE, "cmd/stop"),
         (WRITE, "agent/#"),
     ],

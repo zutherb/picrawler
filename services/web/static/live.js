@@ -308,6 +308,7 @@ PC.on("status", (s) => {
     tiles.append(tile("Agent", text, !online(a) ? "bad" : a.busy ? "warn" : "ok"));
     document.getElementById("agent-state").textContent = online(a) ? `${text} · ${(a.brains || []).join(" → ")}` : "agent offline";
     showLanguage(a);
+    showBrain(a);
   }
 });
 
@@ -346,6 +347,41 @@ function showLanguage(a) {
   language.disabled = !ok || choices.length < 2;
   document.getElementById("agent-language-label").title = !ok ? "agent offline"
     : `preset (Ansible): ${a.preset || "?"}; switching loads the other models, a few seconds`;
+}
+
+// who talks: FunctionGemma keeps the commands, the chosen brain gets the rest (config/brain)
+const brain = document.getElementById("agent-brain");
+const BRAIN_NAMES = {
+  auto: "automatic",
+  functiongemma: "FunctionGemma only (fast)",
+  chat: "chat: Qwen3 on the Hailo",
+  "litert-lm": "chat: Gemma 4 (slow)",
+  claude: "chat: Claude (internet)",
+  "openai-compatible": "chat: server in the LAN",
+};
+let brainPending = false;
+brain.addEventListener("change", async () => {
+  brainPending = true;
+  brain.disabled = true;
+  try {
+    await PC.api("POST", "/api/brain", { brain: brain.value });
+  } catch (err) {
+    PC.toast("Brain: " + err.message, true);
+  }
+  brainPending = false;
+});
+
+function showBrain(a) {
+  if (brainPending) return;
+  const choices = a.brain_choices || [];
+  if (choices.join() !== [...brain.options].map((o) => o.value).join()) {
+    brain.textContent = "";
+    for (const name of choices) brain.append(PC.el("option", { value: name }, BRAIN_NAMES[name] || name));
+  }
+  if (a.brain_mode) brain.value = a.brain_mode;
+  brain.disabled = !online(a) || choices.length < 2;
+  document.getElementById("agent-brain-label").title = online(a)
+    ? "who answers what is no command; commands and stop work the same with every choice" : "agent offline";
 }
 
 document.getElementById("agent-form").addEventListener("submit", async (e) => {

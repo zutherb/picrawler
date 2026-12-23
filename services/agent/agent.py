@@ -15,6 +15,10 @@
   so; the arbiter pauses wander meanwhile.
 - Brains are tried in order (e.g. Mac server, then Gemma on the Pi), the
   keyword parser last, so the robot always understands simple commands.
+- config/brain (retained, web UI) picks who talks: "auto" (all brains as
+  configured), "functiongemma" (it answers everything itself) or the name of
+  another brain, which then gets what FunctionGemma finds no command in. The
+  command brain stays first and the keyword parser last in every mode.
 - Missions (missions.py): any new request first cancels a running mission,
   without a model. Mission phrases ("schau dich um", "such die Katze") are
   started by the keyword fast path, also without a model; mission_loop()
@@ -41,6 +45,8 @@ CANCEL_MISSION = re.compile(r"\b(abbrechen|brich ab|mission (?:abbrechen|beenden
                             re.I)
 MISSION_TICK_S = 0.2
 QUEUE_MAX = 3
+COMMAND_BRAIN = "functiongemma"
+LAST_BRAINS = ("keywords", "intent")       # the fallback, never a choice of its own
 LISTEN_S = 6.0
 # whisper writes "Krabbler" as "Krabble", "Krabler", "Rabler" or glues it to
 # the next word ("Krabblewarte"); a wake word counts if it is this similar.
@@ -92,6 +98,7 @@ class Agent:
         self.language = self.preset = cfg.get("language", "de")
         self.languages = list(cfg.get("languages", [self.language]))
         self.switch = switch
+        self.brain_mode = "auto"          # config/brain; one that is not loaded counts as "auto"
         self._want_language = None
         self.messages = MESSAGES.get(self.language, MESSAGES["en"])
         self.listen_s = cfg.get("listen_s", LISTEN_S)
@@ -117,6 +124,13 @@ class Agent:
             language = payload.get("language") if isinstance(payload, dict) else None
             if language in self.languages:
                 self._want_language = language
+            return
+        if suffix == "config/brain":               # retained too; counts from the next request on
+            mode = payload.get("brain") if isinstance(payload, dict) else None
+            if isinstance(mode, str) and mode != self.brain_mode:
+                self.brain_mode = mode
+                print("agent: brain %s, using %s" % (mode, ", ".join(b.name for b in self.active_brains())), flush=True)
+                self.status()
             return
         self.world.on_message(suffix, payload, retain)
         if retain or not isinstance(payload, dict):
@@ -279,6 +293,20 @@ class Agent:
         self.status()
         return True
 
+    def brain_choices(self):
+        """What config/brain may name with the brains loaded now."""
+        return ["auto"] + [b.name for b in self.brains if b.name not in LAST_BRAINS]
+
+    def effective_mode(self):
+        return self.brain_mode if self.brain_mode in self.brain_choices() else "auto"
+
+    def active_brains(self):
+        """The brains to try, in order, for the chosen mode."""
+        mode = self.effective_mode()
+        if mode == "auto":
+            return list(self.brains)
+        return [b for b in self.brains if b.name in (COMMAND_BRAIN, mode) or b.name in LAST_BRAINS]
+
     def think(self, text, on_sentence=None):
         reply = self.body_reply(text)
         if reply is not None:
@@ -287,21 +315,25 @@ class Agent:
             reply = self.fast_path(text)
             if reply is not None:
                 return reply, "missions"
+        mode, brains = self.effective_mode(), self.active_brains()
+        for brain in brains:
+            if hasattr(brain, "set_talk"):
+                brain.set_talk({"auto": None, COMMAND_BRAIN: "self"}.get(mode, "next"))
         # a chat model starts on small talk at once, while the command model still decides
-        chats = [b for b in self.brains if hasattr(b, "prefetch")]
+        chats = [b for b in brains if hasattr(b, "prefetch")]
         for chat in chats:
             chat.prefetch(text)
         try:
-            return self._ask_brains(text, on_sentence)
+            return self._ask_brains(brains, text, on_sentence)
         finally:
             for chat in chats:
                 chat.cancel()          # unused: a command was found first
 
-    def _ask_brains(self, text, on_sentence):
+    def _ask_brains(self, brains, text, on_sentence):
         context = "Robot state: %s Obstacle ahead: %s." % (
             self.world.describe(),
             "%.0f cm" % self.world.fresh_distance() if self.world.fresh_distance() is not None else "unknown")
-        for brain in self.brains:
+        for brain in brains:
             try:
                 if getattr(brain, "streams", False):
                     reply = brain.ask(text, context, on_sentence=on_sentence)
@@ -464,6 +496,8 @@ class Agent:
         # busy while a mission runs too, so the arbiter pauses wander
         self.publish("agent/status", {"status": "online", "busy": self.busy or mission is not None,
                                       "listening": self.listening, "mission": mission,
-                                      "brains": [b.name for b in self.brains], "last_brain": self.last_brain,
+                                      "brains": [b.name for b in self.active_brains()],
+                                      "brain_mode": self.effective_mode(), "brain_choices": self.brain_choices(),
+                                      "last_brain": self.last_brain,
                                       "language": self.language, "languages": self.languages,
                                       "preset": self.preset, "ts": self._wall()}, 1, True)

@@ -1078,3 +1078,67 @@ class LanguageSwitchTest(unittest.TestCase):
         tools["patrol"]()
         self.assertEqual(runner.mission.t["patrol_done"], "Patrol finished.")
 
+
+class BrainSwitchTest(unittest.TestCase):
+    """config/brain (retained, from the web UI) picks who talks."""
+
+    def setUp(self):
+        self.sent, self.asked = [], []
+        asked = self.asked
+
+        class Talker:
+            def __init__(self, name, answer="hello"):
+                self.name, self.answer = name, answer
+
+            def ask(self, text, context=""):
+                asked.append(self.name)
+                return self.answer
+
+        class Command(Talker):
+            talk = None
+
+            def set_talk(self, talk=None):
+                self.talk = talk
+
+            def ask(self, text, context=""):
+                asked.append(self.name)
+                if self.talk == "next":
+                    raise BrainUnavailable("no tool call")
+                return "myself"
+
+        self.command = Command("functiongemma")
+        self.agent = Agent(lambda *m: self.sent.append(m),
+                           [self.command, Talker("chat"), Talker("litert-lm"), Talker("keywords")],
+                           world=World(lambda *m: None))
+
+    def choose(self, brain):
+        self.agent.on_message("config/brain", {"brain": brain}, retain=True)
+        return [m[1] for m in self.sent if m[0] == "agent/status"][-1]
+
+    def test_modes(self):
+        self.assertEqual(self.agent.think("hi"), ("myself", "functiongemma"))
+        self.assertIsNone(self.command.talk)                       # as configured
+        status = self.choose("litert-lm")
+        self.assertEqual((status["brain_mode"], status["brains"]), ("litert-lm", ["functiongemma", "litert-lm", "keywords"]))
+        self.assertEqual(status["brain_choices"], ["auto", "functiongemma", "chat", "litert-lm"])
+        self.asked.clear()
+        self.assertEqual(self.agent.think("hi"), ("hello", "litert-lm"))
+        self.assertEqual(self.asked, ["functiongemma", "litert-lm"])     # commands still go through FunctionGemma
+        self.assertEqual(self.choose("functiongemma")["brains"], ["functiongemma", "keywords"])
+        self.agent.think("hi")
+        self.assertEqual(self.command.talk, "self")
+        self.choose("auto")
+        self.agent.think("hi")
+        self.assertIsNone(self.command.talk)
+
+    def test_brain_that_is_not_loaded_counts_as_auto(self):
+        status = self.choose("claude")
+        self.assertEqual((status["brain_mode"], len(status["brains"])), ("auto", 4))
+        self.agent.on_message("config/brain", {"brain": 7}, retain=True)
+        self.assertEqual(self.agent.brain_mode, "claude")
+
+    def test_stop_needs_no_brain(self):
+        self.choose("litert-lm")
+        self.agent.handle("Stopp!", "web")
+        self.assertEqual(self.asked, [])
+        self.assertTrue(any(m[0] == "agent/reply" for m in self.sent))

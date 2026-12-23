@@ -36,6 +36,7 @@ mosquitto_acl:
     - {access: write, topic: "remote/state"}
     - {access: write, topic: "map/scan"}
     - {access: write, topic: "config/language"}
+    - {access: write, topic: "config/brain"}
     - {access: write, topic: "config/microphone"}
     - {access: write, topic: "config/gait"}
   agent:
@@ -51,6 +52,7 @@ mosquitto_acl:
     - {access: read, topic: "map/route"}
     - {access: read, topic: "map/rooms"}
     - {access: read, topic: "config/language"}
+    - {access: read, topic: "config/brain"}
     - {access: write, topic: "cmd/stop"}
     - {access: write, topic: "agent/#"}
   mcp:
