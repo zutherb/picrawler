@@ -233,6 +233,12 @@ if AioHTTPTestCase is not None:
             self.assertEqual(self.bus.sent[-1][1]["mode"], "hat")
             self.assertEqual((await self.post("/api/speech/microphone", {"mode": "off"}, csrf)).status, 200)
             self.assertEqual(self.bus.sent[-1][1]["mode"], "off")      # release the microphone
+            for bad in (0, 101, 50.5, True, "loud"):
+                self.assertEqual((await self.post("/api/speech/microphone", {"volume": bad}, csrf)).status, 400, bad)
+            self.assertNotIn("volume", self.bus.sent[-1][1])           # unknown: not made up
+            self.assertEqual((await self.post("/api/speech/microphone", {"volume": 60}, csrf)).status, 200)
+            sent = self.bus.sent[-1][1]
+            self.assertEqual((sent["mode"], sent["volume"]), ("auto", 60))     # the mode stays
             data = await (await self.client.get("/api/speech/mics")).json()
             self.assertEqual((data["mode"], sorted(data["microphones"])), ("auto", ["hat", "usb"]))
             self.assertIn("choice", data["stats"])

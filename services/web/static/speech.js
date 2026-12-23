@@ -219,29 +219,41 @@ let micsTimer = null;
 const pct = (a, b) => (b ? `${a}/${b} (${Math.round(100 * a / b)} %)` : "–");
 const db = (v) => (v == null ? "–" : `${Math.round(v)} dB`);
 
-async function setMode(mode) {
+async function setMicrophone(change) {
   try {
-    await PC.api("POST", "/api/speech/microphone", { mode });
-    setTimeout(loadMics, 500);
+    await PC.api("POST", "/api/speech/microphone", change);
+    setTimeout(loadMics, 700);
   } catch (err) {
     PC.toast("Microphone: " + err.message, true);
+    loadMics();
   }
 }
+const setMode = (mode) => setMicrophone({ mode });
+
+const listenToggle = document.getElementById("listen-toggle");
+const volume = document.getElementById("mic-volume");
+const volumeValue = document.getElementById("mic-volume-value");
+let volumeHeld = false;       // being dragged: the polling must not move it
+listenToggle.addEventListener("change", () => setMode(listenToggle.checked ? "auto" : "off"));
+volume.addEventListener("input", () => { volumeHeld = true; volumeValue.textContent = `${volume.value} %`; });
+volume.addEventListener("change", () => { volumeHeld = false; setMicrophone({ volume: Number(volume.value) }); });
 
 // mode "off": the speech sensor releases the microphone (restarts without opening it)
 function showListening(data) {
-  const state = document.getElementById("listen-state");
-  const button = document.getElementById("listen-toggle");
   const online = data.sensor === "online";
   const off = data.mode === "off";
-  if (!online) state.textContent = "speech sensor offline";
-  else if (off && data.listening === false) state.textContent = "released: the robot is not listening";
-  else if (off) state.textContent = "releasing …";
-  else state.textContent = "listening";
-  button.textContent = off ? "Listen again" : "Release microphone";
-  button.className = off ? "primary" : "danger";
-  button.disabled = !online;
-  button.onclick = () => setMode(off ? "auto" : "off");
+  document.getElementById("listen-state").textContent = !online ? "speech sensor offline"
+    : off ? (data.listening === false ? "off: the robot is not listening" : "switching off …") : "listening";
+  listenToggle.checked = !off;
+  listenToggle.disabled = !online;
+  volume.disabled = !online || data.volume == null;
+  if (!volumeHeld) {
+    if (data.volume != null) volume.value = data.volume;
+    volumeValue.textContent = data.volume == null ? "–" : `${data.volume} %`;
+  }
+  const level = data.level || {};
+  document.getElementById("mic-level").textContent = !online || off || level.rms_db == null ? ""
+    : `level ${db(level.rms_db)}` + (level.threshold_db == null ? "" : `, speech above ${db(level.threshold_db)}`);
 }
 
 async function loadMics() {

@@ -92,6 +92,7 @@ class FakeFeed:
                                         "ts": time.time()})
         elif suffix == "config/microphone":
             self.mic_mode = payload.get("mode", "auto")
+            self.mic_volume = payload.get("volume", self.mic_volume)
             self.speech_status()
         elif suffix == "config/language":
             self.agent_language = payload.get("language", self.agent_language)
@@ -107,6 +108,7 @@ class FakeFeed:
 
     def speech_status(self):
         self.inject("sensor/speech/status", {"status": "online", "recording": True, "mode": self.mic_mode,
+                                             "volume": self.mic_volume,
                                              "listening": self.mic_mode != "off",
                                              "microphones": {"usb": {"device": "Fake USB microphone", "ok": True},
                                                              "hat": {"device": "Fake Fusion HAT+ microphone",
@@ -187,7 +189,7 @@ class FakeFeed:
         self.state.on_message(suffix, payload, retain)
 
     def vision_status(self, error=None):
-        self.inject("sensor/vision/status", {"status": "online", "mode": self.mode, "tpu": True, "fps": 10.0,
+        self.inject("sensor/vision/status", {"status": "online", "mode": self.mode, "tpu": True, "fps": 10.0, "accelerator": "Hailo-10H",
                                              "inference_ms": 9.1, "error": error,
                                              "blur_faces": self.blur_faces, "faces": 1 if self.blur_faces else None})
 
@@ -227,6 +229,7 @@ class FakeFeed:
         self.inject("state/motion", {"status": "idle", "queue_len": 0})
         self.inject("sensor/ultrasonic/status", {"status": "online"})
         self.mic_mode = "auto"
+        self.mic_volume = 100
         self.speech_status()
         self.inject("sensor/gamepad/status", {"status": "online", "connected": True, "name": "Fake gamepad"})
         self.agent_status()

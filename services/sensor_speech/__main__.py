@@ -38,8 +38,9 @@ from services.common.mqtt import make_bus
 
 from .asr import AsrError, FakeAsr, LanguageAsr, VoskAsr, WhisperServer, load_words
 from .audio import FRAME_BYTES, FRAME_SAMPLES, SAMPLE_RATE, HighPass, downsample, fade_edges, normalize, rms, to_wav
-from .mics import Candidate, MicSet, MultiDetector, configured_microphones, pick
+from .mics import Candidate, MicSet, MultiDetector, choose_input, configured_microphones, pick
 from .monitor import LevelMeter, StallWatchdog, UtteranceArchive, dbfs
+from .volume import capture_volume, sound_cards
 
 TEXT_TOPIC = "sensor/speech/text"
 WAKE_TOPIC = "sensor/speech/wake"
@@ -110,15 +111,10 @@ class Microphone:
         import pyaudio
         self._own_pa = pa is None
         self._pa = pa or pyaudio.PyAudio()
-        index = None
-        for i in range(self._pa.get_device_count()):
-            info = self._pa.get_device_info_by_index(i)
-            if i in taken:
-                continue
-            if info.get("maxInputChannels", 0) > 0 and (not device_name or device_name.lower() in info["name"].lower()):
-                index = i
-                self.name = info["name"]
-                break
+        inputs = [(i, info["name"]) for i, info in ((i, self._pa.get_device_info_by_index(i))
+                                                    for i in range(self._pa.get_device_count()))
+                  if info.get("maxInputChannels", 0) > 0]
+        index, self.name = choose_input(inputs, device_name, taken, sound_cards())
         self.index = index
         if index is None:
             raise RuntimeError("no input device%s" % (" matching %r" % device_name if device_name else ""))
@@ -214,7 +210,7 @@ def main():
     muted_until = [0.0]
     # mode: "auto" picks per utterance, a microphone's name forces it, "off"
     # releases the microphone (retained config/microphone from the web UI)
-    state = {"error": None, "mode": "auto"}
+    state = {"error": None, "mode": "auto", "volume": None if args.fake else capture_volume()}
     mode_known = threading.Event()        # the retained config/microphone arrived (or there is none)
     mics = None
     wake_state = {"status": "off"}
@@ -222,7 +218,7 @@ def main():
     def status():
         bus.publish_status("online", microphone=mics.name if mics else None, asr=asr.name, error=state["error"],
                            recording=archive is not None, language=asr.language,
-                           microphones=mics.status() if mics else {}, mode=state["mode"],
+                           microphones=mics.status() if mics else {}, mode=state["mode"], volume=state["volume"],
                            listening=mics is not None, wake=wake_state["status"])
 
     def on_message(suffix, payload, retain):
@@ -235,7 +231,9 @@ def main():
         elif suffix == "config/language" and isinstance(payload, dict):
             asr.request(payload.get("language"))
         elif suffix == "config/microphone" and isinstance(payload, dict):
-            mode = payload.get("mode")
+            mode, volume = payload.get("mode"), payload.get("volume")
+            if isinstance(volume, int) and not isinstance(volume, bool) and 0 < volume <= 100 and not args.fake:
+                state["volume"] = capture_volume(volume)
             if mode in ("auto", MIC_OFF) or (mode in mics.order if mics else isinstance(mode, str)):
                 state["mode"] = mode
                 status()

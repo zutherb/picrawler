@@ -488,21 +488,29 @@ class WebApp:
         except UtteranceError as e:
             return json_error(e.status, str(e))
         return web.json_response({"sensor": speech.get("status"), "mode": speech.get("mode", "auto"),
-                                  "listening": speech.get("listening", True),
+                                  "listening": speech.get("listening", True), "volume": speech.get("volume"),
+                                  "level": {k: levels.get(k) for k in ("rms_db", "noise_db", "threshold_db")},
                                   "microphones": speech.get("microphones") or {},
                                   "levels": levels.get("mics") or {}, "stats": stats})
 
     @requires_admin
     async def speech_microphone(self, request):
         """auto: the speech sensor picks per utterance; a name forces that microphone;
-        off: the sensor releases the microphone (for recordings with other tools). Retained."""
-        mode = (await read_json(request)).get("mode")
+        off: the sensor releases the microphone (for recordings with other tools).
+        volume: capture volume of the USB microphones in percent. What the request
+        leaves out stays as the sensor reports it. Retained."""
+        body = await read_json(request)
         speech = self.state.snapshot["sensors"].get("speech") or {}
+        mode, volume = body.get("mode", speech.get("mode", "auto")), body.get("volume", speech.get("volume"))
+        if volume is not None and (not isinstance(volume, int) or isinstance(volume, bool) or not 5 <= volume <= 100):
+            return json_error(400, "volume must be a whole number from 5 to 100")
         names = list((speech.get("microphones") or {}).keys())
         if mode not in ("auto", "off") and mode not in names:
             return json_error(400, "mode must be auto, off or one of %s" % ", ".join(names or ["(no microphones)"]))
-        self.bus.publish("config/microphone", {"mode": mode, "user": request[SESSION]["user"], "ts": time.time()},
-                         1, True)
+        payload = {"mode": mode, "user": request[SESSION]["user"], "ts": time.time()}
+        if volume is not None:
+            payload["volume"] = volume
+        self.bus.publish("config/microphone", payload, 1, True)
         return web.json_response({"ok": True})
 
     @requires_admin

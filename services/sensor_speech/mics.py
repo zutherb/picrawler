@@ -152,6 +152,23 @@ def pick(candidates, mode="auto"):
     return best, agree
 
 
+def choose_input(inputs, wanted, taken=(), usb=()):
+    """(index, name) of the input device to open, (None, None) without one.
+
+    inputs: [(index, name)] as PortAudio lists them. Without a wanted name a
+    USB microphone (its ALSA card in `usb`) goes before the others: the sound
+    card of a HAT is listed first and stays there when the HAT is not plugged
+    in (its overlay loads anyway), and then it records nothing but silence.
+    """
+    free = [(i, name) for i, name in inputs if i not in taken and wanted.lower() in name.lower()]
+    if not wanted:
+        for i, name in free:
+            card = re.search(r"\(hw:(\d+),", name)
+            if card and int(card.group(1)) in usb:
+                return i, name
+    return free[0] if free else (None, None)
+
+
 class MicSet:
     """Opens the configured microphones: [{name, device}] (device: substring
     of the input device's name, empty = the first input device not taken).

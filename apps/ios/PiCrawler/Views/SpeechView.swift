@@ -295,6 +295,8 @@ private struct UtteranceCard: View {
 struct MicrophonePanel: View {
     @EnvironmentObject var model: AppModel
     @State private var data = JSON(nil)
+    @State private var volume = 100.0
+    @State private var volumeHeld = false      // being dragged: the polling must not move it
 
     var body: some View {
         let online = data["sensor"].string == "online", mode = data["mode"].string ?? "auto", off = mode == "off"
@@ -302,12 +304,20 @@ struct MicrophonePanel: View {
         let all = names + data["stats"]["mics"].keys.filter { !names.contains($0) }
         Panel {
             PanelHeader("Microphone") {
-                Text(!online ? "speech sensor offline" : !off ? "listening" : data["listening"].bool == false ? "released: the robot is not listening" : "releasing…")
+                Text(!online ? "speech sensor offline" : !off ? "listening" : data["listening"].bool == false ? "off: the robot is not listening" : "switching off…")
                     .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.muted)
             }
-            Button(off ? "Listen again" : "Release microphone") { Task { await set(off ? "auto" : "off") } }
-                .buttonStyle(SmallButtonStyle(kind: off ? .primary : .danger)).disabled(!online)
-            Note("Release the microphone for recordings with other tools. Meanwhile the robot hears no voice commands; it stays released across restarts until you listen again.")
+            Toggle("Microphone on", isOn: Binding(get: { !off }, set: { on in Task { await set(on ? "auto" : "off") } }))
+                .tint(Theme.accent).disabled(!online)
+            HStack {
+                Text("Volume").foregroundStyle(Theme.muted)
+                Slider(value: $volume, in: 5...100, step: 5) { held in
+                    volumeHeld = held
+                    if !held { Task { await send(["volume": Int(volume)]) } }
+                }.tint(Theme.accent)
+                Text(data["volume"].exists ? "\(Int(volume)) %" : "–").monospacedDigit().foregroundStyle(Theme.muted)
+            }.disabled(!online || !data["volume"].exists)
+            Note("Switch the microphone off for recordings with other tools. Meanwhile the robot hears no voice commands; it stays off across restarts until you switch it on again.")
             if all.count > 1 {
                 FlowLayout(spacing: 8) {
                     ForEach(["auto"] + names, id: \.self) { name in
@@ -327,11 +337,15 @@ struct MicrophonePanel: View {
     }
 
     private func load() async {
-        if let new = try? await model.client?.get("api/speech/mics") { data = new }
+        guard let new = try? await model.client?.get("api/speech/mics") else { return }
+        data = new
+        if !volumeHeld, let percent = new["volume"].double { volume = percent }
     }
 
-    private func set(_ mode: String) async {
-        if await model.run("Microphone", { try await $0.post("api/speech/microphone", ["mode": mode]) }) {
+    private func set(_ mode: String) async { await send(["mode": mode]) }
+
+    private func send(_ change: [String: Any]) async {
+        if await model.run("Microphone", { try await $0.post("api/speech/microphone", change) }) {
             try? await Task.sleep(for: .milliseconds(500))
             await load()
         }
