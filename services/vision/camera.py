@@ -86,7 +86,8 @@ class PiCamera:
     """`profile` holds what depends on the sensor and its lens: `tuning` (name of
     a libcamera tuning file), `sensor_size` (sensor mode, e.g. the one that
     reads the full width of a wide-angle module) and `lens_position` (fixed
-    focus in dioptres, 1 / distance in m, for a lens with a focus motor)."""
+    focus in dioptres, 1 / distance in m, for a lens with a focus motor;
+    clones can be far off that scale, so measure it)."""
 
     def __init__(self, buffer, size=(960, 540), lores=(300, 300), fps=15, quality=70, profile=None):
         from picamera2 import Picamera2

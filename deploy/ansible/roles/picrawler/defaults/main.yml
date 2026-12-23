@@ -586,7 +586,7 @@ picrawler_agent_mission_max_duration_s: 600   # explore_room may use it all; the
 
 # vision.toml
 picrawler_vision_mode: detect
-picrawler_vision_size: [960, 540]
+picrawler_vision_size: [1280, 720]   # stream; about 11 Mbit/s per viewer, [960, 540] about 7
 picrawler_vision_fps: 15
 # Frame for the detectors. The Hailo's YOLOv8s takes 640x640: with 300x300 it
 # found 10 % instead of 65 % of the people seen through the wide lens (150 COCO
@@ -603,15 +603,17 @@ picrawler_camera_tilt_deg: 8.0
 # Settings per camera sensor, picked by the one that is plugged in. imx708:
 # 120 degree (diagonal) NoIR module; tuning = libcamera tuning file (colors
 # without an IR filter, lens shading), sensor_size = the mode that reads the
-# full width, lens_position = fixed focus in dioptres (2 = 50 cm, sharp from
-# about 25 cm on), angles from the data of Raspberry Pi's wide module (102 x 67),
-# not measured on ours. For an imx708 with an IR filter: imx708_wide, with
+# full width, lens_position = fixed focus. In theory dioptres (1 / distance in m),
+# but our SainSmart clone is not calibrated: measured 2026-12-23, 7 is sharpest
+# from the plant close by to the door across the room, 2 blurs everything.
+# Another module needs its own value. The angles are from the data of
+# Raspberry Pi's wide module (102 x 67), not measured on ours. For an imx708 with an IR filter: imx708_wide, with
 # the normal lens: imx708 and 66 x 41 degrees.
 picrawler_camera_sensors:
   imx708:
     tuning: imx708_wide_noir
     sensor_size: [2304, 1296]
-    lens_position: 2.0
+    lens_position: 7.0
     hfov_deg: 102.0
     vfov_deg: 67.0
 picrawler_vision_model_dir: "{{ picrawler_state_dir }}/vision/models"
