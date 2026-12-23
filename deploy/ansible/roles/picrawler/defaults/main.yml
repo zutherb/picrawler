@@ -223,18 +223,18 @@ picrawler_llm_enabled: "{{ picrawler_hailo | bool }}"
 picrawler_llm_port: 8000
 # hailo_model_zoo_genai at the tag of pcie_hailo_version
 picrawler_llm_repo: https://github.com/hailo-ai/hailo_model_zoo_genai.git
-picrawler_llm_version: "v{{ pcie_hailo_version | default('5.3.0') }}"
+picrawler_llm_version: "v{{ pcie_hailo_version | default('5.5.0') }}"
 picrawler_llm_dir: "{{ picrawler_install_dir }}/hailo-ollama"
 # XDG_DATA_HOME of the server: blobs (the HEF files) in hailo-ollama/models/blob
 picrawler_llm_data_dir: "{{ picrawler_state_dir }}/llm"
 # Models loaded at deploy (others come with /api/pull). The manifest is
-# written here: v5.3.0 ships qwen3's without a tag directory, the server then
-# lists it as "manifests:qwen3". sha256 is the HEF's, from Hailo's manifest.
+# written here; the server looks the HEF up by its file name. sha256 is the
+# HEF's, computed from Hailo's download. The file must fit pcie_hailo_version.
 picrawler_llm_models:
   - name: qwen3
     tag: "1.7b"
-    url: https://dev-public.hailo.ai/v5.3.0/blob/Qwen3-1.7B-Instruct.hef
-    sha256: cc9b9d1c92e35249b5a9b7bc31fbd652f03bba1232e99b9a8271845ad6f17821
+    url: https://dev-public.hailo.ai/v5.5.0/blob/Qwen3-1.7B-Instruct.hef
+    sha256: 5f79058424a6fe3d45230c821e53cb3212038ad9ab1393967af879285ecf3ab9
     parameter_size: "1.7B"
 # The agent's small talk (services/agent/chat.py), "name:tag" of a model above
 picrawler_llm_chat_model: "qwen3:1.7b"
@@ -664,8 +664,8 @@ picrawler_depth_edgetpu_src: "{{ lookup('env', 'HOME') }}/.cache/picrawler/depth
 # remote page, drawn into the live map): on when the Edge TPU model exists.
 # It shares the TPU with object detection and face blurring; raise the rate
 # only after checking the detector's frame rate on the System page.
-# On a Hailo-10H (SC-DepthV3) off until it was compared with MiDaS: docs/hailo-10h.md
-picrawler_vision_depth: "{{ not (picrawler_hailo | bool) and picrawler_depth_spike | bool and picrawler_depth_edgetpu_src is file }}"
+# On a Hailo-10H always (SC-DepthV3, compared with MiDaS in docs/hailo-10h.md).
+picrawler_vision_depth: "{{ picrawler_hailo | bool or picrawler_depth_spike | bool and picrawler_depth_edgetpu_src is file }}"
 picrawler_vision_depth_hailo_url: "{{ picrawler_hailo_zoo }}/scdepthv3.hef"
 picrawler_vision_depth_model: >-
   {{ picrawler_vision_model_dir ~ '/' ~ (picrawler_vision_depth_hailo_url | basename) if picrawler_hailo | bool else

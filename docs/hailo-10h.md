@@ -3,8 +3,8 @@
 Replacing the Coral Edge TPU by a Hailo-10H M.2 module (8 GB) on a dual M.2
 carrier, next to the NVMe.
 Status 2026-12-22: runs on an ASUS UGen300 M.2 (Hailo-10H, 8 GB, board SKU 10)
-on a SunFounder Dual NVMe Raft (ASM1182e, PCIe Gen 2 x1), with HailoRT 5.3.0
-built from Hailo's public sources. Benchmark against the Coral:
+on a SunFounder Dual NVMe Raft (ASM1182e, PCIe Gen 2 x1), since 2026-12-23
+with HailoRT 5.5.0 (before: 5.3.0) built from Hailo's public sources. Benchmark against the Coral:
 `spikes/accel/README.md`. The Ansible path below is written but not yet run.
 
 ## Hardware
@@ -42,16 +42,16 @@ Check before buying or building:
 |---|---|---|
 | Objects | SSD MobileNet v2, 300x300 | YOLOv8s, 640x640 |
 | Faces (blurring) | SSD MobileNet v2 face | SCRFD 2.5g |
-| Depth grid | MiDaS small | SC-DepthV3, **off** until compared |
+| Depth grid | MiDaS small | SC-DepthV3, on since 2026-12-23 |
 | Commands, speech | CPU | unchanged, CPU |
 
 - **Not** Raspberry Pi's `h10-hailort*` 5.1.1 packages: their firmware only
   covers the AI HAT+ 2 (SKUs 0, 1, 3-6). An M.2 module such as the UGen300
   reports SKU 10 and the driver fails with `u-boot-10.dtb.signed` error -2.
 - Instead, all public, pinned in `roles/pcie/defaults/main.yml`:
-  driver `hailo-ai/hailort-drivers` (branch `v5.3.0-hotfix-kernel-above-6-15`,
-  DKMS), firmware from Hailo's S3 (`Hailo10H/5.3.0/FW`, has SKUs 0-14),
-  `hailo-ai/hailort` 5.3.0 built into `/usr/local` (`HAILO_BUILD_TOOLS` needs
+  driver `hailo-ai/hailort-drivers` (tag `v5.5.0`, DKMS, builds on kernel
+  6.18), firmware from Hailo's S3 (`Hailo10H/5.5.0/FW`, has SKU 10),
+  `hailo-ai/hailort` 5.5.0 built into `/usr/local` (`HAILO_BUILD_TOOLS` needs
   internal sources: leave it off, `hailortcli` is built anyway). The Python
   binding is built from the same tree into the robot's virtualenv.
 - The device is `/dev/h1x-0` (not `/dev/hailo0`), root only by default; a udev
@@ -59,13 +59,13 @@ Check before buying or building:
 - A card that an older driver touched only comes up again after a reboot
   (`Timeout waiting for firmware file ... stage 1`).
 - HailoRT 5.3 refuses read-only input arrays (`ValueError: array is not writeable`).
-- Models: model zoo v5.1.0 HEFs run on 5.3.0 (YOLOv8s, SCRFD, SC-DepthV3);
-  `ssd_mobilenet_v2` and `scrfd_500m` from v5.3.0 too.
+- Models: model zoo v5.1.0 HEFs run on 5.3.0 and 5.5.0 (YOLOv8s, SCRFD, SC-DepthV3), ViTPose small from v5.3.0 on 5.5.0 too.
 - `services/vision/hailo.py` has the classes; a model path ending in `.hef`
   selects them (`inference.make_detector`).
 - Ansible finds the card (`pcie_hailo_enabled: auto`), installs the packages,
   downloads the models and writes `vision.toml`. The 4K page kernel stays.
-- System tab: "Hailo-10H" replaces the Coral line. Its temperature is not shown yet.
+- System tab: "Hailo-10H" replaces the Coral line. Its
+  temperature and memory come from the vision service (`hailo.card_stats`).
 - `rl_coral/` and `spikes/coral|depth` need the Coral; they stop working.
 
 ## Steps
@@ -100,10 +100,17 @@ Coral's driver and models again.
 ## Language model (picrawler-llm)
 
 `hailo-ollama` from `hailo-ai/hailo_model_zoo_genai` (tag of the runtime,
-v5.3.0) runs as `picrawler-llm`: user picrawler, localhost:8000, Ollama API
-and `/v1/chat/completions`. Qwen3-1.7B-Instruct (2.9 GB, v5.3.0 HEF) is
-loaded at deploy; v5.3.0 ships its manifest without a tag directory, the role
-writes its own. Gemma 4 E2B and Qwen3-4B need a runtime newer than 5.4.
+v5.5.0) runs as `picrawler-llm`: user picrawler, localhost:8000, Ollama API
+and `/v1/chat/completions`. Qwen3-1.7B-Instruct (3.0 GB, v5.5.0 HEF) is
+loaded at deploy. 5.5 finds the HEF by file name (`hef_filename` in the
+manifest) and refuses requests without `Content-Type: application/json`.
+Qwen3-4B and Qwen3-VL-2B are published for 5.5, untested here.
+
+Gemma 4 E2B on 5.5.0 (2026-12-23, twelve German sentences to be sorted into
+commands): 9 of 12 like Qwen3-1.7B, first token 0.45 s, 5.6 tokens/s, 17.5 s to
+load. That was alone on the card. Next to the vision service, in the group
+SHARED, it did not load (`HAILO_INTERNAL_FAILURE`, `Failed to create LLM`);
+cause unknown. Its German had made-up words too.
 
 It joins the VDevice group `SHARED`: without it the vision models get
 `HAILO_OUT_OF_PHYSICAL_DEVICES` while the server runs; with it both work, with
@@ -118,13 +125,17 @@ Measured 2026-12-22: about 7 s to load, first token after 0.65 s, then about
 - Whether the Fusion HAT+ supplies the module's peak while the servos walk.
 - Detection at 640x640 from the 300x300 lores frame: small objects gain
   nothing until `[camera] lores` grows, which costs CPU for floor and flow.
-- SC-DepthV3 against MiDaS (`spikes/depth`): its output formula in `HailoDepth`
-  is taken from memory of Hailo's postprocessing, not verified. Until then there is no
-  depth grid, so also no 3D room points and no depth-based obstacles.
+- SC-DepthV3 in centimetres: on three COCO photos its order of near and far
+  agrees with MiDaS on the CPU (rank correlation 0.95 and 0.83 in rooms, 0.20
+  on a snow slope); 12 ms per frame. The distances on the robot's own floor
+  are not measured yet.
 - Language models: `hailo-ollama` speaks the OpenAI API, so `OpenAiBrain`
   could use it. Hailo lists 5 to 10 tokens/s for models of 1 to 2 B. Gemma 4
   E2B (5.5 tokens/s) needs a runtime newer than 5.4.0, the archive has 5.1.1.
-  The fine-tuned FunctionGemma is not available as HEF and stays on the CPU.
+  The fine-tuned FunctionGemma stays on the CPU: compiling it with DFC 5.5
+  and a community compiler failed on 2026-12-23 after 2 h 52 (prefill kernels,
+  `cannot have buffer format DIVIDE_BY_WORDS with factor > 1`), and that
+  project reports degraded text for hidden sizes from 576 (FunctionGemma: 640).
 
 ## Sources
 

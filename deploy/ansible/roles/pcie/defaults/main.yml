@@ -29,17 +29,17 @@ pcie_kernel_headers: linux-headers-rpi-v8
 # the ASUS UGen300 (SKU 10). Driver, firmware, runtime, the models' HEF files
 # (picrawler_hailo_zoo) and hailo-ollama must fit together: change them as one.
 pcie_hailo_enabled: auto
-pcie_hailo_version: "5.3.0"
-# the 5.3.0 driver with Hailo's fix for kernels 6.15 and newer (6.18.65 here)
+pcie_hailo_version: "5.5.0"
+# tag v5.5.0, builds on kernel 6.18.65
 pcie_hailo_driver_repo: https://github.com/hailo-ai/hailort-drivers.git
-pcie_hailo_driver_commit: b40b8df50bfbacebfaa011e2e75a34a922c1ba73
+pcie_hailo_driver_commit: 59b5a8caad6f5ccc531d12985ecb51bd882012ec
 pcie_hailo_driver_src: /usr/local/src/hailort-drivers
 pcie_hailo_firmware_url: https://hailo-hailort.s3.eu-west-2.amazonaws.com/Hailo10H/{{ pcie_hailo_version }}/FW/hailo10h_fw.tar.gz
-pcie_hailo_firmware_sha256: 01f8624d57e6b0a9892e9c8a71c5a2d6c3b4a794fc5848c81d5443e345c3d1db
+pcie_hailo_firmware_sha256: 4194522c75c4a7dce2c1aebe61c5d8aff2f354b3dde07c466113087394533fca
 # libhailort + hailortcli into /usr/local; the picrawler role builds the
 # Python binding from the same tree into its virtualenv
 pcie_hailort_repo: https://github.com/hailo-ai/hailort.git
-pcie_hailort_commit: d503417f2a0db186a838390fb08690c4ea0f415e
+pcie_hailort_commit: e7727f7482477e448f4c93b33dc62f9e5a30c3e7
 pcie_hailort_src: /usr/local/src/hailort
 # /dev/h1x-0 for this group (base role creates it, the picrawler user is in it)
 pcie_hailo_group: hailo

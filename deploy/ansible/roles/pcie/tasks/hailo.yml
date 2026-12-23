@@ -38,11 +38,27 @@
   changed_when: false
   check_mode: false
 
-# install_dkms removes older DKMS versions of the driver first
+# 5.5 has no install_dkms target any more, only a template for dkms.conf.
+# Built before the older versions go, so a failed build changes nothing.
 - name: Build and install the driver with DKMS
-  ansible.builtin.command: make install_dkms
+  ansible.builtin.shell: |
+    set -eu
+    v={{ pcie_hailo_version }}
+    k={{ ansible_facts.kernel }}
+    if [ -e /var/lib/dkms/hailo1x_pci/$v ]; then dkms remove -m hailo1x_pci -v $v --all; fi
+    rm -rf /usr/src/hailo1x_pci-$v
+    cp -r {{ pcie_hailo_driver_src }} /usr/src/hailo1x_pci-$v
+    rm -rf /usr/src/hailo1x_pci-$v/.git
+    sed "s/@PCIE_DRIVER_VERSION@/$v/" linux/pcie/dkms.conf.in > /usr/src/hailo1x_pci-$v/dkms.conf
+    dkms add -m hailo1x_pci -v $v
+    dkms build -m hailo1x_pci -v $v -k $k
+    for old in $(ls /var/lib/dkms/hailo1x_pci | grep -E '^[0-9]' | grep -vx "$v"); do
+      dkms remove -m hailo1x_pci -v $old --all
+    done
+    dkms install --force -m hailo1x_pci -v $v -k $k
   args:
-    chdir: "{{ pcie_hailo_driver_src }}/linux/pcie"
+    chdir: "{{ pcie_hailo_driver_src }}"
+    executable: /bin/bash
   when: pcie_hailo_driver_git is changed or 'installed' not in pcie_hailo_dkms.stdout
   changed_when: true
 
