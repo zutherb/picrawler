@@ -6,12 +6,19 @@ struct MetricsHistory {
     struct Sample {
         let time: Double
         let values: [String: Double]
+        let accelerator: String       // "Hailo-10H", "Coral"; "TPU" when unknown
+        let models: [(name: String, bytes: Double)]      // memory of each model on the accelerator
         subscript(key: String) -> Double? { values[key] }
         func flag(_ key: String) -> Bool { (values[key] ?? 0) != 0 }
 
         init?(_ json: JSON) {
             guard let time = json["ts"].double else { return nil }
             self.time = time
+            accelerator = json["accelerator"].string ?? "TPU"
+            models = json["tpu_models"].array.compactMap { m in
+                guard let name = m["name"].string, let bytes = m["bytes"].double else { return nil }
+                return (name.replacingOccurrences(of: ".hef", with: ""), bytes)
+            }
             values = ((json.raw as? [String: Any]) ?? [:]).compactMapValues { ($0 as? NSNumber)?.doubleValue }
         }
     }

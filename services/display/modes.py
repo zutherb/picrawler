@@ -30,6 +30,7 @@ class Display:
         self.hotspot = hotspot          # (ssid, psk) for the join QR code, or None
         self.thresholds = thresholds
         self.battery = None
+        self.vision = {}
         self.agent = None
         self.heard = None
         self.reply = None
@@ -42,6 +43,8 @@ class Display:
             return False
         if suffix == "state/battery":
             self.battery = payload
+        elif suffix == "sensor/vision/status":
+            self.vision = payload if payload.get("status") == "online" else {}
         elif suffix == "agent/status":
             self.agent = payload
             return True
@@ -100,6 +103,9 @@ class Display:
         if screen == "network":
             return render_network(info, self.web_url, shift, hotspot=self.hotspot)
         if screen == "temps":
+            if info.get("tpu_temp") is None:            # no Coral: the Hailo's, from the vision service
+                info["tpu_temp"] = self.vision.get("tpu_temp")
+            info["accelerator"] = self.vision.get("accelerator")
             return render_temps(info, shift, thresholds=self.thresholds, blink=int(elapsed) % 2 == 1)
         info["battery"] = self.battery
         return render(info, shift, page=int(elapsed // page_every_s), blink=int(elapsed) % 2 == 1,

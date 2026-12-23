@@ -32,7 +32,7 @@ CHECK_PANEL_S = 3      # is the panel still switched on?
 VOICE_FRAME_S = 0.4    # animation of the voice screen
 # battery, voice screen, speech log, mode button, power countdown
 SUBSCRIPTIONS = ("state/battery", "agent/status", "agent/reply", "sensor/speech/text", "sensor/hat/event",
-                 "power/state")
+                 "power/state", "sensor/vision/status")
 
 
 def open_device(cfg):

@@ -40,6 +40,7 @@ MODES = ("detect", "pose", "off")
 PLANNED_MODES = ("imprint",)
 STATUS_TOPIC = "sensor/vision/status"
 STATUS_EVERY_S = 2.0
+CARD_STATS_EVERY_S = 10.0
 POSE_TOPIC = "sensor/vision/pose"
 DEPTH_TOPIC = "sensor/vision/depth"      # depth.TOPIC; depth.py needs numpy, imported on demand
 POINTS_TOPIC = "sensor/vision/points"    # depth.POINTS_TOPIC: the denser cloud for the 3D room
@@ -100,6 +101,9 @@ class Vision:
         self._tpu_t = time.monotonic()
         self.tpu_busy = None              # percent over the last status period
         self.inferences_hz = None
+        self.card_stats = None            # function: temperature and memory of a Hailo (hailo.card_stats)
+        self._card = {}
+        self._card_at = float("-inf")
         self.face_ms = None
         floor_cfg = floor_cfg or {}
         self.floor_enabled = floor_cfg.get("enabled", True)
@@ -303,6 +307,19 @@ class Vision:
 
     # --- status ---
 
+    def accelerator(self):
+        """{accelerator, tpu_temp, tpu_mem_used, tpu_mem_total}, as far as known."""
+        network = self.detector or self.pose or self.face_detector
+        name = "Hailo-10H" if network and getattr(network, "backend", None) == "hailo" else "Coral" if network and network.tpu else None
+        now = time.monotonic()
+        if self.card_stats and now - self._card_at >= CARD_STATS_EVERY_S:
+            self._card_at = now
+            try:
+                self._card = self.card_stats()
+            except Exception:       # noqa: BLE001 - only numbers for a graph
+                self._card = {}
+        return dict(self._card, accelerator=name)
+
     def publish_status(self):
         now = time.monotonic()
         frames = self.buffer.frames
@@ -319,6 +336,7 @@ class Vision:
             blur_faces=self.blur.enabled, faces=self.blur.faces if self.blur.enabled else None,
             depth=self.depth is not None, depth_ms=self.depth_ms,
             pose_ms=self.pose_ms if self.mode == "pose" or self.person_near(now) else None,
+            **self.accelerator(),
         )
 
     # --- inference loop ---
@@ -561,6 +579,9 @@ def main():
                     face_factory=face_factory, privacy_cfg=privacy_cfg, aspect=size[0] / size[1],
                     depth_factory=depth_factory, depth_cfg=depth_cfg, pose_factory=pose_factory,
                     pose_cfg=cfg.get("pose", {}))
+    if not args.fake and det_cfg.get("model", "").endswith(".hef"):
+        from .hailo import card_stats
+        vision.card_stats = card_stats
     camera.set_filter(vision.filter_frame)
     bus.subscribe("vision/mode")
     bus.subscribe("vision/privacy")

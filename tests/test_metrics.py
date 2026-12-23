@@ -79,6 +79,15 @@ class SamplerTest(unittest.IsolatedAsyncioTestCase):
         for key in ("cpu", "mem", "cpu_temp", "nvme_temp", "fan_pct", "fan_rpm", "net_rx", "wifi_dbm", "disk_sd"):
             self.assertIn(key, s)        # None off the Pi, but always present
 
+    async def test_hailo_numbers_come_from_the_vision_service(self):
+        vision = {"status": "online", "accelerator": "Hailo-10H", "tpu_temp": 63.6, "tpu_mem_used": 5, "tpu_mem_total": 7,
+                  "tpu_models": [{"name": "yolov8s.hef", "bytes": 3}]}
+        s = await Sampler(FakeRun(), lambda: {"vision": vision}).sample()
+        self.assertEqual((s["accelerator"], s["tpu_temp"], s["tpu_mem_used"], s["tpu_mem_total"]), ("Hailo-10H", 63.6, 5, 7))
+        self.assertEqual(s["tpu_models"], [{"name": "yolov8s.hef", "bytes": 3}])
+        s = await Sampler(FakeRun(), lambda: {"vision": dict(vision, status="offline")}).sample()
+        self.assertEqual((s["accelerator"], s["tpu_temp"], s["tpu_mem_total"]), (None, None, None))
+
     async def test_disks_in_percent_and_bytes(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(os.rmdir, tmp)

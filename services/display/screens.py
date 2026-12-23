@@ -3,7 +3,7 @@
     status    render.render(): battery, CPU, RAM, storage (the default)
     network   QR code to the web UI, network name, IP, signal
     voice     last thing heard and what the robot answered or did
-    temps     CPU, NVMe and TPU temperature
+    temps     CPU, NVMe and TPU/Hailo temperature
     off       dark (night, burn-in)
 
 render_power() overlays all of them while the power button is held (a
@@ -172,7 +172,7 @@ def render_temps(info, shift=(0, 0), image=None, thresholds=None, blink=False):
     fnt = font()
     dx, dy = shift
     draw_title(draw, fnt, dx, dy, "Temperatures")
-    rows = [("CPU", info.get("temp")), ("NVMe", info.get("nvme_temp")), ("TPU", info.get("tpu_temp"))]
+    rows = [("CPU", info.get("temp")), ("NVMe", info.get("nvme_temp")), ((info.get("accelerator") or "TPU").split("-")[0], info.get("tpu_temp"))]
     y = dy + LINE_H + 5
     for name, value in rows:
         draw.text((dx, y), name, font=fnt, fill=1)

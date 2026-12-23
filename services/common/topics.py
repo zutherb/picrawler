@@ -116,6 +116,7 @@ ACL = {
         (READ, "sensor/speech/text"),
         (READ, "sensor/hat/event"),      # a short press switches the mode
         (READ, "power/state"),           # countdown while the power button is held
+        (READ, "sensor/vision/status"),  # temperature of a Hailo (no sysfs file)
         (WRITE, "display/status"),
         (WRITE, "display/frame"),
     ],

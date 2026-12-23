@@ -189,7 +189,7 @@ struct StatusPanel: View {
                         detail: motion == "error" ? s["motion"]["error"].string : nil))
         out.append(service("Arbiter", s["arbiter"]))
         let v = s["vision"], tpu = v["tpu"].bool == true
-        out.append(Tile(label: "Vision", value: v.online ? "\(v["mode"].string ?? "?")\(tpu ? "" : ", no TPU") · \(Fmt.number(v["fps"].double)) fps" : "offline",
+        out.append(Tile(label: "Vision", value: v.online ? "\(v["mode"].string ?? "?")\(tpu ? "" : ", no accelerator") · \(Fmt.number(v["fps"].double)) fps" : "offline",
                         level: !v.online ? .bad : v["error"].exists || !tpu ? .warn : .ok, detail: v["error"].string))
         if v.online, let ms = v["inference_ms"].double { out.append(Tile(label: "Inference", value: "\(Fmt.number(ms, 1)) ms", level: .ok)) }
         let cm = live.distanceCM

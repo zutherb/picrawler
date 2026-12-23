@@ -164,6 +164,13 @@ class Sampler:
         online = vision.get("status") == "online"
         s["inference_ms"] = number(vision.get("inference_ms")) if online else None
         s["tpu_busy"] = number(vision.get("tpu_busy")) if online else None
+        # a Hailo has no sysfs temperature like the Coral: the vision service asks the card
+        s["accelerator"] = vision.get("accelerator") if online else None
+        if s["tpu_temp"] is None and online:
+            s["tpu_temp"] = number(vision.get("tpu_temp"))
+        for key in ("tpu_mem_used", "tpu_mem_total"):
+            s[key] = number(vision.get(key)) if online else None
+        s["tpu_models"] = vision.get("tpu_models") if online else None
         s["inferences_hz"] = number(vision.get("inferences_hz")) if online else None
         levels = self.mic(self.mic_window_s) or []
         s.update(mic_summary(levels))
@@ -250,6 +257,8 @@ class FakeSampler:
                 "wifi_dbm": -52 - int(4 * r.random()), "under_voltage": self.t % 60 > 55, "throttled": False,
                 "battery_v": round(7.9 - self.t * 0.0005, 2), "vision_fps": 15.0,
                 "inference_ms": round(22 + r.random(), 1), "tpu_busy": round(48 + 8 * wave + r.random() * 4, 1),
+                "accelerator": "Hailo-10H", "tpu_mem_used": int(0.5 * 2 ** 30), "tpu_mem_total": 7 * 2 ** 30,
+                "tpu_models": [{"name": "yolov8s.hef", "bytes": 60 * 2 ** 20}, {"name": "scrfd_2.5g.hef", "bytes": 25 * 2 ** 20}],
                 "inferences_hz": round(30 + r.random() * 2, 1),
                 "mic_db": round(-58 + 4 * r.random() + (14 if self.t % 9 == 0 else 0), 1),
                 "mic_peak_db": round(-50 + 6 * r.random() + (30 if self.t % 9 == 0 else 0), 1),

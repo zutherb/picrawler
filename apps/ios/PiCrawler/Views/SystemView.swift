@@ -129,11 +129,12 @@ enum MetricTiles {
                 Tile(label: "I2C timeouts", value: s["i2c_errors"].map { "\(Fmt.number($0)) / 30 s" } ?? "–", level: Level(s["i2c_errors"], warn: 1, bad: 1),
                      detail: s.flag("i2c_errors") ? "Robot HAT not answering" : nil),
             ]),
-            ("Vision and TPU", [
+            ("Vision and \(s.accelerator)", [
                 Tile(label: "Vision", value: s["vision_fps"].map { Fmt.number($0, 0, " fps") } ?? "offline", level: s["vision_fps"] == nil ? .warn : .ok,
                      detail: s["inference_ms"].map { "\(Fmt.number($0, 1)) ms per frame" }),
-                Tile(label: "TPU busy", value: Fmt.number(s["tpu_busy"], 0, " %"), level: Level(s["tpu_busy"], warn: 80, bad: 95), detail: s["inferences_hz"].map { "\(Fmt.number($0)) inferences/s" }),
-                Tile(label: "TPU temperature", value: Fmt.number(s["tpu_temp"], 1, " °C"), level: Level(s["tpu_temp"], warn: 75, bad: 85)),
+                Tile(label: "\(s.accelerator) busy", value: Fmt.number(s["tpu_busy"], 0, " %"), level: Level(s["tpu_busy"], warn: 80, bad: 95), detail: s["inferences_hz"].map { "\(Fmt.number($0)) inferences/s" }),
+                Tile(label: "\(s.accelerator) temperature", value: Fmt.number(s["tpu_temp"], 1, " °C"), level: Level(s["tpu_temp"], warn: 75, bad: 85)),
+                Tile(label: "\(s.accelerator) memory", value: amount(s, "tpu_mem_used", "tpu_mem_total") ?? "–", detail: modelMemory(s)),
             ]),
             ("Storage", [
                 Tile(label: "SD card", value: Fmt.number(s["disk_sd"], 0, " %"), level: Level(s["disk_sd"], warn: 80, bad: 95), detail: disk(s, "sd")),
@@ -146,6 +147,13 @@ enum MetricTiles {
                 microphone(s),
             ]),
         ]
+    }
+
+    /// What each vision model takes; the rest is the language model and the card's own system.
+    private static func modelMemory(_ s: MetricsHistory.Sample) -> String? {
+        guard let used = s["tpu_mem_used"], !s.models.isEmpty else { return nil }
+        let rest = max(0, used - s.models.reduce(0) { $0 + $1.bytes })
+        return (s.models.map { "\($0.name) \(Fmt.size($0.bytes))" } + ["language model and system \(Fmt.size(rest))"]).joined(separator: " · ")
     }
 
     /// Driven but 0 rpm means a stuck or unplugged fan.
@@ -197,12 +205,12 @@ struct ChartSpec: Identifiable {
         ChartSpec(title: "CPU usage", unit: "%", series: [Series(label: "CPU", key: "cpu")], min: 0, max: 100),
         // one busy core hides in the average
         ChartSpec(title: "CPU per core", unit: "%", series: (0..<4).map { Series(label: "core \($0)", key: "cpu_core\($0)") }, min: 0, max: 100),
-        ChartSpec(title: "Temperature", unit: "°C", series: [Series(label: "CPU", key: "cpu_temp"), Series(label: "TPU", key: "tpu_temp"), Series(label: "NVMe", key: "nvme_temp")], min: 30, digits: 1),
+        ChartSpec(title: "Temperature", unit: "°C", series: [Series(label: "CPU", key: "cpu_temp"), Series(label: "accelerator", key: "tpu_temp"), Series(label: "NVMe", key: "nvme_temp")], min: 30, digits: 1),
         ChartSpec(title: "Memory used", unit: "%", series: [Series(label: "RAM", key: "mem", used: "mem_used", total: "mem_total")], min: 0, max: 100),
         ChartSpec(title: "Battery", unit: " V", series: [Series(label: "battery", key: "battery_v")], digits: 2, pad: 0.1),
         ChartSpec(title: "I2C timeouts", unit: "", series: [Series(label: "timeouts", key: "i2c_errors")], min: 0, atLeast: 5),
         ChartSpec(title: "Vision inference", unit: " ms", series: [Series(label: "inference", key: "inference_ms")], min: 0, digits: 1),
-        ChartSpec(title: "TPU busy", unit: "%", series: [Series(label: "busy", key: "tpu_busy")], min: 0, max: 100),
+        ChartSpec(title: "Accelerator busy", unit: "%", series: [Series(label: "busy", key: "tpu_busy")], min: 0, max: 100),
         ChartSpec(title: "Disk used", unit: "%", series: [Series(label: "SD", key: "disk_sd", used: "disk_sd_used", total: "disk_sd_total"), Series(label: "NVMe", key: "disk_nvme", used: "disk_nvme_used", total: "disk_nvme_total")], min: 0, max: 100),
         ChartSpec(title: "Network", unit: " KB/s", series: [Series(label: "down", key: "net_rx"), Series(label: "up", key: "net_tx")], min: 0, scale: 1 / 1024),
         ChartSpec(title: "Wi-Fi signal", unit: " dBm", series: [Series(label: "signal", key: "wifi_dbm")], pad: 3),

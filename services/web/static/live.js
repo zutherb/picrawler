@@ -290,7 +290,7 @@ PC.on("status", (s) => {
   tiles.append(tile("Arbiter", online(s.arbiter) ? "online" : "offline", online(s.arbiter) ? "ok" : "bad"));
   const v = s.vision || {};
   showBlur(v);
-  const vtext = online(v) ? `${v.mode}${v.tpu ? "" : ", no TPU"} · ${v.fps ?? "?"} fps` : "offline";
+  const vtext = online(v) ? `${v.mode}${v.tpu ? "" : ", no accelerator"} · ${v.fps ?? "?"} fps` : "offline";
   tiles.append(tile("Vision", vtext, !online(v) ? "bad" : (v.error || !v.tpu) ? "warn" : "ok"));
   if (online(v) && v.inference_ms != null) tiles.append(tile("Inference", `${v.inference_ms} ms`, "ok"));
   tiles.append(tile("Distance", s.distance_cm != null ? `${s.distance_cm} cm` : "–",

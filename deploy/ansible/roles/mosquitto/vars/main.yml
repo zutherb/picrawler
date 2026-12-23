@@ -85,6 +85,7 @@ mosquitto_acl:
     - {access: read, topic: "sensor/speech/text"}
     - {access: read, topic: "sensor/hat/event"}
     - {access: read, topic: "power/state"}
+    - {access: read, topic: "sensor/vision/status"}
     - {access: write, topic: "display/status"}
     - {access: write, topic: "display/frame"}
   power:

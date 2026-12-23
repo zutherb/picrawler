@@ -133,7 +133,7 @@ for (const button of document.querySelectorAll("#modes button")) {
 PC.on("status", (s) => {
   const v = s.vision || {};
   for (const b of document.querySelectorAll("#modes button")) b.classList.toggle("selected", b.dataset.mode === v.mode);
-  const note = v.status !== "online" ? "vision service offline" : (v.error || (v.tpu ? "TPU ready" : "no TPU"));
+  const note = v.status !== "online" ? "vision service offline" : (v.error || (v.tpu ? `${v.accelerator || "TPU"} ready` : "no accelerator"));
   document.getElementById("vision-note").textContent = note;
 });
 

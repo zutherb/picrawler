@@ -41,6 +41,22 @@ class ModeSwitchTest(unittest.TestCase):
         self.assertFalse(d.on_message("sensor/hat/event", {"button": "rst", "event": "press"}, 1.0))
         self.assertEqual(d.mode, "status")
 
+    @unittest.skipUnless(PIL, "needs Pillow")
+    def test_temps_take_the_hailo_from_the_vision_service(self):
+        d = self.display
+        d.mode = "temps"
+        d.on_message("sensor/vision/status", {"status": "online", "accelerator": "Hailo-10H", "tpu_temp": 63.6}, 1.0)
+        info = dict(INFO)
+        d.frame(5.0, lambda: info)
+        self.assertEqual((info["tpu_temp"], info["accelerator"]), (63.6, "Hailo-10H"))
+        info = dict(INFO, tpu_temp=50.0)                  # a Coral's own sensor wins
+        d.frame(5.0, lambda: info)
+        self.assertEqual(info["tpu_temp"], 50.0)
+        d.on_message("sensor/vision/status", {"status": "offline"}, 6.0)
+        info = dict(INFO)
+        d.frame(7.0, lambda: info)
+        self.assertIsNone(info["tpu_temp"])
+
     def test_configured_modes_only(self):
         from services.display.modes import Display
         d = Display(modes=("status", "off", "nonsense"))

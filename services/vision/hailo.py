@@ -6,6 +6,7 @@ predict(rgb) -> (relative inverse depth, ms). Chosen by the model file: a
 tensor shapes and scales come from the v5.1.0 model zoo files. See
 docs/hailo-10h.md and spikes/hailo/check.py.
 """
+import os
 import threading
 import time
 
@@ -16,6 +17,7 @@ from .inference import DetectorUnavailable, load_labels
 TIMEOUT_MS = 2000
 GROUP_ID = "SHARED"       # one device for all models; hailo-ollama can join the same group
 _device = None
+_loaded = {}              # model file name -> bytes the card's used memory grew by while it loaded
 _device_lock = threading.Lock()
 
 
@@ -31,18 +33,46 @@ def _shared_device():
         return _device
 
 
+def card_stats():
+    """Temperature (C) and memory (bytes) of the card for the System tab; {} before a model runs on it."""
+    if _device is None:
+        return {}
+    device = _device.get_physical_devices()[0]      # keep it: its control dies with it
+    control = device.control
+    stats = {"tpu_temp": round(control.get_chip_temperature().ts0_temperature, 1)}
+    perf = control.query_performance_stats()
+    if perf.ram_size_total > 0:                # kB
+        stats.update(tpu_mem_used=perf.ram_size_used * 1024, tpu_mem_total=perf.ram_size_total * 1024,
+                     tpu_models=[{"name": n, "bytes": b} for n, b in _loaded.items()])
+    return stats
+
+
+def _memory_used():
+    """Used memory of the card in bytes, None if it does not say."""
+    try:
+        return card_stats().get("tpu_mem_used")
+    except Exception:             # noqa: BLE001 - only numbers for the System tab
+        return None
+
+
 class HefModel:
     """One network: run(uint8 frame) -> {output name: float array, or per-class list for NMS}."""
 
     def __init__(self, path):
         try:
             from hailo_platform import FormatType
-            model = _shared_device().create_infer_model(path)
+            device = _shared_device()
+            before = _memory_used()
+            model = device.create_infer_model(path)
             for name in model.output_names:
                 model.output(name).set_format_type(FormatType.FLOAT32)
             self._configured = model.configure()
         except Exception as e:     # HailoRTException derives from Exception; no package, no device, wrong HEF
             raise DetectorUnavailable("hailo: %s" % e) from e
+        # HailoRT has no per-model number; a language model loading in the same second would be counted here
+        after = _memory_used()
+        if before is not None and after is not None:
+            _loaded[os.path.basename(path)] = max(0, after - before)
         self._model = model
         self.input_shape = tuple(int(n) for n in model.input().shape)     # (h, w, 3)
         self._outputs = {n: tuple(model.output(n).shape) for n in model.output_names}

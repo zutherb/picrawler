@@ -31,13 +31,13 @@ const CHARTS = [
   // one busy core (a single-threaded service) hides in the average
   { title: "CPU per core", unit: "%", min: 0, max: 100, digits: 0,
     series: [["core 0", "cpu_core0", "s1"], ["core 1", "cpu_core1", "s2"], ["core 2", "cpu_core2", "s3"], ["core 3", "cpu_core3", "s4"]] },
-  { title: "Temperature", unit: "°C", min: 30, series: [["CPU", "cpu_temp", "s1"], ["TPU", "tpu_temp", "s2"], ["NVMe", "nvme_temp", "s3"]],
+  { title: "Temperature", unit: "°C", min: 30, series: [["CPU", "cpu_temp", "s1"], ["accelerator", "tpu_temp", "s2"], ["NVMe", "nvme_temp", "s3"]],
     digits: 1 },
   { title: "Memory used", unit: "%", min: 0, max: 100, series: [["RAM", "mem", "s1", ["mem_used", "mem_total"]]], digits: 0 },
   { title: "Battery", unit: " V", series: [["battery", "battery_v", "s1"]], digits: 2, pad: 0.1 },
   { title: "I2C timeouts (Robot HAT)", unit: "", min: 0, series: [["timeouts", "i2c_errors", "s1"]], digits: 0, minMax: 5 },
   { title: "Vision inference", unit: " ms", min: 0, series: [["inference", "inference_ms", "s1"]], digits: 1 },
-  { title: "TPU busy", unit: "%", min: 0, max: 100, series: [["busy", "tpu_busy", "s1"]], digits: 0 },
+  { title: "Accelerator busy", unit: "%", min: 0, max: 100, series: [["busy", "tpu_busy", "s1"]], digits: 0 },
   { title: "Disk used", unit: "%", min: 0, max: 100, digits: 0,
     series: [["SD", "disk_sd", "s1", ["disk_sd_used", "disk_sd_total"]], ["NVMe", "disk_nvme", "s2", ["disk_nvme_used", "disk_nvme_total"]]] },
   { title: "Network", unit: " KB/s", min: 0, scale: 1 / KB, series: [["down", "net_rx", "s1"], ["up", "net_tx", "s2"]], digits: 0 },
@@ -71,12 +71,15 @@ function tileGroups(s) {
       ["I2C timeouts", s.i2c_errors == null ? "–" : `${s.i2c_errors} / 30 s`, level(s.i2c_errors, 1, 1),
        s.i2c_errors ? "Robot HAT not answering" : null],
     ]],
-    ["Vision and TPU", [
+    ["Vision and accelerator", [
       ["Vision", s.vision_fps == null ? "offline" : `${fmt(s.vision_fps, 0)} fps`, s.vision_fps == null ? "warn" : "ok",
        s.inference_ms == null ? null : `${s.inference_ms} ms per frame`],
-      ["TPU busy", fmt(s.tpu_busy, 0, " %"), level(s.tpu_busy, 80, 95),
+      ["Accelerator", s.accelerator || "–", "", s.tpu_busy == null ? null : "runs the vision models"],
+      ["Accelerator busy", fmt(s.tpu_busy, 0, " %"), level(s.tpu_busy, 80, 95),
        s.inferences_hz == null ? null : `${fmt(s.inferences_hz, 0)} inferences/s`],
-      ["TPU temperature", fmt(s.tpu_temp, 1, " °C"), level(s.tpu_temp, 75, 85), null],
+      ["Accelerator temperature", fmt(s.tpu_temp, 1, " °C"), level(s.tpu_temp, 75, 85), null],
+      ["Accelerator memory", s.tpu_mem_total == null ? "–" : amount(s, ["tpu_mem_used", "tpu_mem_total"]),
+       s.tpu_mem_total == null ? "" : level(100 * s.tpu_mem_used / s.tpu_mem_total, 80, 95), modelMemory(s)],
     ]],
     ["Storage", [
       ["SD card", fmt(s.disk_sd, 0, " %"), level(s.disk_sd, 80, 95), disk(s, "sd")],
@@ -90,6 +93,15 @@ function tileGroups(s) {
     ]],
     ["Audio", [microphoneTile(s)]],
   ];
+}
+
+// what each vision model added to the card's memory while it loaded; the rest is
+// the language model (its server does not tell) and the card's own system
+function modelMemory(s) {
+  if (!s.tpu_models || !s.tpu_models.length || s.tpu_mem_used == null) return null;
+  const known = s.tpu_models.reduce((sum, m) => sum + m.bytes, 0);
+  return [...s.tpu_models.map((m) => `${m.name.replace(/\.hef$/, "")} ${PC.size(m.bytes)}`),
+    `language model and system ${PC.size(Math.max(0, s.tpu_mem_used - known))}`].join(" · ");
 }
 
 // pwmfan on a Pi 5: PWM duty in percent, tachometer in rpm; driven but 0 rpm means a stuck or unplugged fan
@@ -314,8 +326,8 @@ function renderCharts() {
 // --- table: header once, rows replaced ---
 
 const COLS = [["time", (s) => new Date(s.ts * 1000).toLocaleTimeString()], ["CPU %", (s) => fmt(s.cpu)],
-  ["CPU °C", (s) => fmt(s.cpu_temp, 1)], ["TPU °C", (s) => fmt(s.tpu_temp, 1)],
-  ["NVMe °C", (s) => fmt(s.nvme_temp, 1)], ["fan %", (s) => fmt(s.fan_pct)], ["TPU %", (s) => fmt(s.tpu_busy)],
+  ["CPU °C", (s) => fmt(s.cpu_temp, 1)], ["accel. °C", (s) => fmt(s.tpu_temp, 1)],
+  ["NVMe °C", (s) => fmt(s.nvme_temp, 1)], ["fan %", (s) => fmt(s.fan_pct)], ["accel. %", (s) => fmt(s.tpu_busy)],
   ["RAM %", (s) => fmt(s.mem)], ["SD %", (s) => fmt(s.disk_sd)], ["NVMe %", (s) => fmt(s.disk_nvme)],
   ["down", (s) => rate(s.net_rx)], ["up", (s) => rate(s.net_tx)], ["battery V", (s) => fmt(s.battery_v, 2)],
   ["inference ms", (s) => fmt(s.inference_ms, 1)], ["mic dBFS", (s) => (s.mic_stalled ? "no audio" : fmt(s.mic_db))], ["Wi-Fi dBm", (s) => fmt(s.wifi_dbm)],

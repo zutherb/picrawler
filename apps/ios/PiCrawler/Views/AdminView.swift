@@ -180,7 +180,7 @@ struct VisionModePanel: View {
         let v = live.status["vision"]
         Panel {
             PanelHeader("Vision mode") {
-                Text(!v.online ? "vision service offline" : v["error"].string ?? (v["tpu"].bool == true ? "TPU ready" : "no TPU"))
+                Text(!v.online ? "vision service offline" : v["error"].string ?? (v["tpu"].bool == true ? "\(v["accelerator"].string ?? "TPU") ready" : "no accelerator"))
                     .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.muted)
             }
             FlowLayout(spacing: 8) {
