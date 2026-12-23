@@ -10,6 +10,7 @@
     picrawler chat              talk to the robot's agent (LLM)
     picrawler ask "text"        one question, prints the answer
     picrawler mqtt [topic ...]  live MQTT messages (all, or matching filters)
+    picrawler battery-log       CSV of pack voltage, Pi draw, motion and gait (battery tests)
     picrawler test servos       wiring check, one servo at a time (sudo, stops the body)
     picrawler test ultrasonic   wiring check of the distance sensor (sudo)
     picrawler test map          where each plug goes, Robot HAT <-> Fusion HAT+
@@ -396,6 +397,15 @@ def cmd_mqtt(args, cfg):
         session.close()
 
 
+def cmd_battery_log(args, cfg):
+    from . import batterylog
+    session = Session(cfg, args.fake)
+    try:
+        batterylog.run(session, args)
+    finally:
+        session.close()
+
+
 def cmd_test(args, cfg):
     from . import hwtest
     if args.what == "map":
@@ -446,6 +456,12 @@ def parser():
     s = sub.add_parser("mqtt", help="live MQTT messages")
     s.add_argument("topics", nargs="*", help="filters relative to crawler/<id>/, e.g. 'sensor/#'")
     s.add_argument("--width", type=int, default=200, help="cut payloads after this many characters")
+    s = sub.add_parser("battery-log", help="CSV of pack voltage, Pi draw, motion and gait")
+    s.add_argument("--out", help="CSV file (default: ~/battery-<date>-<time>.csv)")
+    s.add_argument("-n", "--interval", type=float, default=1.0, help="seconds between rows")
+    s.add_argument("--print-every", type=float, default=10.0, help="seconds between summary lines")
+    s.add_argument("--poweroff-below", type=float, help="power off when the resting pack voltage stays below this")
+    s.add_argument("--hold", type=float, default=60.0, help="seconds below --poweroff-below before powering off")
     s = sub.add_parser("test", help="wiring check after a board swap: servos, ultrasonic, map")
     s.add_argument("what", choices=["servos", "ultrasonic", "map"])
     s.add_argument("--channel", type=int, help="servos: only this channel (0-11)")
@@ -458,7 +474,7 @@ def parser():
 
 COMMANDS = {"status": cmd_status, "watch": cmd_watch, "logs": cmd_logs, "restart": cmd_restart, "stop": cmd_stop,
             "do": cmd_do, "drive": cmd_drive, "chat": cmd_chat, "ask": cmd_ask, "calibrate": cmd_calibrate,
-            "mqtt": cmd_mqtt, "test": cmd_test}
+            "mqtt": cmd_mqtt, "battery-log": cmd_battery_log, "test": cmd_test}
 
 
 def main(argv=None):
