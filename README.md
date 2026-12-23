@@ -9,6 +9,15 @@ has been removed from the library. On top of it, `services/` adds an
 MQTT-based service stack (body, arbiter, sensors), see
 [docs/target-architecture.md](docs/target-architecture.md).
 
+## Blog series
+
+The project is written up step by step on bernd-zuther.de:
+
+- [PiCrawler: Physical AI on the Raspberry Pi – Architecture of an Autonomous Robot](https://bernd-zuther.de/en/blog/2026/12/21/picrawler-physical-ai-raspberry-pi-architecture-autonomous-robot/)
+  (overview: design principles, provisioning, where the project stands)
+- [Part 1: Hardware, SDK, and the Pure Motion Core](https://bernd-zuther.de/en/blog/2026/12/22/picrawler-part1-hardware-sdk-motion-core/)
+  (the hardware, installing the library, the motion core in `picrawler/`)
+
 ## Layout
 
 ```

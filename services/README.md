@@ -2,7 +2,8 @@
 
 Each service is its own process, started with
 `python -m services.<name> --config <file>.toml`. On the Pi, systemd does
-this (units from `deploy/ansible`). Background: `docs/target-architecture.md`.
+this (units from `deploy/ansible`). Background: `docs/target-architecture.md`
+and the blog post [PiCrawler: Physical AI on the Raspberry Pi – Architecture of an Autonomous Robot](https://bernd-zuther.de/en/blog/2026/12/21/picrawler-physical-ai-raspberry-pi-architecture-autonomous-robot/).
 
 | Service | Job | MQTT user |
 |---|---|---|

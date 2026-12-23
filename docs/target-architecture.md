@@ -2,6 +2,8 @@
 
 Status: draft · As of: 2026-11-12 · Branch: `master`
 
+Walk-through as a blog post: [PiCrawler: Physical AI on the Raspberry Pi – Architecture of an Autonomous Robot](https://bernd-zuther.de/en/blog/2026/12/21/picrawler-physical-ai-raspberry-pi-architecture-autonomous-robot/).
+
 ## 1. Goal
 
 Sensors running on the same Pi or on other devices (e.g. ESP32),
