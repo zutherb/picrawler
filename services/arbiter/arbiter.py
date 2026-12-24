@@ -66,6 +66,10 @@ class Rule:
         # for the obstacle stop, so the crawler can still turn or back away.
         self.when_motion = tuple(spec.get("when_motion", ()))
         self.window = collections.deque(maxlen=spec.get("median_of", 3))
+        # What an explicit null means: normally no reading (an ultrasonic
+        # without an echo), skipped; for the cliff "no edge in this frame",
+        # so single false edges seconds apart must not add up.
+        self.null_clears = bool(spec.get("null_clears", False))
         self.last_fired = None
 
     def motion_matches(self, motion):
@@ -77,6 +81,8 @@ class Rule:
         """Add a reading; True if the debounced condition holds."""
         value = payload.get(self.field) if isinstance(payload, dict) else None
         if isinstance(value, bool) or not isinstance(value, (int, float)):
+            if self.null_clears and isinstance(payload, dict) and self.field in payload and value is None:
+                self.window.clear()
             return False
         self.window.append(value)
         if len(self.window) < self.window.maxlen:

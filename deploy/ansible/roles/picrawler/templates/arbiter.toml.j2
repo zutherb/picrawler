@@ -59,6 +59,7 @@ then = { kind = "stop", reason = "cliff" }
 priority = "safety"
 cooldown_s = 1.0
 median_of = 2
+null_clears = true    # no edge in a frame starts the count again
 when_motion = ["forward"]
 {% endif %}
 {% if picrawler_hat_enabled | bool and picrawler_hat_usr_stop | bool %}

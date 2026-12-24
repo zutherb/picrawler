@@ -23,6 +23,10 @@ move an item into a commit message (and out of here) when it is done.
 
 ## Robot
 
+- After a cliff stop the robot walks on after about 1 s while forward is still
+  held (seen 2026-12-24), so it could creep over a real edge. Refuse forward
+  while an edge is ahead, like the body does for obstacles; until then no
+  tables and stairs.
 - `explore.route` can say "arrived" on the wrong side of a wall: with the way
   blocked it accepts the nearest reachable cell within the room's radius.
 - The mapper's free cells fade below the threshold after about 160 s without a

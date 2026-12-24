@@ -32,6 +32,7 @@ CLIFF_RULE = {     # as in arbiter.toml.j2 (with the depth grid)
     "priority": "safety",
     "cooldown_s": 1.0,
     "median_of": 2,
+    "null_clears": True,
     "when_motion": ["forward"],
 }
 
@@ -568,6 +569,15 @@ class EdgeTest(ArbiterTestBase):
         self.depth(25.0)
         self.assertEqual(self.topics("cmd/stop"), [])            # one frame is not enough
         self.depth(22.0)
+        self.assertEqual([m[1]["reason"] for m in self.topics("cmd/stop")], ["cliff"])
+
+    def test_single_false_edges_seconds_apart_do_not_add_up(self):
+        self.moving("forward")                                   # seen on flat floor, 2026-12-24
+        for cm in (10.3, None, None, 18.3, None, 12.0, None):
+            self.depth(cm)
+        self.assertEqual(self.topics("cmd/stop"), [])
+        self.depth(12.0)
+        self.depth(11.0)
         self.assertEqual([m[1]["reason"] for m in self.topics("cmd/stop")], ["cliff"])
 
     def test_no_edge_far_edge_or_turning_do_not_stop(self):
