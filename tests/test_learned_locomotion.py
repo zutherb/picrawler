@@ -1,4 +1,4 @@
-"""rl_coral data contract: observation layout, CPG, frames, IK -> URDF joints."""
+"""learned_locomotion data contract: observation layout, CPG, frames, IK -> URDF joints."""
 import math
 import pathlib
 import unittest
@@ -6,14 +6,14 @@ import xml.etree.ElementTree as ET
 
 try:
     import numpy as np
-    from rl_coral import common
-    from rl_coral import occupancy_mapper_2d as om
+    from learned_locomotion import common
+    from learned_locomotion import occupancy_mapper_2d as om
 except ImportError:
     np = None
 
 from picrawler import kinematics
 
-URDF = pathlib.Path(__file__).resolve().parent.parent / "rl_coral" / "picrawler.urdf"
+URDF = pathlib.Path(__file__).resolve().parent.parent / "learned_locomotion" / "picrawler.urdf"
 
 
 def urdf_foot(leg, joints):
@@ -199,6 +199,6 @@ if __name__ == "__main__":
 class UrdfTest(unittest.TestCase):
 
     def test_urdf_is_generated_from_make_urdf(self):
-        from rl_coral import make_urdf
+        from learned_locomotion import make_urdf
         with open(make_urdf.OUT) as f:
-            self.assertEqual(f.read(), make_urdf.urdf(), "run python -m rl_coral.make_urdf")
+            self.assertEqual(f.read(), make_urdf.urdf(), "run python -m learned_locomotion.make_urdf")

@@ -2,7 +2,7 @@
 
 `gait_policy_int8.tflite` is what the body service runs when the gait is
 "policy" (`services/body/walker.py`, switched in the web UI). It must match
-the data contract in `rl_coral/common.py` (40 inputs, 12 outputs); the body
+the data contract in `learned_locomotion/common.py` (40 inputs, 12 outputs); the body
 refuses a model with other shapes and stays classic.
 
 Current model: v3, 2026-12-22. PPO, 10 M steps, robot model from
@@ -14,5 +14,5 @@ backward 4.0 of 4 (CPG 2.2), turn 237 deg of 275 in 8 s (CPG 214), at most
 Replace it with the `gait_policy_int8.tflite` of a newer training run and
 note its numbers here.
 
-`goto.npz` walks to an object (`rl_coral/goto/`, results in its README). No
+`goto.npz` walks to an object (`learned_locomotion/goto/`, results in its README). No
 service loads it yet.

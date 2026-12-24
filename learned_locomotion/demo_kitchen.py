@@ -1,7 +1,7 @@
 """Kitchen demo: camera floor edge, ultrasonic and detected objects build the 2D map.
 
-    python -m rl_coral.demo_kitchen                       # -> rl_coral/models/kitchen_demo.zip + .mp4
-    python -m services.web --config web.toml --fake --demo rl_coral/models/kitchen_demo.zip
+    python -m learned_locomotion.demo_kitchen                       # -> learned_locomotion/models/kitchen_demo.zip + .mp4
+    python -m services.web --config web.toml --fake --demo learned_locomotion/models/kitchen_demo.zip
 
 The crawler walks a simulated kitchen (PyBullet) with the trained gait
 policy and a waypoint follower. Every 0.1 s the recording stores what the
@@ -30,8 +30,8 @@ import zipfile
 
 import numpy as np
 
-from rl_coral import common
-from rl_coral.occupancy_mapper_2d import CAMERA_FORWARD_M, ULTRASONIC_HALF_BEAM_DEG, OccupancyMapper2D
+from learned_locomotion import common
+from learned_locomotion.occupancy_mapper_2d import CAMERA_FORWARD_M, ULTRASONIC_HALF_BEAM_DEG, OccupancyMapper2D
 from services.vision.geometry import CameraGeometry, locate
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -433,7 +433,7 @@ def jpeg(rgb, quality=80):
 
 def run(policy, out_zip, out_mp4=None, seconds=62.0, seed=11):
     from stable_baselines3 import PPO
-    from rl_coral.sim_env import PiCrawlerVisionEnv
+    from learned_locomotion.sim_env import PiCrawlerVisionEnv
 
     model = PPO.load(policy, device="cpu")
     env = PiCrawlerVisionEnv(randomize=True, obstacles=False)

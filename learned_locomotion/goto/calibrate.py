@@ -1,6 +1,6 @@
 """How fast the simulated robot really walks and turns for a command (PyBullet, gait policy).
 
-    python -m rl_coral.goto.calibrate --gait gait_policy_ppo.zip
+    python -m learned_locomotion.goto.calibrate --gait gait_policy_ppo.zip
 
 Source of VX_GAIN, WZ_LIN and WZ_QUAD in contract.py. Mean over 8 randomized
 robots, 3 s of steady walking after 1 s of starting.
@@ -13,8 +13,8 @@ import numpy as np
 
 def job(task):
     gait_path, vx, wz = task
-    from rl_coral import sim_env
-    from rl_coral.goto.evaluate import load_gait
+    from learned_locomotion import sim_env
+    from learned_locomotion.goto.evaluate import load_gait
     gait = load_gait(gait_path)
     env = sim_env.PiCrawlerVisionEnv(obstacles=False)
     env.sensor_modes = {"imu": "ok", "vision": "missing", "ultrasonic": "ok"}

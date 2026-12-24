@@ -30,7 +30,7 @@ def make_crawler(fake, board="auto"):
 
 
 def make_walker(gait_cfg, ultrasonic_cm):
-    """PolicyWalker for config/gait, or None where numpy or rl_coral is missing."""
+    """PolicyWalker for config/gait, or None where numpy or learned_locomotion is missing."""
     try:
         from .walker import DEFAULT_MODEL, PolicyWalker, Sensors
     except ImportError as e:

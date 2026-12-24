@@ -3,7 +3,7 @@
 The gait is chosen at run time by the retained config/gait topic
 ({"gait": "classic"} or {"gait": "policy"}). With "policy", the actions in
 ACTIONS are played by PolicyWalker: CPG trot plus the policy's foot offsets
-(rl_coral/common.py), 50 Hz, one gait cycle (0.5 s) per step. Everything
+(learned_locomotion/common.py), 50 Hz, one gait cycle (0.5 s) per step. Everything
 else (stand, sit, wave, ...) stays classic. The MotionExecutor runs the
 frames like any other action, so stop, priorities, the watchdog and the
 obstacle interlock work unchanged.
@@ -19,7 +19,7 @@ import time
 
 import numpy as np
 
-from rl_coral import common
+from learned_locomotion import common
 
 GAITS = ("classic", "policy")
 # action name -> (vx_cmd, wz_cmd) at full speed
@@ -29,7 +29,7 @@ SERVO_SPEED = 100           # robot_hat servo_move: one interpolation step, the 
 SETTLE_SPEED = 60           # into and out of the stance
 IMU_STALE_S = 0.3
 DEFAULT_MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                             "rl_coral", "policies", "gait_policy_int8.tflite")
+                             "learned_locomotion", "policies", "gait_policy_int8.tflite")
 
 
 def magnitude(speed):

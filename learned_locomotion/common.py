@@ -133,7 +133,7 @@ def stance_mask(phase, vx_cmd, wz_cmd):
 
 
 def build_observation(phase, vx_cmd, wz_cmd, imu, vision, obstacle_dist, last_action, prev_action):
-    """The 40-dim float32 policy input (layout in rl_coral/README.md).
+    """The 40-dim float32 policy input (layout in learned_locomotion/README.md).
 
     imu: (roll, pitch, gx, gy, gz) or None; vision: (vis_roll, vis_pitch,
     flow_yaw) or None; obstacle_dist: free distance / OBSTACLE_RANGE_M or None.
@@ -172,7 +172,7 @@ def servo_angles(leg_coords):
 def joint_angles(servo):
     """Servo angles (4, 3) -> URDF joint angles (4, 3) [hip, femur, knee] in rad.
 
-    URDF convention (rl_coral/picrawler.urdf): hip yaw about +z from the
+    URDF convention (learned_locomotion/picrawler.urdf): hip yaw about +z from the
     leg's 45 degree diagonal, femur elevation above horizontal, knee bend
     from a straight leg (0 = tibia in line with the femur).
     """

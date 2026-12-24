@@ -1,7 +1,7 @@
 """Train the residual gait policy with PPO and export it as a full-int8 TFLite model.
 
-    python -m rl_coral.train_and_export_int8 --timesteps 2000000 --envs 8
-    python -m rl_coral.train_and_export_int8 --export-only     # reuse models/gait_policy_ppo.zip
+    python -m learned_locomotion.train_and_export_int8 --timesteps 2000000 --envs 8
+    python -m learned_locomotion.train_and_export_int8 --export-only     # reuse models/gait_policy_ppo.zip
 
 Steps: PPO on PiCrawlerVisionEnv -> identical tf.keras MLP with the actor
 weights copied over -> checked against PyTorch -> full-integer quantization
@@ -12,8 +12,8 @@ exists for x86-64 Linux; otherwise the command to run is printed).
 Where PyTorch and TensorFlow cannot share a process (both bring their own
 LLVM, "registered more than once"), split the export in two:
 
-    python -m rl_coral.train_and_export_int8 --export-only --dump-actor     # torch: actor.npz
-    python -m rl_coral.train_and_export_int8 --from-actor                   # tensorflow: int8 model
+    python -m learned_locomotion.train_and_export_int8 --export-only --dump-actor     # torch: actor.npz
+    python -m learned_locomotion.train_and_export_int8 --from-actor                   # tensorflow: int8 model
 """
 import argparse
 import os
@@ -23,7 +23,7 @@ import sys
 
 import numpy as np
 
-from rl_coral import common
+from learned_locomotion import common
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_OUT = os.path.join(HERE, "models")
@@ -32,7 +32,7 @@ HIDDEN = [64, 64]
 
 def make_env(seed):
     def factory():
-        from rl_coral.sim_env import PiCrawlerVisionEnv
+        from learned_locomotion.sim_env import PiCrawlerVisionEnv
         return PiCrawlerVisionEnv(seed=seed)
     return factory
 
@@ -95,7 +95,7 @@ def torch_reference(policy, obs):
 
 def rollout_observations(model, count, seed):
     """Observations from the trained policy acting in the randomized sim."""
-    from rl_coral.sim_env import PiCrawlerVisionEnv
+    from learned_locomotion.sim_env import PiCrawlerVisionEnv
     env = PiCrawlerVisionEnv(seed=seed)
     obs, _ = env.reset(seed=seed)
     samples = []

@@ -13,7 +13,7 @@ PyBullet evaluation. Errors are modelled on the robot's services:
 """
 import numpy as np
 
-from rl_coral.goto import contract
+from learned_locomotion.goto import contract
 
 COLUMNS = 8
 CAMERA_M = 0.066            # camera and ultrasonic ahead of the body's centre

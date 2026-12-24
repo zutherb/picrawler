@@ -66,7 +66,9 @@ Check before buying or building:
   downloads the models and writes `vision.toml`. The 4K page kernel stays.
 - System tab: "Hailo-10H" replaces the Coral line. Its
   temperature and memory come from the vision service (`hailo.card_stats`).
-- `rl_coral/` and `spikes/coral|depth` need the Coral; they stop working.
+- `spikes/coral|depth` and the camera part of the standalone loop in
+  `learned_locomotion/` need the Coral; they stop working. The gait policy in
+  the body service runs on the CPU and is not affected.
 
 ## Steps
 

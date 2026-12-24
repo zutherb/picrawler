@@ -1,8 +1,8 @@
 """50 Hz gait control on the robot: vision on TPU 0, gait policy on TPU 1.
 
     sudo systemctl stop picrawler.target        # body, vision and sensors own the hardware otherwise
-    python -m rl_coral.run_picrawler_dual_tpu \
-        --policy rl_coral/models/gait_policy_int8_edgetpu.tflite \
+    python -m learned_locomotion.run_picrawler_dual_tpu \
+        --policy learned_locomotion/models/gait_policy_int8_edgetpu.tflite \
         --model ssd_mobilenet_v2_coco_quant_postprocess_edgetpu.tflite --labels coco_labels.txt
 
 Every 20 ms: newest vision features and command -> 32-dim observation ->
@@ -30,8 +30,8 @@ import time
 
 import numpy as np
 
-from rl_coral import common
-from rl_coral.vision_proprioception_tpu0 import add_arguments, make_tracker
+from learned_locomotion import common
+from learned_locomotion.vision_proprioception_tpu0 import add_arguments, make_tracker
 
 EDGETPU_LIB = "libedgetpu.so.1"
 HARDWARE_UNITS = ("picrawler-body.service", "picrawler-vision.service", "picrawler-sensor@ultrasonic.service")
@@ -237,7 +237,7 @@ def main(argv=None):
     crawler = Picrawler()
     mapper = server = None
     if args.map or args.map_save:
-        from rl_coral.occupancy_mapper_2d import MapStreamServer, OccupancyMapper2D
+        from learned_locomotion.occupancy_mapper_2d import MapStreamServer, OccupancyMapper2D
         mapper = OccupancyMapper2D(fov_deg=args.hfov)
         if args.map_port:
             server = MapStreamServer(mapper, args.map_host, args.map_port)

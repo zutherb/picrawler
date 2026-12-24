@@ -8,7 +8,7 @@ except ImportError:
 
 if np is not None:
     from picrawler.executor import Command
-    from rl_coral import common
+    from learned_locomotion import common
     from services.body import walker as W
 
 

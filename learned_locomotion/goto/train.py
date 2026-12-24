@@ -1,6 +1,6 @@
 """Train the go-to policy with PPO in the fast environment and write the actor as npz.
 
-    python -m rl_coral.goto.train --timesteps 6000000 --out rl_coral/models/goto
+    python -m learned_locomotion.goto.train --timesteps 6000000 --out learned_locomotion/models/goto
 
 Needs requirements-train.txt without tensorflow; the result needs only numpy.
 """
@@ -10,8 +10,8 @@ import time
 
 import numpy as np
 
-from rl_coral.goto import contract as C
-from rl_coral.goto.env import GotoSim
+from learned_locomotion.goto import contract as C
+from learned_locomotion.goto.env import GotoSim
 
 HIDDEN = [64, 64]
 

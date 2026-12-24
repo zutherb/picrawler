@@ -3,7 +3,7 @@
 The action is the same thing the robot loop sends: residual foot offsets
 in mm on top of the CPG trot, turned into servo angles by the SunFounder
 inverse kinematics (picrawler.kinematics.coord2polar via
-rl_coral.common.servo_angles, including the robot's servo clamping).
+learned_locomotion.common.servo_angles, including the robot's servo clamping).
 
 Sim-to-real measures:
 - domain randomization: floor/foot friction 0.3..0.8 (hard plastic tips on
@@ -30,7 +30,7 @@ import numpy as np
 import pybullet as p
 import pybullet_data
 
-from rl_coral import common
+from learned_locomotion import common
 
 URDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "picrawler.urdf")
 SUBSTEPS = 4

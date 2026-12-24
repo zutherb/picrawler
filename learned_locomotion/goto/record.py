@@ -1,6 +1,6 @@
 """Videos of the evaluation: rules on the left, policy on the right, the same room.
 
-    python -m rl_coral.goto.record --policy goto.npz --gait gait_policy_ppo.zip --rooms blocked:100003 --out videos
+    python -m learned_locomotion.goto.record --policy goto.npz --gait gait_policy_ppo.zip --rooms blocked:100003 --out videos
 
 Needs requirements-train.txt plus Pillow and ffmpeg.
 """
@@ -12,8 +12,8 @@ import subprocess
 
 import numpy as np
 
-from rl_coral.goto import contract as C
-from rl_coral.goto.evaluate import load_gait, run_policy, run_rules
+from learned_locomotion.goto import contract as C
+from learned_locomotion.goto.evaluate import load_gait, run_policy, run_rules
 
 W, H, BAR, FPS = 640, 560, 64, 10
 AMBER, DARK, LIGHT, GOOD, BAD = (255, 176, 32), (20, 22, 29), (235, 235, 240), (70, 190, 110), (225, 75, 70)

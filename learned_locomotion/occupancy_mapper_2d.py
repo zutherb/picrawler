@@ -35,7 +35,7 @@ import time
 
 import numpy as np
 
-from rl_coral import common
+from learned_locomotion import common
 
 CELLS = 200
 RESOLUTION_M = 0.02

@@ -3,9 +3,9 @@ the response measured in PyBullet (calibrate.py). evaluate.py then walks the
 result in PyBullet with the real gait policy."""
 import numpy as np
 
-from rl_coral import common
-from rl_coral.goto import contract as C
-from rl_coral.goto.world import COLUMNS, Rooms
+from learned_locomotion import common
+from learned_locomotion.goto import contract as C
+from learned_locomotion.goto.world import COLUMNS, Rooms
 
 EPISODE_STEPS = 450         # 90 s
 SONAR_KEEP = 5              # median of the last readings, like the body's interlock

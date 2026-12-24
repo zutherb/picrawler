@@ -73,7 +73,7 @@ class BodyAdapter:
 
     def __init__(self, executor, publish, cfg=None, wall=time.time, mono=time.monotonic, walker=None):
         cfg = cfg or {}
-        self.walker = walker              # PolicyWalker or None (no numpy / rl_coral)
+        self.walker = walker              # PolicyWalker or None (no numpy / learned_locomotion)
         self.default_gait = cfg.get("gait", {}).get("default", "classic")
         self.board = None       # servo board name, for state/battery (picrawler/board.py)
         watchdog = cfg.get("watchdog", {})

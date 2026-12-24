@@ -1,6 +1,6 @@
 """Go-to policy against the mission rules, walked in PyBullet with the real gait policy.
 
-    python -m rl_coral.goto.evaluate --policy goto.npz --gait gait_policy_ppo.zip --rooms 100
+    python -m learned_locomotion.goto.evaluate --policy goto.npz --gait gait_policy_ppo.zip --rooms 100
 
 Both controllers get the same rooms, robots and sensor errors (seeded):
 
@@ -20,9 +20,9 @@ import os
 
 import numpy as np
 
-from rl_coral import common
-from rl_coral.goto import contract as C
-from rl_coral.goto.world import COLUMNS, Rooms
+from learned_locomotion import common
+from learned_locomotion.goto import contract as C
+from learned_locomotion.goto.world import COLUMNS, Rooms
 
 KINDS = ("open", "behind", "blocked")
 LIMIT_S = 120.0
@@ -35,7 +35,7 @@ class Walk:
 
     def __init__(self, gait, seed, kind, watch=None):
         import pybullet as p
-        from rl_coral import sim_env
+        from learned_locomotion import sim_env
         self.p, self.gait, self.watch = p, gait, watch
         self.rng = np.random.default_rng(seed)
         self.rooms = Rooms(1, self.rng, hard=kind)

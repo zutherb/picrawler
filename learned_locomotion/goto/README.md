@@ -15,8 +15,8 @@ Simulation only so far: **not on the robot, not connected to the services.**
 | `record.py` | the same as videos, side by side |
 
 ```bash
-python -m rl_coral.goto.train --timesteps 10000000 --seed 2 --out runs        # ~7 minutes, 4 cores
-python -m rl_coral.goto.evaluate --policy rl_coral/policies/goto.npz --gait gait_policy_ppo.zip --seed 300000
+python -m learned_locomotion.goto.train --timesteps 10000000 --seed 2 --out runs        # ~7 minutes, 4 cores
+python -m learned_locomotion.goto.evaluate --policy learned_locomotion/policies/goto.npz --gait gait_policy_ppo.zip --seed 300000
 ```
 
 ## Result, 2026-12-23

@@ -1,6 +1,6 @@
-"""Replay a recorded demo (rl_coral/demo_kitchen.py) in the web mock.
+"""Replay a recorded demo (learned_locomotion/demo_kitchen.py) in the web mock.
 
-    python -m services.web --config web.toml --fake --demo rl_coral/models/kitchen_demo.zip
+    python -m services.web --config web.toml --fake --demo learned_locomotion/models/kitchen_demo.zip
 
 The recording holds camera JPEGs and, per frame, what the robot would
 publish: detections, the ultrasonic distance, the motion state and the

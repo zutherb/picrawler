@@ -1,6 +1,6 @@
 """Visual proprioception and obstacle distance from the camera, detector on TPU 0.
 
-    python -m rl_coral.vision_proprioception_tpu0 --model ssd.tflite --labels coco_labels.txt
+    python -m learned_locomotion.vision_proprioception_tpu0 --model ssd.tflite --labels coco_labels.txt
 
 VisionStateTracker runs in a daemon thread and keeps the newest
 [vis_roll, vis_pitch, flow_yaw, obstacle_dist, vx_cmd, wz_cmd], plus the
@@ -18,7 +18,7 @@ floor edge per column band and the ultrasonic reading for the 2D mapper:
 - A target label (default "sports ball") is followed: wz_cmd steers towards
   it, vx_cmd approaches it until TARGET_STOP_CM. No target: both 0.
 
-Sign conventions match rl_coral/sim_env.py: roll positive with the right
+Sign conventions match learned_locomotion/sim_env.py: roll positive with the right
 side down, pitch positive nose up, yaw rate positive counter-clockwise.
 Check them once on the robot (tilt it by hand, watch the printout).
 
@@ -32,7 +32,7 @@ import time
 
 import numpy as np
 
-from rl_coral import common
+from learned_locomotion import common
 from services.vision.geometry import CameraGeometry, locate
 from services.vision.inference import load_labels, split_ssd_outputs
 

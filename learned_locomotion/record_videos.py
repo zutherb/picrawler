@@ -1,6 +1,6 @@
 """Videos of the gait in simulation: the trained policy next to the plain CPG trot.
 
-    python -m rl_coral.record_videos --out videos/        # one MP4 per scenario + metrics.json
+    python -m learned_locomotion.record_videos --out videos/        # one MP4 per scenario + metrics.json
 
 Each scenario gives both robots the same fixed command, seed and obstacle;
 the left half is CPG + policy offsets, the right half the CPG alone (zero

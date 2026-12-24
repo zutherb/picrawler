@@ -303,7 +303,7 @@ picrawler_executor_queue_max: 8
 picrawler_executor_lockout_s: 1.0
 picrawler_watchdog_heartbeat_timeout_s: 1.0
 picrawler_watchdog_sit_after_disconnect_s: 5.0
-# walking gait at start: classic or policy (int8 model rl_coral/policies/gait_policy_int8.tflite, CPU)
+# walking gait at start: classic or policy (int8 model learned_locomotion/policies/gait_policy_int8.tflite, CPU)
 picrawler_gait_default: classic
 picrawler_steps_max: 10
 # 2S Li-ion pack: warn below low_v, sit down and refuse motion below critical_v.

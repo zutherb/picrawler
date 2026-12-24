@@ -35,7 +35,7 @@ change the motion core.
   server-/cloud-side maps (SLAM) and multiple robots (evaluate ROS 2 for
   that later). In scope is **local, robot-centric occupancy mapping** on
   the Pi: the arbiter's scan map (section 6a) and the 2D log-odds grid in
-  `rl_coral/occupancy_mapper_2d.py`.
+  `learned_locomotion/occupancy_mapper_2d.py`.
 
 ## 2. Components
 
@@ -115,7 +115,7 @@ services/             # one process per service: python -m services.<name> --con
     bluetooth.py      # bluetoothctl
     system.py         # units/journal/power via systemctl + polkit, system info
     hardware.py       # hardware check for the admin page
-    demo.py           # --fake --demo: replays a recording from rl_coral/demo_kitchen.py
+    demo.py           # --fake --demo: replays a recording from learned_locomotion/demo_kitchen.py
     static/           # HTML, CSS, JS, without CDN or inline scripts (CSP)
   sensor_speech/      # audio.py (mic + VAD), asr.py (whisper-server client)
   agent/              # agent.py, brains.py (remote, LiteRT-LM, keywords), tools.py, world.py
@@ -123,7 +123,7 @@ services/             # one process per service: python -m services.<name> --con
   display/            # sysinfo.py, render.py (128x64 1-bit), splash.py, assets/
 apps/
   ios/                # SwiftUI app, XcodeGen project.yml
-rl_coral/             # sim-to-real RL gait on the Coral, 2D occupancy mapper (bypasses MQTT, see rl_coral/README.md)
+learned_locomotion/   # sim-to-real RL gait (services/body runs it on the CPU), standalone Coral loop and 2D occupancy mapper (bypass MQTT, see learned_locomotion/README.md)
 spikes/coral/         # spike M-V0: Coral environment check and benchmark
 spikes/gpu/           # spike M-V1: LiteRT on the Pi 5 GPU (result: falls back to llvmpipe)
 spikes/agent/         # spike M-A1b: Gemma, tool calls, whisper, Piper measured on the Pi

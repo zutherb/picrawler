@@ -1,13 +1,13 @@
-"""rl_coral.goto: observation contract, room geometry and the fast environment (no PyBullet)."""
+"""learned_locomotion.goto: observation contract, room geometry and the fast environment (no PyBullet)."""
 import os
 import tempfile
 import unittest
 
 try:
     import numpy as np
-    from rl_coral.goto import contract as C
-    from rl_coral.goto import world as W
-    from rl_coral.goto.env import GotoSim
+    from learned_locomotion.goto import contract as C
+    from learned_locomotion.goto import world as W
+    from learned_locomotion.goto.env import GotoSim
 except ImportError:  # pragma: no cover
     np = None
 

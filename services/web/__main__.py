@@ -5,7 +5,7 @@
 --fake without an [mqtt] section runs without broker, Bluetooth and
 systemd: random detections, a fake gamepad and a test card stream, so the
 UI can be developed on a laptop. --demo replays a recording from
-rl_coral/demo_kitchen.py instead (camera, detections, rolling map).
+learned_locomotion/demo_kitchen.py instead (camera, detections, rolling map).
 """
 import asyncio
 import ipaddress
@@ -395,7 +395,7 @@ async def serve(cfg, fake, demo_path=None):
 
 def main():
     parser = config.arg_parser("PiCrawler web service")
-    parser.add_argument("--demo", help="with --fake: replay a recording from rl_coral/demo_kitchen.py")
+    parser.add_argument("--demo", help="with --fake: replay a recording from learned_locomotion/demo_kitchen.py")
     args = parser.parse_args()
     asyncio.run(serve(config.load(args.config), args.fake, args.demo))
 

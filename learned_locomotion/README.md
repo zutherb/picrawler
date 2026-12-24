@@ -1,4 +1,9 @@
-# rl_coral: sim-to-real RL gait on the Coral Edge TPU
+# learned_locomotion: walking policies trained in simulation
+
+The gait policy is described here, the go-to policy above it in
+[goto/README.md](goto/README.md). `services/body/walker.py` runs the gait
+policy on the CPU. The Coral Edge TPU is optional: only the standalone loop
+(`run_picrawler_dual_tpu.py`, `vision_proprioception_tpu0.py`) uses it.
 
 A residual gait policy for the PiCrawler. A CPG trot (2 Hz) does the walking.
 On top of it, a small MLP adds up to ±15 mm per foot axis, based on the
@@ -69,9 +74,9 @@ and on the robot alike.
 ## Train and export (desktop)
 
 ```bash
-pip install -r rl_coral/requirements-train.txt
-python -m rl_coral.train_and_export_int8 --timesteps 2000000 --envs 8
-# -> rl_coral/models/gait_policy_ppo.zip, gait_policy_int8.tflite, representative_obs.npy
+pip install -r learned_locomotion/requirements-train.txt
+python -m learned_locomotion.train_and_export_int8 --timesteps 2000000 --envs 8
+# -> learned_locomotion/models/gait_policy_ppo.zip, gait_policy_int8.tflite, representative_obs.npy
 ```
 
 The script checks the Keras copy against PyTorch (difference must be below
@@ -83,7 +88,7 @@ calls it. Otherwise it prints the command, for example to run in a Debian
 container:
 
 ```bash
-edgetpu_compiler -s -o rl_coral/models rl_coral/models/gait_policy_int8.tflite
+edgetpu_compiler -s -o learned_locomotion/models learned_locomotion/models/gait_policy_int8.tflite
 # -> gait_policy_int8_edgetpu.tflite; the log must say every operation maps to the Edge TPU
 ```
 
@@ -94,12 +99,12 @@ macro). Remove the `#define fdopen(fd, mode) NULL` line in
 ## Run on the robot
 
 ```bash
-pip install -r rl_coral/requirements-robot.txt
+pip install -r learned_locomotion/requirements-robot.txt
 sudo systemctl stop picrawler.target           # body, vision and sensors hold servos, camera and TPU
-python -m rl_coral.vision_proprioception_tpu0 --model ssd_mobilenet_v2_coco_quant_postprocess_edgetpu.tflite \
+python -m learned_locomotion.vision_proprioception_tpu0 --model ssd_mobilenet_v2_coco_quant_postprocess_edgetpu.tflite \
     --labels coco_labels.txt                   # check signs: tilt right -> roll +, nose up -> pitch +
-python -m rl_coral.run_picrawler_dual_tpu --model ssd_...edgetpu.tflite --labels coco_labels.txt
-python -m rl_coral.run_picrawler_dual_tpu --no-camera --cmd 0.5 0 --seconds 10    # bench test, robot lifted
+python -m learned_locomotion.run_picrawler_dual_tpu --model ssd_...edgetpu.tflite --labels coco_labels.txt
+python -m learned_locomotion.run_picrawler_dual_tpu --no-camera --cmd 0.5 0 --seconds 10    # bench test, robot lifted
 ```
 
 The robot walks towards `--target` (default `sports ball`). Without a target it
@@ -112,7 +117,7 @@ its rate, invoke and servo times and overruns every 5 s. Off the robot,
 ## 2D map while walking
 
 ```bash
-python -m rl_coral.run_picrawler_dual_tpu --map --ultrasonic --model ... --labels ... --map-save /tmp/map.png
+python -m learned_locomotion.run_picrawler_dual_tpu --map --ultrasonic --model ... --labels ... --map-save /tmp/map.png
 ssh -L 8090:127.0.0.1:8090 pi@picrawler     # then open http://localhost:8090/map.mjpg
 ```
 
@@ -138,8 +143,8 @@ to about 3 cm per metre walked.
 ## Kitchen demo
 
 ```bash
-python -m rl_coral.demo_kitchen      # -> rl_coral/models/kitchen_demo.mp4 and kitchen_demo.zip (about 1 min)
-python -m services.web --config web.toml --fake --demo rl_coral/models/kitchen_demo.zip
+python -m learned_locomotion.demo_kitchen      # -> learned_locomotion/models/kitchen_demo.mp4 and kitchen_demo.zip (about 1 min)
+python -m services.web --config web.toml --fake --demo learned_locomotion/models/kitchen_demo.zip
 ```
 
 The crawler walks a simulated kitchen with the trained policy. The MP4 puts
@@ -164,7 +169,7 @@ The simulated sensors behave like the robot's:
 
 - **Only one TPU on our board.** The HatDrive passes a single PCIe lane, so
   only `pci:0` shows up (see `spikes/coral`). Run the policy with
-  `--policy-device cpu --policy rl_coral/models/gait_policy_int8.tflite`. With
+  `--policy-device cpu --policy learned_locomotion/models/gait_policy_int8.tflite`. With
   7k parameters it takes about 0.1 ms on the CPU. Sharing `pci:0` with the SSD
   would swap models in and out of the TPU's memory on every call.
 - **No safety net from the MQTT stack.** This loop bypasses arbiter, body
