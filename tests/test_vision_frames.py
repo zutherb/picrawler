@@ -111,5 +111,64 @@ class StepErrorTest(unittest.TestCase):
         self.assertEqual(self.vision.error, "inference failed: x")
 
 
+@unittest.skipIf(np is None, "numpy not installed")
+class RestTest(unittest.TestCase):
+    """Fewer looks while the robot stands still, all of them as soon as anything happens."""
+
+    def setUp(self):
+        self.now = 0.0
+        self.rest = service.Rest(rate_hz=1000.0, after_s=30.0, clock=lambda: self.now)
+
+    def rests(self, after_s):
+        self.now += after_s
+        self.rest.pause()
+        return self.rest.resting
+
+    def test_rests_only_after_standing_still(self):
+        self.assertFalse(self.rests(100))                 # nothing heard from the body
+        self.rest.motion({"status": "idle", "queue_len": 0})
+        self.assertFalse(self.rests(29))
+        self.assertTrue(self.rests(1))
+        self.rest.motion({"status": "running", "queue_len": 0})
+        self.assertFalse(self.rest.resting)
+        self.assertFalse(self.rests(100))
+
+    def test_rate_zero_never_rests(self):
+        self.rest = service.Rest(clock=lambda: self.now)
+        self.rest.motion({"status": "idle", "queue_len": 0})
+        self.assertFalse(self.rests(100))
+
+    def vision(self):
+        vision = service.Vision(StubBus(), None, FrameBuffer(), Detector, {"mode": "off"}, {"enabled": False})
+        vision.rest = self.rest
+        vision.on_message("state/motion", {"status": "idle", "queue_len": 0}, retain=True)
+        return vision
+
+    def test_a_viewer_or_a_person_keeps_it_awake(self):
+        vision = self.vision()
+        self.now += 30
+        vision.viewers = lambda: 1
+        vision.pause()
+        self.assertFalse(self.rest.resting)
+        vision.viewers = lambda: 0
+        self.now += 30
+        vision.pause()
+        self.assertTrue(self.rest.resting)
+        vision.mode, vision.pose_auto, vision._person_at = "detect", True, service.time.monotonic()
+        vision.pause()
+        self.assertFalse(self.rest.resting)
+
+    def test_a_viewer_gets_nothing_from_before_the_next_face_detection(self):
+        vision = self.vision()
+        vision.blur.update([], service.time.monotonic())
+        self.assertFalse(vision.on_viewer())              # awake: no wait
+        self.assertEqual(vision.blur.plan(service.time.monotonic())[0], "blur")
+        self.assertTrue(self.rests(30))
+        with mock.patch.object(service, "WAKE_S", 0.01):  # the detection does not run
+            self.assertTrue(vision.on_viewer())
+        self.assertFalse(self.rest.resting)
+        self.assertEqual(vision.blur.plan(service.time.monotonic())[0], "blank")
+
+
 if __name__ == "__main__":
     unittest.main()

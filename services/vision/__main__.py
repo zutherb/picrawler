@@ -21,6 +21,10 @@ imprint.py) and reports them among the detections with "learned": true.
 Faces are blurred in the stream before encoding, in every mode, while
 [privacy] blur_faces is on (default); vision/privacy switches it at run
 time. Without a working face detector the stream is blanked instead.
+
+To save the battery the networks look only [vision] rest_rate_hz times a
+second once the robot stood still for rest_after_s with nobody in view and
+nobody watching the stream (Rest).
 """
 import os
 import signal
@@ -47,6 +51,8 @@ POINTS_TOPIC = "sensor/vision/points"    # depth.POINTS_TOPIC: the denser cloud 
 IMPRINT_TOPIC = "sensor/vision/imprint"  # imprint.TOPIC; imprint.py needs numpy
 ECHO_TOPIC = "sensor/ultrasonic/distance"  # anchors the depth scale (depth.echo_anchor)
 ECHO_FRESH_S = 0.4
+MOTION_TOPIC = "state/motion"            # retained: is the robot standing still
+WAKE_S = 1.0                             # a viewer waits at most this long for the first look
 # While a pose is followed it gets every frame and the others take turns: the
 # Edge TPU holds one network at a time, and each change costs about 15 ms.
 FACES_EVERY_S = 0.15     # well below [privacy] hold_s
@@ -65,6 +71,36 @@ def small_frame(rgb):
     return ((a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) // 4).astype("uint8")
 
 
+class Rest:
+    """When may the networks slow down? rate_hz 0: never. Every busy() starts the wait again."""
+
+    def __init__(self, rate_hz=0.0, after_s=30.0, clock=time.monotonic):
+        self.every_s = 1.0 / rate_hz if rate_hz > 0 else None
+        self.after_s = after_s
+        self._clock = clock
+        self._still = False               # until the body says so
+        self._busy_at = clock()
+        self._wake = threading.Event()
+        self.resting = False
+
+    def motion(self, payload):
+        self._still = payload.get("status") in ("idle", "error") and not payload.get("queue_len")
+        self.busy()
+
+    def busy(self):
+        self._busy_at = self._clock()
+        self.resting = False
+        self._wake.set()
+
+    def pause(self):
+        """Inference thread, before a frame: wait if resting; busy() ends the wait at once."""
+        self._wake.clear()
+        self.resting = (self.every_s is not None and self._still
+                        and self._clock() - self._busy_at >= self.after_s)
+        if self.resting:
+            self._wake.wait(self.every_s)
+
+
 class Vision:
     def __init__(self, bus, camera, buffer, detector_factory, cfg, floor_cfg=None, geometry_cfg=None,
                  face_factory=None, privacy_cfg=None, aspect=16 / 9, depth_factory=None, depth_cfg=None,
@@ -75,6 +111,9 @@ class Vision:
         self.detector_factory = detector_factory
         self.max_rate_hz = cfg.get("max_rate_hz", 10)
         self.mode = cfg.get("mode", "detect")
+        self.rest = Rest(cfg.get("rest_rate_hz", 0.0), cfg.get("rest_after_s", 30.0))
+        self.viewers = lambda: 0          # function: open streams (StreamServer.viewers)
+        self._looked = threading.Event()  # the face detection ran since the last viewer came
         self.detector = None
         self.pose_factory = pose_factory
         self.pose = None
@@ -362,9 +401,33 @@ class Vision:
             return
         self.face_error = None
         self.blur.update(boxes, time.monotonic())
+        self._looked.set()
+
+    def on_viewer(self):
+        """Stream thread, before a client gets a picture. At the resting rate a new face may not be
+        blurred yet: then blank the frames until the faces were looked for, and return True."""
+        rested = self.rest.resting
+        self.rest.busy()
+        if not rested or not self.blur.enabled:
+            return False
+        self.blur.expire()
+        self._looked.clear()
+        self._looked.wait(WAKE_S)
+        return True
+
+    def pause(self):
+        """Inference thread, before each frame: slow down while nothing happens."""
+        learning = self.imprint is not None and self.imprint.status().get("learning")
+        if self.mode == "pose" or self.viewers() or learning or self.person_near(time.monotonic()):
+            self.rest.busy()
+        self.rest.pause()
 
     def on_message(self, suffix, payload, retain=False):
-        if retain or not isinstance(payload, dict):
+        if not isinstance(payload, dict):
+            return
+        if suffix == MOTION_TOPIC:
+            self.rest.motion(payload)
+        if retain:
             return
         if suffix == "vision/mode":
             self.set_mode(payload.get("mode"))
@@ -405,7 +468,7 @@ class Vision:
             "online", mode=self.mode, tpu=bool(network and network.tpu),
             fps=self.fps, inference_ms=self.inference_ms, face_ms=self.face_ms if self.blur.enabled else None,
             tpu_busy=self.tpu_busy, inferences_hz=self.inferences_hz, error="; ".join(errors) or None,
-            blur_faces=self.blur.enabled, faces=self.blur.faces if self.blur.enabled else None,
+            resting=self.rest.resting, blur_faces=self.blur.enabled, faces=self.blur.faces if self.blur.enabled else None,
             depth=self.depth is not None, depth_ms=self.depth_ms,
             pose_ms=self.pose_ms if self.mode == "pose" or self.person_near(now) else None,
             **self.accelerator(),
@@ -545,6 +608,7 @@ class Vision:
 
     def run_inference(self, stopping):
         while not stopping.is_set():
+            self.pause()
             rgb = self.camera.capture_lores()
             small = small_frame(rgb)
             self.attempt("floor", "floor estimate", self.publish_floor, small)
@@ -667,10 +731,13 @@ def main():
     bus.subscribe("vision/privacy")
     bus.subscribe("vision/imprint")
     bus.subscribe(ECHO_TOPIC)
+    bus.subscribe(MOTION_TOPIC)
     bus.on_message = vision.on_message
     bus.on_connect = vision.publish_status
 
-    server = StreamServer(buffer, stream_cfg.get("host", "127.0.0.1"), stream_cfg.get("port", 8081))
+    server = StreamServer(buffer, stream_cfg.get("host", "127.0.0.1"), stream_cfg.get("port", 8081),
+                          on_viewer=vision.on_viewer)
+    vision.viewers = lambda: server.viewers
     stopping = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
     signal.signal(signal.SIGINT, lambda *_: stopping.set())

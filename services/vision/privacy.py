@@ -158,6 +158,11 @@ class FaceBlur:
             if not self.enabled:
                 self._faces, self._heads, self._people, self._ran_at, self.faces = [], [], [], None, 0
 
+    def expire(self):
+        """Blank the frames until the face detection has run again."""
+        with self._lock:
+            self._ran_at = None
+
     def update(self, boxes, now):
         """Faces of one detection run (normalized boxes in the camera frame)."""
         with self._lock:

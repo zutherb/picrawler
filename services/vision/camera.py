@@ -42,6 +42,11 @@ class FrameBuffer:
         with self._cond:
             return self._frame
 
+    @property
+    def seq(self):
+        with self._cond:
+            return self._seq
+
 
 class _JpegSink(io.BufferedIOBase):
     """picamera2 FileOutput target: every write() is one complete JPEG."""

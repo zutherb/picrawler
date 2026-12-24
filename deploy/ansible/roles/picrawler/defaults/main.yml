@@ -612,6 +612,8 @@ picrawler_agent_mission_max_duration_s: 600   # explore_room may use it all; the
 picrawler_vision_mode: detect
 picrawler_vision_size: [1280, 720]   # stream; about 11 Mbit/s per viewer, [960, 540] about 7
 picrawler_vision_fps: 15
+picrawler_vision_rest_after_s: 30      # then the networks slow down to save the battery
+picrawler_vision_rest_rate_hz: 4       # 0 = never
 # Frame for the detectors. The Hailo's YOLOv8s takes 640x640: with 300x300 it
 # found 10 % instead of 65 % of the people seen through the wide lens (150 COCO
 # pictures). Not larger than picrawler_vision_size, picamera2 refuses that.

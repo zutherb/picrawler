@@ -5,6 +5,9 @@
 [vision]
 mode = "{{ picrawler_vision_mode }}"
 max_rate_hz = 10
+# standing still this long with nobody in view and nobody watching: fewer looks per second (0 = never fewer)
+rest_after_s = {{ picrawler_vision_rest_after_s }}
+rest_rate_hz = {{ picrawler_vision_rest_rate_hz }}
 
 [camera]
 size = {{ picrawler_vision_size | to_json }}

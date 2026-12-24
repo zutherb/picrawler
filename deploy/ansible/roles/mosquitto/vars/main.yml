@@ -127,6 +127,7 @@ mosquitto_acl_sensor:
     - {access: read, topic: "vision/privacy"}
     - {access: read, topic: "vision/imprint"}
     - {access: read, topic: "sensor/ultrasonic/distance"}
+    - {access: read, topic: "state/motion"}
   speech:
     - {access: read, topic: "voice/speaking"}
     - {access: read, topic: "config/language"}

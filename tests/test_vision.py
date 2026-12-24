@@ -73,6 +73,19 @@ class StreamTest(unittest.TestCase):
         finally:
             server.stop()
 
+    def test_frames_from_before_a_waking_viewer_are_kept_back(self):
+        buffer = FrameBuffer()
+        server = StreamServer(buffer, port=0, on_viewer=lambda: True)
+        server.start()
+        try:
+            buffer.put(b"old")
+            for delay, frame in ((0.2, b"in the encoder"), (0.4, b"new")):
+                threading.Timer(delay, buffer.put, (frame,)).start()
+            with urllib.request.urlopen("http://127.0.0.1:%d/snapshot.jpg" % server.port, timeout=3) as resp:
+                self.assertEqual(resp.read(), b"new")
+        finally:
+            server.stop()
+
 
 if __name__ == "__main__":
     unittest.main()

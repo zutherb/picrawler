@@ -162,7 +162,7 @@ ACL = {
 # Extra rights for single sensors, on top of their own subtree.
 SENSOR_EXTRA = {
     "vision": [(READ, "vision/mode"), (READ, "vision/privacy"), (READ, "vision/imprint"),
-               (READ, "sensor/ultrasonic/distance")],
+               (READ, "sensor/ultrasonic/distance"), (READ, "state/motion")],
     "speech": [(READ, "voice/speaking"), (READ, "config/language"), (READ, "config/microphone")],
     # the Robot HAT's LED shows the robot's state
     "hat": [(READ, "status"), (READ, "state/motion"), (READ, "state/battery"), (READ, "agent/status")],
