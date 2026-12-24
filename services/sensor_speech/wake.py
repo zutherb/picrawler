@@ -180,7 +180,7 @@ def main():
     a = p.parse_args()
     model = WakeModel(a.model, a.resources + "/melspectrogram.onnx", a.resources + "/embedding_model.onnx")
     wake = WakeWord(model.feed, VoskConfirm(a.vosk_model) if a.vosk_model else None, a.threshold)
-    busy, audio_s, t0, last_report = 0.0, 0.0, time.monotonic(), time.monotonic()
+    busy, audio_s, last_report = 0.0, 0.0, time.monotonic()
     print("listening, threshold %.2f%s" % (a.threshold, ", Vosk confirms" if a.vosk_model else ""), flush=True)
     while True:
         data = sys.stdin.buffer.read(CHUNK * 2)

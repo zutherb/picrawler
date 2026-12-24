@@ -61,19 +61,19 @@ class GotoSim:
         r = self.rooms
         self.sonar = np.roll(self.sonar, 1, axis=1)
         self.sonar[:, 0] = r.sonar()
-        self.sonar_cm = np.median(self.sonar[:, :3], axis=1)
+        self.sonar_m = np.median(self.sonar[:, :3], axis=1)
         self.seen = r.detect()
         self.tracker.saw(*self.seen)
         if fresh or self.tick % C.FLOOR_EVERY == 0:
             self.tracker.saw_floor(*r.floor(), new=not fresh)
         gyro = self.w + self.rng.normal(0, 0.03, self.n)
         self.gyro = np.where(r.imu_ok, gyro, 0.0)
-        self.obs = self.tracker.observe(self.sonar_cm, r.sonar_ok, self.gyro, r.imu_ok)
+        self.obs = self.tracker.observe(self.sonar_m, r.sonar_ok, self.gyro, r.imu_ok)
 
     def step(self, action):
         r, cmd = self.rooms, C.command(np.asarray(action, float))
         blind = np.where(r.sonar_ok, 1.0, common.BLIND_VX)
-        free = np.where(r.sonar_ok, np.clip((self.sonar_cm - common.STOP_DIST)
+        free = np.where(r.sonar_ok, np.clip((self.sonar_m - common.STOP_DIST)
                                             / (common.SLOW_DIST - common.STOP_DIST), 0, 1), 1.0)
         vx = np.where(cmd[:, 0] > 0, np.minimum(cmd[:, 0], blind) * free, cmd[:, 0])
         touch = np.zeros(self.n, bool)
@@ -100,7 +100,7 @@ class GotoSim:
         self._sense()
 
         seen, bearing, dist, dist_ok, _ = self.seen
-        claims = C.arrived(seen, bearing, dist, dist_ok, self.sonar_cm, r.sonar_ok)
+        claims = C.arrived(seen, bearing, dist, dist_ok, self.sonar_m, r.sonar_ok)
         true_b, true_d = r.to_target()
         there = (true_d < 0.6) & (np.abs(true_b) < np.radians(30))
         after = self._potential()

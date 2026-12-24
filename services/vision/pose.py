@@ -14,7 +14,7 @@ Needs numpy.
 import math
 import time
 
-from .inference import DetectorUnavailable, _make_interpreter
+from .inference import _make_interpreter
 from .privacy import Letterbox
 
 KEYPOINTS = ("nose", "left eye", "right eye", "left ear", "right ear", "left shoulder", "right shoulder",

@@ -86,9 +86,6 @@ def show_info():
 def cali_helper(): 
     global leg_num, coord_offset, angle_offset
 
-    x = 0; y=0; z=0
-    pos = None
-
     show_info()
 
     while True:

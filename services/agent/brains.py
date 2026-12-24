@@ -451,9 +451,3 @@ class KeywordBrain:
             if re.search(r"\b%s\b" % word, text):
                 return n
         return 1
-
-
-def timed(brain, text, context=""):
-    started = time.monotonic()
-    reply = brain.ask(text, context)
-    return reply, time.monotonic() - started

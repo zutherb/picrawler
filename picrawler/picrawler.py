@@ -179,7 +179,7 @@ class Picrawler:
         else:
             print("The \"_step\" parameter is wrong.")
 
-    def do_single_leg(self, leg, coodinate=[50,50,-33], speed=50):
+    def do_single_leg(self, leg, coodinate=(50, 50, -33), speed=50):
         target_coord = self.current_step_all_leg_value()
         target_coord[leg] = list(coodinate)
         self.do_step(target_coord, speed)
@@ -195,7 +195,7 @@ class Picrawler:
     def current_step_all_leg_value(self):
         return copy.deepcopy(self.current_coord)
 
-    def mix_step(self, basic_step, leg, coodinate=[50,50,-33]):
+    def mix_step(self, basic_step, leg, coodinate=(50, 50, -33)):
         new_step = copy.deepcopy(basic_step)
         new_step[leg] = list(coodinate)
         return new_step

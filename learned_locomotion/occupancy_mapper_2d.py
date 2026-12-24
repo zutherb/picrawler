@@ -27,7 +27,6 @@ It is dead reckoning: without loop closure the map drifts with the pose
 (see docs/target-architecture.md, local map). Good for the last few metres.
 """
 import http.server
-import io
 import math
 import socketserver
 import threading

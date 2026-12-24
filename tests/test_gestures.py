@@ -75,7 +75,7 @@ class GesturesTest(unittest.TestCase):
 
     def test_waving_beside_and_above_the_head(self):
         for top in (0.3, 0.05):
-            self.assertEqual([g for g, _ in watch(Gestures(), lambda t: waving(t, top), 4)], [WAVE], top)
+            self.assertEqual([g for g, _ in watch(Gestures(), lambda t, top=top: waving(t, top), 4)], [WAVE], top)
 
     def test_the_hand_has_to_come_down_before_the_next_gesture(self):
         tracker = Gestures()

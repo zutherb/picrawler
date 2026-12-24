@@ -259,19 +259,23 @@ class Agent:
             except queue.Empty:
                 self.tick()
                 continue
-            self.busy = True
-            self.status()
-            started = time.monotonic()
-            spoken = []
+            self.answer(text, source)
 
-            def early(sentence):
-                # a streaming brain's sentence, spoken while the next is generated
-                spoken.append(sentence)
-                self.reply(sentence, text, source, "chat", time.monotonic() - started, partial=True)
-            reply, used = self.think(text, early)
-            self.busy = False
-            self.reply(reply, text, source, used, time.monotonic() - started, spoken=" ".join(spoken))
-            self.status()
+    def answer(self, text, source):
+        """Think about one request and reply (worker thread)."""
+        self.busy = True
+        self.status()
+        started = time.monotonic()
+        spoken = []
+
+        def early(sentence):
+            # a streaming brain's sentence, spoken while the next is generated
+            spoken.append(sentence)
+            self.reply(sentence, text, source, "chat", time.monotonic() - started, partial=True)
+        reply, used = self.think(text, early)
+        self.busy = False
+        self.reply(reply, text, source, used, time.monotonic() - started, spoken=" ".join(spoken))
+        self.status()
 
     def apply_language(self):
         """Switch to the language config/language asked for (worker thread,

@@ -10,6 +10,7 @@ sensor/gamepad/status with "connected" and the device name. Pairing is done
 in the web UI; this service only picks up whatever pad the kernel exposes.
 Never publishes commands, the arbiter decides (see [manual] there).
 """
+import contextlib
 import os
 import select
 import signal
@@ -162,11 +163,11 @@ def run_real(bus, pub, cfg, stopping):
         except OSError:
             print("gamepad: disconnected")
         finally:
-            for close in (dev.close, lambda: raw_fd is not None and os.close(raw_fd)):
-                try:
-                    close()
-                except OSError:
-                    pass
+            with contextlib.suppress(OSError):
+                dev.close()
+            if raw_fd is not None:
+                with contextlib.suppress(OSError):
+                    os.close(raw_fd)
         pub.status(False)
 
 

@@ -107,7 +107,7 @@ class BodyBatteryTest(unittest.TestCase):
 
     def test_learned_drain_is_published_and_kept_on_disk(self):
         import tempfile, os
-        from tests.test_body_adapter import Clock, FakeExecutor
+        from tests.test_body_adapter import Clock
         from services.body.adapter import BodyAdapter
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "body", "battery.json")

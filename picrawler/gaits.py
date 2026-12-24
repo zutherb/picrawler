@@ -38,7 +38,6 @@ class MoveList(dict):
         dict.__init__(self, *args, **kwargs)
         self.z_current = self.Z_UP
         self.stand_position = 0
-        self.recovery_step = []
         self.ready_state = 0
         self.angle = 30
    
