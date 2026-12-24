@@ -46,6 +46,8 @@ TILT_LIMIT = 0.7                     # rad, episode ends beyond this
 CAMERA_OFFSET = (0.0, 0.066, 0.026)  # m in the body frame, camera in the head (make_urdf.py)
 ULTRASONIC_OFFSET = (0.0, 0.066, 0.002)
 DEADBAND_RAD = math.radians(0.5)     # SF006: <= 6 us dead band, <= 0.5 deg backlash
+CALIBRATION_DEG = 3.0                # every joint is off by about this much
+BAD_LEG_P, BAD_LEG_DEG = 0.4, 18.0   # share of robots with one badly calibrated leg, its largest error
 MAX_SERVO_DELAY = 2                  # control steps between command and servo
 LEG_NAMES = ("rf", "lf", "lr", "rr")
 TERRAINS = ("flat", "rough", "sills")
@@ -174,8 +176,10 @@ class PiCrawlerVisionEnv(gym.Env):
             self.force = [rng.uniform(0.18 if self.hard else 0.25, 0.5)] * len(self.max_force)
             self.velocity = [rng.uniform(4.0 if self.hard else 5.0, 7.0)] * len(self.max_velocity)
             self.servo_delay = int(rng.integers(0, MAX_SERVO_DELAY + 1))
+            self.calibration = self._calibration_error(rng)
         else:
             friction = 0.5
+            self.calibration = np.zeros((4, 3))
             self.force, self.velocity, self.servo_delay = list(self.max_force), list(self.max_velocity), 1
         for foot in self.feet:
             p.changeDynamics(self.robot, foot, lateralFriction=friction, physicsClientId=self.client)
@@ -210,7 +214,7 @@ class PiCrawlerVisionEnv(gym.Env):
         self.filtered = 0.7 * raw + 0.3 * self.filtered
         vx_used, wz = self.cmd_used
         targets = common.foot_targets(self.phase, vx_used, wz, self.filtered)
-        joints = self._servo(common.joint_angles(common.servo_angles(targets)))
+        joints = self._servo(common.joint_angles(common.servo_angles(targets))) + self.calibration
         self.watts = 0.0
         for _ in range(SUBSTEPS):
             self._drive(joints)
@@ -239,6 +243,15 @@ class PiCrawlerVisionEnv(gym.Env):
             self.client = None
 
     # --- internals ---
+
+    @staticmethod
+    def _calibration_error(rng):
+        """(4, 3) rad between the angle a servo is told and the joint's real one. On the robot one
+        rear leg 10-20 degrees off stopped the gait v4, while the classic gait did not care."""
+        error = np.clip(rng.normal(0.0, CALIBRATION_DEG, (4, 3)), -2 * CALIBRATION_DEG, 2 * CALIBRATION_DEG)
+        if rng.random() < BAD_LEG_P:
+            error[rng.integers(4)] = rng.uniform(-BAD_LEG_DEG, BAD_LEG_DEG, 3) * (0.5, 1.0, 1.0)
+        return np.radians(error)
 
     def _servo(self, joints):
         """What the servos aim at: the command from servo_delay steps ago, deadband applied."""
