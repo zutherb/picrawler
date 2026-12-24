@@ -37,6 +37,9 @@ from learned_locomotion import common
 
 URDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "picrawler.urdf")
 SUBSTEPS = 4
+# Rough electrical power of one servo: heat of the holding current plus the work done. The
+# stall values are assumed, not measured: good for comparing gaits, not for minutes of battery.
+STALL_NM, STALL_W = 0.5, 10.0
 EPISODE_STEPS = 1000                 # 20 s
 COMMAND_STEPS = 200                  # new command every 4 s
 TILT_LIMIT = 0.7                     # rad, episode ends beyond this
@@ -56,12 +59,14 @@ PARKED = [0, 0, -10]
 class PiCrawlerVisionEnv(gym.Env):
     metadata = {"render_modes": ["human"], "render_fps": int(1 / common.DT)}
 
-    def __init__(self, render_mode=None, randomize=True, obstacles=True, seed=None, terrain="flat"):
+    def __init__(self, render_mode=None, randomize=True, obstacles=True, seed=None, terrain="flat", energy_cost=0.0):
         super().__init__()
         self.render_mode = render_mode
         self.randomize = randomize
         self.obstacles = obstacles
         self.terrain = terrain               # one of TERRAINS, or "mixed": drawn per episode
+        self.energy_cost = energy_cost       # reward lost per watt of the servos
+        self.watts = 0.0
         self.hard = terrain != "flat"        # more than parquet and a full battery
         # Wide bounds plus tanh inside: SB3 clips samples to the box, the
         # tanh keeps the offsets in [-1, 1] and matches the exported model.
@@ -206,9 +211,11 @@ class PiCrawlerVisionEnv(gym.Env):
         vx_used, wz = self.cmd_used
         targets = common.foot_targets(self.phase, vx_used, wz, self.filtered)
         joints = self._servo(common.joint_angles(common.servo_angles(targets)))
+        self.watts = 0.0
         for _ in range(SUBSTEPS):
             self._drive(joints)
             p.stepSimulation(physicsClientId=self.client)
+            self.watts += self._power() / SUBSTEPS
 
         self.prev_action, self.last_action = self.last_action, raw
         self.step_count += 1
@@ -218,6 +225,7 @@ class PiCrawlerVisionEnv(gym.Env):
 
         state = self._state()
         reward, terminated = self._reward(state, raw, vx_used, wz)
+        reward -= self.energy_cost * self.watts
         self.sensors.update(state, self.step_count)
         obs = self._observe()
         truncated = self.step_count >= EPISODE_STEPS
@@ -239,6 +247,11 @@ class PiCrawlerVisionEnv(gym.Env):
         move = np.abs(late - self.servo_target) > DEADBAND_RAD
         self.servo_target = np.where(move, late, self.servo_target)
         return self.servo_target
+
+    def _power(self):
+        states = p.getJointStates(self.robot, self.joints.ravel().tolist(), physicsClientId=self.client)
+        speed, torque = np.array([s[1] for s in states]), np.array([s[3] for s in states])
+        return float(np.sum(STALL_W * (torque / STALL_NM) ** 2 + np.maximum(torque * speed, 0.0)))
 
     def _drive(self, joints):
         for joint, angle, force, velocity in zip(self.joints.ravel(), np.ravel(joints),

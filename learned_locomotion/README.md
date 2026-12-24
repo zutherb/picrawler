@@ -2,7 +2,8 @@
 
 The gait policy is described here, the policies above it in
 [goto](goto/README.md) (walk to an object), [route](route/README.md) (to a room),
-[follow](follow/README.md) (a person) and [roam](roam/README.md) (no goal). `services/body/walker.py` runs the gait
+[follow](follow/README.md) (a person), [roam](roam/README.md) (no goal), [search](search/README.md) (something out of view)
+and [unstick](unstick/README.md) (get free). `services/body/walker.py` runs the gait
 policy on the CPU. The Coral Edge TPU is optional: only the standalone loop
 (`run_picrawler_dual_tpu.py`, `vision_proprioception_tpu0.py`) uses it.
 
@@ -26,6 +27,7 @@ run_picrawler_dual_tpu.py, 50 Hz: observation (40) ─> int8 policy on pci:1 ─
 | `make_urdf.py` | desktop | Writes `picrawler.urdf`: legs from `picrawler/kinematics.py` (C 33, A 48, B 78 mm), torso parts as boxes with estimated masses (~670 g), SF006 servo limits |
 | `record_videos.py` | desktop | Side-by-side MP4s of policy and plain CPG per scenario, sensor failures included, plus metrics.json |
 | `sim_env.py` | desktop | `PiCrawlerVisionEnv`: 50 Hz, 4 substeps, domain randomization, vision delay |
+| `evaluate_gait.py` | desktop | Compares gait policies on flat, rough and sill floors: falls, way, heading, modelled servo power |
 | `train_and_export_int8.py` | desktop | PPO → Keras → int8 TFLite → `edgetpu_compiler` |
 | `vision_proprioception_tpu0.py` | Pi | `VisionStateTracker`: optical flow, floor edge, SSD on TPU 0, target following |
 | `run_picrawler_dual_tpu.py` | Pi | 50 Hz loop, policy on TPU 1, guards, sits down on exit |

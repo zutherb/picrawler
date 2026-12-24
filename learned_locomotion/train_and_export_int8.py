@@ -30,10 +30,10 @@ DEFAULT_OUT = os.path.join(HERE, "models")
 HIDDEN = [64, 64]
 
 
-def make_env(seed):
+def make_env(seed, energy_cost=0.0):
     def factory():
         from learned_locomotion.sim_env import PiCrawlerVisionEnv
-        return PiCrawlerVisionEnv(seed=seed, terrain="mixed")
+        return PiCrawlerVisionEnv(seed=seed, terrain="mixed", energy_cost=energy_cost)
     return factory
 
 
@@ -44,7 +44,7 @@ def train(args, zip_path):
     from stable_baselines3.common.monitor import Monitor
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecMonitor
 
-    factories = [make_env(args.seed + i) for i in range(args.envs)]
+    factories = [make_env(args.seed + i, args.energy_cost) for i in range(args.envs)]
     env = SubprocVecEnv(factories) if args.envs > 1 else DummyVecEnv([lambda: Monitor(factories[0]())])
     if args.envs > 1:
         env = VecMonitor(env)
@@ -181,6 +181,7 @@ def main(argv=None):
     parser.add_argument("--batch-size", type=int, default=2048)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--start-from", help="continue from this gait_policy_ppo.zip instead of from scratch")
+    parser.add_argument("--energy-cost", type=float, default=0.0, help="reward lost per watt of the servos")
     parser.add_argument("--samples", type=int, default=1000, help="representative observations")
     parser.add_argument("--out", default=DEFAULT_OUT)
     parser.add_argument("--export-only", action="store_true", help="skip training, load gait_policy_ppo.zip")

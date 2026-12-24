@@ -2,7 +2,8 @@
 
 Walks the way points of `map/route` through doors and around things the map
 does not know, with the contract, network and tools of [goto](../goto/README.md).
-Simulation only: **no service loads it.**
+With the policy gait `services/agent/pilot.py` drives `go_to_room` with it.
+Not yet tried on the robot.
 
 ```bash
 python -m learned_locomotion.goto.train --task route --timesteps 15000000 --seed 1 --out runs     # ~22 minutes, 2 cores

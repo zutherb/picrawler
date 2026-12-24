@@ -4,14 +4,15 @@ The layer between "which object" (agent) and "how to walk" (gait policy):
 every 0.2 s a small network turns the reports of the vision service, the
 ultrasonic sensor and the IMU into a forward speed and a turn rate.
 [route](../route/README.md), [follow](../follow/README.md) and [roam](../roam/README.md)
-use the same contract, network and tools. Simulation only so far: **not on the robot, not connected to the services.**
+use the same contract, network and tools, so do [search](../search/README.md) and [unstick](../unstick/README.md).
+With the policy gait `services/agent/pilot.py` runs them in the missions. **Not yet tried on the robot.**
 
 | File | What it does |
 |---|---|
-| `contract.py` | observation (31), action (2), short memory, "arrived", the network in plain numpy |
+| `contract.py` | observation (43, the first 31 for goto.npz and route.npz), action (2), short memory, "arrived", the network in plain numpy |
 | `world.py` | random rooms and the simulated sensor reports, errors included; no pixels are rendered |
 | `env.py` | fast training environment, 256 rooms at once, walking as measured by `calibrate.py` |
-| `train.py` | PPO for this and the three policies built on it, 31-64-64-2, writes the actor as npz |
+| `train.py` | PPO for this and the policies built on it, 64-64-2, writes the actor as npz |
 | `evaluate.py` | PyBullet with the real gait policy, against `FollowMission` under `MissionRunner` |
 | `record.py` | the same as videos, side by side |
 
@@ -53,9 +54,14 @@ What the numbers do not say:
   object.
 - The gait policy itself has not walked on the real robot yet.
 
-## Before it can walk for real
+## Tried and not kept
 
-- a command for speed and turn rate from the agent through the arbiter to the
-  body; today only whole steps exist (`cmd/action`)
-- the body's 15 cm interlock, stop and watchdog stay in front of it
-- record what the sensors report on real walks and compare it with `world.py`
+Training again with the trail of own positions (43 inputs) and more distance to
+things touched less (1 % instead of 4 %) but arrived less often (93 % instead of
+97 %, 180 rooms). The same for route (84 % instead of 98 %). Both keep the older policy.
+
+## Before its first real walk
+
+- the gait policy on its own, with the remote control, on a free floor
+- then record what the sensors report and compare it with `world.py`
+- the body's obstacle interlock, stop and watchdog stay in front of it

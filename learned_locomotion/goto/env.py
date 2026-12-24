@@ -16,7 +16,7 @@ class GotoSim:
     world = Rooms
     episode_steps = 450         # 90 s
     imu_missing, sonar_missing, floor_missing = 0.25, 0.25, 0.25      # share of the robots without one
-    near_m, near_cost, touch_cost = 0.12, 0.3, 2.0
+    near_m, near_cost, touch_cost = 0.08, 0.2, 1.0
 
     def __init__(self, n=256, seed=0, hard=None, randomize=True):
         self.n, self.rng, self.randomize = n, np.random.default_rng(seed), randomize

@@ -5,7 +5,8 @@
 Each walk: 10 s, forward at a random speed or forward with a turn, floor,
 masses, servos and sensor noise drawn per seed, the same for every policy.
 Reported per ground: falls (or the belly on the ground), how much of the
-commanded way it made, heading error, mean tilt.
+commanded way it made, heading error, mean tilt, modelled servo power
+(sim_env.STALL_W: for comparison only).
 """
 import argparse
 import json
@@ -27,6 +28,7 @@ def walk(env, policy, seed):
     env._sample_command = lambda: setattr(env, "cmd", (vx, wz))
     obs, _ = env.reset(seed=seed)
     yaw, way, turned, tilt, wanted_turn, wanted_way, fell = env._state()["yaw"], 0.0, 0.0, [], 0.0, 0.0, False
+    watts = []
     for _ in range(STEPS):
         action, _ = policy.predict(obs, deterministic=True)
         obs, _, fell, _, info = env.step(action)
@@ -36,11 +38,13 @@ def walk(env, policy, seed):
         wanted_turn += info["wz_target"] * common.DT
         turned += common.wrap_pi(state["yaw"] - yaw)
         yaw = state["yaw"]
+        watts.append(env.watts)
         tilt.append(math.hypot(state["roll"], state["pitch"]))
         if fell:
             break
     return {"fell": bool(fell), "way": way / max(1e-6, wanted_way), "turn_deg": math.degrees(abs(turned - wanted_turn)),
-            "tilt_deg": math.degrees(float(np.mean(tilt)))}
+            "tilt_deg": math.degrees(float(np.mean(tilt))), "watts": float(np.mean(watts)),
+            "joule_per_m": float(np.sum(watts)) * common.DT / max(0.05, way)}
 
 
 def run(job):
@@ -76,7 +80,7 @@ def main():
         for name, ground, sensors, walks in pool.imap_unordered(run, jobs):
             found.setdefault((ground, sensors, name), []).extend(walks)
     rows = []
-    print("%-6s %-8s %-8s %5s %6s %8s %6s" % ("ground", "sensors", "policy", "fell", "way", "heading", "tilt"))
+    print("%-6s %-8s %-8s %5s %6s %8s %8s %6s %6s" % ("ground", "sensors", "policy", "fell", "way", "heading", "tilt", "watts", "J/m"))
     for ground, sensors in CASES:
         for name, _ in policies:
             walks = found[ground, sensors, name]
@@ -84,10 +88,13 @@ def main():
                    "fell_pct": 100 * float(np.mean([w["fell"] for w in walks])),
                    "way_pct": 100 * float(np.median([w["way"] for w in walks])),
                    "turn_deg": float(np.median([w["turn_deg"] for w in walks])),
-                   "tilt_deg": float(np.mean([w["tilt_deg"] for w in walks]))}
+                   "tilt_deg": float(np.mean([w["tilt_deg"] for w in walks])),
+                   "watts": float(np.mean([w["watts"] for w in walks])),
+                   "joule_per_m": float(np.median([w["joule_per_m"] for w in walks]))}
             rows.append(row)
-            print("%-6s %-8s %-8s %4.0f%% %5.0f%% %6.0f deg %4.1f deg" % (
-                ground, sensors, name, row["fell_pct"], row["way_pct"], row["turn_deg"], row["tilt_deg"]))
+            print("%-6s %-8s %-8s %4.0f%% %5.0f%% %6.0f deg %4.1f deg %6.2f %6.0f" % (
+                ground, sensors, name, row["fell_pct"], row["way_pct"], row["turn_deg"], row["tilt_deg"],
+                row["watts"], row["joule_per_m"]))
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump(rows, f, indent=1)
