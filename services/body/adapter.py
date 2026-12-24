@@ -30,14 +30,14 @@ class Interlock:
     readings) a running forward action is stopped and new ones are refused.
     Only fresh readings count; without a sensor nothing is blocked.
 
-    At an angle to a surface the sensor may hear the echo that went back and
-    forth twice and report double the distance (17 cm read as 29 cm on the
-    robot, 2026-12-24). So once something was near, a reading up to
-    ECHO_FACTOR times as far does not clear the way; a farther one or a turn
-    or a step back does.
+    At an angle to a surface the sensor loses the direct echo and hears one
+    that took a detour: standing still in front of a box, 15 cm became 29 cm
+    and 13 cm became 36 cm (on the robot, 2026-12-24). So once something was
+    near, a reading up to CLEAR_CM does not clear the way; a farther one or
+    a turn or a step back does.
     """
 
-    ECHO_FACTOR = 2.5
+    CLEAR_CM = 60.0
     MOVES_AWAY = ("backward", "turn left", "turn right")
 
     def __init__(self, cfg, mono):
@@ -63,7 +63,7 @@ class Interlock:
         cm = self.distance()
         if cm is not None and cm < self.min_cm:
             self._near = cm
-        elif cm is not None and self._near is not None and cm > self.ECHO_FACTOR * self._near:
+        elif cm is not None and self._near is not None and cm > self.CLEAR_CM:
             self._near = None
 
     def moved_away(self):

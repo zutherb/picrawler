@@ -184,10 +184,12 @@ class InterlockTest(unittest.TestCase):
         stops = [m[1]["reason"] for m in self.sent if m[0] == "event/stop"]
         self.assertEqual(stops, ["obstacle 12 cm (body interlock)"])
 
-    def test_a_double_echo_does_not_clear_the_way(self):
-        self.distance(14.8, 14.8, 14.8, 29.1, 29.1, 29.1)       # as on the robot, really 17 cm
+    def test_a_detour_echo_does_not_clear_the_way(self):
+        self.distance(14.8, 14.8, 14.8, 29.1, 29.1, 29.1)       # both as on the robot, standing still
         self.forward("a1")
-        self.assertEqual(self.rejected(), ["obstacle 15 cm ahead"])
+        self.distance(12.8, 12.8, 12.8, 36.4, 36.4, 36.4)
+        self.forward("a1b")
+        self.assertEqual(self.rejected(), ["obstacle 15 cm ahead", "obstacle 13 cm ahead"])
         self.distance(80, 80, 80)                               # really taken away
         self.forward("a2")
         self.assertEqual([c.id for c in self.ex.submitted], ["a2"])
