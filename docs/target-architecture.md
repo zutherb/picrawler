@@ -881,8 +881,10 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
 - **Integration** (optional, local Mosquitto): message to
   `sensor/ultrasonic/distance` with `cm = 5` → stop within one
   frame duration.
-- **On the device**: measure the reaction time of a stop at `speed` 40/70/100 and
-  record it here.
+- **On the device**: the reaction time of a stop at `speed` 40/70/100, from
+  publishing `cmd/stop` to `state/motion` idle (2026-12-24, classic gait
+  forward): median 233/183/61 ms, longest 567/289/65 ms (4, 4 and 3 stops).
+  That is at most one frame (604/307 ms at 40/70; the servos' limit at 100).
 
 ## 11. Milestones
 
@@ -893,7 +895,7 @@ asks for it. 🔧 = built and covered by tests, the acceptance on the robot is
 | # | Content | Acceptance | Status |
 |---|---|---|---|
 | M1 | `iter_action`, `MotionExecutor` | Existing tests green, executor tests green, `do_action` behaves unchanged | ✅ |
-| M2 | `services.body`: adapter + schema + watchdog | Adapter tests green, body service starts without movement, stop via MQTT works on the device | 🔧 Runs on the robot; stops from the web UI, the CLI and the HAT button arrived (2026-12-18). Open: check the start without movement on purpose, measure the reaction time of a stop at speed 40/70/100 (section 10) |
+| M2 | `services.body`: adapter + schema + watchdog | Adapter tests green, body service starts without movement, stop via MQTT works on the device | 🔧 Runs on the robot; stops from the web UI, the CLI and the HAT button arrived (2026-12-18). Open: check the start without movement on purpose, the reaction time was measured on 2026-12-24 (section 10) |
 | M3 | `services.arbiter` + `services.sensor_ultrasonic`, optional `[wander]` | Robot walks forward and stops in front of an obstacle (< 15 cm) | ✅ Done (2026-12-24, classic gait, speed 60): three runs at a cardboard box, stopped by itself at 12.5, 14 and 13 cm |
 | M4 | Further sensors / external control | New sensor connected without changes to `picrawler/` | ✅ Gamepad, IMU, HAT buttons and speech were added without touching it |
 | M-V0 | Spike Coral software (independent of M1–M3, can start immediately) | SSD MobileNet v2 runs on the TPU on the target Pi, measured inference time and chosen installation path are recorded here | ✅ About 6 ms per frame alone, 21 ms in turn with faces, pose and depth (changing networks costs about 15 ms). Installed by the Ansible roles `pcie` and `coral`: gasket driver, `libedgetpu` 16.0tf2.19.1, `ai_edge_litert`. Benchmark: `spikes/accel/` |
@@ -902,7 +904,7 @@ asks for it. 🔧 = built and covered by tests, the acceptance on the robot is
 | M5 | vision-service: stream + `detect` + status | Stream in the browser with login, detections under `sensor/vision/detections`, stream keeps running when the TPU is unplugged | 🔧 In daily use: 15 frames/s, 6-7 detections/s, faces blurred. Open: the stream without the TPU |
 | M6 | Follow me | Crawler follows a person, stops after 2 s of loss and at an obstacle | 🔧 Built as the agent's mission `follow` ("folge mir"). A learned policy for it exists in simulation (`learned_locomotion/follow`). Open: never tried on the robot, needs M3 |
 | M7 | `pose` gestures + imprinting | Raise right arm → stand up, left arm → sit down, wave → wave, learned object is found | 🔧 All three gestures were recognized on the robot (48 on 2026-12-19). Open: the better pose network of the same day with a person in front of it; learned objects are built (2026-12-23) and wait for a try with real things |
-| M-W1 | web-service: login, live page, object log, emergency stop (can be developed independently of M5 with `--fake`) | Sighting tests green, stream and log in the browser, emergency stop stops the crawler, viewer cannot access admin pages | 🔧 In daily use: login, stream, log. Roles checked on the robot on 2026-12-19 (installed code, separate test instance): a viewer gets none of the admin pages and calls, without login nothing opens. Open: press the emergency stop while the robot walks |
+| M-W1 | web-service: login, live page, object log, emergency stop (can be developed independently of M5 with `--fake`) | Sighting tests green, stream and log in the browser, emergency stop stops the crawler, viewer cannot access admin pages | 🔧 In daily use: login, stream, log. Roles checked on the robot on 2026-12-19 (installed code, separate test instance): a viewer gets none of the admin pages and calls, without login nothing opens. Emergency stop pressed three times during a search (2026-12-24): the robot stood each time, but the mission walked on after two of them, fixed in the agent. Open: once more with the fix deployed |
 | M-W2 | Admin: Bluetooth, vision mode, services, system + gamepad-service | Controller can be paired via the page and reconnects by itself after reboot, crawler controllable via gamepad, ultrasonic stop also takes effect then | ✅ Done (accepted 2026-12-23) |
 | M-A1 | Voice and agent: sensor_speech, whisper, agent (Gemma 4 E2B), voice | "Crawler, such die Katze" turns until a cat is detected and answers by voice; "stopp" stops within one frame; latency and tool-call accuracy recorded here | 🔧 Answers questions and turns on command on the robot; 1.1-1.5 s for a simple command, about 5 s with a movement (FunctionGemma instead of Gemma 4, 49/50 on new sentences). Open: searching for the cat, "stopp" while walking |
 | M-A2 | Wake word "Roboter" (`services/sensor_speech/wake.py`) | Heard from 2-3 m, no false wakes in an hour of room sound | 🔧 43 of 50 calls on the held-out test, 30 of 50 under servo noise; 3 wakes in 65 min of room sound. Retraining with 14 labelled calls did not help, more calls are needed (`spikes/wakeword/`) |

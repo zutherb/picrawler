@@ -349,7 +349,7 @@ picrawler_bump_stop_ms2: 5
 # edge) closer than this. The camera's guess, no cliff sensor: supervise.
 picrawler_cliff_stop_cm: 30
 # Manual control with a gamepad; button names: see the admin page.
-picrawler_manual_speed: 70
+picrawler_manual_speed: 90
 picrawler_manual_buttons:
   BTN_SOUTH: stand
   BTN_EAST: sit
@@ -531,6 +531,10 @@ picrawler_bluetooth_audio: "{{ picrawler_bluetooth_speaker | length > 0 }}"
 # Agent: .litertlm model file (Gemma 4 E2B from the litert-community
 # organisation on Hugging Face). Empty: only the keyword parser runs.
 picrawler_agent_model_url: ""
+# Walking and turning speed of missions and voice commands (1-100). One frame
+# of a gait takes 1000 - 9.9 * speed ms: 406 at 60, 109 at 90 (longer when the
+# servos are the limit). A low battery caps it (picrawler_battery_low_speed_max).
+picrawler_agent_speed: 90
 # sha256 of the model file; empty skips the check
 picrawler_agent_model_sha256: ""
 picrawler_agent_dir: "{{ picrawler_state_dir }}/agent"

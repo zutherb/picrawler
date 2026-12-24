@@ -7,7 +7,7 @@ language = "{{ picrawler_speech_language }}"     # preset; the web UI switches (
 languages = {{ picrawler_languages.keys() | list | to_json }}
 wake_words = {{ picrawler_agent_wake_words | to_json }}
 require_wake_word = true
-speed = 60
+speed = {{ picrawler_agent_speed }}
 
 {% if picrawler_location.latitude is defined and picrawler_location.longitude is defined %}
 [location]
