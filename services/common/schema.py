@@ -136,6 +136,13 @@ def frame(payload, now, limits, dedupe=None):
     return result
 
 
+def drive(payload, now, limits):
+    """cmd/drive: a speed and turn rate, repeated under the same id while driving (so no dedupe)."""
+    cmd_id = common(payload, now, limits)
+    vx, wz = (max(-1.0, min(1.0, float(_number(payload.get(k), k)))) for k in ("vx", "wz"))
+    return {"id": cmd_id, "vx": vx, "wz": wz}
+
+
 def stop(payload):
     """Never rejects: an extra stop is harmless, a dropped one is not.
 

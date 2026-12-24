@@ -17,6 +17,8 @@ HEARTBEAT_S = 0.25
 STALE_S = 1.0
 PENDING_TIMEOUT_S = 5.0
 RETRY_AFTER_REJECT_S = 0.5
+DRIVE_FORWARD = "drive forward"   # in a rule's when_motion: a drive (agent/drive) while its speed is forward
+DRIVE_FRESH_S = 1.0
 GOAL_WAIT_S = 5.0                 # an agent goal not started by then is rejected
 
 OPERATORS = {
@@ -143,6 +145,10 @@ class Arbiter:
             if not retain:
                 self.agent.on_goal(payload)
             return
+        if suffix == AgentGoals.drive_topic:
+            if not retain:
+                self.agent.on_drive(payload)
+            return
         if suffix == Scan.request_topic:
             if not retain:
                 self.scan.request(payload)
@@ -188,7 +194,7 @@ class Arbiter:
 
     def _fire(self, rule):
         now = self._mono()
-        if not rule.motion_matches(self.motion):
+        if not rule.motion_matches(self.agent.named(self.motion)):
             return
         if rule.last_fired is not None and now - rule.last_fired < rule.cooldown_s:
             return
@@ -612,13 +618,46 @@ class AgentGoals(Behavior):
     wins: while it is active, goals are refused on arbiter/rejected, as are
     goals that could not start within GOAL_WAIT_S. One goal at a time; a
     newer one replaces a waiting one.
+
+    A drive (agent/drive) is a speed and turn rate several times a second
+    under one id, passed on as cmd/drive under the same precedence. The body
+    ends it when the updates stop, so refusing them is enough to stop it.
     """
 
     topic = "agent/goal"
+    drive_topic = "agent/drive"
 
     def __init__(self, arbiter):
         super().__init__(arbiter)
         self.waiting = None               # (goal dict, mono time received)
+        self.drive = None                 # (vx, mono time) passed on last
+        self.drive_refused = None         # id refused last: a refused drive needs a new id
+
+    def on_drive(self, payload):
+        cmd_id = payload.get("id") if isinstance(payload, dict) else None
+        if not isinstance(cmd_id, str) or not 0 < len(cmd_id) <= 64 or cmd_id == self.drive_refused:
+            return
+        a = self.arbiter
+        vx, wz = payload.get("vx"), payload.get("wz")
+        numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (vx, wz))
+        reason = ("invalid drive" if not numbers else "manual control active" if a.manual.active()
+                  else "scan in progress" if a.scan.active() else None if a.body_online else "body busy or offline")
+        if reason is not None:
+            self.drive_refused = cmd_id
+            self.reject(cmd_id, reason)
+            return
+        self.drive = (vx, a._mono())
+        # the sender's ts: the body refuses updates that were held up on the way
+        a.publish("cmd/drive", {"id": cmd_id, "vx": vx, "wz": wz, "ts": payload.get("ts")}, 0, False)
+
+    def driving(self):
+        return self.drive is not None and self.arbiter._mono() - self.drive[1] <= DRIVE_FRESH_S
+
+    def named(self, motion):
+        """state/motion for the rules: a drive that goes forward by its own name."""
+        if motion.get("name") == "drive" and self.drive is not None and self.drive[0] > 0:
+            return dict(motion, name=DRIVE_FORWARD)
+        return motion
 
     def on_goal(self, payload):
         goal = self._valid(payload)
@@ -644,7 +683,7 @@ class AgentGoals(Behavior):
         return {"id": cmd_id, "name": name, "steps": steps, "speed": speed}
 
     def active(self):
-        return self.waiting is not None or self.pending is not None
+        return self.waiting is not None or self.pending is not None or self.driving()
 
     def reject(self, cmd_id, reason):
         self.arbiter.publish("arbiter/rejected", {"id": cmd_id, "reason": reason, "ts": self.arbiter._wall()}, 1, False)

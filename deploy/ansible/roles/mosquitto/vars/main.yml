@@ -17,6 +17,7 @@ mosquitto_acl:
     - {access: read, topic: "event/#"}
     - {access: read, topic: "agent/status"}
     - {access: read, topic: "agent/goal"}
+    - {access: read, topic: "agent/drive"}
     - {access: read, topic: "mcp/status"}
     - {access: read, topic: "remote/state"}
     - {access: read, topic: "map/scan"}

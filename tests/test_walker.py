@@ -107,6 +107,27 @@ class PolicyWalkerTest(unittest.TestCase):
         next(frames)
         self.assertLess(self.policy.obs[-1][3], 0.0)     # turns right
 
+    def test_drive_follows_the_updates_and_ends_without_them(self):
+        walker = self.make(ultrasonic=lambda: 100.0)
+        walker.drive.set(0.5, 0.0)
+        frames = walker.frames(Command("action", name="drive"))
+        next(frames)
+        next(frames)
+        self.assertAlmostEqual(self.policy.obs[-1][2], 0.5)
+        walker.drive.set(0.0, -0.7)
+        next(frames)
+        self.assertAlmostEqual(self.policy.obs[-1][3], -0.7, places=5)
+        start = self.clock()
+        rest = list(frames)
+        self.assertAlmostEqual(self.clock() - start, W.DRIVE_STALE_S, delta=0.05)
+        self.assertEqual(rest[-1][1], W.SETTLE_SPEED)                   # back into the stance
+
+    def test_drive_without_forward_speed(self):
+        drive = W.Drive(Clock())
+        drive.set(0.8, 0.3)
+        drive.no_forward()
+        self.assertEqual(drive.command, (0.0, 0.3))
+
     def test_speed_scales_the_command(self):
         self.assertEqual(W.magnitude(100), 1.0)
         self.assertAlmostEqual(W.magnitude(50), 0.75)

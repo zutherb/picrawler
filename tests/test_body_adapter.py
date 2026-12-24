@@ -234,8 +234,22 @@ class FakeSensors:
         self.imu.append(msg)
 
 
+class FakeDrive:
+    command = (0.0, 0.0)
+
+    def set(self, vx, wz):
+        self.command = (vx, wz)
+
+    def no_forward(self):
+        self.command = (min(self.command[0], 0.0), self.command[1])
+
+
 class FakeWalker:
+    def handles(self, name):
+        return self.gait == "policy"
+
     def __init__(self, loads=True):
+        self.drive = FakeDrive()
         self.gait = "classic"
         self.loads = loads
         self.sensors = FakeSensors()
@@ -296,3 +310,85 @@ class GaitTest(unittest.TestCase):
         body.on_message("sensor/imu/attitude", {"roll": 1.0, "pitch": 0.0})
         body.on_message("sensor/imu/attitude", {"roll": 2.0, "pitch": 0.0}, retain=True)   # old: ignored
         self.assertEqual(walker.sensors.imu, [{"roll": 1.0, "pitch": 0.0}])
+
+
+class DriveTest(unittest.TestCase):
+    """cmd/drive: speed and turn rate of a policy above the gait."""
+
+    def setUp(self):
+        self.sent, self.ex, self.walker = [], FakeExecutor(), FakeWalker()
+        self.mono = Clock(500.0)
+        self.walker.gait = "policy"
+        self.body = BodyAdapter(self.ex, lambda *m: self.sent.append(m), {"gait": {"default": "policy"}},
+                                wall=Clock(NOW), mono=self.mono, walker=self.walker)
+        self.body.on_connect()
+        self.body.on_message("cmd/heartbeat", {})
+
+    def drive(self, cmd_id="d1", vx=1.0, wz=0.0, **kw):
+        self.body.on_message("cmd/drive", {"id": cmd_id, "vx": vx, "wz": wz, "ts": NOW, **kw})
+
+    def state(self, status, cmd_id="d1", name="drive"):
+        self.ex.state = ExecutorState(status, command_id=cmd_id, name=name, priority=Priority.GOAL)
+        self.body.on_state(self.ex.state)
+
+    def rejected(self):
+        return [m[1]["reason"] for m in self.sent if m[0] == "event/rejected"]
+
+    def distance(self, *cms):
+        for cm in cms:
+            self.body.on_message("sensor/ultrasonic/distance", {"cm": cm})
+
+    def test_starts_once_and_then_only_changes_the_speed(self):
+        self.drive()
+        self.state("running")
+        self.drive(vx=0.4, wz=-3.0)
+        self.assertEqual([(c.name, c.id) for c in self.ex.submitted], [("drive", "d1")])
+        self.assertEqual(self.walker.drive.command, (0.4, -1.0))
+
+    def test_updates_after_a_stop_never_start_it_again(self):
+        self.drive()
+        self.state("running")
+        self.body.on_message("cmd/stop", {})
+        self.drive()
+        self.state("idle")
+        self.drive()
+        self.drive()
+        self.assertEqual(len(self.ex.submitted), 1)
+        self.assertEqual(self.rejected(), ["this drive has ended"])      # reported once
+        self.drive("d2")
+        self.assertEqual(len(self.ex.submitted), 2)
+
+    def test_ends_when_the_heartbeat_is_lost(self):
+        self.drive()
+        self.state("running")
+        self.mono.t += 2
+        self.body.tick()
+        self.body.on_message("cmd/heartbeat", {})
+        self.drive()
+        self.assertEqual((len(self.ex.stops), len(self.ex.submitted)), (1, 1))
+
+    def test_obstacle_takes_the_forward_speed_but_lets_it_turn(self):
+        self.drive()
+        self.state("running")
+        self.distance(14, 14, 14)
+        self.assertEqual((self.walker.drive.command, self.ex.stops), ((0.0, 0.0), []))
+        self.drive(vx=1.0, wz=0.8)
+        self.assertEqual(self.walker.drive.command, (0.0, 0.8))
+        self.distance(80, 80, 80)
+        self.drive(vx=1.0, wz=0.8)
+        self.assertEqual(self.walker.drive.command, (1.0, 0.8))
+
+    def test_refused(self):
+        self.drive(vx="fast")
+        self.drive(ts=NOW - 10)
+        self.ex.state = ExecutorState("running", command_id="a", name="forward", priority=Priority.GOAL)
+        self.drive()
+        self.ex.state = ExecutorState("idle")
+        self.walker.gait = "classic"
+        self.drive()
+        self.assertEqual(self.ex.submitted, [])
+        self.assertEqual(self.rejected(), ["vx must be a number", "stale or future ts (clocks in sync?)", "busy",
+                                           "driving needs the policy gait"])
+        self.walker.gait = "policy"
+        self.drive()                                                    # none of them used up the id
+        self.assertEqual(len(self.ex.submitted), 1)

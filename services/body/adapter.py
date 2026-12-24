@@ -16,9 +16,11 @@ from services.body.power import PowerWatch
 from services.common import schema
 
 PRIORITY = {"goal": Priority.GOAL, "reflex": Priority.REFLEX}
-COMMAND_TOPICS = ("cmd/action", "cmd/frame", "cmd/stop", "cmd/heartbeat")
+COMMAND_TOPICS = ("cmd/action", "cmd/frame", "cmd/drive", "cmd/stop", "cmd/heartbeat")
+DRIVE = "drive"                           # cmd/drive as an executor action (services/body/walker.py)
 GAIT_TOPIC = "config/gait"                # retained {"gait": "classic" | "policy"} (services/body/walker.py)
 IMU_TOPIC = "sensor/imu/attitude"
+DRIVE_TURNS = 0.3                         # share of the full turn rate that counts as turning away
 LOW_BLOCKED_ACTIONS = ("dance", "push up", "excited")
 
 
@@ -126,6 +128,9 @@ class BodyAdapter:
         self.power = PowerWatch(cfg.get("power", {}).get("repeat_s", 60.0))
         self.interlock = Interlock(cfg.get("interlock", {}), mono)
         self._interlock_stopped = None
+        self._drive_id = None                    # the drive accepted last
+        self._drive_over = False                 # it was stopped or ran out: its id never moves the robot again
+        self._drive_rejected = None              # (id, reason) reported last, updates come five times a second
 
     @property
     def topics(self):
@@ -150,7 +155,7 @@ class BodyAdapter:
     def on_disconnect(self):
         if self._disconnected_since is None:
             self._disconnected_since = self._mono()
-            self.executor.stop(Priority.SAFETY)
+            self._stop()
 
     # --- incoming ---
 
@@ -171,7 +176,7 @@ class BodyAdapter:
             if not retain:
                 self.interlock.feed(payload)
                 state = self.executor.state
-                if state.status == "running" and state.name in Interlock.MOVES_AWAY:
+                if state.status == "running" and (state.name in Interlock.MOVES_AWAY or self._drives_away(state)):
                     self.interlock.moved_away()
                 self._check_interlock()
             return
@@ -182,11 +187,14 @@ class BodyAdapter:
             return
         if suffix == "cmd/stop":
             stop = schema.stop(payload)
-            self.executor.stop(Priority.SAFETY, sit=stop["sit"])
+            self._stop(sit=stop["sit"])
             self.publish("event/stop", {"reason": stop["reason"], "sit": stop["sit"], "ts": self._wall()}, 1, False)
             return
         if suffix == "cmd/heartbeat":
             self._last_heartbeat = self._mono()
+            return
+        if suffix == "cmd/drive":
+            self._on_drive(payload)
             return
 
         now = self._wall()
@@ -225,14 +233,77 @@ class BodyAdapter:
             return
         print("body: running %s %s (%s)" % (cmd.kind, cmd.name or "", v["priority"]), flush=True)
 
+    # --- driving: a speed and turn rate, several times a second ---
+
+    def _on_drive(self, payload):
+        """Start a drive or change its speed. One id is one drive: once it was
+        stopped, updates still on their way must not start it again."""
+        try:
+            v = schema.drive(payload, self._wall(), self.limits)
+        except schema.Rejected as e:
+            self._reject_drive(payload, str(e))
+            return
+        ours = v["id"] == self._drive_id
+        reason = None
+        if ours and self._drive_over:
+            reason = "this drive has ended"
+        elif self.walker is None or not self.walker.handles(DRIVE):
+            reason = "driving needs the policy gait"
+        elif self.battery.level == "critical":
+            reason = "battery critical, charge first"
+        elif not self._heartbeat_fresh():
+            reason = "no heartbeat from a controller"
+        elif not ours and not self._idle():
+            reason = "busy"
+        if reason is not None:
+            self._reject_drive(payload, reason)
+            return
+        top = self.low_speed_max / 100.0 if self.battery.level == "low" else 1.0
+        self.walker.drive.set(max(-top, min(top, v["vx"])), max(-top, min(top, v["wz"])))
+        self._hold_drive_back()
+        if ours:
+            return
+        self._drive_id, self._drive_over = v["id"], False
+        if not self.executor.submit(Command("action", name=DRIVE, id=v["id"])):
+            self._drive_id = None                # never started: the same id may try again
+            self._reject_drive(payload, "busy or locked out by a higher priority")
+
+    def _idle(self):
+        state = self.executor.state
+        return state.status in ("idle", "error") and not state.queue_len
+
+    def _hold_drive_back(self):
+        """An obstacle takes the forward speed, not the drive: it may turn away."""
+        if self.walker.drive.command[0] > 0 and self.interlock.blocks("forward") is not None:
+            self.walker.drive.no_forward()
+
+    def _drives_away(self, state):
+        if state.name != DRIVE:
+            return False
+        vx, wz = self.walker.drive.command
+        return vx < 0 or abs(wz) > DRIVE_TURNS
+
+    def _reject_drive(self, payload, reason):
+        cmd_id = payload.get("id") if isinstance(payload, dict) else None
+        if self._drive_rejected != (cmd_id, reason):
+            self._drive_rejected = (cmd_id, reason)
+            self._reject("cmd/drive", payload, reason)
+
+    def _stop(self, sit=False):
+        self._drive_over = True
+        self.executor.stop(Priority.SAFETY, sit=sit)
+
     def _check_interlock(self):
         state = self.executor.state
         if state.status != "running" or state.name is None:
             return
+        if state.name == DRIVE:
+            self._hold_drive_back()
+            return
         cm = self.interlock.blocks(state.name)
         if cm is not None and state.command_id != self._interlock_stopped:
             self._interlock_stopped = state.command_id   # once per command, not per reading
-            self.executor.stop(Priority.SAFETY)
+            self._stop()
             reason = "obstacle %.0f cm (body interlock)" % cm
             self.publish("event/stop", {"reason": reason, "sit": False, "ts": self._wall()}, 1, False)
 
@@ -243,11 +314,11 @@ class BodyAdapter:
         if self._disconnected_since is not None:
             if not self._sat_after_disconnect and now - self._disconnected_since >= self.sit_after_disconnect_s:
                 self._sat_after_disconnect = True
-                self.executor.stop(Priority.SAFETY, sit=True)
+                self._stop(sit=True)
             return
         state = self.executor.state
         if state.status == "running" and state.priority == Priority.GOAL and not self._heartbeat_fresh():
-            self.executor.stop(Priority.SAFETY)
+            self._stop()
             self._event("watchdog", "heartbeat lost, stopped")
 
     def _heartbeat_fresh(self):
@@ -274,7 +345,7 @@ class BodyAdapter:
         self._event("battery", "battery %s at %.2f V" % (changed, state["voltage"]))
         if changed == "critical":
             # Sit down before the cells cut out and the robot collapses.
-            self.executor.stop(Priority.SAFETY, sit=True)
+            self._stop(sit=True)
 
     def on_power(self, flags):
         """vcgencmd get_throttled flags (from the power thread)."""
@@ -289,6 +360,8 @@ class BodyAdapter:
 
     def on_state(self, state):
         """Executor callback (worker thread)."""
+        if state.command_id is not None and state.command_id == self._drive_id and state.status != "running":
+            self._drive_over = True
         self.publish("state/motion", {
             "status": state.status,
             "command_id": state.command_id,

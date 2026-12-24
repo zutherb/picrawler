@@ -32,6 +32,7 @@ ACL = {
         (READ, "event/#"),
         (READ, "agent/status"),
         (READ, "agent/goal"),
+        (READ, "agent/drive"),
         (READ, "mcp/status"),
         (READ, "remote/state"),
         (READ, "map/scan"),

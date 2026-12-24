@@ -8,11 +8,16 @@ else (stand, sit, wave, ...) stays classic. The MotionExecutor runs the
 frames like any other action, so stop, priorities, the watchdog and the
 obstacle interlock work unchanged.
 
+"drive" is the open-ended walk of a policy above the gait (cmd/drive): speed
+and turn rate come from Drive and may change at every control step; it ends
+by itself when no update came for DRIVE_STALE_S.
+
 Sensors are optional, each one on its own: the policy was trained with
 any subset missing (observation ok flags). Missing ultrasonic caps forward
 speed (common.BLIND_VX); with an IMU a straight walk holds its heading
 (common.heading_hold).
 """
+import itertools
 import os
 import threading
 import time
@@ -24,6 +29,8 @@ from learned_locomotion import common
 GAITS = ("classic", "policy")
 # action name -> (vx_cmd, wz_cmd) at full speed
 ACTIONS = {"forward": (1.0, 0.0), "backward": (-0.5, 0.0), "turn left": (0.0, 1.0), "turn right": (0.0, -1.0)}
+DRIVE = "drive"
+DRIVE_STALE_S = 0.5         # updates come every 0.2 s; two may get lost
 CYCLE_TICKS = int(round(1.0 / (common.GAIT_HZ * common.DT)))     # 25 control steps per step
 SERVO_SPEED = 100           # robot_hat servo_move: one interpolation step, the loop sets the pace
 SETTLE_SPEED = 60           # into and out of the stance
@@ -86,6 +93,34 @@ class Sensors:
         return None if cm is None else float(min(1.0, max(0.0, cm / 100.0 / common.OBSTACLE_RANGE_M)))
 
 
+class Drive:
+    """Latest speed and turn rate of cmd/drive; set by the MQTT thread, read by the executor's."""
+
+    def __init__(self, mono=time.monotonic):
+        self._mono = mono
+        self._now = (0.0, 0.0, None)
+
+    def set(self, vx, wz):
+        self._now = (vx, wz, self._mono())
+
+    @property
+    def command(self):
+        return self._now[:2]
+
+    def no_forward(self):
+        """Something is close ahead: only turning and walking back until the next update."""
+        vx, wz, at = self._now
+        self._now = (min(vx, 0.0), wz, at)
+
+    def commands(self):
+        """(vx, wz) for every control step, until the updates stop."""
+        while True:
+            vx, wz, at = self._now
+            if at is None or self._mono() - at > DRIVE_STALE_S:
+                return
+            yield vx, wz
+
+
 class PolicyWalker:
     """Frames for the walking actions while the gait is "policy"."""
 
@@ -96,6 +131,7 @@ class PolicyWalker:
         self._load = load
         self._sleep = sleep
         self._clock = clock
+        self.drive = Drive(clock)
         self.gait = "classic"
         self.policy = None
         self.error = None
@@ -120,24 +156,29 @@ class PolicyWalker:
                 "model": os.path.basename(self.model_path)}
 
     def handles(self, name):
-        return self.gait == "policy" and self.policy is not None and name in ACTIONS
+        return self.gait == "policy" and self.policy is not None and (name in ACTIONS or name == DRIVE)
 
     def frames(self, cmd):
         """Yield (frame, speed) at 50 Hz; the executor checks for a stop between frames."""
-        vx_full, wz_full = ACTIONS[cmd.name]
-        scale = magnitude(cmd.speed)
+        if cmd.name == DRIVE:
+            commands, straight = self.drive.commands(), False
+        else:
+            vx_full, wz_full = ACTIONS[cmd.name]
+            scale = magnitude(cmd.speed)
+            commands = itertools.repeat((vx_full * scale, wz_full * scale), cmd.steps * CYCLE_TICKS)
+            straight = wz_full == 0.0
         stance = common.foot_targets(0.0, 0.0, 0.0, np.zeros(common.ACT_DIM))
-        _, target = self.sensors.imu() if wz_full == 0.0 else (None, None)     # heading at the command
+        _, target = self.sensors.imu() if straight else (None, None)           # heading at the command
         yield stance, SETTLE_SPEED
         last = prev = np.zeros(common.ACT_DIM, np.float32)
         filtered = np.zeros(common.ACT_DIM, np.float32)
         next_tick = self._clock()
-        for step in range(cmd.steps * CYCLE_TICKS):
+        for step, (vx_cmd, wz_cmd) in enumerate(commands):
             phase = common.phase_at(step)
             imu, yaw = self.sensors.imu()
             obstacle = self.sensors.obstacle()
-            vx = common.effective_vx(vx_full * scale, obstacle)
-            wz = common.heading_hold(wz_full * scale, target, yaw)
+            vx = common.effective_vx(vx_cmd, obstacle)
+            wz = common.heading_hold(wz_cmd, target, yaw)
             obs = common.build_observation(phase, vx, wz, imu, None, obstacle, last, prev)
             action = np.clip(self.policy(obs), -1.0, 1.0)
             filtered = 0.7 * action + 0.3 * filtered          # as in sim_env.step

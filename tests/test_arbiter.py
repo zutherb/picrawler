@@ -285,6 +285,54 @@ class AgentGoalTest(ArbiterTestBase):
         self.assertEqual(len(self.topics("cmd/action")), 2)   # wander resumes
 
 
+class AgentDriveTest(ArbiterTestBase):
+
+    def setUp(self):
+        self.make({"rule": [OBSTACLE_RULE | {"when_motion": ["forward"]},
+                            CLIFF_RULE | {"when_motion": ["forward", "drive forward"]}], "wander": {"enabled": True}})
+        self.arbiter.on_message("status", {"status": "online"})
+
+    def drive(self, cmd_id="d1", vx=0.8, wz=0.1):
+        self.arbiter.on_message("agent/drive", {"id": cmd_id, "vx": vx, "wz": wz, "ts": NOW - 1})
+
+    def cliff(self):
+        for _ in range(2):
+            self.arbiter.on_message("sensor/vision/depth", {"drop_cm": 20})
+
+    def test_passed_on_with_its_own_time_and_wander_waits(self):
+        self.drive()
+        self.assertEqual(self.topics("cmd/drive"), [("cmd/drive", {"id": "d1", "vx": 0.8, "wz": 0.1, "ts": NOW - 1}, 0, False)])
+        self.distance(80)
+        self.arbiter.tick()
+        self.assertEqual(self.topics("cmd/action"), [])
+
+    def test_manual_control_ends_the_drive_for_good(self):
+        self.arbiter.on_message("remote/state", {"x": 0, "y": -1})
+        self.drive()
+        self.mono.t += 10
+        self.drive()
+        self.assertEqual(self.topics("cmd/drive"), [])
+        self.assertEqual([m[1]["reason"] for m in self.topics("arbiter/rejected")], ["manual control active"])
+        self.drive("d2")
+        self.assertEqual(len(self.topics("cmd/drive")), 1)
+
+    def test_cliff_stops_a_drive_forward_but_not_turning_away(self):
+        self.arbiter.on_message("state/motion", {"status": "running", "name": "drive", "command_id": "d1"})
+        self.drive(vx=0.0, wz=1.0)
+        self.cliff()
+        self.assertEqual(self.topics("cmd/stop"), [])
+        self.drive(vx=0.5)
+        self.cliff()
+        self.assertEqual([m[1]["reason"] for m in self.topics("cmd/stop")], ["cliff"])
+
+    def test_obstacle_is_left_to_the_body(self):
+        self.arbiter.on_message("state/motion", {"status": "running", "name": "drive", "command_id": "d1"})
+        self.drive()
+        for _ in range(4):
+            self.distance(10)
+        self.assertEqual(self.topics("cmd/stop"), [])
+
+
 class ScanTest(ArbiterTestBase):
 
     def setUp(self):
