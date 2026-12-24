@@ -401,6 +401,7 @@ PC.init("live").then(() => {
     document.getElementById("agent-panel").classList.remove("hidden");
     recButton.classList.remove("hidden");
     scanButton.classList.remove("hidden");
+    document.getElementById("gait-label").classList.remove("hidden");
   }
   startVideo();
   loadOled();
