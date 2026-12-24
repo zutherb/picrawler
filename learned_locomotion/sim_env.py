@@ -8,7 +8,7 @@ learned_locomotion.common.servo_angles, including the robot's servo clamping).
 Sim-to-real measures:
 - domain randomization: floor/foot friction 0.3..0.8 (hard plastic tips on
   parquet), link masses +-15 %, servo torque 0.25..0.5 Nm and speed
-  5..7 rad/s (SF006 datasheet: 2.2 kgf*cm dynamic, 5 stall, 0.17 s/60 deg)
+  5..7 rad/s, joints that give way like springs (SF006 datasheet: 2.2 kgf*cm dynamic, 5 stall, 0.17 s/60 deg)
 - servos: command latency of 0..2 control steps and a 0.5 degree deadband
 - ground (terrain="mixed", for training): flat, uneven like a carpet (2-6 mm)
   or with door sills (4-12 mm) across the way, grippier and more slippery
@@ -36,7 +36,7 @@ import pybullet_data
 from learned_locomotion import common
 
 URDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "picrawler.urdf")
-SUBSTEPS = 4
+SUBSTEPS = 20                        # 1 ms: at 2 ms the springs of the servos blow up
 # Rough electrical power of one servo: heat of the holding current plus the work done. The
 # stall values are assumed, not measured: good for comparing gaits, not for minutes of battery.
 STALL_NM, STALL_W = 0.5, 10.0
@@ -47,7 +47,14 @@ CAMERA_OFFSET = (0.0, 0.066, 0.026)  # m in the body frame, camera in the head (
 ULTRASONIC_OFFSET = (0.0, 0.066, 0.002)
 DEADBAND_RAD = math.radians(0.5)     # SF006: <= 6 us dead band, <= 0.5 deg backlash
 CALIBRATION_DEG = 3.0                # every joint is off by about this much
-BAD_LEG_P, BAD_LEG_DEG = 0.4, 18.0   # share of robots with one badly calibrated leg, its largest error
+BAD_LEG_P, BAD_LEG_DEG = 0.15, 12.0  # share of robots with one badly calibrated leg, its largest error
+# A hobby servo pushes in proportion to its error, so the legs give way under the robot's weight.
+# Measured on parquet (2026-12-24): the gait v4 hardly moved (0.3 cm/s, turning 12 deg/s) while the
+# classic gait walked. Position control as stiff as Bullet's gives 6.4 cm/s and 25 deg/s,
+# 0.7 Nm/rad gives 1.5 and 12.5, with the classic gait still walking.
+STIFFNESS_NM_RAD = 0.7
+STIFFNESS_RANGE = (0.6, 1.6)         # drawn per episode, evenly on a log scale
+JOINT_DAMPING = 0.02                 # Nm s/rad
 MAX_SERVO_DELAY = 2                  # control steps between command and servo
 LEG_NAMES = ("rf", "lf", "lr", "rr")
 TERRAINS = ("flat", "rough", "sills")
@@ -97,6 +104,11 @@ class PiCrawlerVisionEnv(gym.Env):
                              for link in [-1] + list(range(p.getNumJoints(self.robot, physicsClientId=self.client)))}
         # PyBullet places the base by its centre of mass, not by the URDF origin (hip plane)
         self.com = np.array(p.getDynamicsInfo(self.robot, -1, physicsClientId=self.client)[3])
+        self.joint_list = [int(j) for j in self.joints.ravel()]
+        self.torque = self.speed = np.zeros(len(self.joint_list))
+        for joint in self.joint_list:               # without Bullet's own motors
+            p.setJointMotorControl2(self.robot, joint, p.VELOCITY_CONTROL, force=0, physicsClientId=self.client)
+            p.changeDynamics(self.robot, joint, jointDamping=JOINT_DAMPING, physicsClientId=self.client)
         self.leak = common.leak(common.DT)
         if seed is not None:
             self.reset(seed=seed)
@@ -175,11 +187,13 @@ class PiCrawlerVisionEnv(gym.Env):
                 p.changeDynamics(self.robot, link, mass=mass * rng.uniform(0.85, 1.15), physicsClientId=self.client)
             self.force = [rng.uniform(0.18 if self.hard else 0.25, 0.5)] * len(self.max_force)
             self.velocity = [rng.uniform(4.0 if self.hard else 5.0, 7.0)] * len(self.max_velocity)
+            self.stiffness = float(np.exp(rng.uniform(*np.log(STIFFNESS_RANGE))))
             self.servo_delay = int(rng.integers(0, MAX_SERVO_DELAY + 1))
             self.calibration = self._calibration_error(rng)
         else:
             friction = 0.5
             self.calibration = np.zeros((4, 3))
+            self.stiffness = STIFFNESS_NM_RAD
             self.force, self.velocity, self.servo_delay = list(self.max_force), list(self.max_velocity), 1
         for foot in self.feet:
             p.changeDynamics(self.robot, foot, lateralFriction=friction, physicsClientId=self.client)
@@ -201,7 +215,7 @@ class PiCrawlerVisionEnv(gym.Env):
             p.resetJointState(self.robot, int(joint), float(angle), 0.0, physicsClientId=self.client)
         self._place_obstacle(yaw)
         self._sample_command()
-        for _ in range(SUBSTEPS * 10):              # settle on the feet
+        for _ in range(SUBSTEPS * 25):              # settle on the feet
             self._drive(stance)
             p.stepSimulation(physicsClientId=self.client)
 
@@ -262,15 +276,17 @@ class PiCrawlerVisionEnv(gym.Env):
         return self.servo_target
 
     def _power(self):
-        states = p.getJointStates(self.robot, self.joints.ravel().tolist(), physicsClientId=self.client)
-        speed, torque = np.array([s[1] for s in states]), np.array([s[3] for s in states])
-        return float(np.sum(STALL_W * (torque / STALL_NM) ** 2 + np.maximum(torque * speed, 0.0)))
+        return float(np.sum(STALL_W * (self.torque / STALL_NM) ** 2 + np.maximum(self.torque * self.speed, 0.0)))
 
     def _drive(self, joints):
-        for joint, angle, force, velocity in zip(self.joints.ravel(), np.ravel(joints),
-                                                 self.force, self.velocity):
-            p.setJointMotorControl2(self.robot, int(joint), p.POSITION_CONTROL, targetPosition=float(angle),
-                                    force=force, maxVelocity=velocity, physicsClientId=self.client)
+        """One physics step's motor torques: a spring toward the target, weaker the faster it turns."""
+        states = p.getJointStates(self.robot, self.joint_list, physicsClientId=self.client)
+        angle, self.speed = np.array([s[0] for s in states]), np.array([s[1] for s in states])
+        push = np.clip(self.stiffness * (np.ravel(joints) - angle), -np.array(self.force), self.force)
+        fading = np.clip(1.0 - np.sign(push) * self.speed / np.array(self.velocity), 0.0, 1.0)
+        self.torque = push * fading
+        p.setJointMotorControlArray(self.robot, self.joint_list, p.TORQUE_CONTROL, forces=self.torque.tolist(),
+                                    physicsClientId=self.client)
 
     def _sample_command(self):
         rng = self.np_random
