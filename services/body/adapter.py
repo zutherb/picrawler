@@ -29,7 +29,16 @@ class Interlock:
     backstop that needs no other process: below min_cm (median of the last
     readings) a running forward action is stopped and new ones are refused.
     Only fresh readings count; without a sensor nothing is blocked.
+
+    At an angle to a surface the sensor may hear the echo that went back and
+    forth twice and report double the distance (17 cm read as 29 cm on the
+    robot, 2026-12-24). So once something was near, a reading up to
+    ECHO_FACTOR times as far does not clear the way; a farther one or a turn
+    or a step back does.
     """
+
+    ECHO_FACTOR = 2.5
+    MOVES_AWAY = ("backward", "turn left", "turn right")
 
     def __init__(self, cfg, mono):
         self.enabled = cfg.get("enabled", True)
@@ -41,6 +50,7 @@ class Interlock:
         self.window = collections.deque(maxlen=cfg.get("median_of", 3))
         self._mono = mono
         self._last = None
+        self._near = None                        # last distance below min_cm, until the way is clear
 
     def feed(self, payload):
         value = payload.get(self.field) if isinstance(payload, dict) else None
@@ -50,6 +60,15 @@ class Interlock:
             self.window.clear()                  # old readings must not mix with new ones
         self.window.append(value)
         self._last = self._mono()
+        cm = self.distance()
+        if cm is not None and cm < self.min_cm:
+            self._near = cm
+        elif cm is not None and self._near is not None and cm > self.ECHO_FACTOR * self._near:
+            self._near = None
+
+    def moved_away(self):
+        """The robot turns or walks back: what was near no longer counts."""
+        self._near = None
 
     def distance(self):
         """Median distance if fresh and complete, else None. Also called
@@ -66,7 +85,9 @@ class Interlock:
         if not self.enabled or name not in self.actions:
             return None
         cm = self.distance()
-        return cm if cm is not None and cm < self.min_cm else None
+        if cm is None or cm < self.min_cm:
+            return cm
+        return self._near
 
 
 class BodyAdapter:
@@ -149,6 +170,9 @@ class BodyAdapter:
         if self.interlock.enabled and suffix == self.interlock.topic:
             if not retain:
                 self.interlock.feed(payload)
+                state = self.executor.state
+                if state.status == "running" and state.name in Interlock.MOVES_AWAY:
+                    self.interlock.moved_away()
                 self._check_interlock()
             return
         if suffix not in COMMAND_TOPICS:

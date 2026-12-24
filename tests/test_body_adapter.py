@@ -184,6 +184,25 @@ class InterlockTest(unittest.TestCase):
         stops = [m[1]["reason"] for m in self.sent if m[0] == "event/stop"]
         self.assertEqual(stops, ["obstacle 12 cm (body interlock)"])
 
+    def test_a_double_echo_does_not_clear_the_way(self):
+        self.distance(14.8, 14.8, 14.8, 29.1, 29.1, 29.1)       # as on the robot, really 17 cm
+        self.forward("a1")
+        self.assertEqual(self.rejected(), ["obstacle 15 cm ahead"])
+        self.distance(80, 80, 80)                               # really taken away
+        self.forward("a2")
+        self.assertEqual([c.id for c in self.ex.submitted], ["a2"])
+
+    def test_turning_away_clears_the_way(self):
+        self.distance(14, 14, 14)
+        self.ex.state = ExecutorState("running", command_id="t", name="turn left", priority=Priority.GOAL)
+        self.distance(14, 30, 30, 30)
+        self.ex.state = ExecutorState("idle")
+        self.forward("a1")
+        self.assertEqual(self.rejected(), [])
+        self.distance(14, 14)                                   # still near after the turn: refused again
+        self.forward("a2")
+        self.assertEqual(self.rejected(), ["obstacle 14 cm ahead"])
+
     def test_leaves_other_actions_alone(self):
         self.ex.state = ExecutorState("running", command_id="a1", name="backward", priority=Priority.GOAL)
         self.distance(5, 5, 5)
