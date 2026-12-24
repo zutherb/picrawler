@@ -9,7 +9,7 @@ class RouteSim(GotoSim):
 
     world = Homes
     episode_steps = 700             # 140 s
-    near_m, near_cost, touch_cost = 0.10, 0.3, 1.5
+    near_m, near_cost, touch_cost = 0.14, 0.4, 2.5
 
     def _claims(self):
         return self.rooms.believed_there()

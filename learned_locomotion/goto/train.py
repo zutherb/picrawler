@@ -16,9 +16,12 @@ from learned_locomotion.goto import contract as C
 from learned_locomotion.goto.env import GotoSim
 from learned_locomotion.roam.env import RoamSim
 from learned_locomotion.route.env import RouteSim
+from learned_locomotion.search.env import SearchSim
+from learned_locomotion.unstick.env import UnstickSim
 
 HIDDEN = [64, 64]
-TASKS = {"goto": GotoSim, "route": RouteSim, "follow": FollowSim, "roam": RoamSim}
+TASKS = {"goto": GotoSim, "route": RouteSim, "follow": FollowSim, "roam": RoamSim, "search": SearchSim,
+         "unstick": UnstickSim}
 
 
 def vec_env(task, n, seed):

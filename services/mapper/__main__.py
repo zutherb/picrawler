@@ -22,7 +22,7 @@ WIFI_EVERY_S = 30.0
 SUBSCRIPTIONS = ("sensor/imu/attitude", "sensor/imu/status", "sensor/ultrasonic/distance", "sensor/vision/floor",
                  "sensor/vision/flow", "sensor/vision/depth", "sensor/vision/points",
                  "sensor/vision/place", "map/local", "state/motion",
-                 "cmd/action", "event/stop", "agent/mission", "agent/room", "sensor/vision/detections")
+                 "cmd/action", "state/drive", "event/stop", "agent/mission", "agent/room", "sensor/vision/detections")
 
 
 def main():

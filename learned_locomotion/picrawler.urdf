@@ -5,9 +5,9 @@
 <robot name="picrawler">
   <link name="torso">
     <inertial>
-      <origin xyz="0.0000 0.0029 0.0339"/>
-      <mass value="0.4380"/>
-      <inertia ixx="6.473e-04" ixy="0.000e+00" ixz="0.000e+00" iyy="4.520e-04" iyz="1.435e-05" izz="4.675e-04"/>
+      <origin xyz="0.0000 0.0028 0.0342"/>
+      <mass value="0.4520"/>
+      <inertia ixx="6.590e-04" ixy="0.000e+00" ixz="0.000e+00" iyy="4.608e-04" iyz="1.479e-05" izz="4.763e-04"/>
     </inertial>
     <visual name="frame_plates">
       <origin xyz="0.0000 0.0000 0.0100"/>

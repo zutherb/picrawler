@@ -99,6 +99,7 @@ class Drive:
     def __init__(self, mono=time.monotonic):
         self._mono = mono
         self._now = (0.0, 0.0, None)
+        self.walked = (0.0, 0.0)                    # after the slowdown before an obstacle
 
     def set(self, vx, wz):
         self._now = (vx, wz, self._mono())
@@ -179,6 +180,7 @@ class PolicyWalker:
             obstacle = self.sensors.obstacle()
             vx = common.effective_vx(vx_cmd, obstacle)
             wz = common.heading_hold(wz_cmd, target, yaw)
+            self.drive.walked = (vx, wz)
             obs = common.build_observation(phase, vx, wz, imu, None, obstacle, last, prev)
             action = np.clip(self.policy(obs), -1.0, 1.0)
             filtered = 0.7 * action + 0.3 * filtered          # as in sim_env.step

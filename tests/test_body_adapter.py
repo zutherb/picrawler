@@ -235,7 +235,7 @@ class FakeSensors:
 
 
 class FakeDrive:
-    command = (0.0, 0.0)
+    command = walked = (0.0, 0.0)
 
     def set(self, vx, wz):
         self.command = (vx, wz)
@@ -341,7 +341,9 @@ class DriveTest(unittest.TestCase):
     def test_starts_once_and_then_only_changes_the_speed(self):
         self.drive()
         self.state("running")
+        self.walker.drive.walked = (0.7, 0.0)
         self.drive(vx=0.4, wz=-3.0)
+        self.assertEqual([(m[1]["id"], m[1]["vx"]) for m in self.sent if m[0] == "state/drive"], [("d1", 0.7)])
         self.assertEqual([(c.name, c.id) for c in self.ex.submitted], [("drive", "d1")])
         self.assertEqual(self.walker.drive.command, (0.4, -1.0))
 

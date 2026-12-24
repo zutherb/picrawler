@@ -8,7 +8,7 @@ import numpy as np
 
 from learned_locomotion.goto.world import FAR, ROBOT_R, START_GAP, Rooms
 
-KINDS = ("calm", "brisk", "hidden")     # strolls; walks fast between stops; fast, with furniture in the way
+KINDS = ("calm", "brisk", "hidden", "lost")     # strolls; walks fast between stops; fast, with furniture; out of view at first
 NEAR_M = 1.0                            # "with the person": at most this far, and roughly facing them
 NEAR_RAD = np.radians(45)
 PERSON_GAP = 0.25                       # a person does not walk into the robot
@@ -35,7 +35,7 @@ class PersonRooms(Rooms):
             if not 0.7 + r < np.hypot(*(person - start)) < 2.2:
                 continue
             self.obst[i], self.obst_r[i] = FAR, 0.05
-            for j in range(rng.integers(2, self.k + 1) if kind == "hidden" else rng.integers(0, 3)):
+            for j in range(rng.integers(2, self.k + 1) if kind in ("hidden", "lost") else rng.integers(0, 3)):
                 c, cr = rng.uniform(-1, 1, 2) * half, rng.uniform(0.05, 0.25)
                 if np.hypot(*(c - start)) > cr + START_GAP and np.hypot(*(c - person)) > cr + r + 0.1:
                     self.obst[i, j], self.obst_r[i, j] = c, cr
@@ -44,7 +44,7 @@ class PersonRooms(Rooms):
             raise RuntimeError("no room found")
         self.half[i], self.target[i], self.target_r[i], self.target_h[i] = half, person, r, rng.uniform(1.2, 1.8)
         to = np.arctan2(*(person - start)[::-1])
-        self.pose[i] = (*start, to + rng.uniform(-0.6, 0.6))
+        self.pose[i] = (*start, to + (rng.uniform(1.2, 2 * np.pi - 1.2) if kind == "lost" else rng.uniform(-0.6, 0.6)))
         self.pace[i] = (0.03, 0.12) if kind == "calm" else (0.3, 0.8)
         self.stand[i] = (2.0, 8.0) if kind == "calm" else (8.0, 25.0)
         self.goal[i], self.wait[i] = person, rng.uniform(1.0, 5.0)

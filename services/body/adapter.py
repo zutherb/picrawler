@@ -262,6 +262,8 @@ class BodyAdapter:
         self.walker.drive.set(max(-top, min(top, v["vx"])), max(-top, min(top, v["wz"])))
         self._hold_drive_back()
         if ours:
+            vx, wz = self.walker.drive.walked    # not the command: near an obstacle it is slower
+            self.publish("state/drive", {"id": v["id"], "vx": round(vx, 3), "wz": round(wz, 3), "ts": self._wall()}, 0, False)
             return
         self._drive_id, self._drive_over = v["id"], False
         if not self.executor.submit(Command("action", name=DRIVE, id=v["id"])):

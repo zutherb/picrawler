@@ -25,7 +25,8 @@ Brains in order of preference, from agent.toml:
 to (retained config/language). Shared brains stay loaded, the FunctionGemma
 of a language is loaded the first time it is used and kept.
 
-[missions] (optional): min_battery_percent, min_battery_minutes, max_duration_s, max_steps,
+[missions] (optional): policies (true: with the policy gait the learned
+policies drive, pilot.py), min_battery_percent, min_battery_minutes, max_duration_s, max_steps,
 max_retries; missions run on their own thread (agent.mission_loop).
 """
 import signal
@@ -47,7 +48,8 @@ from .world import World
 SUBSCRIPTIONS = ("status", "arbiter/status", "state/motion", "state/battery", "event/rejected", "arbiter/rejected",
                  "event/stop", "sensor/vision/detections", "sensor/ultrasonic/distance", "sensor/gamepad/state",
                  "sensor/speech/text", "sensor/speech/wake", "agent/ask", "map/frontier", "map/route", "map/rooms", "config/language",
-                 "config/brain", "sensor/vision/imprint")
+                 "config/brain", "sensor/vision/imprint",
+                 "state/gait", "sensor/imu/attitude", "sensor/vision/floor")     # what the policies see (pilot.py)
 
 
 def command_models(cfg, language):
@@ -182,6 +184,16 @@ class Languages:
                     close()
 
 
+def policies():
+    """MissionRunner's equip, or None without numpy or learned_locomotion."""
+    try:
+        from .pilot import Pilots
+    except ImportError as e:
+        print("agent: missions walk by the rules, no policies (%s)" % e)
+        return None
+    return Pilots().equip
+
+
 def main():
     args = config.arg_parser("PiCrawler agent").parse_args()
     cfg = config.load(args.config)
@@ -196,7 +208,8 @@ def main():
                            min_battery_percent=missions.get("min_battery_percent", 20.0),
                            min_battery_minutes=missions.get("min_battery_minutes", 5.0),
                            max_duration_s=missions.get("max_duration_s", 300.0),
-                           max_steps=missions.get("max_steps", 40), max_retries=missions.get("max_retries", 3))
+                           max_steps=missions.get("max_steps", 40), max_retries=missions.get("max_retries", 3),
+                           send_drive=world.send_drive, equip=policies() if missions.get("policies", True) else None)
     current = {"language": language}
     place = cfg.get("location", {})
     weather = Weather(place.get("latitude"), place.get("longitude"), place.get("name", ""),

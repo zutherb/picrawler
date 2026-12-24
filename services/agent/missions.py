@@ -21,6 +21,8 @@ Guardrails (MissionRunner.tick, before a mission is asked):
   - more than its step limit of actions (its own max_steps, else the
     runner's, never above hard_max_steps): fail. An `extended` mission
     (explore_home) has its own time and step limits instead of the runner's.
+With the policy gait some missions drive instead of stepping (pilot.py): their
+results carry a speed and turn rate, sent on as agent/drive at every tick.
 Any new command (speech, web, a new mission, cancel_mission, "Stopp")
 cancels the running mission through MissionRunner.cancel().
 
@@ -48,10 +50,11 @@ class MissionResult:
     status: MissionStatus
     action: typing.Optional[dict] = None      # {"name": "turn left", "steps": 2}
     reason: str = ""                           # spoken when the mission ends
+    drive: typing.Optional[tuple] = None       # (vx, wz) in -1..1 instead of an action, until the next tick
 
 
-def running(action=None):
-    return MissionResult(MissionStatus.RUNNING, action)
+def running(action=None, drive=None):
+    return MissionResult(MissionStatus.RUNNING, action, drive=drive)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -74,6 +77,10 @@ class WorldSnapshot:
     frontier_at: typing.Optional[float] = None
     route: typing.Optional[dict] = None          # fresh map/route from the mapper (go_to_room)
     route_at: typing.Optional[float] = None
+    gait: typing.Optional[str] = None            # classic | policy (state/gait)
+    gyro_z: typing.Optional[float] = None        # fresh IMU turn rate, rad/s, left positive
+    floor: typing.Optional[list] = None          # bands of the last sensor/vision/floor
+    floor_at: typing.Optional[float] = None
 
 
 class Mission(typing.Protocol):
@@ -265,6 +272,7 @@ def join_words(words, language):
 
 # --- missions -----------------------------------------------------------------
 
+DRIVE_GOOD_S = 5.0         # a drive that lasted this long was no failed attempt
 DEG_PER_STEP = 25          # one turning step is roughly 20 to 30 degrees
 SETTLE_S = 0.8             # stand still before believing the camera
 VISION_WAIT_S = 3.0        # after settling, wait this long for a fresh frame
@@ -896,6 +904,8 @@ class MissionRunner:
 
     Callbacks (all non-blocking):
       send_goal(name, steps, speed) -> command id, or None when offline
+      send_drive(id or None, vx, wz) -> id: start a drive (None) or go on with it
+      equip(mission) -> mission  puts a policy at the wheel of missions that have one
       take_outcome(command id) -> (outcome, detail) once finished, else None
       forget(command id)        drop a command we no longer wait for
       send_stop(reason)         cmd/stop to the body
@@ -909,8 +919,11 @@ class MissionRunner:
     def __init__(self, send_goal, take_outcome, send_stop, announce=None, forget=None, on_change=None, on_event=None,
                  language="de", speed=60, min_battery_percent=20.0, min_battery_minutes=5.0, max_duration_s=300.0,
                  max_steps=40,
-                 max_retries=3, retry_delay_s=1.0, command_timeout_s=30.0, hard_max_steps=200):
+                 max_retries=3, retry_delay_s=1.0, command_timeout_s=30.0, hard_max_steps=200, send_drive=None,
+                 equip=None):
         self.send_goal = send_goal
+        self.send_drive = send_drive
+        self.equip = equip or (lambda mission: mission)
         self.take_outcome = take_outcome
         self.send_stop = send_stop
         self.announce = announce or (lambda text: None)
@@ -945,6 +958,7 @@ class MissionRunner:
         self.steps = 0
         self.retries = 0
         self.pending = None                    # (command id, sent at)
+        self.driving = None                    # (drive id, since) while the mission drives
         self.last_outcome = None
         self.wait_until = 0.0
 
@@ -973,7 +987,7 @@ class MissionRunner:
                 return "refused_battery"
             if not (world.body_online and world.arbiter_online):
                 return "refused_offline"
-            self.mission = mission
+            self.mission = self.equip(mission)
             self.started_at = self._now = now
         self.on_event({"event": "started", "mission": mission.name, "label": getattr(mission, "label", None)})
         self.on_change()
@@ -985,8 +999,8 @@ class MissionRunner:
         with self._lock:
             if self.mission is None:
                 return False
-            if self.pending:
-                self.forget(self.pending[0])
+            if self.pending or self.driving:
+                self._forget_command()
                 self.send_stop("mission %s: %s" % (self.mission.name, reason))
             self.last_result = (self.mission.name, MissionStatus.CANCELLED, reason)
             event = self._ended_event(MissionStatus.CANCELLED, reason)
@@ -1008,8 +1022,7 @@ class MissionRunner:
         if world.manual_active:
             return self._end(MissionStatus.CANCELLED, self.t["manual"], stop=False)
         if world.halted_at is not None and world.halted_at >= self.started_at:
-            if self.pending:
-                self.forget(self.pending[0])
+            self._forget_command()             # already standing
             return self._end(MissionStatus.CANCELLED, self.t["stopped"], stop=False)
         if self.battery_low(world):
             return self._end(MissionStatus.FAILED, self.t["battery"], stop=True)
@@ -1027,17 +1040,32 @@ class MissionRunner:
             ended = self._judge(outcome, now)
             if ended:
                 return ended
+        if self.driving:
+            outcome = self.take_outcome(self.driving[0])
+            if outcome is not None:            # ran out of updates, was refused or stopped: a new drive needs a new id
+                if now - self.driving[1] > DRIVE_GOOD_S:
+                    self.retries = 0
+                self.driving = None
+                ended = outcome[0] != "done" and self._judge(outcome, now)
+                if ended:
+                    return ended
         if now < self.wait_until:
             return MissionStatus.RUNNING
         if not (world.body_online and world.arbiter_online):
             return self._end(MissionStatus.FAILED, self.t["offline"], stop=False)
-        if world.body_busy:                    # someone else's command still runs
+        if world.body_busy and not self.driving:   # someone else's command still runs
             return MissionStatus.RUNNING
         result = mission.tick(dataclasses.replace(world, last_outcome=self.last_outcome), now)
         self.last_outcome = None
         if result.status is not MissionStatus.RUNNING:
             return self._end(result.status, result.reason, stop=False)
+        if result.drive is not None and self.send_drive is not None:
+            drive_id = self.send_drive(self.driving and self.driving[0], *result.drive)
+            if drive_id is None:
+                return self._end(MissionStatus.FAILED, self.t["offline"], stop=False)
+            self.driving = self.driving or (drive_id, now)
         if result.action:
+            self._stand_still()
             step_limit = mission.max_steps if getattr(mission, "extended", False) \
                 else min(self.hard_max_steps, getattr(mission, "max_steps", self.max_steps))
             if self.steps >= step_limit:
@@ -1070,11 +1098,24 @@ class MissionRunner:
             return None
         return self._end(MissionStatus.FAILED, self.t["body_failed"], stop=True)
 
+    def _stand_still(self):
+        """Let a drive end; the body stops by itself without updates."""
+        if self.driving:
+            self.send_drive(self.driving[0], 0.0, 0.0)
+            self.forget(self.driving[0])
+            self.driving = None
+
+    def _forget_command(self):
+        for command in (self.pending, self.driving):
+            if command:
+                self.forget(command[0])
+        self.pending = self.driving = None
+
     def _end(self, status, reason, stop):
         name = self.mission.name
+        self._stand_still()
         if stop:
-            if self.pending:
-                self.forget(self.pending[0])
+            self._forget_command()
             self.send_stop("mission %s: %s" % (name, status.value))
         self.last_result = (name, status, reason)
         event = self._ended_event(status, reason)

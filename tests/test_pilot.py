@@ -1,0 +1,207 @@
+"""Missions driven by the policies: World, MissionRunner and pilot.py against simulated rooms.
+
+The rooms report through the same messages as the robot's services; the
+body is reduced to "walks as commanded" (no PyBullet)."""
+import math
+import unittest
+
+try:
+    import numpy as np
+    from learned_locomotion import common
+    from learned_locomotion.goto import contract as C
+    from learned_locomotion.goto.world import Rooms
+    from learned_locomotion.search.world import SearchRooms
+    from services.agent import pilot as P
+except ImportError:
+    np = None
+from services.agent.missions import FollowMission, MissionRunner, MissionStatus, PatrolMission, SearchObjectMission
+from services.agent.world import World
+from services.mapper.logic import DeadReckoning
+
+
+class Robot:
+    """The agent's World and MissionRunner in a simulated room."""
+
+    def __init__(self, rooms, gait="policy", missing=()):
+        self.rooms, self.missing = rooms, missing
+        self.t, self.sent, self.cmd, self.id, self.refuse = 100.0, [], (0.0, 0.0), None, None
+        self.world = World(self.publish, wall=lambda: self.t, mono=lambda: self.t)
+        self.said = []
+        self.runner = MissionRunner(self.world.send_goal, self.world.take_outcome, self.world.stop, self.said.append,
+                                    self.world.forget, language="en", send_drive=self.world.send_drive,
+                                    equip=P.Pilots(log=lambda text: None).equip)
+        for topic, payload in (("status", {"status": "online"}), ("arbiter/status", {"status": "online"}),
+                               ("state/gait", {"gait": gait})):
+            self.world.on_message(topic, payload)
+
+    def publish(self, suffix, payload, qos=0, retain=False):
+        self.sent.append((suffix, payload))
+        if suffix == "agent/drive":
+            if self.refuse:
+                self.world.on_message("event/rejected", {"id": payload["id"], "reason": self.refuse})
+                return
+            self.cmd, self.id = (payload["vx"], payload["wz"]), payload["id"]
+            self.world.on_message("state/motion", {"status": "running", "name": "drive", "command_id": self.id})
+
+    def start(self, mission):
+        return self.runner.start(mission, self.world.snapshot(), self.t)
+
+    def step(self, k, label):
+        r, turned = self.rooms, 0.0
+        if r is not None:
+            ahead = float(r.sonar()[0])
+            vx, wz = self.cmd
+            vx, turned = common.effective_vx(vx, None if "sonar" in self.missing else min(1.0, ahead)), C.yaw_rate(wz)
+            a = r.pose[0, 2] + turned * C.DT / 2
+            r.pose[0] += (vx * C.VX_GAIN * C.DT * math.cos(a), vx * C.VX_GAIN * C.DT * math.sin(a), turned * C.DT)
+            if "sonar" not in self.missing:
+                self.world.on_message("sensor/ultrasonic/distance", {"cm": 100 * float(r.sonar()[0])})
+            seen, b, d, ok, h = r.detect()
+            self.world.on_message("sensor/vision/detections", {"objects": [] if not seen[0] else [
+                {"label": label, "score": 0.8, "box": [0.4, 0.0, 0.6, float(h[0])], "bearing_deg": math.degrees(b[0]),
+                 "floor_cm": 100 * float(d[0]) if ok[0] else None}]})
+            if k % 2 == 0 and "floor" not in self.missing:
+                bearings, dist = r.floor()
+                self.world.on_message("sensor/vision/floor", {"bands": [
+                    {"bearing_deg": math.degrees(x), "cm": None if math.isnan(y) else 100 * float(y)}
+                    for x, y in zip(bearings[0][::-1], dist[0][::-1])]})
+        if "imu" not in self.missing:
+            self.world.on_message("sensor/imu/attitude", {"yaw": 0.0, "gyro": [0.0, 0.0, math.degrees(turned)]})
+        self.t += C.DT
+        self.runner.tick(self.world.snapshot(), self.t)
+
+    def run(self, seconds, label="person"):
+        for k in range(int(seconds / C.DT)):
+            if not self.runner.active:
+                break
+            self.step(k, label)
+        return self.runner.last_result
+
+
+@unittest.skipIf(np is None, "numpy missing")
+class DrivenMissionTest(unittest.TestCase):
+
+    def rate(self, make, mission, label, seconds, n=6, **kw):
+        good = 0
+        for seed in range(n):
+            robot = Robot(make(seed), **kw)
+            robot.start(mission())
+            result = robot.run(seconds, label)
+            good += result is not None and result[1] is MissionStatus.DONE and bool(robot.rooms.there()[0])
+            self.assertNotIn("agent/goal", [s for s, _ in robot.sent])       # it really drives
+        return good
+
+    def test_come_here_arrives_at_the_person_also_with_a_sensor_missing(self):
+        for missing in ((), ("imu",), ("floor",)):
+            good = self.rate(lambda s: Rooms(1, np.random.default_rng(s), hard="behind"),
+                             lambda: FollowMission("person", "en", stay=False), "person", 110, missing=missing)
+            self.assertGreaterEqual(good, 5, missing)
+
+    def test_search_finds_things_in_the_other_room(self):
+        good = self.rate(lambda s: SearchRooms(1, np.random.default_rng(s), hard="other"),
+                         lambda: SearchObjectMission("cup", "en"), "cup", 230)
+        self.assertGreaterEqual(good, 4)
+
+    def test_classic_gait_walks_by_the_rules(self):
+        robot = Robot(Rooms(1, np.random.default_rng(0), hard="open"), gait="classic")
+        robot.start(PatrolMission("en"))
+        robot.run(5)
+        self.assertEqual({s for s, _ in robot.sent}, {"agent/goal"})
+
+    def patrol(self):
+        robot = Robot(Rooms(1, np.random.default_rng(0), hard="open"))
+        robot.start(PatrolMission("en"))
+        robot.run(3)
+        self.assertTrue(robot.runner.active)
+        return robot
+
+    def test_one_id_per_drive_and_zero_speed_at_the_end(self):
+        robot = self.patrol()
+        self.assertEqual(len({p["id"] for _, p in robot.sent}), 1)
+        robot.t += 200
+        robot.run(1)
+        self.assertEqual(robot.runner.last_result[1], MissionStatus.DONE)
+        self.assertEqual(robot.cmd, (0.0, 0.0))
+
+    def test_emergency_stop_ends_the_mission(self):
+        robot = self.patrol()
+        robot.world.on_message("event/stop", {"reason": "web"})
+        before = len(robot.sent)
+        robot.run(2)
+        self.assertFalse(robot.runner.active)
+        self.assertEqual(robot.said, ["Stopped."])
+        self.assertTrue(all(p.get("vx") == 0.0 for _, p in robot.sent[before:]))
+
+    def test_new_command_stops_the_drive(self):
+        robot = self.patrol()
+        robot.runner.cancel("new command")
+        self.assertEqual(robot.sent[-1][0], "cmd/stop")
+
+    def test_a_drive_that_ran_out_goes_on_under_a_new_id(self):
+        robot = self.patrol()
+        old = robot.id
+        robot.world.on_message("state/motion", {"status": "idle", "name": "drive", "command_id": old})
+        robot.run(1)
+        self.assertNotEqual(robot.id, old)
+
+    def test_gives_up_when_every_drive_is_refused(self):
+        robot = Robot(Rooms(1, np.random.default_rng(0), hard="open"))
+        robot.refuse = "busy"
+        robot.start(PatrolMission("en"))
+        robot.run(20)
+        self.assertEqual(robot.runner.last_result[1], MissionStatus.FAILED)
+
+
+@unittest.skipIf(np is None, "numpy missing")
+class PilotTest(unittest.TestCase):
+
+    def test_unstick_takes_over_when_nothing_moves(self):
+        used = []
+        pilot = P.Pilot(lambda obs: used.append("main") or np.array([[0.8, 0.0]]),
+                        lambda obs: used.append("unstick") or np.array([[-0.5, 0.0]]))
+        robot = Robot(None)
+        for k in range(200):
+            robot.world.on_message("sensor/ultrasonic/distance", {"cm": 25.0})
+            robot.t += C.DT
+            pilot.feed(robot.world.snapshot(), robot.t)
+            pilot.drive(robot.t)
+        self.assertEqual(used[:20], ["main"] * 20)
+        self.assertEqual(used[20], "unstick")
+
+    def test_not_stuck_behind_a_person_walking_as_fast(self):
+        pilot = P.Pilot(lambda obs: np.array([[0.8, 0.0]]), lambda obs: self.fail("unstick"))
+        robot = Robot(None)
+        for k in range(60):
+            robot.world.on_message("sensor/ultrasonic/distance", {"cm": 35.0})
+            robot.t += C.DT
+            pilot.feed(robot.world.snapshot(), robot.t)
+            pilot.saw(0.0, 0.35)
+            pilot.drive(robot.t)
+
+    def test_floor_bands_become_columns(self):
+        bands = [{"bearing_deg": 50 - 4 * i, "cm": 40.0 if i == 0 else None} for i in range(24)]
+        bearings, dist = P.floor_columns(bands)
+        self.assertEqual(dist.shape, (1, 8))
+        self.assertAlmostEqual(dist[0, -1], 0.4)                    # left is the last column, as in training
+        self.assertTrue(np.isnan(dist[0, :-1]).all() and bearings[0, -1] > 0)
+        self.assertIsNone(P.floor_columns(None))
+
+
+class DriveInTheMapTest(unittest.TestCase):
+
+    def test_drives_are_counted_and_end_without_updates(self):
+        pose = DeadReckoning()
+        pose.on_yaw(0.0)
+        for k in range(11):
+            pose.on_drive(1.0, k * 0.2)
+        self.assertAlmostEqual(pose.y, 15.4, places=3)
+        pose.advance(10.0)
+        self.assertAlmostEqual(pose.y, 15.4 + 0.6 * 7.7, places=3)
+        pose.on_drive(-0.5, 10.0)
+        pose.on_motion({"status": "idle", "command_id": "d"}, 10.2)
+        pose.advance(20.0)
+        self.assertAlmostEqual(pose.y, 15.4 + 0.6 * 7.7 - 0.77, places=3)
+
+
+if __name__ == "__main__":
+    unittest.main()

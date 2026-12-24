@@ -107,6 +107,8 @@ import statistics
 from . import explore
 from .places import LoopCloser, Places, Recognizer, rigid_transform, valid_descriptor
 
+DRIVE_CM_S = 7.7               # policy gait at vx = 1 (learned_locomotion/goto/contract.py VX_GAIN)
+DRIVE_STALE_S = 0.6
 WALKS = {"forward": 1.0, "backward": -1.0}
 LIMIT = 3.0
 OCCUPIED_W = 1.0
@@ -257,6 +259,12 @@ class DeadReckoning:
         self.walk = None                      # the running walk: dict
         self.finished = None                  # the last finished walk, taken by the mapper
         self.last_t = None
+        self.drive = None                     # (cm/s, last update) while a policy drives
+
+    def on_drive(self, vx, now):
+        """state/drive: the speed walked since the last update and from now on."""
+        self.advance(now)
+        self.drive = (vx * DRIVE_CM_S, now)
 
     def on_yaw(self, yaw, now=None):
         if self.last_yaw is None:
@@ -295,6 +303,9 @@ class DeadReckoning:
                 w["done"] = w["budget"]
             self.finished = dict(w, t1=now, heading1=self.heading, clean=clean)
             self.walk = None
+        if status != "running" and self.drive is not None:
+            self.advance(now)
+            self.drive = None
         if status == "running" and self.walk is None and cmd_id in self.commands:
             name, steps, speed = self.commands[cmd_id]
             pace = self.step_cm / (self.step_s * 100.0 / speed)        # cm per second
@@ -308,6 +319,10 @@ class DeadReckoning:
             self.walk["stopped"] = True
 
     def advance(self, now):
+        if self.drive is not None and self.last_t is not None:
+            speed, at = self.drive
+            d = speed * max(0.0, min(now, at + DRIVE_STALE_S) - self.last_t)
+            self._move(abs(d), 1.0 if d > 0 else -1.0)
         if self.walk is None or self.last_t is None or self.walk["stopped"]:
             self.last_t = now
             return
@@ -365,6 +380,7 @@ class WorldMapper:
     SCAN_TOPIC = "map/local"
     MOTION_TOPIC = "state/motion"
     ACTION_TOPIC = "cmd/action"
+    DRIVE_TOPIC = "state/drive"
     STOP_TOPIC = "event/stop"
     PLACE_TOPIC = "sensor/vision/place"
     MISSION_TOPIC = "agent/mission"
@@ -500,6 +516,11 @@ class WorldMapper:
             cm = payload.get("cm")
             if isinstance(cm, (int, float)) and not isinstance(cm, bool) and cm > 0:
                 self._echoes.append((now, float(cm)))
+        if suffix == self.DRIVE_TOPIC and not retain:
+            vx = payload.get("vx")
+            if isinstance(vx, (int, float)) and not isinstance(vx, bool) and abs(vx) <= 1.0:
+                self.pose.on_drive(float(vx), now)
+            return
         if suffix == self.PLACE_TOPIC and not retain:
             self._on_place(payload.get("desc"), now)
             return

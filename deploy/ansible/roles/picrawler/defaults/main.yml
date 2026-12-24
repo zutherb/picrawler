@@ -582,6 +582,9 @@ picrawler_agent_claude_effort: low
 # Claude Code (`claude`) for the login user, to work on the robot itself
 picrawler_claude_code: true
 picrawler_agent_wake_words: [crawler, krabbler, roboter, robot]
+# With the policy gait (web UI) the learned policies drive the missions come_here, follow,
+# search_object, patrol and go_to_room; false: always the step rules
+picrawler_agent_policies: true
 # Missions (scan, search, patrol): aborted below this charge or after this long
 picrawler_agent_mission_min_battery_percent: 20
 # missions also stop when the learned walking runtime (state/battery) is shorter

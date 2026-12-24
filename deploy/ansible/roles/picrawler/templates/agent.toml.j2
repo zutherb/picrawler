@@ -22,6 +22,7 @@ name = {{ picrawler_location.name | default('') | to_json }}
 
 {% endif %}
 [missions]
+policies = {{ picrawler_agent_policies | bool | lower }}
 min_battery_percent = {{ picrawler_agent_mission_min_battery_percent }}
 min_battery_minutes = {{ picrawler_agent_mission_min_battery_minutes }}
 max_duration_s = {{ picrawler_agent_mission_max_duration_s }}

@@ -33,7 +33,7 @@ HIDDEN = [64, 64]
 def make_env(seed):
     def factory():
         from learned_locomotion.sim_env import PiCrawlerVisionEnv
-        return PiCrawlerVisionEnv(seed=seed)
+        return PiCrawlerVisionEnv(seed=seed, terrain="mixed")
     return factory
 
 
@@ -48,7 +48,7 @@ def train(args, zip_path):
     env = SubprocVecEnv(factories) if args.envs > 1 else DummyVecEnv([lambda: Monitor(factories[0]())])
     if args.envs > 1:
         env = VecMonitor(env)
-    model = PPO(
+    model = PPO.load(args.start_from, env=env, device="cpu", seed=args.seed) if args.start_from else PPO(
         "MlpPolicy", env,
         policy_kwargs=dict(activation_fn=torch.nn.ReLU, net_arch=dict(pi=HIDDEN, vf=HIDDEN)),
         n_steps=args.n_steps, batch_size=args.batch_size, n_epochs=10, learning_rate=3e-4,
@@ -96,7 +96,7 @@ def torch_reference(policy, obs):
 def rollout_observations(model, count, seed):
     """Observations from the trained policy acting in the randomized sim."""
     from learned_locomotion.sim_env import PiCrawlerVisionEnv
-    env = PiCrawlerVisionEnv(seed=seed)
+    env = PiCrawlerVisionEnv(seed=seed, terrain="mixed")
     obs, _ = env.reset(seed=seed)
     samples = []
     while len(samples) < count:
@@ -180,6 +180,7 @@ def main(argv=None):
     parser.add_argument("--n-steps", type=int, default=1024, help="rollout length per env")
     parser.add_argument("--batch-size", type=int, default=2048)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--start-from", help="continue from this gait_policy_ppo.zip instead of from scratch")
     parser.add_argument("--samples", type=int, default=1000, help="representative observations")
     parser.add_argument("--out", default=DEFAULT_OUT)
     parser.add_argument("--export-only", action="store_true", help="skip training, load gait_policy_ppo.zip")

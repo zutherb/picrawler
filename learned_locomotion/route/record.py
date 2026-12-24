@@ -28,7 +28,7 @@ class HomeFilmer(Filmer):
         r = w.rooms
         used = np.flatnonzero(r.obst[0][:, 0] < 40)
         things = [COLORS["wall"] if j < WALL_SLOTS else COLORS["obstacle"] if r.mapped[0, j] else COLORS["new"] for j in used]
-        return things + [COLORS["wall"]] * (len(w.bodies) - len(things))
+        return things + [COLORS[look] for look in w.looks[len(things):]]
 
 
 def film(task):

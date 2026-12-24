@@ -68,6 +68,7 @@ ACL = {
         (READ, "arbiter/rejected"),
         (READ, "state/motion"),
         (READ, "state/battery"),         # missions stop on a low battery
+        (READ, "state/gait"),            # the learned policies need the policy gait
         (READ, "event/#"),
         (READ, "sensor/#"),
         (READ, "agent/ask"),
@@ -143,6 +144,7 @@ ACL = {
         (READ, "map/local"),                  # look-around scans, fitted against the map
         (READ, "state/motion"),
         (READ, "cmd/action"),
+        (READ, "state/drive"),                # speed really walked while a policy drives
         (READ, "event/stop"),
         (READ, "sensor/vision/detections"),   # recognized objects: obstacles and named landmarks
         (READ, "agent/mission"),              # explore_room / explore_home / go_to_room started / ended

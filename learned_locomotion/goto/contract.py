@@ -11,7 +11,8 @@ seconds; bearings positive to the left; robot frame x ahead, y left.
 import numpy as np
 
 DT = 0.2                    # decision period
-OBS_DIM = 31
+OBS_DIM = 43
+OLD_OBS_DIM = 31            # policies trained before the trail was added read only these
 ACT_DIM = 2
 SECTORS = 12                # free distance, 20 degrees each, -120 .. 120, right to left
 SECTOR_RAD = np.radians(20.0)
@@ -19,6 +20,8 @@ RANGE_M = 1.5               # floor edge / depth columns are reported up to here
 FLOOR_EVERY = 2             # the floor columns come at half the decision rate
 MEMORY_S = 8.0              # obstacles out of view are remembered this long
 FORGET_S = 10.0             # age of the last sighting, observation 1.0
+TRAIL, TRAIL_EVERY = 60, 5  # own past positions: one a second, the last minute
+TRAIL_AGE_S = 5.0           # younger ones are where the robot just stands
 STOP_CM = 45.0              # arrived: the same distance as FollowMission.stop_cm
 CENTER_RAD = np.radians(15.0)
 ECHO_TRUST_M = 0.7          # floor distance up to which a near echo can be the target
@@ -35,8 +38,8 @@ def yaw_rate(wz):
 
 class Tracker:
     """Short memory between the sensor messages and the observation: where the
-    target was last seen and which obstacles were near, both moved along with
-    the robot (IMU yaw, else the commanded turn; commanded speed)."""
+    target was last seen, which obstacles were near and where the robot itself
+    was in the last minute, all moved along with the robot (IMU yaw, else the commanded turn; commanded speed)."""
 
     def __init__(self, n, points):
         self.n, self.slots = n, int(MEMORY_S / DT / FLOOR_EVERY)
@@ -52,12 +55,16 @@ class Tracker:
             self.cloud = np.full((self.n, self.slots, self.points, 2), np.nan)
             self.last = np.zeros((self.n, ACT_DIM))
             self.slot = 0
+            self.trail = np.full((self.n, TRAIL, 2), np.nan)
+            self.trail_age = np.zeros((self.n, TRAIL))
+            self.beat = 0
             return
         self.target[mask] = 0.0
         self.known[mask] = False
         self.age[mask] = FORGET_S
         self.height[mask] = 0.0
         self.cloud[mask] = np.nan
+        self.trail[mask] = np.nan
         self.last[mask] = 0.0
 
     def moved(self, action, gyro_z, imu_ok):
@@ -65,7 +72,13 @@ class Tracker:
         turn = np.where(imu_ok, gyro_z, yaw_rate(action[:, 1])) * DT
         ahead = action[:, 0] * VX_GAIN * DT
         c, s = np.cos(turn), np.sin(turn)
+        if self.beat % TRAIL_EVERY == 0:
+            crumb = self.beat // TRAIL_EVERY % TRAIL
+            self.trail[:, crumb], self.trail_age[:, crumb] = 0.0, 0.0
+        self.beat += 1
+        self.trail_age += DT
         for xy, a, cc, ss in ((self.target, ahead, c, s),
+                              (self.trail, ahead[:, None], c[:, None], s[:, None]),
                               (self.cloud, ahead[:, None, None], c[:, None, None], s[:, None, None])):
             x, y = xy[..., 0] - a, xy[..., 1].copy()
             xy[..., 0], xy[..., 1] = cc * x + ss * y, -ss * x + cc * y
@@ -96,7 +109,14 @@ class Tracker:
         self.cloud[:, self.slot, -1, 1] = np.where(near, 0.0, np.nan)
 
     def sectors(self):
-        x, y = self.cloud[..., 0].reshape(self.n, -1), self.cloud[..., 1].reshape(self.n, -1)
+        return self._nearest(self.cloud)
+
+    def been(self):
+        """Per sector the nearest place the robot was at more than TRAIL_AGE_S ago."""
+        return self._nearest(np.where(self.trail_age[..., None] > TRAIL_AGE_S, self.trail, np.nan))
+
+    def _nearest(self, points):
+        x, y = points[..., 0].reshape(self.n, -1), points[..., 1].reshape(self.n, -1)
         d = np.nan_to_num(np.hypot(x, y), nan=RANGE_M)
         k = np.floor(np.nan_to_num(np.arctan2(y, x)) / SECTOR_RAD + SECTORS / 2).astype(int)
         d = np.where((k >= 0) & (k < SECTORS), d, RANGE_M)
@@ -130,6 +150,7 @@ class Tracker:
         o[:, 28] = self._corridor(np.where(ever, bearing, 0.0) - 0.5)
         o[:, 29] = self._corridor(np.zeros(self.n))
         o[:, 30] = floor_ok                 # without it "free" only means "nobody looked"
+        o[:, 31:31 + SECTORS] = np.minimum(self.been() / RANGE_M, 1.0)
         return o
 
     def _corridor(self, heading, half_width=0.16):
@@ -162,11 +183,12 @@ class Policy:
     def __init__(self, path):
         with np.load(path) as f:
             self.layers = [(f["w%d" % i], f["b%d" % i]) for i in range(len(f.files) // 2)]
-        if self.layers[0][0].shape[1] != OBS_DIM or self.layers[-1][0].shape[0] != ACT_DIM:
+        self.inputs = self.layers[0][0].shape[1]
+        if self.inputs not in (OLD_OBS_DIM, OBS_DIM) or self.layers[-1][0].shape[0] != ACT_DIM:
             raise ValueError("%s does not fit the contract (%d -> %d)" % (path, OBS_DIM, ACT_DIM))
 
     def __call__(self, obs):
-        x = obs
+        x = obs[:, :self.inputs]
         for i, (w, b) in enumerate(self.layers):
             x = x @ w.T + b
             if i < len(self.layers) - 1:

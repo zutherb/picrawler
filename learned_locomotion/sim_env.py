@@ -10,6 +10,9 @@ Sim-to-real measures:
   parquet), link masses +-15 %, servo torque 0.25..0.5 Nm and speed
   5..7 rad/s (SF006 datasheet: 2.2 kgf*cm dynamic, 5 stall, 0.17 s/60 deg)
 - servos: command latency of 0..2 control steps and a 0.5 degree deadband
+- ground (terrain="mixed", for training): flat, uneven like a carpet (2-6 mm)
+  or with door sills (4-12 mm) across the way, grippier and more slippery
+  floors and servos as weak and slow as on a low battery
 - sensors as on the robot (see Sensors): IMU roll/pitch/gyro at 17-50 Hz
   with mounting bias, camera roll/pitch (high-passed) and flow yaw rate 2
   steps late, ultrasonic distance with misses and spurious echoes
@@ -42,16 +45,24 @@ ULTRASONIC_OFFSET = (0.0, 0.066, 0.002)
 DEADBAND_RAD = math.radians(0.5)     # SF006: <= 6 us dead band, <= 0.5 deg backlash
 MAX_SERVO_DELAY = 2                  # control steps between command and servo
 LEG_NAMES = ("rf", "lf", "lr", "rr")
+TERRAINS = ("flat", "rough", "sills")
+TERRAIN_P = (0.35, 0.35, 0.30)
+ROUGH_MM = (2.0, 4.0, 6.0)           # lowest to highest point of the uneven grounds
+FIELD_CELLS, FIELD_CELL_M = 256, 0.02
+SILL_MM = (4.0, 6.0, 9.0, 12.0)      # the gait lifts its feet 18 mm
+PARKED = [0, 0, -10]
 
 
 class PiCrawlerVisionEnv(gym.Env):
     metadata = {"render_modes": ["human"], "render_fps": int(1 / common.DT)}
 
-    def __init__(self, render_mode=None, randomize=True, obstacles=True, seed=None):
+    def __init__(self, render_mode=None, randomize=True, obstacles=True, seed=None, terrain="flat"):
         super().__init__()
         self.render_mode = render_mode
         self.randomize = randomize
         self.obstacles = obstacles
+        self.terrain = terrain               # one of TERRAINS, or "mixed": drawn per episode
+        self.hard = terrain != "flat"        # more than parquet and a full battery
         # Wide bounds plus tanh inside: SB3 clips samples to the box, the
         # tanh keeps the offsets in [-1, 1] and matches the exported model.
         self.action_space = gym.spaces.Box(-3.0, 3.0, (common.ACT_DIM,), np.float32)
@@ -72,6 +83,9 @@ class PiCrawlerVisionEnv(gym.Env):
             baseVisualShapeIndex=p.createVisualShape(p.GEOM_BOX, halfExtents=[0.15, 0.04, 0.08],
                                                      rgbaColor=[0.8, 0.35, 0.25, 1], physicsClientId=self.client),
             basePosition=[0, 50, 0.08], physicsClientId=self.client)
+        self.fields = self.sills = ()
+        if terrain != "flat":
+            self._build_grounds()
         self.nominal_mass = {link: p.getDynamicsInfo(self.robot, link, physicsClientId=self.client)[0]
                              for link in [-1] + list(range(p.getNumJoints(self.robot, physicsClientId=self.client)))}
         # PyBullet places the base by its centre of mass, not by the URDF origin (hip plane)
@@ -92,22 +106,72 @@ class PiCrawlerVisionEnv(gym.Env):
         self.max_force = [info[10] for info in limits]
         self.max_velocity = [info[11] for info in limits]
 
+    def _build_grounds(self):
+        """Uneven grounds and sills, parked out of the way until an episode uses them."""
+        rng = np.random.default_rng(7)
+        fields = []
+        for mm in ROUGH_MM:
+            height = rng.normal(size=(FIELD_CELLS, FIELD_CELLS))
+            for _ in range(2):               # neighbouring cells alike: bumps of about 5 cm
+                height = sum(np.roll(height, s, axis) for s in (-1, 0, 1) for axis in (0, 1)) / 6.0
+            low, high = np.percentile(height, [1, 99])
+            height = np.clip((height - low) / (high - low), 0.0, 1.0) * mm / 1000
+            shape = p.createCollisionShape(p.GEOM_HEIGHTFIELD, meshScale=[FIELD_CELL_M, FIELD_CELL_M, 1.0],
+                                           heightfieldData=height.ravel().tolist(), numHeightfieldRows=FIELD_CELLS,
+                                           numHeightfieldColumns=FIELD_CELLS, physicsClientId=self.client)
+            fields.append((p.createMultiBody(0, shape, basePosition=PARKED, physicsClientId=self.client), mm / 1000))
+        sills = []
+        for mm in SILL_MM:
+            half = [0.6, 0.015 + 0.002 * mm, mm / 2000]
+            shape = p.createCollisionShape(p.GEOM_BOX, halfExtents=half, physicsClientId=self.client)
+            look = p.createVisualShape(p.GEOM_BOX, halfExtents=half, rgbaColor=[0.55, 0.4, 0.25, 1],
+                                       physicsClientId=self.client)
+            sills.append((p.createMultiBody(0, shape, look, basePosition=PARKED, physicsClientId=self.client), mm / 1000))
+        self.fields, self.sills = tuple(fields), tuple(sills)
+
+    def _lay_ground(self, yaw, friction):
+        """Draw the episode's ground; returns how high its surface may reach (m)."""
+        rng = self.np_random
+        kind = self.terrain if self.terrain != "mixed" else str(rng.choice(TERRAINS, p=TERRAIN_P))
+        self.ground = [self.plane]
+        for body, _ in self.fields + self.sills:
+            p.resetBasePositionAndOrientation(body, PARKED, [0, 0, 0, 1], physicsClientId=self.client)
+        top = 0.0
+        if kind == "rough":
+            body, top = self.fields[int(rng.integers(len(self.fields)))]
+            # Bullet centres a height field between its lowest and highest point
+            x, y = rng.uniform(-0.8, 0.8, 2)
+            p.resetBasePositionAndOrientation(body, [x, y, top / 2], [0, 0, 0, 1], physicsClientId=self.client)
+            self.ground.append(body)
+        elif kind == "sills":
+            dist = 0.0
+            for i in rng.permutation(len(self.sills))[:int(rng.integers(1, 4))]:
+                body, height = self.sills[int(i)]
+                dist += rng.uniform(0.22, 0.45)
+                turn = yaw + rng.uniform(-0.5, 0.5)
+                pos = [-math.sin(yaw) * dist, math.cos(yaw) * dist, height / 2]
+                p.resetBasePositionAndOrientation(body, pos, p.getQuaternionFromEuler([0, 0, turn]),
+                                                  physicsClientId=self.client)
+                self.ground.append(body)
+        for body in self.ground:
+            p.changeDynamics(body, -1, lateralFriction=friction, physicsClientId=self.client)
+        return top
+
     # --- gym API ---
 
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         rng = self.np_random
         if self.randomize:
-            friction = rng.uniform(0.3, 0.8)
+            friction = rng.uniform(0.3, 1.0 if self.hard else 0.8)     # Bullet multiplies foot and floor
             for link, mass in self.nominal_mass.items():
                 p.changeDynamics(self.robot, link, mass=mass * rng.uniform(0.85, 1.15), physicsClientId=self.client)
-            self.force = [rng.uniform(0.25, 0.5)] * len(self.max_force)
-            self.velocity = [rng.uniform(5.0, 7.0)] * len(self.max_velocity)
+            self.force = [rng.uniform(0.18 if self.hard else 0.25, 0.5)] * len(self.max_force)
+            self.velocity = [rng.uniform(4.0 if self.hard else 5.0, 7.0)] * len(self.max_velocity)
             self.servo_delay = int(rng.integers(0, MAX_SERVO_DELAY + 1))
         else:
             friction = 0.5
             self.force, self.velocity, self.servo_delay = list(self.max_force), list(self.max_velocity), 1
-        p.changeDynamics(self.plane, -1, lateralFriction=friction, physicsClientId=self.client)
         for foot in self.feet:
             p.changeDynamics(self.robot, foot, lateralFriction=friction, physicsClientId=self.client)
 
@@ -117,10 +181,11 @@ class PiCrawlerVisionEnv(gym.Env):
         self.prev_action = np.zeros(common.ACT_DIM, np.float32)
         self.filtered = np.zeros(common.ACT_DIM, np.float32)
         yaw = rng.uniform(-math.pi, math.pi)
+        ground = self._lay_ground(yaw, friction)
         stance = common.joint_angles(common.servo_angles(common.foot_targets(0.0, 0.0, 0.0, self.filtered)))
         self.servo_target = stance.copy()
         self.servo_queue = collections.deque([stance] * (self.servo_delay + 1), maxlen=self.servo_delay + 1)
-        p.resetBasePositionAndOrientation(self.robot, [0, 0, 0.058 + self.com[2]], p.getQuaternionFromEuler([0, 0, yaw]),
+        p.resetBasePositionAndOrientation(self.robot, [0, 0, 0.058 + ground + self.com[2]], p.getQuaternionFromEuler([0, 0, yaw]),
                                           physicsClientId=self.client)
         p.resetBaseVelocity(self.robot, [0, 0, 0], [0, 0, 0], physicsClientId=self.client)
         for joint, angle in zip(self.joints.ravel(), stance.ravel()):
@@ -248,7 +313,8 @@ class PiCrawlerVisionEnv(gym.Env):
                   - 0.005 * float(np.sum(action ** 2)))
         if p.getContactPoints(self.robot, self.obstacle, physicsClientId=self.client):
             reward -= 1.0
-        torso_down = bool(p.getContactPoints(self.robot, self.plane, linkIndexA=-1, physicsClientId=self.client))
+        torso_down = any(p.getContactPoints(self.robot, body, linkIndexA=-1, physicsClientId=self.client)
+                         for body in self.ground)
         fallen = abs(state["roll"]) > TILT_LIMIT or abs(state["pitch"]) > TILT_LIMIT or state["pos"][2] < 0.02
         if fallen or torso_down:
             return reward - 5.0, True

@@ -11,6 +11,7 @@ class FollowSim(GotoSim):
 
     world = PersonRooms
     episode_steps = 450             # 90 s
+    near_m, near_cost, touch_cost = 0.20, 0.5, 2.5      # keeps well off the furniture: people pull it past
 
     def __init__(self, n=256, *args, **kwargs):
         self.kept = np.zeros(n)

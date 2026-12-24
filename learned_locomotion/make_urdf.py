@@ -14,7 +14,9 @@ Fusion HAT+ on top, Dual NVMe Raft with the Hailo-10H and an NVMe below
 the Pi, the 7.4 V 2000 mAh pack under the Raft, OLED and IMU on top,
 camera (Camera Module 3 wide) and ultrasonic in the head. Servos after
 SunFounder's SF006 datasheet: 13.5 g, 0.17 s/60 deg, 2.2 kgf*cm dynamic,
-5 kgf*cm stall. Replace TORSO_PARTS masses with weighed ones when known.
+5 kgf*cm stall. The whole robot weighs 680 g (on a scale, 2026-12); what the
+listed parts lack to that is in standoffs_cables. Replace TORSO_PARTS masses
+with weighed ones when known.
 """
 import math
 import os
@@ -51,7 +53,7 @@ TORSO_PARTS = [
     ("pi5_cooler", 0.064, (0.056, 0.085, 0.020), (0.0, 0.0, 0.066), PCB),
     ("fusion_hat", 0.025, (0.056, 0.065, 0.010), (0.0, 0.010, 0.082), BLUE),
     ("oled_imu", 0.010, (0.030, 0.026, 0.006), (0.0, 0.015, 0.090), BLACK),
-    ("standoffs_cables", 0.040, (0.050, 0.070, 0.060), (0.0, 0.0, 0.045), None),
+    ("standoffs_cables", 0.054, (0.050, 0.070, 0.060), (0.0, 0.0, 0.045), None),
     ("ultrasonic", 0.020, (0.046, 0.016, 0.021), (0.0, 0.058, 0.002), BLUE),
     ("camera", 0.010, (0.025, 0.010, 0.024), (0.0, 0.060, 0.026), BLACK),
 ]

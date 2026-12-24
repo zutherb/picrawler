@@ -10,12 +10,14 @@ Tools block in act(); missions (missions.py) must not, so they use
 send_goal() and poll take_outcome() from the agent's tick loop, and read
 the robot's state as a WorldSnapshot.
 """
+import math
 import threading
 import time
 import uuid
 
 ACTION_TIMEOUT_S = 30.0
 STALE_S = 2.0
+IMU_STALE_S = 0.5
 MANUAL_HOLD_S = 3.0               # gamepad in use this long after its last input
 STICK_THRESHOLD = 0.5
 
@@ -64,6 +66,11 @@ class World:
         self.frontier_at = None
         self.route = None                 # map/route (go_to_room)
         self.route_at = None
+        self.gait = None                  # classic or policy (state/gait)
+        self.gyro_z = None                # rad/s, left positive
+        self.gyro_at = None
+        self.floor = None                 # bands of sensor/vision/floor
+        self.floor_at = None
         self.rooms = None                 # map/rooms: named rooms, the current one
 
     # --- incoming (network thread) ---
@@ -112,6 +119,16 @@ class World:
             self.frontier, self.frontier_at = payload, self._mono()
         elif suffix == "map/route" and not retain:
             self.route, self.route_at = payload, self._mono()
+        elif suffix == "state/gait":
+            self.gait = payload.get("gait")
+        elif suffix == "sensor/imu/attitude" and not retain:
+            gyro = payload.get("gyro")
+            z = gyro[2] if isinstance(gyro, list) and len(gyro) == 3 else None
+            if isinstance(z, (int, float)) and not isinstance(z, bool):
+                self.gyro_z, self.gyro_at = math.radians(z), self._mono()
+        elif suffix == "sensor/vision/floor" and not retain:
+            if isinstance(payload.get("bands"), list):
+                self.floor, self.floor_at = payload["bands"], self._mono()
         elif suffix == "map/rooms":
             self.rooms = payload
         elif suffix == "sensor/ultrasonic/distance" and not retain:
@@ -162,6 +179,18 @@ class World:
                                     "ts": self._wall()}, 1, False)
         return cmd_id
 
+    def send_drive(self, drive_id, vx, wz):
+        """Start a drive (drive_id None) or go on with it; returns its id, or
+        None while body or arbiter are offline. take_outcome() tells when it ended."""
+        if self.offline_reason():
+            return None
+        if drive_id is None:
+            drive_id = new_id()
+            with self._lock:
+                self._waiters[drive_id] = [threading.Event(), ("timeout", None)]
+        self.publish("agent/drive", {"id": drive_id, "vx": round(vx, 3), "wz": round(wz, 3), "ts": self._wall()}, 0, False)
+        return drive_id
+
     def take_outcome(self, cmd_id):
         """(outcome, detail) once the command finished, else None. Forgets it then."""
         with self._lock:
@@ -211,6 +240,10 @@ class World:
             frontier_at=self.frontier_at,
             route=self.route if self.route_at is not None and now - self.route_at <= STALE_S else None,
             route_at=self.route_at,
+            gait=self.gait,
+            gyro_z=self.gyro_z if self.gyro_at is not None and now - self.gyro_at <= IMU_STALE_S else None,
+            floor=self.floor,
+            floor_at=self.floor_at,
         )
 
     def fresh_detections(self):
