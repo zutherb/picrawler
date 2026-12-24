@@ -611,7 +611,8 @@
 
 # The speaker switches itself off after a while of silence; BlueZ does not
 # reconnect when it comes back. A timer tries every 30 s while it is
-# disconnected (one connect attempt, nothing when it is connected).
+# disconnected (one connect attempt, nothing when it is connected). Not while
+# it is unpaired: a failed attempt drops it from the list during pairing.
 - name: Reconnect the Bluetooth speaker (service and timer)
   ansible.builtin.copy:
     dest: "/etc/systemd/system/{{ item.name }}"
@@ -630,7 +631,7 @@
 
         [Service]
         Type=oneshot
-        ExecStart=/bin/sh -c 'bluetoothctl info {{ picrawler_bluetooth_speaker }} | grep -q "Connected: yes" || timeout 20 bluetoothctl connect {{ picrawler_bluetooth_speaker }} || true'
+        ExecStart=/bin/sh -c 'info=$$(bluetoothctl info {{ picrawler_bluetooth_speaker }}); case "$$info" in *"Connected: yes"*) ;; *"Paired: yes"*) timeout 20 bluetoothctl connect {{ picrawler_bluetooth_speaker }} ;; esac; true'
     - name: picrawler-bt-reconnect.timer
       content: |
         # Managed by Ansible (picrawler role)
