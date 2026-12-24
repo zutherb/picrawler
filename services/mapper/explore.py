@@ -1,7 +1,7 @@
 """Where to go next on the mapper's grid: frontier exploration and routes.
 
 plan(): a frontier is free floor next to unknown floor. From the crawler's
-cell a breadth-first search runs over free cells that keep robot_cm away
+cell a shortest-path search (Dijkstra) runs over free cells that keep robot_cm away
 from anything occupied; the nearest reachable frontier cluster (at least
 min_cells) is the goal. No reachable frontier left inside bound_cm around
 where exploring started: the room is done.
@@ -38,7 +38,7 @@ def _bearing(dx, dy, heading):
 
 
 class _Search:
-    """Walkable cells around the crawler and a breadth-first search over them."""
+    """Walkable cells around the crawler and the shortest paths over them."""
 
     def __init__(self, cells, cell_cm, pose, robot_cm, inside=None):
         self.cell_cm = cell_cm
@@ -58,15 +58,17 @@ class _Search:
                          for dj in range(-inflate, inflate + 1)}
         self.walkable = (self.free - blocked) | self.standing
         self.dist, self.parent = {self.start: 0.0}, {self.start: None}
-        queue = collections.deque([self.start])
-        while queue:
-            c = queue.popleft()
+        heap = [(0.0, self.start)]
+        while heap:
+            d, c = heapq.heappop(heap)
+            if d > self.dist[c]:
+                continue                                   # a shorter way came first
             for a, b in NEIGHBOURS:
                 n = (c[0] + a, c[1] + b)
-                if n in self.walkable and n not in self.dist:
-                    self.dist[n] = self.dist[c] + (1.4142 if a and b else 1.0)
-                    self.parent[n] = c
-                    queue.append(n)
+                nd = d + (1.4142 if a and b else 1.0)
+                if n in self.walkable and nd < self.dist.get(n, math.inf):
+                    self.dist[n], self.parent[n] = nd, c
+                    heapq.heappush(heap, (nd, n))
 
     def key(self, x, y):
         return int(math.floor(x / self.cell_cm)), int(math.floor(y / self.cell_cm))

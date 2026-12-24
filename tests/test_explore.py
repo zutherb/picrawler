@@ -70,11 +70,19 @@ def two_rooms():
 class RouteTest(unittest.TestCase):
 
     def test_goes_through_the_door(self):
-        r = route(two_rooms(), 5.0, (50.0, 20.0, 0.0), (160.0, 50.0), robot_cm=5.0)
+        r = route(two_rooms(), 5.0, (80.0, 15.0, 0.0), (130.0, 15.0), robot_cm=5.0)
         self.assertEqual(r["status"], "target")
-        self.assertGreater(r["path_cm"], 130)                # around, not through the wall
-        self.assertLess(r["bearing_deg"], 0)                 # to the right first (x+), toward the door
-        self.assertAlmostEqual(r["remaining_cm"], 114.0, delta=1)
+        self.assertGreater(r["path_cm"], 75)                 # around, not through the wall
+        self.assertLess(r["path_cm"], 100)
+        self.assertLess(-90, r["bearing_deg"])               # up to the door first, not at the wall (x+)
+        self.assertLess(r["bearing_deg"], 0)
+        self.assertAlmostEqual(r["remaining_cm"], 50.0, delta=1)
+
+    def test_open_floor_is_crossed_straight(self):
+        floor = {(i, j): -3.0 for i in range(-20, 20) for j in range(-5, 40)}
+        r = route(floor, 5.0, (0.0, 0.0, 0.0), (0.0, 150.0))
+        self.assertLess(abs(r["bearing_deg"]), 5.0)
+        self.assertLessEqual(r["path_cm"], 155.0)               # not a detour over the diagonals
 
     def test_arrived_and_no_path(self):
         self.assertEqual(route(two_rooms(), 5.0, (150.0, 50.0, 0.0), (160.0, 50.0))["status"], "arrived")
