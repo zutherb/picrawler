@@ -225,8 +225,10 @@ def confirmation(calls, results, language="de"):
     if all(name in INFO_TOOLS for name, _ in calls):
         said = [info_spoken(r, language) for r in results]
         return " ".join(said) if all(said) else None
-    if all(name in MISSION_TOOLS for name, _ in calls):
-        spoken = [say_result(str(r), language) for r in results]
+    if all(name in MISSION_TOOLS or name == "search" for name, _ in calls):
+        spoken = [say_result(str(r), language) for r in results]      # search may start a mission, too
+        if not all(spoken) and any(name == "search" for name, _ in calls):
+            return None
         return " ".join(spoken) if all(spoken) else None
     if not all(str(r).startswith(DONE_PREFIXES) for r in results):
         return None

@@ -215,7 +215,9 @@ TEXTS = {
 LABELS_DE = {"person": "eine Person", "cat": "eine Katze", "dog": "einen Hund", "sports ball": "einen Ball",
              "chair": "einen Stuhl", "bottle": "eine Flasche", "cup": "eine Tasse", "couch": "ein Sofa",
              "tv": "einen Fernseher", "potted plant": "eine Pflanze", "bed": "ein Bett", "book": "ein Buch",
-             "dining table": "einen Tisch", "laptop": "einen Laptop", "backpack": "einen Rucksack"}
+             "dining table": "einen Tisch", "laptop": "einen Laptop", "backpack": "einen Rucksack",
+             "refrigerator": "einen Kühlschrank", "oven": "einen Backofen", "microwave": "eine Mikrowelle",
+             "sink": "ein Spülbecken"}
 
 
 # English results that are tool output, not speech ("Started mission patrol."):

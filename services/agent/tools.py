@@ -58,6 +58,9 @@ def room_label(name):
 ARTICLES = {"der", "die", "das", "den", "dem", "the", "ins", "in", "zum", "zur", "a"}
 
 
+ROOM_WORDS = ("room", "kitchen", "bathroom", "bedroom", "living room", "hallway")
+
+
 def label_of(label):
     """Detection class for a label the model or a person said."""
     label = (label or "").strip().lower()[:64]
@@ -161,6 +164,12 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
             label: Object class to look for, e.g. person, cat, dog, ball, chair, bottle, cup.
         """
         label = label_of(label)
+        if runner is not None and label in ROOM_WORDS:      # "such die Küche": not a thing the camera knows
+            return note(english["rooms_none"] if not room_names() else
+                        english["rooms_known"] % {"rooms": ", ".join(room_names())})
+        if runner is not None and getattr(world, "gait", None) == "policy":
+            # walks to other places too (pilot.py) instead of turning once around
+            return start(SearchObjectMission(label, lang()), "search_object_started", label=label)
         for turn_no in range(SEARCH_TURNS + 1):
             found = world.find(label)
             if found is not None:

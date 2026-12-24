@@ -15,6 +15,8 @@ try:
 except ImportError:
     np = None
 from services.agent.missions import FollowMission, MissionRunner, MissionStatus, PatrolMission, SearchObjectMission
+from services.agent.functiongemma import confirmation
+from services.agent.tools import build_tools
 from services.agent.world import World
 from services.mapper.logic import DeadReckoning
 
@@ -107,6 +109,20 @@ class DrivenMissionTest(unittest.TestCase):
         robot.start(PatrolMission("en"))
         robot.run(5)
         self.assertEqual({s for s, _ in robot.sent}, {"agent/goal"})
+
+    def test_the_plain_search_command_walks_too_and_rooms_are_no_things(self):
+        for gait, walks in (("policy", True), ("classic", False)):
+            robot = Robot(Rooms(1, np.random.default_rng(0), hard="open"), gait=gait)
+            robot.world.act = lambda *a: ("done", None)
+            search = {f.__name__: f for f in build_tools(robot.world, runner=robot.runner)}["search"]
+            said = search("cup")
+            self.assertEqual(robot.runner.active, walks, gait)
+            if walks:
+                self.assertEqual(confirmation([("search", {"label": "cup"})], [said]), "Ich suche eine Tasse.")
+                robot.runner.cancel()
+            said = search("room")
+            self.assertFalse(robot.runner.active)
+            self.assertEqual(confirmation([("search", {"label": "room"})], [said]), "Ich kenne noch keine Räume.")
 
     def patrol(self):
         robot = Robot(Rooms(1, np.random.default_rng(0), hard="open"))
