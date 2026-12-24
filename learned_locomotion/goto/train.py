@@ -1,6 +1,7 @@
-"""Train the go-to policy with PPO in the fast environment and write the actor as npz.
+"""Train one of the policies above the gait with PPO in the fast environment and write the actor as npz.
 
     python -m learned_locomotion.goto.train --timesteps 6000000 --out learned_locomotion/models/goto
+    python -m learned_locomotion.goto.train --task route --timesteps 10000000 --out runs
 
 Needs requirements-train.txt without tensorflow; the result needs only numpy.
 """
@@ -10,19 +11,23 @@ import time
 
 import numpy as np
 
+from learned_locomotion.follow.env import FollowSim
 from learned_locomotion.goto import contract as C
 from learned_locomotion.goto.env import GotoSim
+from learned_locomotion.roam.env import RoamSim
+from learned_locomotion.route.env import RouteSim
 
 HIDDEN = [64, 64]
+TASKS = {"goto": GotoSim, "route": RouteSim, "follow": FollowSim, "roam": RoamSim}
 
 
-def vec_env(n, seed):
+def vec_env(task, n, seed):
     import gymnasium as gym
     from stable_baselines3.common.vec_env import VecEnv
 
     class Vec(VecEnv):
         def __init__(self):
-            self.sim = GotoSim(n, seed)
+            self.sim = TASKS[task](n, seed)
             super().__init__(n, gym.spaces.Box(-1, 1, (C.OBS_DIM,), np.float32),
                              gym.spaces.Box(-1, 1, (C.ACT_DIM,), np.float32))
             self.stats, self.returns = [], np.zeros(n)
@@ -70,6 +75,7 @@ def save_actor(policy, path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--task", choices=sorted(TASKS), default="goto")
     ap.add_argument("--timesteps", type=int, default=6_000_000)
     ap.add_argument("--envs", type=int, default=256)
     ap.add_argument("--seed", type=int, default=0)
@@ -79,8 +85,8 @@ def main(argv=None):
     from stable_baselines3.common.callbacks import BaseCallback
 
     os.makedirs(args.out, exist_ok=True)
-    path = os.path.join(args.out, "goto_%d.npz" % args.seed)
-    env, start = vec_env(args.envs, args.seed), time.time()
+    path = os.path.join(args.out, "%s_%d.npz" % (args.task, args.seed))
+    env, start = vec_env(args.task, args.envs, args.seed), time.time()
 
     class Report(BaseCallback):
         def _on_step(self):

@@ -11,7 +11,7 @@ seconds; bearings positive to the left; robot frame x ahead, y left.
 import numpy as np
 
 DT = 0.2                    # decision period
-OBS_DIM = 30
+OBS_DIM = 31
 ACT_DIM = 2
 SECTORS = 12                # free distance, 20 degrees each, -120 .. 120, right to left
 SECTOR_RAD = np.radians(20.0)
@@ -40,7 +40,7 @@ class Tracker:
 
     def __init__(self, n, points):
         self.n, self.slots = n, int(MEMORY_S / DT / FLOOR_EVERY)
-        self.points = points
+        self.points = points + 1                        # floor columns and the ultrasonic echo
         self.reset(np.ones(n, bool), create=True)
 
     def reset(self, mask, create=False):
@@ -85,8 +85,15 @@ class Tracker:
     def saw_floor(self, bearings, dist, new=True):
         """Obstacle distances per image column, nan where free or not measured."""
         self.slot = (self.slot + bool(new)) % self.slots
-        self.cloud[:, self.slot, :, 0] = dist * np.cos(bearings)
-        self.cloud[:, self.slot, :, 1] = dist * np.sin(bearings)
+        self.cloud[:, self.slot, :-1, 0] = dist * np.cos(bearings)
+        self.cloud[:, self.slot, :-1, 1] = dist * np.sin(bearings)
+        self.cloud[:, self.slot, -1] = np.nan
+
+    def heard(self, sonar, sonar_ok):
+        """An ultrasonic echo is an obstacle straight ahead, remembered like the floor's."""
+        near = sonar_ok & (sonar < RANGE_M)
+        self.cloud[:, self.slot, -1, 0] = np.where(near, sonar, np.nan)
+        self.cloud[:, self.slot, -1, 1] = np.where(near, 0.0, np.nan)
 
     def sectors(self):
         x, y = self.cloud[..., 0].reshape(self.n, -1), self.cloud[..., 1].reshape(self.n, -1)
@@ -97,7 +104,7 @@ class Tracker:
         np.minimum.at(out, (np.arange(self.n)[:, None], np.clip(k, 0, SECTORS - 1)), d)
         return out
 
-    def observe(self, sonar, sonar_ok, gyro_z, imu_ok):
+    def observe(self, sonar, sonar_ok, gyro_z, imu_ok, floor_ok):
         """(n, OBS_DIM) float32 in [-1, 1]; sonar in m."""
         bearing = np.arctan2(self.target[:, 1], self.target[:, 0])
         dist = np.hypot(self.target[:, 0], self.target[:, 1])
@@ -122,6 +129,7 @@ class Tracker:
         o[:, 27] = self._corridor(np.where(ever, bearing, 0.0) + 0.5)
         o[:, 28] = self._corridor(np.where(ever, bearing, 0.0) - 0.5)
         o[:, 29] = self._corridor(np.zeros(self.n))
+        o[:, 30] = floor_ok                 # without it "free" only means "nobody looked"
         return o
 
     def _corridor(self, heading, half_width=0.16):

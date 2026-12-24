@@ -23,7 +23,7 @@ class TrackerTest(unittest.TestCase):
         t.saw(yes, np.zeros(1), np.ones(1), yes, np.full(1, 0.3))
         for _ in range(10):                                         # turn left 0.5 rad on the spot
             t.moved(np.zeros((1, 2)), np.full(1, 0.25), yes)
-        obs = t.observe(np.full(1, 3.0), yes, np.zeros(1), yes)[0]
+        obs = t.observe(np.full(1, 3.0), yes, np.zeros(1), yes, yes)[0]
         self.assertEqual((obs[0], obs[5]), (0.0, 1.0))              # remembered, not in view
         self.assertAlmostEqual(float(np.arctan2(obs[1], obs[2])), -0.5, places=5)
         self.assertAlmostEqual(float(obs[4]) * C.RANGE_M, 1.0, places=5)
@@ -34,11 +34,23 @@ class TrackerTest(unittest.TestCase):
         t.saw_floor(np.radians([[30.0]]), np.array([[0.5]]))
         free = t.sectors()[0]
         self.assertEqual(np.flatnonzero(free < C.RANGE_M).tolist(), [7])      # 20 .. 40 degrees left
-        obs = t.observe(np.zeros(1), ~yes, np.zeros(1), ~yes)[0]
-        self.assertEqual((obs[20], obs[21], obs[23]), (0.0, 0.0, 0.0))        # missing sensors
+        obs = t.observe(np.zeros(1), ~yes, np.zeros(1), ~yes, ~yes)[0]
+        self.assertEqual((obs[20], obs[21], obs[23], obs[30]), (0.0, 0.0, 0.0, 0.0))        # missing sensors
         self.assertEqual(obs[29], 1.0)                                        # straight ahead is free
         for _ in range(t.slots):
             t.saw_floor(np.zeros((1, 1)), np.full((1, 1), np.nan))
+        self.assertTrue((t.sectors() == C.RANGE_M).all())
+
+    def test_echo_is_remembered_beside_the_robot(self):
+        t, yes = self.one()
+        t.saw_floor(np.zeros((1, 1)), np.full((1, 1), np.nan))
+        t.heard(np.full(1, 0.5), yes)
+        self.assertLess(t.observe(np.full(1, 0.5), yes, np.zeros(1), yes, ~yes)[0][29], 0.4)
+        for _ in range(8):                                          # turn left 0.8 rad, the echo stays on the right
+            t.moved(np.zeros((1, 2)), np.full(1, 0.5), yes)
+        self.assertEqual(np.flatnonzero(t.sectors()[0] < C.RANGE_M).tolist(), [3])       # -60 .. -40 degrees
+        t.reset(yes)
+        t.heard(np.full(1, 0.5), ~yes)                              # no sensor, no obstacle
         self.assertTrue((t.sectors() == C.RANGE_M).all())
 
     def test_arrived_needs_the_target_in_front(self):

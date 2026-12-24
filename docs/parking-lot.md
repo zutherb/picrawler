@@ -23,8 +23,10 @@ move an item into a commit message (and out of here) when it is done.
 
 ## Robot
 
-- The ultrasonic sensor service runs, but publishes no distances
-  (2026-12-19): check the sensor's supply and wiring.
+- `explore.route` can say "arrived" on the wrong side of a wall: with the way
+  blocked it accepts the nearest reachable cell within the room's radius.
+- The mapper's free cells fade below the threshold after about 160 s without a
+  new look (0.99 per second): check whether `go_to_room` loses its way on long walks.
 - The IMU does not answer on I2C (2026-12-19, "no BNO08x on I2C").
 - Run `sudo picrawler test servos` (wiring check after the board work).
 - The second Pi 4 is also called `picrawler`: rename it; `picrawler.local`

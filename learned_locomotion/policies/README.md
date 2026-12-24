@@ -14,5 +14,14 @@ backward 4.0 of 4 (CPG 2.2), turn 237 deg of 275 in 8 s (CPG 214), at most
 Replace it with the `gait_policy_int8.tflite` of a newer training run and
 note its numbers here.
 
-`goto.npz` walks to an object (`learned_locomotion/goto/`, results in its README). No
-service loads it yet.
+The four policies above the gait turn sensor reports into speed and turn rate
+(`learned_locomotion/goto/contract.py`, 31 inputs). They also work with the
+IMU, the ultrasonic or the floor columns missing, only worse; the numbers are
+in each README. No service loads them yet.
+
+| File | Task |
+|---|---|
+| `goto.npz` | [walk to an object](../goto/README.md) |
+| `route.npz` | [follow the map's way points to a room](../route/README.md) |
+| `follow.npz` | [stay with a person](../follow/README.md) |
+| `roam.npz` | [walk around without a goal](../roam/README.md) |

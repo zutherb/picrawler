@@ -3,48 +3,55 @@
 The layer between "which object" (agent) and "how to walk" (gait policy):
 every 0.2 s a small network turns the reports of the vision service, the
 ultrasonic sensor and the IMU into a forward speed and a turn rate.
-Simulation only so far: **not on the robot, not connected to the services.**
+[route](../route/README.md), [follow](../follow/README.md) and [roam](../roam/README.md)
+use the same contract, network and tools. Simulation only so far: **not on the robot, not connected to the services.**
 
 | File | What it does |
 |---|---|
-| `contract.py` | observation (30), action (2), short memory, "arrived", the network in plain numpy |
+| `contract.py` | observation (31), action (2), short memory, "arrived", the network in plain numpy |
 | `world.py` | random rooms and the simulated sensor reports, errors included; no pixels are rendered |
 | `env.py` | fast training environment, 256 rooms at once, walking as measured by `calibrate.py` |
-| `train.py` | PPO, 30-64-64-2, writes the actor as npz |
+| `train.py` | PPO for this and the three policies built on it, 31-64-64-2, writes the actor as npz |
 | `evaluate.py` | PyBullet with the real gait policy, against `FollowMission` under `MissionRunner` |
 | `record.py` | the same as videos, side by side |
 
 ```bash
-python -m learned_locomotion.goto.train --timesteps 10000000 --seed 2 --out runs        # ~7 minutes, 4 cores
+python -m learned_locomotion.goto.train --timesteps 10000000 --seed 1 --out runs        # ~9 minutes, 2 cores
 python -m learned_locomotion.goto.evaluate --policy learned_locomotion/policies/goto.npz --gait gait_policy_ppo.zip --seed 300000
 ```
 
-## Result, 2026-12-23
+## Result, 2026-12-24
 
-300 rooms neither used for training nor for choosing among the four training
+300 rooms neither used for training nor for choosing among the three training
 runs, target 1.6 m away (median), 120 s limit. Success: says it arrived, and
 the target is at most 60 cm away within 30 degrees.
 
 | Rooms (100 each) | rules: success, median time | policy: success, median time | policy touched something |
 |---|---|---|---|
-| target in front, way free | 98 %, 49 s | 100 %, 15 s | 0 % |
-| target out of view at first | 66 %, 57 s | 99 %, 20 s | 3 % |
-| obstacle on the straight line | 2 %, 72 s | 93 %, 30 s | 15 % |
-| all | 55 %, 53 s | 97 %, 20 s | 6 % |
+| target in front, way free | 98 %, 49 s | 100 %, 14 s | 0 % |
+| target out of view at first | 66 %, 57 s | 99 %, 21 s | 5 % |
+| obstacle on the straight line | 2 %, 72 s | 89 %, 29 s | 8 % |
+| all | 55 %, 53 s | 96 %, 21 s | 4 % |
 
-An earlier set of 300 rooms: rules 54 %, rules at full speed 57 %, policy 95 %
-with 3 % wrong arrivals. Those came from the echo of an obstacle beside the
-line of sight; `arrived` ignores such echoes since, the network is the same.
+With one sensor missing, 75 rooms each:
+
+| Missing | rules: success | policy: success | policy, obstacle on the line (25 rooms) |
+|---|---|---|---|
+| IMU | 56 % | 96 % | 88 % |
+| ultrasonic | 7 % | 91 %, three times as slow (forward is capped) | 72 % |
+| floor columns | 52 % | 80 % | 40 % |
+
+Ultrasonic echoes are remembered like the floor columns (`Tracker.heard`).
+Before that, the obstacle rows without floor columns were at 15 % at best
+(20 rooms of the selection set).
 
 What the numbers do not say:
 - The rules have no detour at all, so the third row compares with "cannot".
 - They stop to look before every step. A better rule set would be faster too.
 - The sensor errors are assumptions, not measured on the robot. Obstacles
   are cylinders, nothing moves, the target is never confused with another
-  object, all sensors work.
+  object.
 - The gait policy itself has not walked on the real robot yet.
-- 15 % contact next to obstacles is too much for a first run without someone
-  beside it.
 
 ## Before it can walk for real
 

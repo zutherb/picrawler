@@ -1,7 +1,8 @@
 # learned_locomotion: walking policies trained in simulation
 
-The gait policy is described here, the go-to policy above it in
-[goto/README.md](goto/README.md). `services/body/walker.py` runs the gait
+The gait policy is described here, the policies above it in
+[goto](goto/README.md) (walk to an object), [route](route/README.md) (to a room),
+[follow](follow/README.md) (a person) and [roam](roam/README.md) (no goal). `services/body/walker.py` runs the gait
 policy on the CPU. The Coral Edge TPU is optional: only the standalone loop
 (`run_picrawler_dual_tpu.py`, `vision_proprioception_tpu0.py`) uses it.
 

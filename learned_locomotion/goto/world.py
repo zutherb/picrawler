@@ -25,6 +25,9 @@ FAR = 50.0
 
 class Rooms:
 
+    solid_target = True                 # the target is a thing that can be seen and touched
+    moving = False                      # the target walks, see advance()
+
     def __init__(self, n, rng, max_obstacles=5, hard=None):
         self.n, self.rng, self.k = n, rng, max_obstacles
         self.hard = hard                    # None: mixed, else "open", "behind" or "blocked"
@@ -36,7 +39,7 @@ class Rooms:
         self.pose = np.zeros((n, 3))        # x, y, yaw of the body's centre
         for name in ("hfov", "vfov", "tilt", "tilt_err", "bearing_err", "miss", "us_miss", "us_echo"):
             setattr(self, name, np.zeros(n))
-        self.imu_ok, self.sonar_ok = np.ones(n, bool), np.ones(n, bool)
+        self.imu_ok, self.sonar_ok, self.floor_ok = (np.ones(n, bool) for _ in range(3))
         self.reset(np.arange(n))
 
     def reset(self, idx):
@@ -93,6 +96,9 @@ class Rooms:
             return
         raise RuntimeError("no room found")
 
+    def advance(self, dt):
+        """What moves by itself goes on by dt seconds."""
+
     # --- geometry ---
 
     def eye(self):
@@ -110,7 +116,7 @@ class Rooms:
             ty = (np.sign(dy) * self.half[:, 1:] - eye[:, 1:]) / dy
         best = np.maximum(np.fmin(tx, ty), 0.0)
         centres, radii = self.obst, self.obst_r
-        if with_target:
+        if with_target and self.solid_target:
             centres = np.concatenate([centres, self.target[:, None]], axis=1)
             radii = np.concatenate([radii, self.target_r[:, None]], axis=1)
         rel = centres - eye[:, None]                                    # n, k, 2
@@ -127,12 +133,17 @@ class Rooms:
         b = np.arctan2(rel[:, 1], rel[:, 0]) - self.pose[:, 2]
         return (b + np.pi) % (2 * np.pi) - np.pi, np.maximum(d - self.target_r, 0.0)
 
+    def there(self):
+        """Really arrived: at most 60 cm away and in front."""
+        bearing, dist = self.to_target()
+        return (dist < 0.6) & (np.abs(bearing) < np.radians(30))
+
     def clearance(self):
         """(to obstacles and walls, to the target) from the robot's edge, negative = touching."""
         xy = self.pose[:, :2]
         o = (np.hypot(*(self.obst - xy[:, None]).transpose(2, 0, 1)) - self.obst_r).min(axis=1)
         w = (self.half - np.abs(xy)).min(axis=1)
-        t = np.hypot(*(self.target - xy).T) - self.target_r
+        t = np.hypot(*(self.target - xy).T) - self.target_r if self.solid_target else np.full(self.n, FAR)
         return np.minimum(o, w) - ROBOT_R, t - ROBOT_R
 
     # --- sensors ---
@@ -163,7 +174,7 @@ class Rooms:
         return seen, b, measured, dist_ok, height
 
     def floor(self):
-        """(bearings, distances) of the image columns, nan = free; the target counts as an obstacle too."""
+        """(bearings, distances) of the image columns, nan = free or sensor missing; the target counts as an obstacle too."""
         q = (np.arange(COLUMNS) + 0.5) / COLUMNS - 0.5
         rays = q * self.hfov[:, None]
         # each column reports the nearest thing in it: three rays per column
@@ -171,7 +182,7 @@ class Rooms:
         d = self.cast((rays[..., None] + step).reshape(self.n, -1)).reshape(self.n, COLUMNS, 3).min(axis=2)
         d = d * (1 + self.rng.normal(0, 0.08, d.shape))
         lost = self.rng.random(d.shape) < 0.05
-        return rays, np.where((d < contract.RANGE_M) & ~lost, d, np.nan)
+        return rays, np.where((d < contract.RANGE_M) & ~lost & self.floor_ok[:, None], d, np.nan)
 
     def sonar(self):
         rng = self.rng
