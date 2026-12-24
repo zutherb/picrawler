@@ -11,6 +11,7 @@ Motion-only fork of the SunFounder PiCrawler library: inverse/forward kinematics
 ```bash
 sudo pip3 install . --break-system-packages            # on the Pi
 python3 -m unittest discover -s tests -t .             # anywhere, no hardware
+pip install -r tests/requirements.txt && ruff check .  # without these packages many tests skip; CI (.github/workflows/tests.yml) allows no skips
 ```
 
 Runtime dependency `robot_hat` (2.5.x, installed from source) is only needed for a Robot HAT (`picrawler/board.py` loads it lazily); a Fusion HAT+ needs only its kernel driver (DKMS, sysfs). Examples additionally need `readchar` (`pip install .[examples]`).

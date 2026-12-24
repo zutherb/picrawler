@@ -1,0 +1,36 @@
+name: tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]   # Raspberry Pi OS bookworm and trixie
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pip install -r tests/requirements.txt
+      - run: ruff check .
+      - name: Tests, none skipped
+        run: |
+          python -m unittest discover -s tests -t . 2>&1 | tee tests.log
+          if grep -E "^OK \(.*skipped=" tests.log; then
+            echo "::error::tests were skipped, something is missing in tests/requirements.txt"
+            exit 1
+          fi
+        shell: bash                # with pipefail

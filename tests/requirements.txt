@@ -1,0 +1,7 @@
+# Everything the tests need so that none is skipped (plus ffmpeg on the PATH)
+aiohttp
+anthropic
+numpy
+paho-mqtt>=2,<3
+pillow
+ruff

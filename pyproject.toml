@@ -40,3 +40,10 @@ packages = [
 
 [tool.setuptools.dynamic]
 version = {attr = "picrawler.version.__version__"}
+
+[tool.ruff.lint]
+# real mistakes only, no style: syntax, pyflakes, mutable defaults, closures over loop variables
+select = ["E9", "F", "B006", "B023"]
+
+[tool.ruff.lint.per-file-ignores]
+"spikes/*" = ["B023"]
