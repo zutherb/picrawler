@@ -894,7 +894,7 @@ asks for it. 🔧 = built and covered by tests, the acceptance on the robot is
 |---|---|---|---|
 | M1 | `iter_action`, `MotionExecutor` | Existing tests green, executor tests green, `do_action` behaves unchanged | ✅ |
 | M2 | `services.body`: adapter + schema + watchdog | Adapter tests green, body service starts without movement, stop via MQTT works on the device | 🔧 Runs on the robot; stops from the web UI, the CLI and the HAT button arrived (2026-12-18). Open: check the start without movement on purpose, measure the reaction time of a stop at speed 40/70/100 (section 10) |
-| M3 | `services.arbiter` + `services.sensor_ultrasonic`, optional `[wander]` | Robot walks forward and stops in front of an obstacle (< 15 cm) | 🔧 Tried on 2026-12-24 (classic gait, speed 60, cardboard box and bottles): stopped at 12.5 cm by arbiter and body, further forward commands refused, nothing touched. Two false cliff stops on flat floor on the way, fixed in the arbiter. Second run from 80 cm: stopped at about 14 cm, 10 further forward commands refused; standing at an angle the sensor then read 29 cm at a real 17 cm (double echo), the body's interlock now holds on. Third run at a slight angle: stopped at 13 cm, then the sensor read 36 cm; three false cliff stops at 41-43 cm. Open: the refusal at an angle with the stricter hold deployed |
+| M3 | `services.arbiter` + `services.sensor_ultrasonic`, optional `[wander]` | Robot walks forward and stops in front of an obstacle (< 15 cm) | ✅ Done (2026-12-24, classic gait, speed 60): three runs at a cardboard box, stopped by itself at 12.5, 14 and 13 cm |
 | M4 | Further sensors / external control | New sensor connected without changes to `picrawler/` | ✅ Gamepad, IMU, HAT buttons and speech were added without touching it |
 | M-V0 | Spike Coral software (independent of M1–M3, can start immediately) | SSD MobileNet v2 runs on the TPU on the target Pi, measured inference time and chosen installation path are recorded here | ✅ About 6 ms per frame alone, 21 ms in turn with faces, pose and depth (changing networks costs about 15 ms). Installed by the Ansible roles `pcie` and `coral`: gasket driver, `libedgetpu` 16.0tf2.19.1, `ai_edge_litert`. Benchmark: `spikes/accel/` |
 | M-V1 | Spike LiteRT on the Pi 5 GPU (`spikes/gpu/`) | Decided whether models move to the GPU | ✅ Answered: with Mesa 26.2.7 Dawn rejects V3DV (no `*ArrayDynamicIndexing`) and falls back to llvmpipe on the CPU, 25-35x slower than XNNPACK. Nothing is moved to the GPU |
@@ -911,8 +911,8 @@ asks for it. 🔧 = built and covered by tests, the acceptance on the robot is
 | M-H1 | Fusion HAT+ next to the Robot HAT, smaller Pis with fewer features | Same code and Ansible playbook on both boards and on a Pi 4 | 🔧 The robot runs on the Fusion HAT+. Open: the full stack on a Pi 4 |
 | M-H2 | Hailo-10H in place of the Coral (`docs/hailo-10h.md`) | Objects, faces, pose and depth at least as fast as on the Coral | 🔧 Runs on the robot with HailoRT 5.5.0, next to a language model: objects 30 ms, faces 28 ms, pose 20 ms, depth on. Open: compare the depth's distances with a tape measure |
 
-Next, in this order: ultrasonic wiring (unblocks M3, M6), IMU on I2C
-(M-N1), then the acceptance runs of M2, M3 and M7 on the robot.
+Next, in this order: the acceptance runs of M2, M6 and M7 on the robot,
+IMU on I2C (M-N1).
 
 ## 12. Hardware (decided)
 

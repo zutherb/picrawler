@@ -23,6 +23,12 @@ move an item into a commit message (and out of here) when it is done.
 
 ## Robot
 
+- After an obstacle stop at an angle the ultrasonic reads too far (29 and
+  36 cm at about 15 cm, 2026-12-24). The body now refuses forward until more
+  than 60 cm are free or the robot turned or stepped back: covered by tests,
+  not yet seen on the robot.
+- False cliff stops on flat floor in front of a box (2026-12-24): the depth
+  scale is off (27 cm for a box at 80 cm), see M-V2.
 - After a cliff stop the robot walks on after about 1 s while forward is still
   held (seen 2026-12-24), so it could creep over a real edge. Refuse forward
   while an edge is ahead, like the body does for obstacles; until then no
