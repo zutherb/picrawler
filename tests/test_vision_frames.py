@@ -1,5 +1,6 @@
 import threading
 import unittest
+from unittest import mock
 
 try:
     import numpy as np
@@ -77,6 +78,37 @@ class LostDetectorTest(unittest.TestCase):
         loop()
         self.assertFalse(vision.detector_lost(since + 1000))
         self.assertIsNone(vision.error)
+
+
+@unittest.skipIf(np is None, "numpy not installed")
+class StepErrorTest(unittest.TestCase):
+    """An error in the status is there as long as its step fails, no longer and no shorter."""
+
+    def setUp(self):
+        self.vision = service.Vision(StubBus(), None, FrameBuffer(), Detector, {}, {}, privacy_cfg={"blur_faces": False})
+        self.vision.floor_every_s = 0.0
+        self.rgb = np.zeros((30, 40, 3), np.uint8)
+
+    def floor(self, **boundaries):
+        with mock.patch.object(service.floor, "boundaries", **boundaries):
+            self.vision.attempt("floor", "floor estimate", self.vision.publish_floor, self.rgb)
+
+    def test_one_bad_frame_is_forgotten_after_a_good_one(self):
+        self.floor(side_effect=ValueError("bad frame"))
+        self.assertEqual(self.vision.error, "floor estimate failed: bad frame")
+        self.floor(return_value=[])
+        self.assertIsNone(self.vision.error)
+
+    def test_a_step_that_was_not_due_keeps_its_error(self):
+        self.floor(side_effect=ValueError("bad frame"))
+        self.vision.floor_every_s = 1000.0
+        self.floor(return_value=[])
+        self.assertIn("bad frame", self.vision.error)
+
+    def test_a_working_step_leaves_the_errors_of_others(self):
+        self.vision.errors["objects"] = "inference failed: x"
+        self.floor(return_value=[])
+        self.assertEqual(self.vision.error, "inference failed: x")
 
 
 if __name__ == "__main__":

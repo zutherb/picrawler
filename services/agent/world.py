@@ -131,10 +131,9 @@ class World:
 
     def act(self, name, steps=1, speed=60, timeout=ACTION_TIMEOUT_S):
         """Ask the arbiter for an action and wait for it. Returns (outcome, detail)."""
-        offline = self.offline_reason()
-        if offline:
-            return "failed", offline
         cmd_id = self.send_goal(name, steps, speed)
+        if cmd_id is None:
+            return "failed", self.offline_reason() or "the body or the arbiter was offline"
         waiter = self._waiters[cmd_id]
         try:
             waiter[0].wait(timeout)

@@ -87,7 +87,7 @@ class Vision:
         self._person_at = None            # when the detector last saw somebody
         self._pose_at = 0.0
         self._faces_at = self._objects_at = float("-inf")    # last runs
-        self.error = None
+        self.errors = {}                  # step -> message, until that step works again
         self._failing_since = None        # the object detector raises since then
         self.inference_ms = None
         self._lock = threading.Lock()
@@ -153,17 +153,36 @@ class Vision:
                              stale_s=privacy_cfg.get("stale_s", 1.0), block=privacy_cfg.get("block", 16),
                              people=privacy_cfg.get("blur_people", True), aspect=aspect)
 
+    # --- errors ---
+
+    @property
+    def error(self):
+        """What is wrong right now, or None."""
+        return "; ".join(list(self.errors.values())) or None      # list(): other threads change the dict
+
+    def attempt(self, step, what, run, *args):
+        """run(*args); an exception becomes the error of this step instead of ending the loop.
+        run returns True when it did its work: only then is an earlier error over, a step that
+        was not due yet proves nothing. Returns False after an exception."""
+        try:
+            if run(*args):
+                self.errors.pop(step, None)
+            return True
+        except Exception as e:      # a bad frame must not stop the other steps
+            self.errors[step] = "%s failed: %s" % (what, e)
+            return False
+
     # --- mode ---
 
     def set_mode(self, mode):
         with self._lock:
             if mode not in MODES:
-                self.error = "unknown mode %r" % (mode,)
+                self.errors["mode"] = "unknown mode %r" % (mode,)
                 return False
             if mode == "pose" and not self._load_pose():
                 return False              # stays in the mode it was in
             self.mode = mode
-            self.error = None
+            self.errors.clear()
             if mode == "detect" and self.detector is None:
                 self._load_detector()
             if mode == "detect" and self.pose_auto and self.detector is not None:
@@ -177,21 +196,21 @@ class Vision:
             print("vision: detector ready (%s)" % self.detector.backend)
         except (DetectorUnavailable, OSError, ValueError) as e:
             self.detector = None
-            self.error = "no detector: %s" % e
-            print("vision: %s" % self.error)
+            self.errors["model"] = "no detector: %s" % e
+            print("vision: %s" % self.errors["model"])
 
     def _load_pose(self):
         if self.pose is not None:
             return True
         if self.pose_factory is None:
-            self.error = "no pose model configured"
+            self.errors["model"] = "no pose model configured"
             return False
         try:
             self.pose = self.pose_factory()
             print("vision: pose ready (%s)" % self.pose.backend)
         except (DetectorUnavailable, OSError, ValueError) as e:
-            self.error = "no pose model: %s" % e
-            print("vision: %s" % self.error)
+            self.errors["model"] = "no pose model: %s" % e
+            print("vision: %s" % self.errors["model"])
         return self.pose is not None
 
     # --- face blurring ---
@@ -271,6 +290,7 @@ class Vision:
         if self.person_near(time.monotonic()) and not self._imprint_turn:
             return                        # the pose needs the card too
         ms, changed = self.imprint.step(rgb, self._things, time.monotonic())
+        self.imprint_error = None
         if ms is not None:
             self.count_inference(ms)
         if changed:
@@ -400,9 +420,10 @@ class Vision:
         return self._geometry
 
     def publish_floor(self, rgb):
+        """True if it ran, as publish_flow and publish_place (see attempt)."""
         now = time.monotonic()
         if not self.floor_enabled or rgb is None or now - self._floor_at < self.floor_every_s:
-            return
+            return False
         self._floor_at = now
         geometry = self.geometry(rgb)
         bands = floor.boundaries(rgb, geometry, bins=self.floor_bins, max_cm=self.floor_max_cm)
@@ -410,11 +431,12 @@ class Vision:
             "frame_ts": time.time(), "max_cm": self.floor_max_cm,
             "near_cm": round(geometry.nearest_floor_cm() or 0, 1),
             "bands": [{"bearing_deg": b, "cm": cm} for b, cm in bands]})
+        return True
 
     def publish_flow(self, rgb):
         now = time.monotonic()
         if not self.flow_enabled or rgb is None or now - self._flow_at < self.flow_every_s:
-            return
+            return False
         self._flow_at = now
         if self._flow is None:
             from .flow import FloorFlow
@@ -422,14 +444,16 @@ class Vision:
         moved = self._flow.feed(rgb, self.geometry(rgb), now)
         if moved is not None:
             self.bus.publish("sensor/vision/flow", dict(moved, frame_ts=time.time()))
+        return True
 
     def publish_place(self, rgb):
         now = time.monotonic()
         if not self.place_enabled or rgb is None or now - self._place_at < self.place_every_s:
-            return
+            return False
         self._place_at = now
         from .place import descriptor
         self.bus.publish("sensor/vision/place", {"frame_ts": time.time(), "desc": descriptor(rgb)})
+        return True
 
     def person_near(self, now):
         """Mode detect: is somebody there whose pose is worth a look?"""
@@ -450,16 +474,19 @@ class Vision:
         return faces, objects
 
     def follow_person(self, rgb, people):
-        """Mode detect, after the object detector: keypoints while a person (box) is or just was there."""
+        """Mode detect, after the object detector: keypoints while a person (box) is or just was there.
+        True if the pose network ran."""
         now = time.monotonic()
         if people:
             from .pose import choose_person
             self._person = choose_person(people, self._person if self.person_near(now) else None)
             self._person_at = now
         if self.person_near(now) and now - self._pose_at >= self.pose_every_s:
-            self.publish_pose(rgb, self._person)
+            return self.publish_pose(rgb, self._person)
+        return False
 
     def publish_pose(self, rgb, box=None):
+        """Runs on every call and returns True (see attempt)."""
         from .pose import head_box, person_score
         frame_ts = time.time()
         keypoints, ms = self.pose.estimate(rgb, box)
@@ -479,6 +506,7 @@ class Vision:
             if where:
                 payload["person"] = where
             self.bus.publish(POSE_TOPIC, payload)
+        return True
 
     def stands_at(self, rgb, keypoints):
         """{bearing_deg, floor_cm} where the person's feet are (seen ankles), for pointing gestures; or None."""
@@ -519,18 +547,9 @@ class Vision:
         while not stopping.is_set():
             rgb = self.camera.capture_lores()
             small = small_frame(rgb)
-            try:
-                self.publish_floor(small)
-            except Exception as e:      # a bad frame must not stop detection
-                self.error = "floor estimate failed: %s" % e
-            try:
-                self.publish_flow(small)
-            except Exception as e:
-                self.error = "floor flow failed: %s" % e
-            try:
-                self.publish_place(small)
-            except Exception as e:
-                self.error = "place descriptor failed: %s" % e
+            self.attempt("floor", "floor estimate", self.publish_floor, small)
+            self.attempt("flow", "floor flow", self.publish_flow, small)
+            self.attempt("place", "place descriptor", self.publish_place, small)
             faces_due, objects_due = self.turn(time.monotonic())
             if faces_due:
                 self.detect_faces(rgb)
@@ -542,10 +561,7 @@ class Vision:
                 detector = self.detector if self.mode == "detect" else None
                 posing = self.mode == "pose"
             if posing:
-                try:
-                    self.publish_pose(rgb)
-                except Exception as e:
-                    self.error = "pose failed: %s" % e
+                if not self.attempt("pose", "pose", self.publish_pose, rgb):
                     stopping.wait(1.0)
                 if rgb is None:
                     stopping.wait(0.1)
@@ -558,10 +574,10 @@ class Vision:
             if objects_due:
                 try:
                     people = self.detect_objects(detector, rgb)
-                    if self._failing_since is not None:
-                        self._failing_since = self.error = None
+                    self._failing_since = None
+                    self.errors.pop("objects", None)
                 except Exception as e:
-                    self.error = "inference failed: %s" % e
+                    self.errors["objects"] = "inference failed: %s" % e
                     if self._failing_since is None:
                         self._failing_since = time.monotonic()
                     stopping.wait(1.0)
@@ -570,10 +586,7 @@ class Vision:
                 self.look_for_learned(rgb)
             except Exception as e:
                 self.imprint_error = "learned objects failed: %s" % e     # the rest goes on
-            try:
-                self.follow_person(rgb, people)
-            except Exception as e:
-                self.error = "pose failed: %s" % e     # objects go on
+            self.attempt("pose", "pose", self.follow_person, rgb, people)
 
 
 def main():

@@ -1,8 +1,10 @@
 import http.server
+import inspect
 import json
 import threading
 import unittest
 from types import SimpleNamespace as NS
+from unittest import mock
 
 from services.agent.agent import STOP_WORDS, Agent
 from services.agent.brains import BrainUnavailable, ClaudeBrain, KeywordBrain, OpenAiBrain, claude_tools
@@ -76,6 +78,17 @@ class WorldAndToolsTest(unittest.TestCase):
         self.world.on_message("status", {"status": "offline"})
         self.assertEqual(self.world.act("forward")[0], "failed")
         self.assertEqual(self.body.sent, [])
+
+    def test_body_going_offline_while_a_goal_is_sent(self):
+        with mock.patch.object(self.world, "send_goal", return_value=None):
+            self.assertEqual(self.world.act("forward")[0], "failed")
+
+    def test_schema_descriptions_equal_the_docstrings(self):
+        tools = {fn.__name__: fn for fn in build_tools(self.world, runner=mock.Mock())}
+        for schema in TOOL_SCHEMAS + MISSION_SCHEMAS:
+            name = schema["function"]["name"]
+            summary = " ".join(inspect.getdoc(tools[name]).split("Args:")[0].split())
+            self.assertEqual(schema["function"]["description"], summary, name)
 
     def test_arbiter_offline_or_refusing(self):
         self.world.on_message("arbiter/status", {"status": "offline"})
@@ -1004,7 +1017,7 @@ class ClaudeBrainTest(unittest.TestCase):
         first, second = client.calls
         self.assertEqual(first["model"], "claude-opus-5-5")
         self.assertEqual(first["fallbacks"], "default")
-        self.assertEqual({t["name"] for t in first["tools"]}, {t["name"] for t in claude_tools()})
+        self.assertEqual({t["name"] for t in first["tools"]}, {t["name"] for t in claude_tools(TOOL_SCHEMAS)})
         self.assertIn("Robot state", first["messages"][0]["content"])
         result = second["messages"][2]["content"][0]
         self.assertEqual((result["type"], result["tool_use_id"]), ("tool_result", "t1"))

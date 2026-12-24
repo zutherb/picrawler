@@ -2,7 +2,8 @@
 
 LiteRT-LM builds the tool schema from each function's docstring and type
 hints, so they are plain functions with Google-style docstrings. The same
-functions back the OpenAI-compatible backend via TOOL_SCHEMAS. Loops such
+functions back the OpenAI-compatible backend via TOOL_SCHEMAS; a test keeps
+the descriptions there equal to the docstrings. Loops such
 as "turn until you see X" live here, not in the model: the small model only
 decides what to do, the code does the repetitive part.
 
@@ -115,11 +116,11 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         return result(outcome, detail, "Walked %s %d step(s)." % (direction, n))
 
     def turn(direction: str, steps: int) -> str:
-        """Turn on the spot.
+        """Turn on the spot. One step is roughly 20 to 30 degrees.
 
         Args:
             direction: "left" or "right".
-            steps: Number of turning steps, 1 to 5. One step is roughly 20 to 30 degrees.
+            steps: Number of turning steps, 1 to 5.
         """
         if direction not in ("left", "right"):
             return note("direction must be left or right")
@@ -174,11 +175,8 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
     tools = [walk, turn, do_action, stop, look, distance, search]
 
     def capture_frame() -> str:
-        """Take one still JPEG image from the camera right now, as an MCP
-        image result (not a text description like `look`). For a vision
-        model, or to feed into a separate 3D-reconstruction tool elsewhere
-        - this tool only captures, it does not reconstruct or move.
-        """
+        """Take one still JPEG image from the camera right now, as an image result
+        (not a text description). Does not move or reconstruct anything."""
         fetch = fetch_snapshot or default_fetch_snapshot
         frame = fetch(snapshot_url)
         if frame is None:
@@ -232,7 +230,8 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         return start(ScanSurroundingsMission(lang()), "scan_surroundings_started")
 
     def search_object(label: str) -> str:
-        """Search the room for an object: look around, move elsewhere and look again. Runs on its own.
+        """Search the room for an object: look around, move elsewhere and look again.
+        Runs on its own; returns at once.
 
         Args:
             label: Object class to look for, e.g. person, cat, dog, ball, chair, bottle, cup.
@@ -243,11 +242,13 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         return start(SearchObjectMission(label, lang()), "search_object_started", label=label)
 
     def patrol() -> str:
-        """Walk a short round through the room, turning away from obstacles. Runs on its own."""
+        """Walk a short round through the room, turning away from obstacles.
+        Runs on its own; returns at once."""
         return start(PatrolMission(lang()), "patrol_started")
 
     def follow(label: str = "person") -> str:
         """Walk after a person or object the camera sees, keeping a little distance, until told to stop.
+        Runs on its own; returns at once.
 
         Args:
             label: Object class to follow, usually person; or cat, dog, ball.
@@ -257,15 +258,17 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         return start(FollowMission(label, lang(), stay=True), key, label=label)
 
     def come_here() -> str:
-        """Walk to the person in view and stop in front of them."""
+        """Walk to the person in view and stop in front of them. Runs on its own; returns at once."""
         return start(FollowMission("person", lang(), stay=False), "come_here_started")
 
     def calibrate_step() -> str:
-        """Measure the step length by walking to and from the wall ahead (needs a wall 50 to 150 cm ahead)."""
+        """Measure the step length by walking to and from the wall ahead (needs a wall 50 to 150 cm ahead).
+        Runs on its own; returns at once."""
         return start(CalibrateStepMission(lang()), "calibrate_step_started")
 
     def explore_room(name: str = "") -> str:
         """Map the room by walking to the edges of what is known yet, until nothing reachable is left.
+        Runs on its own; returns at once.
 
         Args:
             name: What the room is called, e.g. Küche, Wohnzimmer; empty if not said.
@@ -276,11 +279,11 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         return start(ExploreRoomMission(lang()), "explore_room_started")
 
     def explore_home() -> str:
-        """Map the whole home: every room that can be reached from here. Takes a while."""
+        """Map the whole home: every room that can be reached from here. Runs on its own."""
         return start(ExploreHomeMission(lang()), "explore_home_started")
 
     def go_to_room(name: str) -> str:
-        """Walk to a room the map knows by name.
+        """Walk to a room the map knows by name. Runs on its own; returns at once.
 
         Args:
             name: The room, e.g. Küche, Wohnzimmer, Flur.
@@ -297,7 +300,7 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
     go_to_room.known_rooms = room_names              # for the keyword brain: "geh in die Werkstatt"
 
     def name_room(name: str) -> str:
-        """Remember that the room the robot stands in is called `name`.
+        """Remember that the room the robot stands in is called this.
 
         Args:
             name: The room, e.g. Küche, Wohnzimmer, Flur.
