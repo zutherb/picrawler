@@ -44,6 +44,15 @@ def magnitude(speed):
     return float(np.clip(0.25 + speed / 100.0, 0.3, 1.0))
 
 
+def summary(name, walked):
+    """What was asked of the legs and whether the 50 Hz were kept, to compare with a video."""
+    at, vx, wz = np.array(walked).T
+    step = np.diff(at) * 1000
+    return "%s %.1f s: control step mean %.1f ms, p95 %.1f (%.0f wanted), vx mean %.2f, wz mean %.2f, |wz| %.2f" % (
+        name, at[-1] - at[0], step.mean(), np.percentile(step, 95), common.DT * 1000, vx.mean(), wz.mean(),
+        np.abs(wz).mean())
+
+
 class TflitePolicy:
     """The int8 model on the CPU (ai_edge_litert, as in services/vision)."""
 
@@ -126,8 +135,9 @@ class PolicyWalker:
     """Frames for the walking actions while the gait is "policy"."""
 
     def __init__(self, sensors, model_path=DEFAULT_MODEL, load=TflitePolicy, sleep=time.sleep,
-                 clock=time.monotonic):
+                 clock=time.monotonic, log=print):
         self.sensors = sensors
+        self.log = log
         self.model_path = model_path
         self._load = load
         self._sleep = sleep
@@ -161,6 +171,14 @@ class PolicyWalker:
 
     def frames(self, cmd):
         """Yield (frame, speed) at 50 Hz; the executor checks for a stop between frames."""
+        walked = []                 # (clock, vx, wz) per control step
+        try:
+            yield from self._frames(cmd, walked)
+        finally:                    # also when stopped: the executor drops the generator
+            if len(walked) > CYCLE_TICKS:
+                self.log("body: policy gait " + summary(cmd.name, walked))
+
+    def _frames(self, cmd, walked):
         if cmd.name == DRIVE:
             commands, straight = self.drive.commands(), False
         else:
@@ -181,6 +199,7 @@ class PolicyWalker:
             vx = common.effective_vx(vx_cmd, obstacle)
             wz = common.heading_hold(wz_cmd, target, yaw)
             self.drive.walked = (vx, wz)
+            walked.append((self._clock(), vx, wz))
             obs = common.build_observation(phase, vx, wz, imu, None, obstacle, last, prev)
             action = np.clip(self.policy(obs), -1.0, 1.0)
             filtered = 0.7 * action + 0.3 * filtered          # as in sim_env.step

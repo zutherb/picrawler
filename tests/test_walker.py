@@ -128,6 +128,11 @@ class PolicyWalkerTest(unittest.TestCase):
         drive.no_forward()
         self.assertEqual(drive.command, (0.0, 0.3))
 
+    def test_the_log_says_what_was_walked(self):
+        line = W.summary("drive", [(0.03 * i, -0.5, 1.0) for i in range(50)])
+        self.assertIn("mean 30.0 ms", line)
+        self.assertIn("vx mean -0.50, wz mean 1.00", line)
+
     def test_speed_scales_the_command(self):
         self.assertEqual(W.magnitude(100), 1.0)
         self.assertAlmostEqual(W.magnitude(50), 0.75)
