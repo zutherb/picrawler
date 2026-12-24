@@ -14,13 +14,18 @@ python -m learned_locomotion.follow.record --task search --policy learned_locomo
 
 ## Result, 2026-12-24
 
-Rooms not used for training, 180 s; the policy in 60 rooms per row (the set it
-was chosen on among three runs), the rules in 40 of them. "Rules" is `SearchObjectMission`.
+180 rooms used neither for training nor for choosing among three runs, 180 s,
+walked with gait v4. "Rules" is `SearchObjectMission`.
 
-| The thing is | rules: found | policy: found, median time |
+| The thing is (60 rooms each) | rules: found, median time | policy: found, median time |
 |---|---|---|
-| in the same room, not in view | 95 % | 97 %, 5 s |
-| behind the door | 70 % | 97 %, 7 s |
-| behind the door and not to be seen from the start by turning | 0 % | 88 %, 28 s |
+| in the same room, not in view | 100 %, 12 s | 100 %, 5 s |
+| behind the door | 48 %, 8 s | 88 %, 8 s |
+| behind the door and not to be seen from the start by turning | 0 % | 77 %, 31 s |
 
-Touched something in 1 % of the rooms.
+It touched nothing. With one sensor missing (25 rooms per row), the last row:
+without IMU 80 %, without floor columns 84 %, without ultrasonic 56 % (slow,
+forward is capped).
+
+- Two rooms and one door. A whole flat is not in here.
+- The camera never takes one thing for another.
