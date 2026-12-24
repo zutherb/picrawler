@@ -602,7 +602,10 @@ picrawler_vision_fps: 15
 picrawler_vision_lores: "{{ [640, 540] if picrawler_hailo | bool else [300, 300] }}"
 # Floor edge for the local map. Camera mounting values are estimates for the
 # original module on the head; calibrate with tape at 30/60 cm on the floor.
-picrawler_vision_floor: true
+# Off: on patterned floors (parquet, reflections) the colour rule reports edges 15-25 cm ahead all
+# around, and the search policy then only turns on the spot (robot, 2026-12-24). The policies are
+# trained to do without; wrong distances are worse than none. The mapper loses its camera walls.
+picrawler_vision_floor: false
 picrawler_camera_hfov_deg: 53.5
 picrawler_camera_vfov_deg: 31.0
 picrawler_camera_height_cm: 9.0
