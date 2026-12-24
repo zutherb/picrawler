@@ -61,6 +61,7 @@ class WorldSnapshot:
     body_online: bool = True
     arbiter_online: bool = True
     body_busy: bool = False                    # the body is running some command
+    halted_at: typing.Optional[float] = None    # last stop by a person or a safety rule
     detections: typing.Optional[tuple] = None  # fresh detections, None = camera silent
     detections_at: typing.Optional[float] = None
     distance_cm: typing.Optional[float] = None  # fresh ultrasonic reading
@@ -1006,6 +1007,10 @@ class MissionRunner:
         mission = self.mission
         if world.manual_active:
             return self._end(MissionStatus.CANCELLED, self.t["manual"], stop=False)
+        if world.halted_at is not None and world.halted_at >= self.started_at:
+            if self.pending:
+                self.forget(self.pending[0])
+            return self._end(MissionStatus.CANCELLED, self.t["stopped"], stop=False)
         if self.battery_low(world):
             return self._end(MissionStatus.FAILED, self.t["battery"], stop=True)
         limit = getattr(mission, "max_duration_s", self.max_duration_s) if getattr(mission, "extended", False) \

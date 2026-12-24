@@ -107,6 +107,21 @@ class WorldAndToolsTest(unittest.TestCase):
         timer.start()
         self.assertEqual(self.world.act("forward", 1, timeout=2), ("stopped", "obstacle"))
 
+    def test_idle_after_a_stop_does_not_count_as_done(self):
+        self.body.outcome = "silent"
+        cmd_id = self.world.send_goal("turn left", 2)
+        self.world.on_message("event/stop", {"reason": "web:admin"})
+        self.world.on_message("state/motion", {"status": "idle", "command_id": cmd_id})    # 25 ms later on the robot
+        self.assertEqual(self.world.take_outcome(cmd_id), ("stopped", "web:admin"))
+
+    def test_only_stops_by_people_and_safety_rules_halt(self):
+        for reason in ("obstacle", "obstacle 13 cm (body interlock)", "mission patrol: failed"):
+            self.world.on_message("event/stop", {"reason": reason})
+        self.world.on_message("event/stop", {"reason": "web:admin"}, retain=True)
+        self.assertIsNone(self.world.snapshot().halted_at)
+        self.world.on_message("event/stop", {"reason": "web:admin"})
+        self.assertIsNotNone(self.world.snapshot().halted_at)
+
     def test_walk_clamps_and_respects_obstacle(self):
         self.assertIn("Walked forward 5", self.tools["walk"]("forward", 50))
         self.world.on_message("sensor/ultrasonic/distance", {"cm": 12})
@@ -727,6 +742,17 @@ class MissionRunnerTest(unittest.TestCase):
         sim.t += 0.2
         self.assertEqual(sim.runner.tick(sim.snapshot(manual_active=True), sim.t), MissionStatus.CANCELLED)
         self.assertEqual((sim.stops, sim.spoken), ([], []))
+
+    def test_a_stop_between_two_steps_cancels(self):
+        sim = Sim(PatrolMission("en"))
+        sim.run(max_s=1.0)
+        sent = len(sim.sent)
+        sim.t += 0.2
+        self.assertEqual(sim.runner.tick(sim.snapshot(halted_at=-5.0), sim.t), MissionStatus.RUNNING)   # before it began
+        sim.t += 0.2
+        self.assertEqual(sim.runner.tick(sim.snapshot(halted_at=sim.t), sim.t), MissionStatus.CANCELLED)
+        self.assertLessEqual(len(sim.sent), sent + 1)
+        self.assertFalse(sim.runner.active)
 
     def test_manual_refusal_and_foreign_stop_cancel(self):
         for outcome in (("rejected", "manual control active"), ("stopped", "web")):

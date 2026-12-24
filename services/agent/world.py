@@ -57,6 +57,7 @@ class World:
         self.body_online = False
         self.arbiter_online = False
         self.motion = {}
+        self.halted_at = None             # mono time of the last stop by a person or a safety rule
         self.battery = {}                 # last state/battery payload
         self.manual_at = None             # mono time of the last gamepad input
         self.frontier = None              # map/frontier from the mapper (explore_room)
@@ -82,7 +83,12 @@ class World:
         elif suffix in ("event/rejected", "arbiter/rejected"):
             self._resolve(payload.get("id"), "rejected", payload.get("reason"))
         elif suffix == "event/stop":
-            # a stop aborts whatever we were waiting for
+            # a stop aborts whatever we were waiting for, and a mission also
+            # between two steps. Not halts: an obstacle (missions go around
+            # it) and the runner's own stop when a mission ends.
+            reason = str(payload.get("reason") or "")
+            if not retain and "obstacle" not in reason and not reason.startswith("mission "):
+                self.halted_at = self._mono()
             with self._lock:
                 waiting = list(self._waiters)
             for cmd_id in waiting:
@@ -116,7 +122,9 @@ class World:
     def _resolve(self, cmd_id, outcome, detail):
         with self._lock:
             waiter = self._waiters.get(cmd_id)
-        if waiter is not None:
+        # the first outcome counts: after a stop the body also reports "idle",
+        # which must not turn "stopped" into "done"
+        if waiter is not None and not waiter[0].is_set():
             waiter[1] = (outcome, detail)
             waiter[0].set()
 
@@ -191,6 +199,7 @@ class World:
             body_online=self.body_online,
             arbiter_online=self.arbiter_online,
             body_busy=self.motion.get("status") == "running",
+            halted_at=self.halted_at,
             detections=None if self.fresh_detections() is None else tuple(self.detections),
             detections_at=self.detections_at,
             distance_cm=self.fresh_distance(),
