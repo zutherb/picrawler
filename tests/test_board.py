@@ -200,6 +200,42 @@ class FusionHatServosTest(unittest.TestCase):
             board.FusionHatServos([0], root=os.path.join(self.root, "nothing"))
 
 
+class SittingStartTest(unittest.TestCase):
+
+    def test_a_restart_begins_in_the_pose_the_body_ended_in(self):
+        from picrawler import Picrawler
+        from services.body import pose
+        from tests.fake_board import FakeServos
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "body", "pose.json")
+            self.assertIsNone(pose.load(path))
+            for walk in (None, "forward", "turn left"):      # sits in one of two mirrored poses
+                servos = FakeServos()
+                crawler = Picrawler(servos=servos)
+                if walk:
+                    crawler.do_action(walk, 1, 50)
+                crawler.do_action("sit", 1, 50)
+                self.assertTrue(pose.save(path, servos.servo_positions, crawler.stand_position))
+                angles, stand_position = pose.load(path)
+                self.assertEqual(stand_position, crawler.stand_position)
+                for ended, starts in zip(servos.servo_positions, angles, strict=True):
+                    self.assertAlmostEqual(ended, starts, places=2)
+                if stand_position == 0:                      # the default without a file
+                    for ended, starts in zip(servos.servo_positions, Picrawler.sitting_angles(), strict=True):
+                        self.assertAlmostEqual(ended, starts, places=2)
+
+    def test_a_broken_pose_file_is_ignored(self):
+        from services.body import pose
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "pose.json")
+            for text in ("", "[]", '{"angles": [1, 2], "stand_position": 0}',
+                         '{"angles": [%s], "stand_position": 0}' % ", ".join(["200"] * 12)):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+                self.assertIsNone(pose.load(path), text)
+            self.assertFalse(pose.save(path, [0] * 12, 0, require_mount=folder))
+
+
 class PicrawlerOnABankTest(unittest.TestCase):
 
     def test_crawler_drives_the_bank_and_sets_direction(self):

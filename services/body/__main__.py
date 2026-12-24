@@ -14,6 +14,7 @@ import time
 from services.common import config
 from services.common.mqtt import Bus
 
+from . import pose
 from .adapter import BodyAdapter
 
 TICK_S = 0.1
@@ -21,12 +22,15 @@ BATTERY_EVERY_S = 5.0
 POWER_EVERY_S = 2.0               # vcgencmd get_throttled, a few ms
 
 
-def make_crawler(fake, board="auto"):
+def make_crawler(fake, board="auto", last_pose=None):
     if fake:
         from tests import fake_board
         fake_board.install()
     from picrawler import Picrawler
-    return Picrawler(board=board)
+    angles, stand_position = last_pose or (Picrawler.sitting_angles(), 0)
+    crawler = Picrawler(board=board, init_angles=angles)
+    crawler.stand_position = stand_position
+    return crawler
 
 
 def make_walker(gait_cfg, ultrasonic_cm):
@@ -53,9 +57,11 @@ def main():
 
     bus = Bus(cfg, client_id="picrawler-body")
     adapter = None
+    pose_cfg = cfg.get("pose", {})
+    last_pose = pose.load(pose_cfg.get("path"))
     io_lock = threading.Lock()   # servo frames and ADC reads share the HAT's MCU
     try:
-        crawler = make_crawler(args.fake, cfg.get("board", "auto"))
+        crawler = make_crawler(args.fake, cfg.get("board", "auto"), last_pose)
     except BoardError as e:
         print("body: %s" % e, flush=True)
         raise SystemExit(1)
@@ -108,12 +114,14 @@ def main():
     threading.Thread(target=watch_power, name="power", daemon=True).start()
     executor.start()
     bus.start()
-    print("body: running, waiting for commands (no movement at start)")
+    print("body: running, waiting for commands (started in the %s pose)"
+          % ("last" if last_pose else "sitting"))
     while not stopping.wait(TICK_S):
         adapter.tick()
 
     print("body: shutting down, sitting down")
     executor.shutdown(sit=True)
+    pose.save(pose_cfg.get("path"), crawler.servo_positions, crawler.stand_position, pose_cfg.get("require_mount"))
     bus.stop()
 
 

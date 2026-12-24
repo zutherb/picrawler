@@ -59,6 +59,14 @@ class Picrawler:
         self.current_coord = [[60, 0, -30], [60, 0, -30], [60, 0, -30], [60, 0, -30]]
         self.coord_temp = [[60, 0, -30], [60, 0, -30], [60, 0, -30], [60, 0, -30]]
 
+    @classmethod
+    def sitting_angles(cls):
+        """The 12 servo angles of the sitting pose at stand_position 0, as init_angles."""
+        angles = []
+        for coord in cls.MoveList()["sit"][-1]:
+            angles += kinematics.limit_angle(kinematics.leg_servo_angles(coord, cls.A, cls.B, cls.C))[1]
+        return angles
+
     def __getattr__(self, name):
         # only reached for attributes the crawler lacks: servo_move, offset, ...
         if name == "servos":
