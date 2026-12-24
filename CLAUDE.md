@@ -46,6 +46,7 @@ apps/ios/         # SwiftUI app with the web UI's pages (XcodeGen), only talks t
 tests/            # unittest; tests/fake_board.py stands in for the servo board; aiohttp/numpy tests skip if missing
 examples/         # motion demos, must run on the robot with sudo
 rl_coral/         # sim-to-real RL gait: PyBullet env, PPO -> int8 TFLite, 50 Hz loop on the Coral; bypasses MQTT
+                  # goto/ = policy above the gait (sensor reports -> speed and turn, walk to an object), simulation only, not wired to the services
 spikes/coral/     # Coral TPU environment check + benchmark (spike M-V0)
 spikes/accel/     # Coral against Hailo-10H on the same frames with the vision classes; runs from the SD card (~/bench on the robot)
 spikes/gpu/       # LiteRT on the Pi 5 GPU (spike M-V1): Dawn falls back to llvmpipe, GPU unusable

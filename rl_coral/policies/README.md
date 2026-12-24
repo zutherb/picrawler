@@ -13,3 +13,6 @@ backward 4.0 of 4 (CPG 2.2), turn 237 deg of 275 in 8 s (CPG 214), at most
 
 Replace it with the `gait_policy_int8.tflite` of a newer training run and
 note its numbers here.
+
+`goto.npz` walks to an object (`rl_coral/goto/`, results in its README). No
+service loads it yet.
