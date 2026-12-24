@@ -5,19 +5,26 @@
 the data contract in `learned_locomotion/common.py` (40 inputs, 12 outputs); the body
 refuses a model with other shapes and stays classic.
 
-Current model: v4, 2026-12-24. v3 trained on for 12 M steps on flat floor,
-uneven ground (2-6 mm) and sills (4-12 mm), with slippery floors, weak servos
-(low battery) and the weighed 680 g. 100 walks each (`evaluate_gait.py`), no falls:
+Current model: v6, 2026-12-24, trained on servos that give way under load
+(`sim_env.STIFFNESS_NM_RAD`), with the feet lifted 25 instead of 18 mm
+(`common.LIFT_MM`: model and constant belong together) and servo power taken
+off the reward (`--energy-cost 0.15`). 10 M steps from scratch, then 12 M more.
+v4 had learned on servos as stiff as Bullet's and hardly moved on the robot
+(0.3 cm/s). In the simulation with soft servos, 100 walks each for v6, 60 for
+v4 (`evaluate_gait.py`):
 
-| Ground | v3: way made, heading error | v4: way made, heading error |
+| Ground | v4: falls, way made, heading error, servos | v6 |
 |---|---|---|
-| flat | 95 %, 24 deg | 99 %, 12 deg |
-| uneven | 83 %, 23 deg | 97 %, 9 deg |
-| sills | 81 %, 20 deg | 89 %, 13 deg |
-| the three without sensors | 106 / 83 / 94 %, 10-11 deg | 95 / 85 / 88 %, 8-9 deg |
+| flat | 12 %, 63 %, 22 deg, 4.1 W | 0 %, 82 %, 18 deg, 2.8 W |
+| uneven | 13 %, 55 %, 22 deg, 4.1 W | 1 %, 80 %, 18 deg, 2.9 W |
+| sills | 12 %, 39 %, 26 deg, 4.2 W | 3 %, 76 %, 22 deg, 2.9 W |
+| flat, without sensors | 0 %, 32 %, 34 deg, 3.6 W | 1 %, 62 %, 35 deg, 3.5 W |
 
-Training from scratch on the same floors (16 M steps) walked in curves (about
-50 deg off) and was dropped. Not yet run on the robot.
+The policies above the gait, unchanged, without the IMU, 48 rooms each (follow
+64), success with v4 and v6: goto 75 and 98 %, route 79 and 94 %, search 83 and
+83 %, unstick 58 and 88 %; follow keeps the person 61 and 75 % of the time but
+falls in 14 and 17 % of the runs. Weak: turning on the spot (12 deg/s at
+0.7 Nm/rad, v4 10). Not yet run on the robot.
 
 Replace it with the `gait_policy_int8.tflite` of a newer training run and
 note its numbers here.

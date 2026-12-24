@@ -295,6 +295,8 @@ class PiCrawlerVisionEnv(gym.Env):
         else:
             vx = float(rng.uniform(-0.5, 1.0))
             wz = float(rng.uniform(-1.0, 1.0)) if rng.random() < 0.5 else 0.0
+            if rng.random() < 0.2:                        # on the spot
+                vx, wz = 0.0, float(rng.choice([-1.0, 1.0]) * rng.uniform(0.4, 1.0))
             self.cmd = (vx, wz)
 
     def _place_obstacle(self, yaw):
@@ -349,6 +351,7 @@ class PiCrawlerVisionEnv(gym.Env):
         wz_err = (state["yaw_rate"] - wz * common.MAX_WZ) / 0.1
         reward = (1.0 * math.exp(-vx_err ** 2)
                   + 0.5 * math.exp(-wz_err ** 2)
+                  + 0.5 * math.exp(-(wz_err / 3.0) ** 2)      # wide: a slow turn learns to get faster
                   - 2.0 * (state["roll"] ** 2 + state["pitch"] ** 2)
                   - 0.5 * (state["v_side"] / common.MAX_VX) ** 2 * 0.1
                   - 0.02 * float(np.sum((action - self.prev_action) ** 2))

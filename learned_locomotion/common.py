@@ -34,7 +34,7 @@ HIP_POS_MM = LEG_SIGNS * HIP_SIDE_MM / 2.0
 PAIR_PHASE = np.array([0.0, math.pi, 0.0, math.pi])
 STRIDE_MM = 20.0            # fore-aft stroke at |vx_cmd| = 1
 TURN_MM = 20.0              # tangential stroke at |wz_cmd| = 1
-LIFT_MM = 18.0              # swing height when walking
+LIFT_MM = 25.0              # swing height when walking; soft servos let the body sag by 10 mm
 
 # Command scale: one stroke per stance half-cycle (0.25 s at 2 Hz).
 MAX_VX = STRIDE_MM / 1000.0 * 2 * GAIT_HZ                 # 0.08 m/s
