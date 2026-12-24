@@ -87,6 +87,7 @@ picrawler_services: >-
      + (picrawler_speech_services if picrawler_speech_enabled | bool else [])
      + (picrawler_display_services if picrawler_display_enabled | bool else [])
      + (picrawler_power_services if picrawler_hat_enabled | bool else [])
+     + (picrawler_battery_log_services if picrawler_battery_log_enabled | bool and picrawler_cli_enabled | bool else [])
      + (picrawler_mapper_services if picrawler_mapper_enabled | bool else [])
      + (picrawler_mcp_services if picrawler_mcp_enabled | bool else [])
      + (picrawler_llm_services if picrawler_llm_enabled | bool else []) }}
@@ -296,6 +297,22 @@ picrawler_mqtt_port: "{{ mosquitto_port | default(1883) }}"
 # Its config and MQTT password are readable by this login user only.
 picrawler_cli_enabled: true
 picrawler_cli_user: "{{ ansible_user | default('pi') }}"
+# Battery voltage, Pi draw, motion and gait all day long (`picrawler battery-log --dir`), also while
+# the body service is stopped: one CSV per day, about 9 MB.
+picrawler_battery_log_enabled: true
+picrawler_battery_log_dir: "{{ picrawler_state_dir }}/battery"
+picrawler_battery_log_services:
+  - name: battery-log
+    description: PiCrawler battery log (one CSV per day)
+    exec: >-
+      /usr/local/bin/picrawler battery-log --dir {{ picrawler_battery_log_dir }}
+      --keep-days 14 --interval 2 --print-every 600
+    user: "{{ picrawler_cli_user }}"
+    groups: [video]                 # vcgencmd
+    nice: 10
+    restart: on-failure
+    waits_for_hardware: true
+    stop_timeout: 5
 picrawler_mqtt_secret_dir: "{{ mosquitto_client_secret_dir | default('/etc/picrawler/mqtt') }}"
 
 # body.toml (see docs/target-architecture.md, section 9)

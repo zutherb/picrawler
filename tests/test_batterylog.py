@@ -1,3 +1,6 @@
+import os
+import tempfile
+import time
 import unittest
 
 from services.cli import batterylog
@@ -54,6 +57,25 @@ class GuardTest(unittest.TestCase):
         self.assertFalse(g2.feed(7.0, True, 30))
         self.assertFalse(g2.feed(6.8, True, 80))
         self.assertFalse(g2.feed(None, True, 200))
+
+
+class TableTest(unittest.TestCase):
+
+    def test_a_file_per_day_continued_after_a_restart_and_old_ones_deleted(self):
+        noon = time.mktime((2026, 12, 24, 12, 0, 0, 0, 0, -1))
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ("battery-20261201.csv", "battery-20261220.csv", "notes.csv"):
+                open(os.path.join(folder, name), "w").close()
+            for columns in (["t", "v_raw"], ["t", "v_raw", "new"]):        # the second one after a restart
+                table = batterylog.Table(columns, folder=folder, keep_days=14)
+                table.write({"t": 1, "v_raw": 7.5, "new": 3}, noon, 0.0)
+                table.close()
+            table.write({"t": 2, "v_raw": 7.4}, noon + 86400, 1.0)
+            table.close()
+            self.assertEqual(sorted(os.listdir(folder)), [
+                "battery-20261220.csv", "battery-20261224.csv", "battery-20261225.csv", "notes.csv"])
+            with open(os.path.join(folder, "battery-20261224.csv")) as f:
+                self.assertEqual(f.read().split(), ["t,v_raw", "1,7.5", "1,7.5"])
 
 
 class RowTest(unittest.TestCase):

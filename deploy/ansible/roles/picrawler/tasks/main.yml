@@ -265,6 +265,15 @@
     mode: "0755"
   when: picrawler_cli_enabled | bool
 
+- name: Create the battery log folder
+  ansible.builtin.file:
+    path: "{{ picrawler_battery_log_dir }}"
+    state: directory
+    owner: "{{ picrawler_cli_user }}"
+    group: "{{ picrawler_cli_user }}"
+    mode: "0755"
+  when: picrawler_battery_log_enabled | bool and picrawler_cli_enabled | bool
+
 - name: Write display config
   ansible.builtin.template:
     src: display.toml.j2

@@ -464,6 +464,8 @@ def parser():
     s.add_argument("--width", type=int, default=200, help="cut payloads after this many characters")
     s = sub.add_parser("battery-log", help="CSV of pack voltage, Pi draw, motion and gait")
     s.add_argument("--out", help="CSV file (default: ~/battery-<date>-<time>.csv)")
+    s.add_argument("--dir", help="run for good: one file per day in this folder (picrawler-battery-log.service)")
+    s.add_argument("--keep-days", type=int, default=14, help="with --dir: delete older files")
     s.add_argument("-n", "--interval", type=float, default=1.0, help="seconds between rows")
     s.add_argument("--print-every", type=float, default=10.0, help="seconds between summary lines")
     s.add_argument("--poweroff-below", type=float, help="power off when the resting pack voltage stays below this")

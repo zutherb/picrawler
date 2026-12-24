@@ -14,8 +14,14 @@ One CSV row per interval with
 for rest_s) stayed below V for hold_s: an idle discharge test cannot run the
 cells flat while nobody watches. It needs passwordless sudo (picrawler user).
 
+With --dir it runs for good (picrawler-battery-log.service): one file per
+day, battery-YYYYMMDD.csv, continued after a restart, the oldest deleted
+after --keep-days. Rows reach the disk every SYNC_S, so a flat battery costs
+at most the last seconds.
+
 The parsing and the guard are pure so tests need neither a Pi nor a broker.
 """
+import contextlib
 import csv
 import os
 import re
@@ -26,6 +32,8 @@ import time
 POWER_SUPPLY = "/sys/class/power_supply/fusion-hat"
 FIXED = ("t", "time", "v_raw", "v_body", "percent", "level", "motion", "action", "gait",
          "pi_w", "ext5v_v", "throttled", "cpu_c", "load1")
+SYNC_S = 10.0
+DAY_FILE = re.compile(r"battery-(\d{8})\.csv")
 PMIC = re.compile(r"(\S+)_([AV]) (?:current|volt)\(\d+\)=([-\d.]+)[AV]")
 
 
@@ -58,6 +66,52 @@ def supply_values(attrs):
             value = value / 1e6 if abs(value) > 100000 else value / 1000
         out["ps_" + name] = round(value, 4)
     return out
+
+
+class Table:
+    """The CSV file being written: `path`, or one per day in `folder`."""
+
+    def __init__(self, columns, path=None, folder=None, keep_days=14):
+        self.columns, self.path, self.folder, self.keep_days = columns, path, folder, keep_days
+        self._file = self._writer = self._synced = None
+
+    def write(self, r, now, mono):
+        path = os.path.join(self.folder, time.strftime("battery-%Y%m%d.csv", time.localtime(now))) if self.folder \
+            else self.path
+        if self._file is None or path != self.path:
+            self.close()
+            self._open(path)
+            if self.folder:
+                self._drop_old(now)
+        self._writer.writerow(r)
+        self._file.flush()
+        if self._synced is None or mono - self._synced >= SYNC_S:
+            os.fsync(self._file.fileno())
+            self._synced = mono
+
+    def _open(self, path):
+        columns = None
+        if self.folder and os.path.exists(path):        # after a restart: go on with the columns it has
+            with open(path, newline="") as f:
+                columns = next(csv.reader(f), None)
+        self.path, self._file = path, open(path, "a" if columns else "w", newline="")
+        self._writer = csv.DictWriter(self._file, fieldnames=columns or self.columns, extrasaction="ignore")
+        if not columns:
+            self._writer.writeheader()
+
+    def _drop_old(self, now):
+        oldest = time.strftime("%Y%m%d", time.localtime(now - self.keep_days * 86400))
+        for name in os.listdir(self.folder):
+            m = DAY_FILE.fullmatch(name)
+            if m and m.group(1) < oldest:
+                os.remove(os.path.join(self.folder, name))
+
+    def close(self):
+        if self._file is not None:
+            self._file.flush()
+            os.fsync(self._file.fileno())
+            self._file.close()
+            self._file = None
 
 
 class LowGuard:
@@ -168,15 +222,14 @@ def run(session, args):
     first = read_supply()
     columns = list(FIXED) + sorted(first)
     print("battery-log: writing %s every %.1f s (Ctrl-C to stop)%s" % (
-        path, args.interval,
+        args.dir or path, args.interval,
         ", power off below %.2f V at rest" % args.poweroff_below if guard else ""), flush=True)
     if not first:
         print("battery-log: no %s, pack voltage only from the body (smoothed)" % POWER_SUPPLY, flush=True)
     every_print = max(1, round(args.print_every / args.interval))
     n = 0
-    with open(path, "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
-        writer.writeheader()
+    table = Table(columns, path, args.dir, args.keep_days)
+    with contextlib.closing(table):
         try:
             next_t = time.monotonic()
             while True:
@@ -188,8 +241,7 @@ def run(session, args):
                 raw_v = supply.get("ps_voltage_now")
                 r = row(time.time(), raw_v, battery, motion, gait, parse_pmic(_vcgencmd("pmic_read_adc")),
                         read_throttled(), read_cpu_c(), read_load1(), supply)
-                writer.writerow(r)
-                f.flush()
+                table.write(r, r["t"], time.monotonic())
                 if n % every_print == 0:
                     print(summary(r), flush=True)
                 n += 1
@@ -199,12 +251,11 @@ def run(session, args):
                     if guard.feed(volts, idle, time.monotonic()):
                         print("battery-log: %.2f V at rest for %.0f s, powering off" % (volts, args.hold),
                               flush=True)
-                        f.flush()
-                        os.fsync(f.fileno())
+                        table.close()
                         subprocess.run(["sudo", "-n", "systemctl", "poweroff"])
                         return
                 next_t += args.interval
                 time.sleep(max(0.0, next_t - time.monotonic()))
         except KeyboardInterrupt:
             pass
-    print("battery-log: %d rows in %s" % (n, path))
+    print("battery-log: %d rows in %s" % (n, table.path))
