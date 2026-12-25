@@ -628,7 +628,10 @@ picrawler_vision_floor: false
 picrawler_camera_hfov_deg: 53.5
 picrawler_camera_vfov_deg: 31.0
 picrawler_camera_height_cm: 9.0
-picrawler_camera_tilt_deg: 8.0
+# From boxes of known height at 120-190 cm (2026-12-25): the camera looks 0.4 deg down to 1.5 up in the
+# classic stance, 3 to 4 up in the policy gait's. With the old estimate of 8 down, things 150-190 cm
+# away were reported at 35-50 cm. -1: rather too near than too far.
+picrawler_camera_tilt_deg: -1.0
 # Settings per camera sensor, picked by the one that is plugged in. imx708:
 # 120 degree (diagonal) NoIR module; tuning = libcamera tuning file (colors
 # without an IR filter, lens shading), sensor_size = the mode that reads the

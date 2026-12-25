@@ -44,8 +44,13 @@ move an item into a commit message (and out of here) when it is done.
   36 cm at about 15 cm, 2026-12-24). The body now refuses forward until more
   than 60 cm are free or the robot turned or stepped back: covered by tests,
   not yet seen on the robot.
-- False cliff stops on flat floor in front of a box (2026-12-24): the depth
-  scale is off (27 cm for a box at 80 cm), see M-V2.
+- The depth network squeezes distances (boxes at 150-190 cm come out at
+  35-80 cm, 2026-12-25): the straight-line fit in `depth.py` cannot undo that.
+  A power curve was better but still 50 % off. Until then the cliff stop is a
+  guess and may miss a real edge.
+- The camera's pitch changes with the stance (0 to 4 degrees up), one fixed
+  `tilt_deg` is a compromise: take it from the IMU once it answers. The colour
+  floor edge was switched off while the tilt was 9 degrees wrong: try it again.
 - After a cliff stop the robot walks on after about 1 s while forward is still
   held (seen 2026-12-24), so it could creep over a real edge. Refuse forward
   while an edge is ahead, like the body does for obstacles; until then no

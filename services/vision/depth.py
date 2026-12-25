@@ -21,7 +21,10 @@ floor ends, drop_cm is the nearest one roughly ahead (the arbiter's
 cliff_stop rule watches it). A fresh ultrasonic echo anchors the scale:
 the nearest point in the image's middle near the horizon is pinned to the
 echo's distance (echo_anchor), weighted like ECHO_WEIGHT of the floor
-pixels, so the fit holds up when little floor is visible.
+pixels, so the fit holds up when little floor is visible. The drops come
+from the floor alone: the network squeezes far distances, and a fit bent to
+an echo at 50-90 cm made plain floor look like an edge (false cliff stops on
+parquet, 2026-12-25).
 
 `points` keeps more of the map for the mapper's 3D room model: per block
 of block x block pixels (a 32 x 32 raster for MiDaS' 256 x 256) the median
@@ -313,6 +316,7 @@ class DepthEstimator:
         self.backend = getattr(model, "backend", "?")
         self.tpu = getattr(model, "tpu", False)
         self._fit = None                  # (a, b, rms, t)
+        self._floor_fit = None            # (a, b) without the echo, for the drops
         self._rays = None                 # (geometry key, y, floor_z, floor_ahead)
 
     def _rays_for(self, geometry):
@@ -332,7 +336,7 @@ class DepthEstimator:
         y, floor_z, floor_ahead = self._rays_for(geometry)
         mask = floor.floor_mask(frame)
         fit = fit_scale(pred, floor_z, mask, max_cm=self.max_cm)
-        anchored = False
+        floor_fit, anchored = fit, False
         if fit is not None and echo_cm is not None and ECHO_RANGE_CM[0] <= echo_cm <= ECHO_RANGE_CM[1]:
             anchor = echo_anchor(pred, metric_depth(pred, fit[0], fit[1]), y, geometry, echo_cm, mask)
             if anchor is not None:
@@ -342,7 +346,7 @@ class DepthEstimator:
                 if with_echo is not None:
                     fit, anchored = with_echo, True
         if fit is not None and fit[2] <= self.max_fit_rms:
-            self._fit = fit + (now,)
+            self._fit, self._floor_fit = fit + (now,), floor_fit[:2]
         payload = {"frame_ts": time.time(), "rows": self.rows, "cols": self.cols, "max_cm": self.max_cm,
                    "ms": round(ms, 1)}
         if self._fit is None or now - self._fit[3] > self.hold_s:
@@ -356,7 +360,8 @@ class DepthEstimator:
         ahead = forward_cm(z, y, geometry)
         cells = grid(ahead, floor_ahead, self.rows, self.cols, max_cm=self.max_cm, height=height_cm(z, y, geometry))
         cols = columns(cells, geometry, self.clearance_cm)
-        edge = drops(ahead, floor_ahead, self.rows, self.cols, max_cm=self.max_cm)
+        by_floor = forward_cm(metric_depth(pred, *self._floor_fit), y, geometry)
+        edge = drops(by_floor, floor_ahead, self.rows, self.cols, max_cm=self.max_cm)
         if with_points:
             payload["points"] = points(ahead, floor_ahead, height_cm(z, y, geometry), geometry,
                                        block=max(1, ahead.shape[1] // POINTS_RASTER), max_cm=self.max_cm)

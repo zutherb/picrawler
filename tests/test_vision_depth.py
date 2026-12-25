@@ -176,6 +176,29 @@ class DropAndEchoTest(unittest.TestCase):
         self.assertAlmostEqual(good["cm"][3][4], 80.0, delta=3.0)
         self.assertIsNone(good["drop_cm"])
 
+    def test_an_echo_that_bends_the_fit_makes_no_cliff(self):
+        """The network squeezes distances, so floor and wall do not lie on one line."""
+        from unittest import mock
+        from services.vision.depth import DepthEstimator, camera_rays, drops, forward_cm, metric_depth
+        g = CameraGeometry(64, 64, 102.0, 67.0, 9.0, -1.0)
+        y, floor_z = camera_rays(g)
+        z = np.minimum(np.where(np.isfinite(floor_z), floor_z, np.inf), ahead_of(g, 140.0))
+        mask = np.isfinite(floor_z) & (z == floor_z)
+
+        class Squeezing:
+            backend, tpu, size = "stub", True, 64
+
+            def predict(self, rgb):
+                return (1.0 / z) ** 0.8, 3.0
+        estimator = DepthEstimator(Squeezing())
+        with mock.patch("services.vision.floor.floor_mask", return_value=mask):
+            seen = estimator.estimate(np.zeros((300, 300, 3), np.uint8), lambda w, h: g, 10.0, echo_cm=100.0)
+        self.assertTrue(seen["echo_anchor"])
+        bent = metric_depth((1.0 / z) ** 0.8, *estimator._fit[:2])
+        with_echo = drops(forward_cm(bent, y, g), forward_cm(floor_z, y, g))
+        self.assertTrue(any(c for row in with_echo for c in row))    # what the cliff stop used to see
+        self.assertIsNone(seen["drop_cm"])
+
     def test_the_anchor_pulls_a_poor_floor_fit_toward_the_echo(self):
         from services.vision.depth import camera_rays, fit_scale, metric_depth
         g = CameraGeometry(64, 64)
