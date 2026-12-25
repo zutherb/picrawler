@@ -85,13 +85,13 @@ person 74 -> 81 % (falls 23 -> 8 %, but it touched something in 10 % of the runs
 Strides of 40 mm fell on door sills. Not yet tried on the robot.
 
 Weaker servos (2026-12-25): the simulation had used the SF006PRO's torque, the
-robot has SF006FM (at least 0.13 Nm) and one MG90S (left front femur). Four
+robot has SF006FM (at least 0.13 Nm) and one EMAX ES08MA II (left front femur). Four
 runs of 10 M steps with 0.12-0.35 Nm (on from v7, from scratch, weaker still,
 more weight on power) brought nothing clearly better, so v7 stays. Falls on
-flat ground, 60 walks each, no sensors, the MG90S in its place:
+flat ground, 60 walks each, no sensors, the ES08MA II in its place:
 
 | Servo torque | bare step | v7 | the four runs |
 |---|---|---|---|
-| 0.13 Nm | 58 % | 47 % | 42-52 % |
-| 0.16 Nm | 15 % | 2 % | 2-5 % |
-| 0.22 Nm | 0 % | 0 % | 0 % |
+| 0.13 Nm | 58 % | 45 % | 40-50 % |
+| 0.16 Nm | 13 % | 3 % | 2-5 % |
+| 0.22 Nm | 3 % | 0 % | 0 % |
