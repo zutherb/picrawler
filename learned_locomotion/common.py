@@ -32,16 +32,13 @@ HIP_POS_MM = LEG_SIGNS * HIP_SIDE_MM / 2.0
 
 # CPG trot: diagonal pairs (RF+LR, LF+RR) half a cycle apart.
 PAIR_PHASE = np.array([0.0, math.pi, 0.0, math.pi])
-STRIDE_MM = 20.0            # fore-aft stroke at |vx_cmd| = 1
-TURN_MM = 20.0              # tangential stroke at |wz_cmd| = 1
+STRIDE_MM = 30.0            # fore-aft stroke at |vx_cmd| = 1
+TURN_MM = 30.0              # tangential stroke at |wz_cmd| = 1
 LIFT_MM = 25.0              # swing height when walking; soft servos let the body sag by 10 mm
 
 # Command scale: one stroke per stance half-cycle (0.25 s at 2 Hz).
-# The bare step without the network ("trot", services/body/walker.py) takes longer strides. On simulated soft
-# servos (12 robots per case, 2026-12-25) it turned 45 deg/s against 21 of gait v6 and 27 of the same step at 20 mm.
-TROT_STRIDE_MM = 30.0
-MAX_VX = STRIDE_MM / 1000.0 * 2 * GAIT_HZ                 # 0.08 m/s
-MAX_WZ = 0.6                                               # rad/s, roughly TURN_MM at the feet
+MAX_VX = STRIDE_MM / 1000.0 * 2 * GAIT_HZ                 # 0.12 m/s
+MAX_WZ = 0.6                                               # rad/s, what gait v7 reaches in simulation
 
 # Sensors. Each one can be missing: the robot loop passes None for a sensor
 # that is not fitted, offline or stale, and the observation then holds zeros
@@ -85,22 +82,21 @@ def effective_vx(vx_cmd, obstacle_dist):
     return float(vx_cmd * min(1.0, max(0.0, free)))
 
 
-def cpg_body(phase, vx_cmd, wz_cmd, stride_mm=None):
+def cpg_body(phase, vx_cmd, wz_cmd):
     """Trot offsets (4, 3) in mm, body frame, added to STANCE_BODY.
 
     A leg swings while sin(phase_i) > 0: it lifts and moves along the
     commanded direction; on the ground it strokes back and pushes the body.
-    stride_mm: stroke for walking and turning instead of STRIDE_MM and TURN_MM.
     """
     vx = float(np.clip(vx_cmd, -1.0, 1.0))
     wz = float(np.clip(wz_cmd, -1.0, 1.0))
     phases = phase + PAIR_PHASE
     stroke = -np.cos(phases)[:, None]                               # -1 .. 1, forward in swing
     out = np.zeros((4, 3), np.float32)
-    out[:, 1] = stroke[:, 0] * (stride_mm or STRIDE_MM) / 2.0 * vx
+    out[:, 1] = stroke[:, 0] * STRIDE_MM / 2.0 * vx
     tangent = np.stack([-HIP_POS_MM[:, 1], HIP_POS_MM[:, 0]], axis=1)  # counter-clockwise
     tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
-    out[:, :2] += stroke * tangent * (stride_mm or TURN_MM) / 2.0 * wz
+    out[:, :2] += stroke * tangent * TURN_MM / 2.0 * wz
     activity = min(1.0, 4.0 * max(abs(vx), abs(wz)))
     out[:, 2] = np.maximum(np.sin(phases), 0.0) * LIFT_MM * activity
     return out
@@ -116,19 +112,19 @@ def body_to_leg(coords_body):
     return [[round(float(v), 2) for v in row] for row in leg]
 
 
-def body_coords(phase, vx_cmd, wz_cmd, action, stride_mm=None):
+def body_coords(phase, vx_cmd, wz_cmd, action):
     """(4, 3) foot positions in the body frame relative to each hip, mm.
 
     action: 12 values in [-1, 1] from the policy, (dx, dy, dz) per leg in
     the body frame, scaled by OFFSET_MM.
     """
     offsets = np.clip(np.asarray(action, np.float32).reshape(4, 3), -1.0, 1.0) * OFFSET_MM
-    return STANCE_BODY + cpg_body(phase, vx_cmd, wz_cmd, stride_mm) + offsets
+    return STANCE_BODY + cpg_body(phase, vx_cmd, wz_cmd) + offsets
 
 
-def foot_targets(phase, vx_cmd, wz_cmd, action, stride_mm=None):
+def foot_targets(phase, vx_cmd, wz_cmd, action):
     """Leg-frame foot targets for one control step (see body_coords)."""
-    return body_to_leg(body_coords(phase, vx_cmd, wz_cmd, action, stride_mm))
+    return body_to_leg(body_coords(phase, vx_cmd, wz_cmd, action))
 
 
 def stance_mask(phase, vx_cmd, wz_cmd):

@@ -4,7 +4,7 @@ The gait is chosen at run time by the retained config/gait topic
 ({"gait": "classic"}, "policy" or "trot"). With "policy", the actions in
 ACTIONS are played by PolicyWalker: CPG trot plus the policy's foot offsets
 (learned_locomotion/common.py), 50 Hz, one gait cycle (0.5 s) per step; "trot"
-is the same CPG with longer strides and no network. Everything
+is the same CPG without the network. Everything
 else (stand, sit, wave, ...) stays classic. The MotionExecutor runs the
 frames like any other action, so stop, priorities, the watchdog and the
 obstacle interlock work unchanged.
@@ -181,7 +181,7 @@ class PolicyWalker:
                 self.log("body: %s gait " % self.gait + summary(cmd.name, walked))
 
     def _frames(self, cmd, walked):
-        policy, stride = (None, common.TROT_STRIDE_MM) if self.gait == "trot" else (self.policy, None)
+        policy = None if self.gait == "trot" else self.policy
         if cmd.name == DRIVE:
             commands, straight = self.drive.commands(), False
         else:
@@ -208,7 +208,7 @@ class PolicyWalker:
                 action = np.clip(policy(obs), -1.0, 1.0)
                 filtered = 0.7 * action + 0.3 * filtered      # as in sim_env.step
                 prev, last = last, action
-            yield common.foot_targets(phase, vx, wz, filtered, stride), SERVO_SPEED
+            yield common.foot_targets(phase, vx, wz, filtered), SERVO_SPEED
             next_tick += common.DT
             pause = next_tick - self._clock()
             if pause > 0:

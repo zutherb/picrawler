@@ -50,7 +50,7 @@ def train(args, zip_path):
         env = VecMonitor(env)
     model = PPO.load(args.start_from, env=env, device="cpu", seed=args.seed) if args.start_from else PPO(
         "MlpPolicy", env,
-        policy_kwargs=dict(activation_fn=torch.nn.ReLU, net_arch=dict(pi=HIDDEN, vf=HIDDEN)),
+        policy_kwargs=dict(log_std_init=-1.0, activation_fn=torch.nn.ReLU, net_arch=dict(pi=HIDDEN, vf=HIDDEN)),
         n_steps=args.n_steps, batch_size=args.batch_size, n_epochs=10, learning_rate=3e-4,
         gamma=0.99, gae_lambda=0.95, clip_range=0.2, ent_coef=0.0, seed=args.seed,
         device="cpu", verbose=1,

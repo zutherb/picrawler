@@ -63,6 +63,23 @@ The same step with the network's output set to 0, 12 robots per case:
 | **bare step, 30 mm** (gait "trot") | 11.6 / 9.4 | 45 / 43 | 0 of 60 |
 | bare step, 40 mm | 14.4 / 11.7 | 60 / 56 | 0 of 60 |
 
-"trot" is selectable next to "classic" and "policy". Not yet tried on the
-robot, which walked slower than the simulation so far. A new training has to
-beat the bare step, and must not be allowed to drag the feet.
+"trot" is this step, selectable next to "classic" and "policy".
+
+## Gait v7 (2026-12-25)
+
+Trained from scratch around the 30 mm step, starting with little noise, with a
+cost for dragging feet (`DRAG_COST`), 10 million steps, energy cost 0.05, seed
+202. Against the bare step, 12 robots per command and floor (6 commands):
+
+| | bare step | gait v7 |
+|---|---|---|
+| forward, flat / rough / sills, cm/s | 10.4 / 9.4 / 6.1 | 10.3 / 10.0 / 8.0 |
+| turn, flat, deg/s | 43 | 36-38 |
+| servo power forward / turn, W | 4.6 / 4.0 | 3.3 / 3.2 |
+| feet dragged, forward | 59 % | 38 % |
+| falls | 0 of 216 | 0 of 216 |
+
+Missions without IMU, v6 -> v7 (36 rooms, follow 48; small samples): goto 89 ->
+92 %, search 72 -> 69 % (falls 17 -> 8 %), unstick 72 -> 89 %, follow with the
+person 74 -> 81 % (falls 23 -> 8 %, but it touched something in 10 % of the runs, v6 never).
+Strides of 40 mm fell on door sills. Not yet tried on the robot.

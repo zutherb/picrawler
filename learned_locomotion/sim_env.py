@@ -52,6 +52,8 @@ BAD_LEG_P, BAD_LEG_DEG = 0.15, 12.0  # share of robots with one badly calibrated
 # Measured on parquet (2026-12-24): the gait v4 hardly moved (0.3 cm/s, turning 12 deg/s) while the
 # classic gait walked. Position control as stiff as Bullet's gives 6.4 cm/s and 25 deg/s,
 # 0.7 Nm/rad gives 1.5 and 12.5, with the classic gait still walking.
+TURN_TARGET = 0.9                     # rad/s wanted at |wz_cmd| = 1; more than it reaches, so it keeps trying
+DRAG_COST = 0.2                       # gait v6 had learned to shuffle: feet that should be up or that slide cost
 STIFFNESS_NM_RAD = 0.7
 STIFFNESS_RANGE = (0.6, 1.6)         # drawn per episode, evenly on a log scale
 JOINT_DAMPING = 0.02                 # Nm s/rad
@@ -243,12 +245,12 @@ class PiCrawlerVisionEnv(gym.Env):
 
         state = self._state()
         reward, terminated = self._reward(state, raw, vx_used, wz)
-        reward -= self.energy_cost * self.watts
+        reward -= self.energy_cost * self.watts + DRAG_COST * self._drag()
         self.sensors.update(state, self.step_count)
         obs = self._observe()
         truncated = self.step_count >= EPISODE_STEPS
         info = {"v_forward": state["v_forward"], "yaw_rate": state["yaw_rate"],
-                "vx_target": vx_used * common.MAX_VX, "wz_target": wz * common.MAX_WZ}
+                "vx_target": vx_used * common.MAX_VX, "wz_target": wz * TURN_TARGET}
         return obs, reward, terminated, truncated, info
 
     def close(self):
@@ -329,6 +331,16 @@ class PiCrawlerVisionEnv(gym.Env):
             "v_side": float(np.dot(lin[:2], side)),
         }
 
+    def _drag(self):
+        """Feet on the floor while the step wants them up, and how fast feet slide on the floor (0.1 m/s = 1)."""
+        up = common.cpg_body(self.phase, *self.cmd_used)[:, 2] > 0.4 * common.LIFT_MM
+        cost = 0.0
+        for leg, foot in enumerate(self.feet):
+            if any(p.getContactPoints(self.robot, body, linkIndexA=foot, physicsClientId=self.client) for body in self.ground):
+                v = p.getLinkState(self.robot, foot, computeLinkVelocity=1, physicsClientId=self.client)[6]
+                cost += float(up[leg]) + min(1.0, math.hypot(v[0], v[1]) / 0.1)
+        return cost
+
     def _obstacle_distance(self, state):
         start = state["pos"] + state["rot"] @ (np.array(ULTRASONIC_OFFSET) - self.com)
         forward = state["rot"][:, 1].copy()
@@ -348,7 +360,7 @@ class PiCrawlerVisionEnv(gym.Env):
     def _reward(self, state, action, vx_used, wz):
         vx_err = (state["v_forward"] - vx_used * common.MAX_VX) / 0.03
         # tight: a 0.06 rad/s drift (35 deg in 10 s) must cost, not only a wrong turn
-        wz_err = (state["yaw_rate"] - wz * common.MAX_WZ) / 0.1
+        wz_err = (state["yaw_rate"] - wz * TURN_TARGET) / 0.1
         reward = (1.0 * math.exp(-vx_err ** 2)
                   + 0.5 * math.exp(-wz_err ** 2)
                   + 0.5 * math.exp(-(wz_err / 3.0) ** 2)      # wide: a slow turn learns to get faster
