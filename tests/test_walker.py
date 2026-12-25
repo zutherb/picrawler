@@ -53,6 +53,17 @@ class PolicyWalkerTest(unittest.TestCase):
         walker.select("classic")
         self.assertFalse(walker.handles("forward"))
 
+    def test_trot_needs_no_model_and_takes_longer_strides(self):
+        def reach(walker):
+            y = [frame[0][1] for frame, _ in walker.frames(Command("action", name="forward", steps=2, speed=80))]
+            return max(y) - min(y)
+        self.make()
+        trot = W.PolicyWalker(W.Sensors(lambda: 100.0), load=lambda path: self.fail("model loaded"),
+                              sleep=self.clock.sleep, clock=self.clock, log=lambda text: None)
+        self.assertIsNone(trot.select("trot"))
+        self.assertTrue(trot.handles("turn left") and trot.handles(W.DRIVE))
+        self.assertAlmostEqual(reach(trot), common.TROT_STRIDE_MM, delta=1.0)
+
     def test_missing_model_stays_classic(self):
         def broken(path):
             raise FileNotFoundError(path)

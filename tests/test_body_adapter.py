@@ -390,7 +390,7 @@ class DriveTest(unittest.TestCase):
         self.drive()
         self.assertEqual(self.ex.submitted, [])
         self.assertEqual(self.rejected(), ["vx must be a number", "stale or future ts (clocks in sync?)", "busy",
-                                           "driving needs the policy gait"])
+                                           "driving needs the policy or trot gait"])
         self.walker.gait = "policy"
         self.drive()                                                    # none of them used up the id
         self.assertEqual(len(self.ex.submitted), 1)

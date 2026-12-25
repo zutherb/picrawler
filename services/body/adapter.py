@@ -18,7 +18,7 @@ from services.common import schema
 PRIORITY = {"goal": Priority.GOAL, "reflex": Priority.REFLEX}
 COMMAND_TOPICS = ("cmd/action", "cmd/frame", "cmd/drive", "cmd/stop", "cmd/heartbeat")
 DRIVE = "drive"                           # cmd/drive as an executor action (services/body/walker.py)
-GAIT_TOPIC = "config/gait"                # retained {"gait": "classic" | "policy"} (services/body/walker.py)
+GAIT_TOPIC = "config/gait"                # retained {"gait": "classic" | "policy" | "trot"} (services/body/walker.py)
 IMU_TOPIC = "sensor/imu/attitude"
 DRIVE_TURNS = 0.3                         # share of the full turn rate that counts as turning away
 LOW_BLOCKED_ACTIONS = ("dance", "push up", "excited")
@@ -248,7 +248,7 @@ class BodyAdapter:
         if ours and self._drive_over:
             reason = "this drive has ended"
         elif self.walker is None or not self.walker.handles(DRIVE):
-            reason = "driving needs the policy gait"
+            reason = "driving needs the policy or trot gait"
         elif self.battery.level == "critical":
             reason = "battery critical, charge first"
         elif not self._heartbeat_fresh():

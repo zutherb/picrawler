@@ -47,3 +47,22 @@ README. `services/agent/pilot.py` runs them while the gait is "policy".
 | `roam.npz` | [walk around without a goal](../roam/README.md) |
 | `search.npz` | [find something out of view](../search/README.md) |
 | `unstick.npz` | [get free when stuck](../unstick/README.md) |
+
+## The bare step beats gait v6 (2026-12-25)
+
+The user saw that gait v6 still does not move as well as the classic one. On
+the same simulated robots (soft servos, 24 each) v6 lifts its feet by 2 mm
+when turning on the spot and drags them for 78 % of their way; the classic
+gait lifts 14 mm and drags 22 %. The network had learned to cancel the lift.
+The same step with the network's output set to 0, 12 robots per case:
+
+| | forward cm/s, flat / rough | turn deg/s, flat / rough | falls on rough floor, 5 commands |
+|---|---|---|---|
+| gait v6 | 6.8 / 4.8 | 21 / 17 | 12 of 60 |
+| bare step, 20 mm | 8.2 / 6.3 | 29 / 27 | 0 of 60 |
+| **bare step, 30 mm** (gait "trot") | 11.6 / 9.4 | 45 / 43 | 0 of 60 |
+| bare step, 40 mm | 14.4 / 11.7 | 60 / 56 | 0 of 60 |
+
+"trot" is selectable next to "classic" and "policy". Not yet tried on the
+robot, which walked slower than the simulation so far. A new training has to
+beat the bare step, and must not be allowed to drag the feet.

@@ -3,7 +3,7 @@
 A mission says what to do and when it is done; with a policy it no longer
 sends one short walk or turn at a time but a speed and turn rate at every
 tick (agent/drive). The rules in missions.py stay as they are and take over
-whenever driving is not possible: the gait is not "policy", numpy or the
+whenever driving is not possible: the gait is "classic", numpy or the
 policy file is missing.
 
     equip = Pilots().equip          # MissionRunner(equip=...)
@@ -24,8 +24,8 @@ from learned_locomotion.unstick.world import AHEAD_M, AWAY_M
 
 import numpy as np
 
-from .missions import (FollowMission, GoToRoomMission, MissionResult, MissionStatus, PatrolMission, SearchObjectMission,
-                       position, running, spoken_label)
+from .missions import (DRIVING_GAITS, FollowMission, GoToRoomMission, MissionResult, MissionStatus, PatrolMission,
+                       SearchObjectMission, position, running, spoken_label)
 
 POLICIES = os.path.join(os.path.dirname(os.path.abspath(common.__file__)), "policies")
 FLOOR_FRESH_S = 1.5
@@ -175,7 +175,7 @@ class Driven:
     def tick(self, world, now):
         if self.started_at is None:
             self.started_at = self.camera_at = now
-        self.by_rules |= world.gait != "policy"
+        self.by_rules |= world.gait not in DRIVING_GAITS
         if self.by_rules:
             return self.rules.tick(world, now)
         self.pilot.feed(world, now)

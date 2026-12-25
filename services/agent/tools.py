@@ -15,8 +15,8 @@ import urllib.request
 
 from . import info
 
-from .missions import (CalibrateStepMission, ExploreHomeMission, ExploreRoomMission, FollowMission, GoToRoomMission,
-                       PatrolMission, ScanSurroundingsMission, SearchObjectMission, join_words, texts)
+from .missions import (DRIVING_GAITS, CalibrateStepMission, ExploreHomeMission, ExploreRoomMission, FollowMission,
+                       GoToRoomMission, PatrolMission, ScanSurroundingsMission, SearchObjectMission, join_words, texts)
 
 MAX_STEPS = 5
 ACTIONS = ("stand", "sit", "wave", "push up", "dance", "look left", "look right", "look up", "look down",
@@ -167,7 +167,7 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         if runner is not None and label in ROOM_WORDS:      # "such die Küche": not a thing the camera knows
             return note(english["rooms_none"] if not room_names() else
                         english["rooms_known"] % {"rooms": ", ".join(room_names())})
-        if runner is not None and getattr(world, "gait", None) == "policy":
+        if runner is not None and getattr(world, "gait", None) in DRIVING_GAITS:
             # walks to other places too (pilot.py) instead of turning once around
             return start(SearchObjectMission(label, lang()), "search_object_started", label=label)
         for turn_no in range(SEARCH_TURNS + 1):

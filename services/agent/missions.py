@@ -274,6 +274,7 @@ def join_words(words, language):
 
 # --- missions -----------------------------------------------------------------
 
+DRIVING_GAITS = ("policy", "trot")      # services/body/walker.py: these take cmd/drive
 DRIVE_GOOD_S = 5.0         # a drive that lasted this long was no failed attempt
 DEG_PER_STEP = 25          # one turning step is roughly 20 to 30 degrees
 SETTLE_S = 0.8             # stand still before believing the camera

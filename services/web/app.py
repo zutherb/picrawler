@@ -27,7 +27,7 @@ PUBLIC_PATHS = ("/login", "/ca.crt")
 VISION_MODES = ("detect", "pose", "off")
 LANGUAGES = ("de", "en")          # speech languages with a model set (config/language)
 BRAINS = ("auto", "functiongemma", "chat", "litert-lm", "claude", "openai-compatible")     # config/brain
-GAITS = ("classic", "policy")     # walking gaits of the body (config/gait, services/body/walker.py)
+GAITS = ("classic", "policy", "trot")     # walking gaits of the body (config/gait, services/body/walker.py)
 BT_ACTIONS = ("pair", "connect", "disconnect", "remove")
 REMOTE_ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
                   "nod", "shake head", "excited")

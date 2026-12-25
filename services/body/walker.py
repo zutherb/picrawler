@@ -1,9 +1,10 @@
 """Policy gait: walking actions from the trained RL policy instead of SunFounder's frames.
 
 The gait is chosen at run time by the retained config/gait topic
-({"gait": "classic"} or {"gait": "policy"}). With "policy", the actions in
+({"gait": "classic"}, "policy" or "trot"). With "policy", the actions in
 ACTIONS are played by PolicyWalker: CPG trot plus the policy's foot offsets
-(learned_locomotion/common.py), 50 Hz, one gait cycle (0.5 s) per step. Everything
+(learned_locomotion/common.py), 50 Hz, one gait cycle (0.5 s) per step; "trot"
+is the same CPG with longer strides and no network. Everything
 else (stand, sit, wave, ...) stays classic. The MotionExecutor runs the
 frames like any other action, so stop, priorities, the watchdog and the
 obstacle interlock work unchanged.
@@ -26,7 +27,7 @@ import numpy as np
 
 from learned_locomotion import common
 
-GAITS = ("classic", "policy")
+GAITS = ("classic", "policy", "trot")
 # action name -> (vx_cmd, wz_cmd) at full speed
 ACTIONS = {"forward": (1.0, 0.0), "backward": (-0.5, 0.0), "turn left": (0.0, 1.0), "turn right": (0.0, -1.0)}
 DRIVE = "drive"
@@ -132,7 +133,7 @@ class Drive:
 
 
 class PolicyWalker:
-    """Frames for the walking actions while the gait is "policy"."""
+    """Frames for the walking actions while the gait is "policy" or "trot"."""
 
     def __init__(self, sensors, model_path=DEFAULT_MODEL, load=TflitePolicy, sleep=time.sleep,
                  clock=time.monotonic, log=print):
@@ -167,7 +168,8 @@ class PolicyWalker:
                 "model": os.path.basename(self.model_path)}
 
     def handles(self, name):
-        return self.gait == "policy" and self.policy is not None and (name in ACTIONS or name == DRIVE)
+        able = self.gait == "trot" or (self.gait == "policy" and self.policy is not None)
+        return able and (name in ACTIONS or name == DRIVE)
 
     def frames(self, cmd):
         """Yield (frame, speed) at 50 Hz; the executor checks for a stop between frames."""
@@ -176,9 +178,10 @@ class PolicyWalker:
             yield from self._frames(cmd, walked)
         finally:                    # also when stopped: the executor drops the generator
             if len(walked) > CYCLE_TICKS:
-                self.log("body: policy gait " + summary(cmd.name, walked))
+                self.log("body: %s gait " % self.gait + summary(cmd.name, walked))
 
     def _frames(self, cmd, walked):
+        policy, stride = (None, common.TROT_STRIDE_MM) if self.gait == "trot" else (self.policy, None)
         if cmd.name == DRIVE:
             commands, straight = self.drive.commands(), False
         else:
@@ -200,11 +203,12 @@ class PolicyWalker:
             wz = common.heading_hold(wz_cmd, target, yaw)
             self.drive.walked = (vx, wz)
             walked.append((self._clock(), vx, wz))
-            obs = common.build_observation(phase, vx, wz, imu, None, obstacle, last, prev)
-            action = np.clip(self.policy(obs), -1.0, 1.0)
-            filtered = 0.7 * action + 0.3 * filtered          # as in sim_env.step
-            prev, last = last, action
-            yield common.foot_targets(phase, vx, wz, filtered), SERVO_SPEED
+            if policy is not None:
+                obs = common.build_observation(phase, vx, wz, imu, None, obstacle, last, prev)
+                action = np.clip(policy(obs), -1.0, 1.0)
+                filtered = 0.7 * action + 0.3 * filtered      # as in sim_env.step
+                prev, last = last, action
+            yield common.foot_targets(phase, vx, wz, filtered, stride), SERVO_SPEED
             next_tick += common.DT
             pause = next_tick - self._clock()
             if pause > 0:
