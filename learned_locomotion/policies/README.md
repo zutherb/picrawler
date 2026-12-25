@@ -24,7 +24,12 @@ The policies above the gait, unchanged, without the IMU, 48 rooms each (follow
 64), success with v4 and v6: goto 75 and 98 %, route 79 and 94 %, search 83 and
 83 %, unstick 58 and 88 %; follow keeps the person 61 and 75 % of the time but
 falls in 14 and 17 % of the runs. Weak: turning on the spot (12 deg/s at
-0.7 Nm/rad, v4 10). Not yet run on the robot.
+0.7 Nm/rad, v4 10).
+
+First run on the robot (2026-12-25, parquet, gait only, no IMU), positions from
+the camera pictures: two walks of 5 steps (2.8 s each) made 10 and 13 cm, 4 cm/s
+(v4 0.3, classic 1.8), and turned 13 and 8 deg to the left. Turning on the
+spot not measured yet.
 
 Replace it with the `gait_policy_int8.tflite` of a newer training run and
 note its numbers here.
