@@ -898,14 +898,14 @@ actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wa
 
 ## 11. Milestones
 
-As of 2026-12-19. ✅ = accepted, seen working on the robot where the acceptance
+As of 2026-12-25. ✅ = accepted, seen working on the robot where the acceptance
 asks for it. 🔧 = built and covered by tests, the acceptance on the robot is
 (partly) open. ⏸ = on hold. ⬜ = not started.
 
 | # | Content | Acceptance | Status |
 |---|---|---|---|
 | M1 | `iter_action`, `MotionExecutor` | Existing tests green, executor tests green, `do_action` behaves unchanged | ✅ |
-| M2 | `services.body`: adapter + schema + watchdog | Adapter tests green, body service starts without movement, stop via MQTT works on the device | 🔧 Runs on the robot; stops from the web UI, the CLI and the HAT button arrived (2026-12-18). Until 2026-12-24 a start drove every servo to its centre; now it starts in the pose the body ended in (services/body/pose.py). Open: see on the robot that the legs stay still on a restart; the reaction time was measured on 2026-12-24 (section 10) |
+| M2 | `services.body`: adapter + schema + watchdog | Adapter tests green, body service starts without movement, stop via MQTT works on the device | ✅ Done (2026-12-25): stops from the web UI, the CLI and the HAT button arrived (2026-12-18), reaction time measured (2026-12-24, section 10), and on a restart while sitting the legs stayed still, the body starts in the pose it ended in (services/body/pose.py). Not looked at: a restart from the mirrored sitting pose, after an odd number of steps |
 | M3 | `services.arbiter` + `services.sensor_ultrasonic`, optional `[wander]` | Robot walks forward and stops in front of an obstacle (< 15 cm) | ✅ Done (2026-12-24, classic gait, speed 60): three runs at a cardboard box, stopped by itself at 12.5, 14 and 13 cm |
 | M4 | Further sensors / external control | New sensor connected without changes to `picrawler/` | ✅ Gamepad, IMU, HAT buttons and speech were added without touching it |
 | M-V0 | Spike Coral software (independent of M1–M3, can start immediately) | SSD MobileNet v2 runs on the TPU on the target Pi, measured inference time and chosen installation path are recorded here | ✅ About 6 ms per frame alone, 21 ms in turn with faces, pose and depth (changing networks costs about 15 ms). Installed by the Ansible roles `pcie` and `coral`: gasket driver, `libedgetpu` 16.0tf2.19.1, `ai_edge_litert`. Benchmark: `spikes/accel/` |
@@ -923,7 +923,7 @@ asks for it. 🔧 = built and covered by tests, the acceptance on the robot is
 | M-H1 | Fusion HAT+ next to the Robot HAT, smaller Pis with fewer features | Same code and Ansible playbook on both boards and on a Pi 4 | 🔧 The robot runs on the Fusion HAT+. Open: the full stack on a Pi 4 |
 | M-H2 | Hailo-10H in place of the Coral (`docs/hailo-10h.md`) | Objects, faces, pose and depth at least as fast as on the Coral | 🔧 Runs on the robot with HailoRT 5.5.0, next to a language model: objects 30 ms, faces 28 ms, pose 20 ms, depth on. Open: compare the depth's distances with a tape measure |
 
-Next, in this order: the acceptance runs of M2, M6 and M7 on the robot,
+Next, in this order: the acceptance runs of M-W1, M7, M-A1 and M6 on the robot,
 IMU on I2C (M-N1).
 
 ## 12. Hardware (decided)
