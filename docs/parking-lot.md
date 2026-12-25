@@ -3,6 +3,23 @@
 Ideas and open items that are known but not scheduled. Newest first;
 move an item into a commit message (and out of here) when it is done.
 
+## Agent
+
+- **A memory of what the robot saw and did** (2026-12-25), after the gait and
+  the IMU. Short notes with fixed fields (time, object, place, what is next to
+  it; missions and how they ended), kept on the robot. Answers "where did you
+  last see my bottle?", "what did you do today?", "have you been in the
+  kitchen?", and lets `search_object` start where the thing was last seen.
+  - First step: SQLite and an ordinary query as an agent tool, no embeddings;
+    the reply from a table or one sentence by the Hailo's Qwen3 from the notes
+    found, so that the small model has little to make up.
+  - Similarity search (real RAG) only for free notes: "remember, the key is in
+    the blue bowl", later "where is my key?".
+  - Needs: rooms, so the map and the IMU (without them only "seen two hours
+    ago"); the questions in the Vosk grammar; free notes need a recognizer
+    without a grammar, and on our recordings none was good enough.
+  - Not worth it: the manual or project docs, general knowledge.
+
 ## Speech
 
 - **End the command soon after a wake word.** With a TV or stream
