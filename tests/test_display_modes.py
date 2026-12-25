@@ -17,6 +17,17 @@ def press(held_s=0.1, button="rst"):
     return {"button": button, "event": "release", "held_s": held_s, "ts": 1.0}
 
 
+class ChunkTest(unittest.TestCase):
+
+    def test_a_picture_leaves_the_bus_free_in_between(self):
+        from services.display.__main__ import CHUNK_BYTES, send_in_chunks
+        calls, picture = [], bytes(range(256)) * 4
+        send_in_chunks(lambda chunk: calls.append(chunk), picture, pause=lambda s: calls.append(None))
+        self.assertEqual(sum((c for c in calls if c), []), list(picture))
+        self.assertTrue(all(len(c) <= CHUNK_BYTES for c in calls if c))
+        self.assertEqual(calls[1::2], [None] * 32)
+
+
 class ModeSwitchTest(unittest.TestCase):
 
     def setUp(self):

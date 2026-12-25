@@ -30,9 +30,19 @@ PAGE_EVERY_S = 3       # header alternates between IP and temperature
 SHIFTS = ((0, 0), (1, 0), (1, 1), (0, 1))   # against burn-in
 CHECK_PANEL_S = 3      # is the panel still switched on?
 VOICE_FRAME_S = 0.4    # animation of the voice screen
+# The servos share the I2C bus. A whole picture in one go blocks it for 95 ms, and the legs of a
+# walking robot stood still that long, three times a second.
+CHUNK_BYTES = 32       # 3 ms on the bus
+CHUNK_PAUSE_S = 0.004
 # battery, voice screen, speech log, mode button, power countdown
 SUBSCRIPTIONS = ("state/battery", "agent/status", "agent/reply", "sensor/speech/text", "sensor/hat/event",
                  "power/state", "sensor/vision/status")
+
+
+def send_in_chunks(write, data, pause=time.sleep):
+    for i in range(0, len(data), CHUNK_BYTES):
+        write(list(data[i:i + CHUNK_BYTES]))
+        pause(CHUNK_PAUSE_S)
 
 
 def open_device(cfg):
@@ -44,6 +54,7 @@ def open_device(cfg):
     if driver not in drivers:
         raise SystemExit("display: driver must be one of %s" % ", ".join(drivers))
     serial = i2c(port=cfg.get("bus", 1), address=int(str(cfg.get("address", "0x3C")), 0))
+    serial.data = lambda data: send_in_chunks(serial._write_block, data)
     device = drivers[driver](serial, width=128, height=64, rotate=cfg.get("rotate", 0))
     device.contrast(cfg.get("contrast", 128))
     # keep the last picture on exit (luma would clear and switch off)
@@ -123,13 +134,14 @@ def main():
             wait = display.wait_s(now, interval)
         if now - checked >= CHECK_PANEL_S:
             checked = now
-            device = revive(device, lambda: open_device(cfg))
-        device.display(image)
-        if bus:
-            # mirror for the web UI, only when the picture changed
-            pixels = image.tobytes()
-            if pixels != last_pixels:
-                last_pixels = pixels
+            revived = revive(device, lambda: open_device(cfg))
+            if revived is not device:
+                device, last_pixels = revived, None
+        pixels = image.tobytes()
+        if pixels != last_pixels:
+            last_pixels = pixels
+            device.display(image)
+            if bus:             # mirror for the web UI
                 bus.publish("display/frame", dict(frame_payload(image), ts=time.time()), 0, True)
         refresh.wait(wait)
         refresh.clear()
