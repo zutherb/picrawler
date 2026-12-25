@@ -2,6 +2,7 @@
 
 The rooms report through the same messages as the robot's services; the
 body is reduced to "walks as commanded" (no PyBullet)."""
+import dataclasses
 import math
 import unittest
 
@@ -183,6 +184,20 @@ class PilotTest(unittest.TestCase):
             pilot.drive(robot.t)
         self.assertEqual(used[:20], ["main"] * 20)
         self.assertEqual(used[20], "unstick")
+
+    def test_search_without_imu_first_looks_all_round(self):
+        def drives(gyro):
+            robot = Robot(None)
+            mission = P.DrivenSearch(SearchObjectMission("cup", "en"), P.Pilot(lambda obs: np.array([[0.4, -0.5]])))
+            for k in range(int(P.LOOK_ROUND_S / C.DT) + 5):
+                robot.world.on_message("sensor/vision/detections", {"objects": []})
+                robot.t += C.DT
+                world = dataclasses.replace(robot.world.snapshot(), gyro_z=gyro, gait="policy")
+                yield mission.tick(world, robot.t).drive
+        without = list(drives(None))
+        self.assertEqual(set(without[:95]), {P.LOOK_ROUND})
+        self.assertEqual(without[-1], (0.4, -0.5))
+        self.assertEqual(next(drives(0.0)), (0.4, -0.5))            # with the IMU the policy knows its turns
 
     def test_not_stuck_behind_a_person_walking_as_fast(self):
         pilot = P.Pilot(lambda obs: np.array([[0.8, 0.0]]), lambda obs: self.fail("unstick"))

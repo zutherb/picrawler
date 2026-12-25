@@ -32,6 +32,11 @@ FLOOR_FRESH_S = 1.5
 NO_CAMERA_S = 5.0
 LOST_S = 30.0               # target not seen for this long
 STEADY = 3                  # search: seen in this many pictures running
+# Search without IMU: first once around in one direction. The policy only guesses its turns then and
+# swept to and fro on one spot of the real room (2026-12-25). In simulated rooms without IMU and floor
+# columns, on soft servos (120 each): found 57 -> 66 %, falls 18 -> 10 %.
+LOOK_ROUND_S = 20.0         # the robot turns about 12 deg/s, the camera sees 102 deg
+LOOK_ROUND = (0.0, 0.95)
 NO_GAIN_S = 40.0            # route: no closer to the room for this long
 STUCK_S = 4.0               # wanting to move this long without anything changing
 UNSTICK_S = 40.0
@@ -109,7 +114,10 @@ class Pilot:
                 x, y = tracker.target[0]
                 tracker.saw(YES, np.arctan2([y], [x]), np.array([away]), YES, ZERO)
         cmd = policy(tracker.observe(self.ahead, self.sonar_ok, self.gyro, self.imu_ok, self.floor_ok))
-        vx, wz = float(cmd[0, 0]), float(cmd[0, 1])
+        return self.go(float(cmd[0, 0]), float(cmd[0, 1]))
+
+    def go(self, vx, wz):
+        """(vx, wz), remembered as what is walked until the next tick."""
         # the body slows down before an obstacle; the memory must count what is really walked
         self.action = np.array([[common.effective_vx(vx, min(1.0, self.ahead[0]) if self.sonar_ok[0] else None), wz]])
         self.recent.append((vx, wz, float(self.gyro[0]) if self.imu_ok[0] else None,
@@ -171,7 +179,10 @@ class Driven:
         if self.by_rules:
             return self.rules.tick(world, now)
         self.pilot.feed(world, now)
-        return self.goal(world, now) or running(drive=self.pilot.drive(now))
+        return self.goal(world, now) or running(drive=self.steer(now))
+
+    def steer(self, now):
+        return self.pilot.drive(now)
 
     def goal(self, world, now):
         raise NotImplementedError
@@ -235,6 +246,11 @@ class DrivenToTarget(Driven):
 class DrivenSearch(Driven):
 
     streak = 0
+
+    def steer(self, now):
+        if now - self.started_at < LOOK_ROUND_S and not self.pilot.imu_ok[0] and self.pilot.lost_for() >= C.FORGET_S:
+            return self.pilot.go(*LOOK_ROUND)
+        return super().steer(now)
 
     def goal(self, world, now):
         label = spoken_label(self.label, self.rules.language)
