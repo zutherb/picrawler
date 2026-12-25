@@ -17,6 +17,10 @@ The project is written up step by step on bernd-zuther.de:
   (overview: design principles, provisioning, where the project stands)
 - [Part 1: Hardware, SDK, and the Pure Motion Core](https://bernd-zuther.de/en/blog/2026/12/22/picrawler-part1-hardware-sdk-motion-core/)
   (the hardware, installing the library, the motion core in `picrawler/`)
+- [Part 2: A Wire to the Outside World – MQTT, Broker ACL, and the Body Service](https://bernd-zuther.de/en/blog/2026/12/23/picrawler-part2-mqtt-broker-acl-body-service/)
+  (`services/body`, the access rights in `services/common/topics.py`, what happens when a connection drops)
+- [Part 3: Who Decides? The Arbiter, Its Rules, and the Priority Chain](https://bernd-zuther.de/en/blog/2026/12/24/picrawler-part3-arbiter-rules-priority-chain/)
+  (`services/arbiter`: safety rules from the config, manual control, scan, agent, gestures, wander)
 
 ## Layout
 

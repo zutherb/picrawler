@@ -5,6 +5,11 @@ Each service is its own process, started with
 this (units from `deploy/ansible`). Background: `docs/target-architecture.md`
 and the blog post [PiCrawler: Physical AI on the Raspberry Pi – Architecture of an Autonomous Robot](https://bernd-zuther.de/en/blog/2026/12/21/picrawler-physical-ai-raspberry-pi-architecture-autonomous-robot/).
 
+Blog posts on single services:
+
+- `services.body` and the broker ACL: [Part 2: A Wire to the Outside World – MQTT, Broker ACL, and the Body Service](https://bernd-zuther.de/en/blog/2026/12/23/picrawler-part2-mqtt-broker-acl-body-service/)
+- `services.arbiter`: [Part 3: Who Decides? The Arbiter, Its Rules, and the Priority Chain](https://bernd-zuther.de/en/blog/2026/12/24/picrawler-part3-arbiter-rules-priority-chain/)
+
 | Service | Job | MQTT user |
 |---|---|---|
 | `services.body` | the only process with access to the servos: validates commands, `MotionExecutor`, watchdog, obstacle interlock; learns from resting voltages how fast the battery drains standing and walking and publishes the minutes left in `state/battery` (`drain_pct_min`, `minutes_left`; kept in `/var/lib/picrawler/body/battery.json` on the NVMe; shown as Runtime on the live page, missions stop below `min_battery_minutes` of walking) | `body` |
