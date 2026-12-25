@@ -7,8 +7,9 @@ learned_locomotion.common.servo_angles, including the robot's servo clamping).
 
 Sim-to-real measures:
 - domain randomization: floor/foot friction 0.3..0.8 (hard plastic tips on
-  parquet), link masses +-15 %, servo torque 0.25..0.5 Nm and speed
-  5..7 rad/s, joints that give way like springs (SF006 datasheet: 2.2 kgf*cm dynamic, 5 stall, 0.17 s/60 deg)
+  parquet), link masses +-15 %, servo torque and speed (SERVO_NM,
+  SERVO_RAD_S), each servo a little different and at times one replaced by
+  another model, joints that give way like springs
 - servos: command latency of 0..2 control steps and a 0.5 degree deadband
 - ground (terrain="mixed", for training): flat, uneven like a carpet (2-6 mm)
   or with door sills (4-12 mm) across the way, grippier and more slippery
@@ -56,6 +57,14 @@ TURN_TARGET = 0.9                     # rad/s wanted at |wz_cmd| = 1; more than 
 DRAG_COST = 0.2                       # gait v6 had learned to shuffle: feet that should be up or that slide cost
 STIFFNESS_NM_RAD = 0.7
 STIFFNESS_RANGE = (0.6, 1.6)         # drawn per episode, evenly on a log scale
+# The robot's servos are SunFounder SF006FM: at least 0.13 Nm at 4.8 V, 0.18 s/60 deg = 5.8 rad/s. Up to
+# gait v7 this was 0.25..0.5 Nm, the datasheet of the stronger SF006PRO. The real ones are not measured,
+# but at 0.13 Nm every gait falls in half of the walks and the robot does not (policies/README.md).
+SERVO_NM = (0.15, 0.4)               # drawn per episode, evenly on a log scale
+SERVO_RAD_S = (4.5, 7.0)
+SERVO_SPREAD = 0.1                   # each servo differs from the others by up to this share
+# One replaced by an MG90S (0.18 Nm, 0.10 s/60 deg = 10.5 rad/s at 4.8 V), like the left front femur since 2026-12
+OTHER_SERVO_P, OTHER_SERVO_NM, OTHER_SERVO_RAD_S = 0.3, (0.15, 0.2), (8.0, 10.5)
 JOINT_DAMPING = 0.02                 # Nm s/rad
 MAX_SERVO_DELAY = 2                  # control steps between command and servo
 LEG_NAMES = ("rf", "lf", "lr", "rr")
@@ -187,8 +196,7 @@ class PiCrawlerVisionEnv(gym.Env):
             friction = rng.uniform(0.3, 1.0 if self.hard else 0.8)     # Bullet multiplies foot and floor
             for link, mass in self.nominal_mass.items():
                 p.changeDynamics(self.robot, link, mass=mass * rng.uniform(0.85, 1.15), physicsClientId=self.client)
-            self.force = [rng.uniform(0.18 if self.hard else 0.25, 0.5)] * len(self.max_force)
-            self.velocity = [rng.uniform(4.0 if self.hard else 5.0, 7.0)] * len(self.max_velocity)
+            self.force, self.velocity = self._draw_servos(rng)
             self.stiffness = float(np.exp(rng.uniform(*np.log(STIFFNESS_RANGE))))
             self.servo_delay = int(rng.integers(0, MAX_SERVO_DELAY + 1))
             self.calibration = self._calibration_error(rng)
@@ -268,6 +276,16 @@ class PiCrawlerVisionEnv(gym.Env):
         if rng.random() < BAD_LEG_P:
             error[rng.integers(4)] = rng.uniform(-BAD_LEG_DEG, BAD_LEG_DEG, 3) * (0.5, 1.0, 1.0)
         return np.radians(error)
+
+    @staticmethod
+    def _draw_servos(rng):
+        """Largest torque (Nm) and speed (rad/s) of the 12 servos."""
+        force = np.exp(rng.uniform(*np.log(SERVO_NM))) * rng.uniform(1 - SERVO_SPREAD, 1 + SERVO_SPREAD, 12)
+        speed = rng.uniform(*SERVO_RAD_S) * rng.uniform(1 - SERVO_SPREAD, 1 + SERVO_SPREAD, 12)
+        if rng.random() < OTHER_SERVO_P:
+            other = rng.integers(12)
+            force[other], speed[other] = rng.uniform(*OTHER_SERVO_NM), rng.uniform(*OTHER_SERVO_RAD_S)
+        return force.tolist(), speed.tolist()
 
     def _servo(self, joints):
         """What the servos aim at: the command from servo_delay steps ago, deadband applied."""

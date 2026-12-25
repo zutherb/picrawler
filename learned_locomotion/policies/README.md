@@ -5,7 +5,7 @@
 the data contract in `learned_locomotion/common.py` (40 inputs, 12 outputs); the body
 refuses a model with other shapes and stays classic.
 
-Current model: v6, 2026-12-24, trained on servos that give way under load
+Current model: v7, see the end. Before it v6, 2026-12-24, trained on servos that give way under load
 (`sim_env.STIFFNESS_NM_RAD`), with the feet lifted 25 instead of 18 mm
 (`common.LIFT_MM`: model and constant belong together) and servo power taken
 off the reward (`--energy-cost 0.15`). 10 M steps from scratch, then 12 M more.
@@ -83,3 +83,15 @@ Missions without IMU, v6 -> v7 (36 rooms, follow 48; small samples): goto 89 ->
 92 %, search 72 -> 69 % (falls 17 -> 8 %), unstick 72 -> 89 %, follow with the
 person 74 -> 81 % (falls 23 -> 8 %, but it touched something in 10 % of the runs, v6 never).
 Strides of 40 mm fell on door sills. Not yet tried on the robot.
+
+Weaker servos (2026-12-25): the simulation had used the SF006PRO's torque, the
+robot has SF006FM (at least 0.13 Nm) and one MG90S (left front femur). Four
+runs of 10 M steps with 0.12-0.35 Nm (on from v7, from scratch, weaker still,
+more weight on power) brought nothing clearly better, so v7 stays. Falls on
+flat ground, 60 walks each, no sensors, the MG90S in its place:
+
+| Servo torque | bare step | v7 | the four runs |
+|---|---|---|---|
+| 0.13 Nm | 58 % | 47 % | 42-52 % |
+| 0.16 Nm | 15 % | 2 % | 2-5 % |
+| 0.22 Nm | 0 % | 0 % | 0 % |
