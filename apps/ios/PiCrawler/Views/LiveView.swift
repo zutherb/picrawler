@@ -11,7 +11,7 @@ struct LiveView: View {
             if model.isAdmin { AgentPanel() }
             StatusPanel()
         } side: {
-            SideMapPanel()
+            MapPanel()
             DepthPanel()
             RecentPanel(showLog: showLog)
             OledPanel()
@@ -219,36 +219,6 @@ struct StatusPanel: View {
         let parts = [left["walking"].double.map { "≈ \(text($0)) walking" }, left["standing"].double.map { "\(text($0)) standing" }]
             .compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-}
-
-/// The live map while the mapper maps, else the last scan. A running scan and, for 30 s, its result come first.
-struct SideMapPanel: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(LiveData.self) private var live
-    @State private var scanEnded: Date?
-
-    var body: some View {
-        Panel {
-            PanelHeader("Map") { Tag(source, color: !showsLive && failed ? Theme.warn : Theme.accent) }
-            MapCanvas(map: showsLive ? live.worldMap : live.localMap).frame(maxWidth: 480).frame(maxWidth: .infinity)
-            if model.isAdmin { ScanButton() }
-        }
-        .onChange(of: scanning) { if !scanning { scanEnded = Date() } }
-        .task(id: scanEnded) {
-            guard scanEnded != nil, (try? await Task.sleep(for: .seconds(30))) != nil else { return }
-            scanEnded = nil
-        }
-    }
-
-    private var scanning: Bool { live.localMap?.scanning == true }
-    private var failed: Bool { ["aborted", "refused"].contains(live.localMap?.status ?? "") }
-    private var showsLive: Bool { live.mapping && !scanning && scanEnded == nil }
-
-    private var source: String {
-        if showsLive { return "live" + (live.worldMap?.room.map { " · \($0)" } ?? "") }
-        guard let scan = live.localMap else { return "no map yet" }
-        return scan.scanning ? "scanning \(scan.done)/\(scan.total)" : failed ? "scan \(scan.status)" : "last scan"
     }
 }
 

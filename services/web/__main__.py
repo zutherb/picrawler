@@ -202,6 +202,26 @@ class FakeFeed:
                                 "cm": round(chair_cm + random.uniform(-3, 3), 1), "score": round(random.uniform(0.6, 0.9), 2)})
             show("done" if i == turns - 1 else "scanning")
 
+    def fake_room(self, cell=5, half=36):
+        """An explored room of 3.4 x 2.6 m with a cupboard and a table (mock only)."""
+        def cell_at(x, y):
+            if not (-34 <= x < 34 and -26 <= y < 26):
+                return "?"
+            wall = x in (-34, 33) or y in (-26, 25)
+            cupboard, table_leg = x < -24 and y > 12, x in (12, 24) and y in (2, 12)
+            return "#" if wall or cupboard or table_leg else "."
+
+        grid = ["".join(cell_at(c - half, half - 1 - r) for c in range(2 * half)) for r in range(2 * half)]
+        voxels = [[c, r, level] for r, row in enumerate(grid) for c, ch in enumerate(row)
+                  if ch == "#" and -34 < c - half < 33 and -26 < half - 1 - r < 25
+                  for level in range(12 if c - half < 0 else 7)]
+        self.inject("map/room", {"status": "room", "name": "home", "grid": grid, "cell_cm": cell, "radius_cm": half * cell,
+                                 "heading_deg": 0.0, "free_m2": round(sum(r.count(".") for r in grid) * cell ** 2 / 1e4, 2),
+                                 "objects": [{"label": "table", "heading_deg": 292.0, "cm": 97.0}],
+                                 "voxels": voxels, "voxel_cm": 10, "ts": time.time()}, retain=True)
+        self.inject("map/rooms", {"rooms": [{"name": "Küche", "x_cm": 0, "y_cm": 0, "radius_cm": 170, "free_m2": 8.0}],
+                                  "current": "Küche"}, retain=True)
+
     def inject(self, suffix, payload, retain=False):
         self.monitor.record(suffix, encode(payload).encode(), retain, 0, time.time())
         self.state.on_message(suffix, payload, retain)
@@ -254,6 +274,7 @@ class FakeFeed:
         self.imprint_status()
         self.inject("sensor/imu/status", {"status": "online"}, retain=True)
         self.vision_status()
+        self.fake_room()
         try:
             from services.vision.pose import FakePose
             pose, gestures = FakePose(), GestureGoals.ACTIONS

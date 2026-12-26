@@ -7,8 +7,8 @@ page (Escape on a hardware keyboard).
 
 | Page | What it does |
 |---|---|
-| Live | camera with boxes, pose and gestures, face blurring, recording, agent (text, speech language), status, map, depth grid, recent log, display mirror |
-| Remote | joystick (haptics), game controller or WASD/arrows, speed, actions, live map, depth, look-around scan, explored room as map or 3D model (`.obj` export) |
+| Live | camera with boxes, pose and gestures, face blurring, recording, agent (text, speech language), status, map (live, look-around scan or explored room; 2D/3D, enlarged, `.obj` export), depth grid, recent log, display mirror |
+| Remote | joystick (haptics), game controller or WASD/arrows, speed, actions, the same map as on Live, depth |
 | Log | sightings and events with filters, live, CSV |
 | Videos | recordings with recorded boxes, pose and map; save, share, delete |
 | Speech | release or choose the microphone, listen to and label archived utterances, export |
@@ -78,9 +78,7 @@ TEST_RUNNER_PICRAWLER_HOST=127.0.0.1:8443 TEST_RUNNER_PICRAWLER_PASSWORD=... \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
-`TEST_RUNNER_PICRAWLER_SHOTS=<folder>` also writes screenshots there. The test
-`testDriveAndStop` needs an explored room (`map/room`), which the fake mode does
-not send by itself. Debug builds take `PICRAWLER_HOST`, `PICRAWLER_AUTOLOGIN`
+`TEST_RUNNER_PICRAWLER_SHOTS=<folder>` also writes screenshots there. Debug builds take `PICRAWLER_HOST`, `PICRAWLER_AUTOLOGIN`
 ("user:password") and `PICRAWLER_PAGE` from the environment.
 
 ## Status

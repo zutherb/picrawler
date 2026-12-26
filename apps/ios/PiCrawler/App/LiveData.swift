@@ -19,6 +19,7 @@ final class LiveData {
     private(set) var gesture = ""
     private(set) var gestureAt = Date.distantPast
     private(set) var localMap: LocalMap?       // last look-around scan
+    private(set) var scan = JSON(nil)
     private(set) var worldMap: LocalMap?       // live map while the crawler moves
     private(set) var world = JSON(nil)
     private(set) var room = JSON(nil)
@@ -58,7 +59,9 @@ final class LiveData {
         case "gesture":
             gesture = gestureText(data)
             gestureAt = Date()
-        case "map": localMap = LocalMap(data)
+        case "map":
+            scan = data
+            localMap = LocalMap(data)
         case "world":
             world = data
             worldMap = LocalMap(data)

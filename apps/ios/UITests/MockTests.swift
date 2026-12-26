@@ -66,8 +66,12 @@ final class MockTests: XCTestCase {
         let button = app.buttons["3D"]
         find(button)
         button.tap()
-        app.swipeUp(velocity: .slow)
         shot("remote-3d")
+        app.buttons["Enlarge"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
+        shot("remote-3d-enlarged")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Enlarge"].waitForExistence(timeout: 5))
     }
 
     func testVideoPlays() throws {

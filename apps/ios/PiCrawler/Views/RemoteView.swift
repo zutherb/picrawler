@@ -2,7 +2,7 @@ import GameController
 import SwiftUI
 
 /// The remote control, like the web UI's Remote page: camera, joystick, speed, actions and STOP,
-/// then live map, depth, surroundings and the explored room.
+/// then the map and the depth grid.
 struct RemoteView: View {
     @EnvironmentObject var model: AppModel
     @Environment(LiveData.self) private var live
@@ -17,10 +17,8 @@ struct RemoteView: View {
             cameraPanel
             controlsPanel
         } side: {
-            WorldMapPanel()
-            DepthPanel(explain: true)
             MapPanel()
-            RoomPanel()
+            DepthPanel(explain: true)
         }
         .task {
             await pad.run(drive: { x, y in model.drive(x: x, y: y, speed: Int(speed)) },

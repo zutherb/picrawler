@@ -66,14 +66,7 @@
         </section>
       </div>
       <div class="side">
-        <section class="panel map-panel">
-          <div class="row">
-            <h2>Map</h2>
-            <span class="tag" id="map-source">no map yet</span>
-            <button class="push-right admin-only hidden" id="map-scan" title="The crawler turns once on the spot and measures around itself">Scan</button>
-          </div>
-          <canvas id="map" class="local-map" width="480" height="480" aria-label="Map around the crawler"></canvas>
-        </section>
+        <section class="panel map-panel" id="map-panel"></section>
         <section class="panel map-panel" id="depth-panel" hidden>
           <div class="row">
             <h2>Depth (camera)</h2>
@@ -115,6 +108,8 @@
     </div>
   </dialog>
   <script src="/static/app.js"></script>
+  <script src="/static/room3d.js"></script>
+  <script src="/static/map.js"></script>
   <script src="/static/live.js"></script>
 </body>
 </html>

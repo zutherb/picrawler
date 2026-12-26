@@ -1,9 +1,10 @@
 "use strict";
 
-// A simple 3D model of the explored room (map/room): floor tiles for free cells, short walls for
+// A simple 3D model of a map (map/room, map/world or map/local): floor tiles for free cells, short walls for
 // obstacle cells the camera saw no height for, and columns of voxels from the camera's depth
 // points (sensor/vision/points, heights above the floor). Drawn with the canvas 2D API, no WebGL: rotate by dragging.
-// Coordinates in cm: x right, y ahead (up on the 2D map), z up; origin = where exploring started.
+// Coordinates in cm: x right, y ahead (up on the 2D map), z up; origin = the map's centre: where
+// exploring started, or the crawler itself on the live map and the scan.
 
 const Room3D = (() => {
   const WALL_CM = 20;                  // obstacle cells without a measured height
@@ -41,7 +42,7 @@ const Room3D = (() => {
         }
       }
     });
-    return { cell, floor, boxes, top };
+    return { cell, floor, boxes, top, heading: (room.heading_deg || 0) * Math.PI / 180 };
   }
 
   const mix = (t) => LOW.map((v, i) => Math.round(v + (HIGH[i] - v) * t));
@@ -49,7 +50,9 @@ const Room3D = (() => {
 
   function draw(canvas, m, view) {
     const ctx = canvas.getContext("2d");
-    const size = canvas.width;
+    const k = canvas.pixelScale || 1;           // as in PC.drawMap
+    const size = canvas.width / k;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
     const css = getComputedStyle(document.documentElement);
     ctx.fillStyle = css.getPropertyValue("--bg-deep-2");
     ctx.fillRect(0, 0, size, size);
@@ -100,7 +103,7 @@ const Room3D = (() => {
            rgb(base, 1));
     }
     // start point and "ahead" arrow
-    const o = P(0, 0, 0), a = P(0, 40, 0);
+    const o = P(0, 0, 0), a = P(-40 * Math.sin(m.heading), 40 * Math.cos(m.heading), 0);
     ctx.strokeStyle = css.getPropertyValue("--fg-on-deep");
     ctx.lineWidth = 2;
     ctx.beginPath();

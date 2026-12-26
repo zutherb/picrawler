@@ -1,13 +1,15 @@
 import SwiftUI
 
-/// A simple 3D model of the explored room (map/room): floor tiles, short walls for obstacle cells
+/// A simple 3D model of a map (map/room, map/world or map/local): floor tiles, short walls for obstacle cells
 /// without a seen height, voxel columns from the camera's depth. Port of static/room3d.js.
-/// Coordinates in cm: x right, y ahead, z up; origin = where exploring started.
+/// Coordinates in cm: x right, y ahead, z up; origin = the map's centre: where exploring
+/// started, or the crawler itself on the live map and the scan.
 struct RoomModel {
     struct Box { let x, y, z0, z1: Double; let voxel: Bool; let shade: Double }
     let cell: Double
     let floor: [CGPoint]           // lower-left corners
     let boxes: [Box]
+    let heading: Double            // radians, positive turns left
 
     private static let wallCM = 20.0
 
@@ -15,6 +17,7 @@ struct RoomModel {
         let grid = room["grid"].strings.map(Array.init)
         guard !grid.isEmpty, let cell = room["cell_cm"].double, cell > 0 else { return nil }
         self.cell = cell
+        heading = (room["heading_deg"].double ?? 0) * .pi / 180
         let n = Double(grid.count), voxel = room["voxel_cm"].double ?? 10
         var columns = [SIMD2<Int>: [Int]]()
         for v in room["voxels"].array {
@@ -90,7 +93,7 @@ struct RoomCanvas: View {
                     pitch = max(0.25, min(1.5, from.pitch + drag.translation.height * 0.01))
                 }
                 .onEnded { _ in start = nil })
-            .accessibilityLabel("3D model of the explored room")
+            .accessibilityLabel("3D model of the surroundings")
     }
 
     private func draw(_ context: GraphicsContext, _ size: CGSize) {
@@ -137,59 +140,7 @@ struct RoomCanvas: View {
         }
         // start point and "ahead"
         let origin = project(0, 0, 0)
-        context.stroke(Path { $0.move(to: origin); $0.addLine(to: project(0, 40, 0)) }, with: .color(Theme.text), lineWidth: 2)
+        context.stroke(Path { $0.move(to: origin); $0.addLine(to: project(-40 * sin(model.heading), 40 * cos(model.heading), 0)) }, with: .color(Theme.text), lineWidth: 2)
         context.fill(Path(ellipseIn: CGRect(x: origin.x - 4, y: origin.y - 4, width: 8, height: 8)), with: .color(Theme.text))
-    }
-}
-
-/// The explored room (kept by the robot) as a map or in 3D, with its named rooms.
-struct RoomPanel: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(LiveData.self) private var live
-    @State private var show3D = false
-    @State private var share: ShareItem?
-
-    var body: some View {
-        if let map = live.roomMap, !map.grid.isEmpty {
-            let room = RoomModel(live.room)
-            Panel {
-                PanelHeader("Room map") { Tag(status(map)) }
-                Group {
-                    if show3D, let room { RoomCanvas(model: room) } else { MapCanvas(map: map) }
-                }
-                .frame(maxWidth: 480).frame(maxWidth: .infinity)
-                Note(info(map))
-                HStack(spacing: 8) {
-                    Button("3D") { show3D.toggle() }.buttonStyle(SmallButtonStyle(selected: show3D))
-                        .accessibilityAddTraits(show3D ? .isSelected : [])
-                    Button("Export .obj") { export(room) }.buttonStyle(SmallButtonStyle())
-                }
-                .disabled(room == nil)
-            }
-            .sheet(item: $share) { ShareSheet(item: $0) }
-        }
-    }
-
-    private func status(_ map: LocalMap) -> String {
-        var parts = ["\((live.room["free_m2"].double ?? 0).formatted()) m² free", Fmt.when(map.time)]
-        if let name = live.room["name"].string, name != "home" { parts.append(name) }
-        return parts.joined(separator: " · ")
-    }
-
-    private func info(_ map: LocalMap) -> String {
-        let current = live.rooms["current"].string
-        let names = live.rooms["rooms"].array.compactMap { $0["name"].string }.map { $0 == current ? "\($0) (here)" : $0 }
-        return (names.isEmpty ? "" : "Rooms: \(names.joined(separator: ", ")). ")
-            + (map.labels.isEmpty ? "" : "Seen: \(map.labels.joined(separator: ", ")). ")
-            + "The centre is where exploring started, up is where the crawler faced when the map started."
-    }
-
-    private func export(_ room: RoomModel?) {
-        guard let room else { return }
-        let url = FileManager.default.temporaryDirectory.appending(path: "picrawler-room.obj")
-        do {
-            try room.obj.write(to: url, atomically: true, encoding: .utf8)
-            share = ShareItem(url: url)
-        } catch { model.message = "Export: \(error.localizedDescription)" }
     }
 }

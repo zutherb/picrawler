@@ -44,6 +44,16 @@ final class ModelTests: XCTestCase {
         XCTAssertNil(RoomModel(try json("{}")))
     }
 
+    func testMapShowsTheScanThenTheLiveMapThenTheNewest() throws {
+        let scanning = LocalMap(try json(#"{"status": "scanning", "ts": 10}"#)), scan = LocalMap(try json(#"{"status": "done", "ts": 10}"#))
+        let room = LocalMap(try json(#"{"status": "room", "ts": 20}"#))
+        XCTAssertEqual(MapSource.automatic(live: true, scan: scanning, room: room, scanJustEnded: false), .scan)
+        XCTAssertEqual(MapSource.automatic(live: true, scan: scan, room: room, scanJustEnded: true), .scan)
+        XCTAssertEqual(MapSource.automatic(live: true, scan: scan, room: room, scanJustEnded: false), .live)
+        XCTAssertEqual(MapSource.automatic(live: false, scan: scan, room: room, scanJustEnded: false), .room)
+        XCTAssertNil(MapSource.automatic(live: false, scan: nil, room: nil, scanJustEnded: false))
+    }
+
     func testTrackReturnsFreshEntriesOnly() {
         let track = Track(entries: [(1.0, "a"), (2.0, "b")])
         XCTAssertNil(track.at(0.5))

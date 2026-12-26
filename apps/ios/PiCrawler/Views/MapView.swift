@@ -151,38 +151,182 @@ struct MapCanvas: View {
     }
 }
 
-/// The Surroundings panel: map, status, summary and the Scan button.
+/// The one map of the app, the same on Live and Remote, like the web UI's static/map.js: the live map
+/// while the mapper maps, the look-around scan or the explored room, in 2D or 3D, enlarged on demand.
 struct MapPanel: View {
-    @EnvironmentObject var model: AppModel
     @Environment(LiveData.self) private var live
+    @State private var chosen: MapSource?             // nil = automatic
+    @State private var scanEnded: Date?
+    @State private var enlarged = false
 
     var body: some View {
-        Panel {
-            PanelHeader("Surroundings") { Tag(statusText, color: warn ? Theme.warn : Theme.accent) }
-            MapCanvas(map: live.localMap).frame(maxWidth: 480).frame(maxWidth: .infinity)
-            Note(infoText)
-            FlowLayout(spacing: 12) {
-                legend(Color(hex: 0x3A3E4A), "free")
-                legend(Theme.warn, "obstacle")
-                legend(Theme.deep2, "unknown")
-                legend(Theme.text, "object")
-                Text("rings every 50 cm").font(.system(size: 11)).foregroundStyle(Theme.muted)
+        Panel { MapContent(chosen: $chosen, enlarged: $enlarged, scanEnded: scanEnded) }
+            .onChange(of: scanning) { if !scanning { scanEnded = Date() } }
+            .task(id: scanEnded) {                    // a finished scan stays in front for 30 s
+                guard scanEnded != nil, (try? await Task.sleep(for: .seconds(30))) != nil else { return }
+                scanEnded = nil
             }
-            ScanButton()
+            .fullScreenCover(isPresented: $enlarged) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        MapContent(chosen: $chosen, enlarged: $enlarged, scanEnded: scanEnded)
+                    }
+                    .padding(12)
+                }
+                .safeAreaInset(edge: .bottom) { EnlargedStop() }
+                .background(Theme.panel)
+            }
+    }
+
+    private var scanning: Bool { live.localMap?.scanning == true }
+}
+
+private struct EnlargedStop: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View { Button("STOP") { model.stop() }.buttonStyle(StopButtonStyle()).padding(12) }
+}
+
+enum MapSource: String, CaseIterable {
+    case live, scan, room
+
+    /// A running scan and, for a moment, its result come first, then the live map, then the newer of the others.
+    static func automatic(live: Bool, scan: LocalMap?, room: LocalMap?, scanJustEnded: Bool) -> MapSource? {
+        if let scan, scan.scanning || scanJustEnded { return .scan }
+        if live { return .live }
+        guard let scan, let room else { return scan != nil ? .scan : room != nil ? .room : nil }
+        return scan.time >= room.time ? .scan : .room
+    }
+}
+
+private struct MapContent: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(LiveData.self) private var live
+    @AppStorage("map3D") private var show3D = false
+    @Binding var chosen: MapSource?
+    @Binding var enlarged: Bool
+    let scanEnded: Date?
+    @State private var share: ShareItem?
+
+    var body: some View {
+        let source = current, map = source.flatMap(map), room = source.flatMap { RoomModel(json($0)) }
+        PanelHeader("Map") {
+            Tag(status(source, map), color: source == .scan && failed ? Theme.warn : Theme.accent)
+            Spacer(minLength: 0)
+            Button(enlarged ? "Close" : "Enlarge") { enlarged.toggle() }.buttonStyle(SmallButtonStyle())
+        }
+        FlowLayout(spacing: 8) {
+            Button("2D") { show3D = false }.buttonStyle(SmallButtonStyle(selected: !show3D))
+                .accessibilityAddTraits(show3D ? [] : .isSelected)
+            Button("3D") { show3D = true }.buttonStyle(SmallButtonStyle(selected: show3D))
+                .accessibilityAddTraits(show3D ? .isSelected : [])
+            if available.count > 1 {
+                Menu(chosen?.rawValue ?? "auto") {
+                    Button("auto") { chosen = nil }
+                    ForEach(available, id: \.self) { item in Button(item.rawValue) { chosen = item } }
+                }
+                .buttonStyle(SmallButtonStyle())
+                .accessibilityLabel("Which map")
+            }
+            Button("Export .obj") { export(room, source) }.buttonStyle(SmallButtonStyle()).disabled(room == nil)
+            if model.isAdmin {
+                Button("Scan") {
+                    chosen = nil
+                    Task { await model.run("Scan") { try await $0.post("api/map/scan") } }
+                }
+                .buttonStyle(SmallButtonStyle())
+                .disabled(live.localMap?.scanning == true)
+            }
+        }
+        Group {
+            if show3D, let room { RoomCanvas(model: room) } else { MapCanvas(map: map) }
+        }
+        .frame(maxWidth: enlarged ? 900 : 480).frame(maxWidth: .infinity)
+        Note(info(source, map))
+        FlowLayout(spacing: 12) {
+            legend(Color(hex: 0x3A3E4A), "free")
+            legend(Theme.warn, "obstacle")
+            legend(Theme.deep2, "unknown")
+            legend(Theme.text, "object")
+            if !show3D { Text("rings every 50 cm").font(.system(size: 11)).foregroundStyle(Theme.muted) }
+        }
+        .sheet(item: $share) { ShareSheet(item: $0) }
+    }
+
+    // MARK: which map
+
+    private var available: [MapSource] {
+        MapSource.allCases.filter {
+            switch $0 {
+            case .live: return live.mapping
+            case .scan: return live.localMap != nil
+            case .room: return live.roomMap?.grid.isEmpty == false
+            }
         }
     }
 
-    private var warn: Bool { ["aborted", "refused"].contains(live.localMap?.status ?? "") }
-
-    private var statusText: String {
-        guard let map = live.localMap else { return "no scan yet" }
-        return map.scanning ? "scanning \(map.done)/\(map.total)" : map.status
+    private var current: MapSource? {
+        if let chosen, available.contains(chosen) { return chosen }
+        return .automatic(live: live.mapping, scan: live.localMap, room: available.contains(.room) ? live.roomMap : nil,
+                          scanJustEnded: scanEnded != nil)
     }
 
-    private var infoText: String {
-        guard let map = live.localMap else {
-            return "The crawler turns once on the spot. After every step the ultrasonic sensor measures and the camera finds where the floor ends and what it sees."
+    private func map(_ source: MapSource) -> LocalMap? {
+        switch source {
+        case .live: return live.worldMap
+        case .scan: return live.localMap
+        case .room: return live.roomMap
         }
+    }
+
+    private func json(_ source: MapSource) -> JSON {
+        switch source {
+        case .live: return live.world
+        case .scan: return live.scan
+        case .room: return live.room
+        }
+    }
+
+    // MARK: what it says in words
+
+    private var failed: Bool { ["aborted", "refused"].contains(live.localMap?.status ?? "") }
+
+    private func status(_ source: MapSource?, _ map: LocalMap?) -> String {
+        guard let source, let map else { return "no map yet" }
+        switch source {
+        case .live:
+            return (["live"] + (live.world["exploring"].bool == true ? ["exploring"] : []) + [map.room].compactMap { $0 })
+                .joined(separator: " · ")
+        case .scan: return map.scanning ? "scanning \(map.done)/\(map.total)" : map.status == "done" ? "last scan" : "scan \(map.status)"
+        case .room:
+            guard let name = live.room["name"].string, name != "home" else { return "room" }
+            return "room · \(name)"
+        }
+    }
+
+    private func info(_ source: MapSource?, _ map: LocalMap?) -> String {
+        guard let source, let map else {
+            return "Start a scan: the crawler turns once on the spot, the ultrasonic sensor and the camera measure around it."
+        }
+        switch source {
+        case .live: return liveInfo(live.world)
+        case .scan: return scanInfo(map)
+        case .room: return roomInfo(map)
+        }
+    }
+
+    private func liveInfo(_ m: JSON) -> String {
+        let c = m["corrections"]
+        func n(_ key: String) -> Int { c[key].int ?? 0 }
+        let fixes = n("ultrasonic") + n("flow") + n("scan") + n("loop"), held = n("stuck") + n("bump")
+        let minutes = m["since"].double.map { ((m["ts"].double ?? $0) - $0) / 60 } ?? 0
+        return "\(Fmt.number((m["distance_cm"].double ?? 0) / 100, 1)) m walked in \(Fmt.number(minutes)) min · "
+            + "step \(Fmt.number(m["step_cm"].double, 1)) cm (learned) · \(fixes) position fixes (wall \(n("ultrasonic")), "
+            + "floor \(n("flow")), scan \(n("scan")), known place \(n("loop")))"
+            + (held > 0 ? " · \(held)× held back or bumped" : "")
+            + " · IMU drift \(Fmt.number(m["yaw_bias_deg_s"].double, 3))°/s. Up is where it faced when the map started; the dashed line is its path."
+    }
+
+    private func scanInfo(_ map: LocalMap) -> String {
         if let message = map.message { return message }
         if map.scanning { return "Turning and measuring…" }
         var parts = [Fmt.time(map.time)]
@@ -194,6 +338,15 @@ struct MapPanel: View {
         return parts.joined(separator: " · ") + ". Only valid where it was scanned."
     }
 
+    private func roomInfo(_ map: LocalMap) -> String {
+        let here = live.rooms["current"].string
+        let names = live.rooms["rooms"].array.compactMap { $0["name"].string }.map { $0 == here ? "\($0) (here)" : $0 }
+        return "\((live.room["free_m2"].double ?? 0).formatted()) m² free, explored \(Fmt.when(map.time)). "
+            + (names.isEmpty ? "" : "Rooms: \(names.joined(separator: ", ")). ")
+            + (map.labels.isEmpty ? "" : "Seen: \(map.labels.joined(separator: ", ")). ")
+            + "The centre is where exploring started, up is where the crawler faced when the map started."
+    }
+
     private func legend(_ color: Color, _ text: String) -> some View {
         HStack(spacing: 5) {
             RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 10, height: 10)
@@ -201,50 +354,13 @@ struct MapPanel: View {
             Text(text).font(.system(size: 11)).foregroundStyle(Theme.muted)
         }
     }
-}
 
-/// Live map from the mapper, only there while it maps (needs the IMU).
-struct WorldMapPanel: View {
-    @Environment(LiveData.self) private var live
-
-    var body: some View {
-        if live.mapping {
-            let m = live.world
-            Panel {
-                PanelHeader("Live map") { Tag(status(m)) }
-                MapCanvas(map: live.worldMap).frame(maxWidth: 480).frame(maxWidth: .infinity)
-                Note(info(m))
-            }
-        }
-    }
-
-    private func status(_ m: JSON) -> String {
-        let minutes = m["since"].double.map { ((m["ts"].double ?? $0) - $0) / 60 } ?? 0
-        var parts = ["\(Fmt.number((m["distance_cm"].double ?? 0) / 100, 1)) m walked", "\(Fmt.number(minutes)) min"]
-        if m["exploring"].bool == true { parts.append("exploring") }
-        if let room = m["room"].string { parts.append(room) }
-        return parts.joined(separator: " · ")
-    }
-
-    private func info(_ m: JSON) -> String {
-        let c = m["corrections"]
-        func n(_ key: String) -> Int { c[key].int ?? 0 }
-        let fixes = n("ultrasonic") + n("flow") + n("scan") + n("loop"), held = n("stuck") + n("bump")
-        return "Step \(Fmt.number(m["step_cm"].double, 1)) cm (learned) · \(fixes) position fixes (wall \(n("ultrasonic")), "
-            + "floor \(n("flow")), scan \(n("scan")), known place \(n("loop")))"
-            + (held > 0 ? " · \(held)× held back or bumped" : "")
-            + " · IMU drift \(Fmt.number(m["yaw_bias_deg_s"].double, 3))°/s. Up is where it faced when the map started; the dashed line is its path."
-    }
-}
-
-/// The look-around scan: the crawler turns once on the spot. Admins only.
-struct ScanButton: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(LiveData.self) private var live
-
-    var body: some View {
-        Button("Scan") { Task { await model.run("Scan") { try await $0.post("api/map/scan") } } }
-            .buttonStyle(OutlineButtonStyle())
-            .disabled(live.localMap?.scanning == true)
+    private func export(_ room: RoomModel?, _ source: MapSource?) {
+        guard let room, let source else { return }
+        let url = FileManager.default.temporaryDirectory.appending(path: "picrawler-\(source.rawValue).obj")
+        do {
+            try room.obj.write(to: url, atomically: true, encoding: .utf8)
+            share = ShareItem(url: url)
+        } catch { model.message = "Export: \(error.localizedDescription)" }
     }
 }

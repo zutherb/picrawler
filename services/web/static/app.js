@@ -308,9 +308,12 @@ const PC = {
   },
 
   // Map of the surroundings (map/local): grid, range rings, rays, objects; heading 0 is up.
+  // canvas.pixelScale: canvas pixels per CSS pixel (map.js), so text keeps its size on sharp screens.
   drawMap(canvas, m) {
     const ctx = canvas.getContext("2d");
-    const size = canvas.width;
+    const k = canvas.pixelScale || 1;
+    const size = canvas.width / k;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
     const css = getComputedStyle(document.documentElement);
     ctx.clearRect(0, 0, size, size);
     ctx.fillStyle = css.getPropertyValue("--bg-deep-2");
@@ -447,7 +450,7 @@ const PC = {
     const el = document.createElement("div");
     el.className = "toast" + (error ? " error" : "");
     el.textContent = message;
-    document.body.appendChild(el);
+    (document.querySelector("dialog[open]") || document.body).append(el);    // an open dialog covers the page
     setTimeout(() => el.remove(), error ? 6000 : 2500);
   },
 

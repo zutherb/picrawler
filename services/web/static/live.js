@@ -45,48 +45,7 @@ PC.on("detections", (d) => {
   document.getElementById("objects").textContent = labels.length ? labels.join(", ") : "";
 });
 
-// --- map and depth next to the camera ---
-// The live map while the mapper maps (IMU), else the last look-around scan.
-// A running scan and, for a moment, its result come before the live map.
-const mapCanvas = document.getElementById("map");
-const mapSource = document.getElementById("map-source");
-const scanButton = document.getElementById("map-scan");
-const SCAN_RESULT_MS = 30000;
-let worldMap = null, scanMap = null, scanShownUntil = 0, scanRequested = false;
-function drawSideMap() {
-  const scanning = !!scanMap && scanMap.status === "scanning";
-  const failed = !!scanMap && (scanMap.status === "aborted" || scanMap.status === "refused");
-  const live = !!worldMap && worldMap.status === "mapping" && !scanning && performance.now() >= scanShownUntil;
-  const [done, total] = (scanMap && scanMap.progress) || [0, 0];
-  PC.drawMap(mapCanvas, live ? worldMap : scanMap);
-  mapSource.textContent = live ? "live" + (worldMap.room ? ` · ${worldMap.room}` : "")
-    : !scanMap ? "no map yet" : scanning ? `scanning ${done}/${total}` : failed ? `scan ${scanMap.status}` : "last scan";
-  mapSource.classList.toggle("warn", !live && failed);
-  scanButton.disabled = scanning;
-}
-PC.on("world", (m) => { worldMap = m; drawSideMap(); });
-PC.on("map", (m) => {
-  const ended = m.status !== "scanning" && (scanRequested || (!!scanMap && scanMap.status === "scanning"));
-  if (ended) scanShownUntil = performance.now() + SCAN_RESULT_MS;
-  if (ended && scanRequested && m.status !== "done") PC.toast(`Scan ${m.status}` + (m.message ? `: ${m.message}` : ""), true);
-  if (ended) scanRequested = false;
-  scanMap = m;
-  drawSideMap();
-});
-scanButton.addEventListener("click", async () => {
-  scanButton.disabled = true;          // until the arbiter answers with map/local
-  scanRequested = true;
-  try {
-    await PC.api("POST", "/api/map/scan", {});
-    setTimeout(drawSideMap, 3000);     // no answer (arbiter offline): allow another try
-  } catch (err) {
-    scanRequested = false;
-    PC.toast("Scan: " + err.message, true);
-    drawSideMap();
-  }
-});
-drawSideMap();
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawSideMap);
+// --- depth next to the camera (the map is map.js) ---
 PC.bindDepth(document.getElementById("depth-panel"), document.getElementById("depth"),
              document.getElementById("depth-status"));
 
@@ -400,7 +359,6 @@ PC.init("live").then(() => {
   if (PC.me.role === "admin") {
     document.getElementById("agent-panel").classList.remove("hidden");
     recButton.classList.remove("hidden");
-    scanButton.classList.remove("hidden");
     document.getElementById("gait-label").classList.remove("hidden");
   }
   startVideo();

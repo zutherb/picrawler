@@ -180,7 +180,7 @@ static let warn = Color(hex: 0xFF8A3D)
   `#FFB020` with an R at the hand, left arm `#F4F1EA` with an L (the letters
   tell them apart without colour), rest of the body `#B3B6C2`, all with a
   `#14161D` edge; gesture caption `#101018` on `#FFB020`.
-- Local map (`remote.js`, `MapView.swift`): crawler = accent, ultrasonic rays
+- Map (`app.js` `drawMap`, 3D: `room3d.js`, `MapView.swift`): crawler = accent, ultrasonic rays
   amber `255, 176, 32`, camera rays off-white `244, 241, 234`, obstacles =
   warn, free cells `#3A3E4A` / `rgba(179, 182, 194, 0.22)`. The map canvas is
   always dark.
@@ -219,7 +219,7 @@ contrast("#9A5B00", "#FAF8F3")   # 5.11
 | `services/web/static/logo-mark.svg` | compact ball robot on a dark tile (header, favicon of every page) — **master of the mark** | SVG |
 | `services/web/static/app.css` | all web colours as CSS variables (light, dark, `prefers-color-scheme`) | CSS |
 | `services/web/static/app.js` | `BOX_COLORS`, `POSE_LINES` | JS |
-| `services/web/static/remote.js` | map canvas colours (hard-coded `rgba(...)`) | JS |
+| `services/web/static/room3d.js` | 3D map: voxel shades `LOW`/`HIGH`, floor `rgba(...)`; the 2D map's `rgba(...)` are in `app.js` `drawMap` | JS |
 | `services/web/static/*.html` | reference `logo-mark.svg` (favicon, header) and `logo.svg` (login) | HTML |
 | `services/display/assets/robot.png` | raster mascot artwork (240×320, dark background) for the OLED splash | PNG |
 | `services/display/splash.py` | `BACKGROUND = (20, 22, 29)` key colour (#14161D), pink-cheek/amber thresholds for 1-bit dithering | Python |
@@ -287,7 +287,7 @@ thresholds in `robot_bitmap()` adjusted.
 1. Change the masters: `logo.svg`, `logo-mark.svg`, `app.css`, `Theme.swift`.
 2. Mirror: `cp services/web/static/logo.svg docs/logo.svg`; `RobotMark` in
    `ConnectView.swift`; `LaunchBackground.colorset`; JS colours in
-   `app.js`/`remote.js`; `splash.py` key colour.
+   `app.js`/`room3d.js`; `splash.py` key colour.
 3. Re-render `icon-1024.png`; update `robot.png` if the figure changed.
 4. Eyes: three filled circles everywhere (section 1.1), no rings.
 5. Text colours ≥ 4.5:1 (section 3); amber text via `--accent-text`.
