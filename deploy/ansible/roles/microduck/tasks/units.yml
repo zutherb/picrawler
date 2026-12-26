@@ -1,0 +1,77 @@
+---
+- name: Create the unit directory
+  ansible.builtin.file:
+    path: "{{ microduck_unit_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the units
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ microduck_unit_dir }}/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - {src: picrawler.target.j2, dest: picrawler.target}
+    - {src: picrawler.slice.j2, dest: picrawler.slice}
+    - {src: mosquitto.service.j2, dest: picrawler-mosquitto.service}
+  loop_control:
+    label: "{{ item.dest }}"
+  notify: Restart picrawler
+
+- name: Write the service units
+  ansible.builtin.template:
+    src: service.j2
+    dest: "{{ microduck_unit_dir }}/picrawler-{{ service.name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ microduck_services }}"
+  loop_control:
+    loop_var: service
+    label: "{{ service.name }}"
+  notify: Restart picrawler
+
+- name: Find units that are no longer used
+  ansible.builtin.find:
+    paths: "{{ microduck_unit_dir }}"
+    patterns: "picrawler-*.service"
+    excludes: >-
+      {{ ['picrawler-mosquitto.service']
+         + (microduck_services | map(attribute='name') | map('regex_replace', '^(.*)$', 'picrawler-\\1.service') | list) }}
+  register: microduck_old_units
+
+- name: Remove units that are no longer used
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ microduck_old_units.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+
+- name: Install the start and stop scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ microduck_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [start, stop]
+
+- name: Start the services
+  ansible.builtin.command:
+    cmd: "{{ microduck_dir }}/start"
+  register: microduck_start
+  changed_when: "'changed' in microduck_start.stdout_lines"
+
+- name: Restart what changed
+  ansible.builtin.meta: flush_handlers
+
+- name: What to do after a reboot
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'The services start with the duck.' if 'enabled' in microduck_start.stdout_lines
+         else 'The system partition is read-only: after a reboot of the duck start them with  sudo ' ~ microduck_dir ~ '/start' }}

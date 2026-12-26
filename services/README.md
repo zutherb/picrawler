@@ -178,6 +178,12 @@ SIGTERM); there is no RST button, so the display mode button and
 (from `state/battery`), the web's hardware check lists it as "Servo board".
 Where each cable goes on either board: [docs/wiring.md](../docs/wiring.md).
 
+## Another robot: Microduck
+
+`services.body_microduck` and `services.sensor_microduck` take the place of body, ultrasonic and IMU
+on Pollen Robotics' biped; arbiter, agent, web, CLI and MCP server run there unchanged. What works,
+what does not and how to install it: [docs/microduck.md](../docs/microduck.md).
+
 ## Robot HAT buttons and LED
 
 `services.sensor_hat` polls the USR (GPIO25) and RST (GPIO16) buttons at

@@ -27,11 +27,11 @@ import numpy as np
 
 from learned_locomotion import common
 
+from .drive import DRIVE, DRIVE_STALE_S, Drive  # noqa: F401 (DRIVE_STALE_S: part of this module's contract)
+
 GAITS = ("classic", "policy", "trot")
 # action name -> (vx_cmd, wz_cmd) at full speed
 ACTIONS = {"forward": (1.0, 0.0), "backward": (-0.5, 0.0), "turn left": (0.0, 1.0), "turn right": (0.0, -1.0)}
-DRIVE = "drive"
-DRIVE_STALE_S = 0.5         # updates come every 0.2 s; two may get lost
 CYCLE_TICKS = int(round(1.0 / (common.GAIT_HZ * common.DT)))     # 25 control steps per step
 SERVO_SPEED = 100           # robot_hat servo_move: one interpolation step, the loop sets the pace
 SETTLE_SPEED = 60           # into and out of the stance
@@ -101,35 +101,6 @@ class Sensors:
     def obstacle(self):
         cm = self._ultrasonic_cm()
         return None if cm is None else float(min(1.0, max(0.0, cm / 100.0 / common.OBSTACLE_RANGE_M)))
-
-
-class Drive:
-    """Latest speed and turn rate of cmd/drive; set by the MQTT thread, read by the executor's."""
-
-    def __init__(self, mono=time.monotonic):
-        self._mono = mono
-        self._now = (0.0, 0.0, None)
-        self.walked = (0.0, 0.0)                    # after the slowdown before an obstacle
-
-    def set(self, vx, wz):
-        self._now = (vx, wz, self._mono())
-
-    @property
-    def command(self):
-        return self._now[:2]
-
-    def no_forward(self):
-        """Something is close ahead: only turning and walking back until the next update."""
-        vx, wz, at = self._now
-        self._now = (min(vx, 0.0), wz, at)
-
-    def commands(self):
-        """(vx, wz) for every control step, until the updates stop."""
-        while True:
-            vx, wz, at = self._now
-            if at is None or self._mono() - at > DRIVE_STALE_S:
-                return
-            yield vx, wz
 
 
 class PolicyWalker:

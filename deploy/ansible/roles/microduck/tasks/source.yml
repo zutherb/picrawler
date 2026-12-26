@@ -1,0 +1,91 @@
+---
+# One directory per commit and a link to the one in use: the running
+# services keep their files until they are restarted.
+- name: Resolve the commit
+  ansible.builtin.command:
+    cmd: git rev-parse --short=12 {{ microduck_version | quote }}^{commit}
+    chdir: "{{ playbook_dir }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false
+  register: microduck_commit
+
+- name: Look for the commit on the duck
+  ansible.builtin.stat:
+    path: "{{ microduck_dir }}/src-{{ microduck_commit.stdout }}/.complete"
+  register: microduck_source
+
+- name: Copy the source
+  when: not microduck_source.stat.exists and not ansible_check_mode
+  block:
+    - name: Create a temporary file
+      ansible.builtin.tempfile:
+        suffix: .tar
+      delegate_to: localhost
+      become: false
+      register: microduck_archive
+
+    - name: Pack the source
+      ansible.builtin.command:
+        cmd: >-
+          git -c tar.umask=0022 archive --format=tar --output={{ microduck_archive.path | quote }}
+          {{ microduck_commit.stdout }} picrawler services
+        chdir: "{{ playbook_dir }}/../.."
+      delegate_to: localhost
+      become: false
+      changed_when: true
+
+    - name: Send the source
+      ansible.builtin.copy:
+        src: "{{ microduck_archive.path }}"
+        dest: "{{ microduck_dir }}/src.tar"
+        owner: root
+        group: root
+        mode: "0600"
+
+    # python's tarfile: the duck's tar may be busybox's, which unarchive does not take
+    - name: Unpack and compile the source
+      ansible.builtin.shell: |
+        set -eu
+        umask 022
+        cd {{ microduck_dir | quote }}
+        rm -rf src.new && mkdir src.new
+        env/bin/python3 -I -m tarfile --filter data -e src.tar src.new
+        env/bin/python3 -I -m compileall -q src.new
+        touch src.new/.complete
+        rm -rf src-{{ microduck_commit.stdout }}
+        mv src.new src-{{ microduck_commit.stdout }}
+        rm src.tar
+      changed_when: true
+  always:
+    - name: Remove the temporary file
+      ansible.builtin.file:
+        path: "{{ microduck_archive.path }}"
+        state: absent
+      delegate_to: localhost
+      become: false
+      when: microduck_archive.path is defined
+
+- name: Use this commit
+  ansible.builtin.file:
+    src: "src-{{ microduck_commit.stdout }}"
+    dest: "{{ picrawler_src_dir }}"
+    state: link
+  notify: Restart picrawler
+
+- name: Find older sources
+  ansible.builtin.find:
+    paths: "{{ microduck_dir }}"
+    patterns: "src-*"
+    excludes: "src-{{ microduck_commit.stdout }}"
+    file_type: directory
+  register: microduck_old_sources
+
+- name: Remove older sources
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ microduck_old_sources.files }}"
+  loop_control:
+    label: "{{ item.path }}"

@@ -1,0 +1,131 @@
+---
+# Fixed for a Microduck. The picrawler_* names feed the config templates of
+# the picrawler role, which are used unchanged.
+
+# The one directory that survives a reboot and an OS update on the shipping image
+microduck_dir: /var/lib/robot/picrawler
+microduck_secret_dir: "{{ microduck_dir }}/secret"
+microduck_unit_dir: "{{ microduck_dir }}/units"
+
+# Units run under DynamicUser: /etc/passwd cannot be extended there. systemd
+# hands each one its files (config, passwords, keys) as credentials.
+microduck_services: >-
+  {{ microduck_core_services + (microduck_mcp_services if microduck_mcp_clients | length > 0 else []) }}
+microduck_core_services:
+  - name: body
+    module: services.body_microduck
+    description: motion through the duck's robotd
+    template: body.toml.j2
+    mqtt_users: [body]
+    robot: true
+  - name: sensors
+    module: services.sensor_microduck
+    description: distance and attitude from the duck's own sensors
+    template: sensors.toml.j2
+    mqtt_users: [sensor-ultrasonic, sensor-imu]
+    robot: true
+  - name: arbiter
+    module: services.arbiter
+    description: rules and priorities
+    template: arbiter.toml.j2
+    mqtt_users: [arbiter]
+  - name: agent
+    module: services.agent
+    description: typed commands and missions
+    template: agent.toml.j2
+    mqtt_users: [agent]
+  - name: web
+    module: services.web
+    description: web UI
+    template: web.toml.j2
+    mqtt_users: [ui]
+    tls: web-tls
+microduck_mcp_services:
+  - name: mcp
+    module: services.mcp
+    description: tools for MCP clients
+    template: mcp.toml.j2
+    mqtt_users: [mcp]
+    tls: mcp-tls
+
+mosquitto_robot_id: "{{ picrawler_robot_id }}"
+mosquitto_users:
+  - {name: body, role: body}
+  - {name: sensor-ultrasonic, role: sensor, sensor: ultrasonic}
+  - {name: sensor-imu, role: sensor, sensor: imu}
+  - {name: arbiter, role: arbiter}
+  - {name: agent, role: agent}
+  - {name: ui, role: ui}
+  - {name: mcp, role: mcp}
+  - {name: cli, role: cli}
+
+picrawler_robot_id: "duck"
+picrawler_board: auto                 # not used: there is no servo board of ours
+picrawler_mqtt_host: "127.0.0.1"
+picrawler_mqtt_port: 1883
+picrawler_install_dir: "{{ microduck_dir }}"
+picrawler_src_dir: "{{ microduck_dir }}/src"
+picrawler_venv: "{{ microduck_dir }}/env"
+picrawler_config_dir: "{{ microduck_secret_dir }}"
+picrawler_state_dir: /var/lib/picrawler         # StateDirectory=, in RAM on the shipping image
+picrawler_web_state_dir: /var/lib/picrawler/web
+storage_enabled: false
+picrawler_services_start: true
+
+picrawler_services: "{{ microduck_services }}"
+picrawler_sensors: []
+network_hotspot_enabled: false
+picrawler_imu_enabled: true           # the arbiter's tip-over rules, from the duck's own IMU
+picrawler_vision_depth: false
+picrawler_hat_enabled: false
+picrawler_speech_enabled: false
+picrawler_llm_enabled: false
+picrawler_llm_vision: false
+picrawler_gestures_enabled: false     # no camera of ours
+picrawler_wander_enabled: false
+picrawler_web_recording_enabled: false
+
+picrawler_gait_default: duck
+# as in services/body_microduck/motion.py ACTIONS (tests/test_microduck.py)
+picrawler_allowed_actions:
+  - stand
+  - sit
+  - forward
+  - backward
+  - turn left
+  - turn right
+  - look left
+  - look right
+  - look up
+  - look down
+  - nod
+  - shake head
+  - excited
+picrawler_interlock_min_cm: "{{ microduck_obstacle_stop_cm }}"
+picrawler_interlock_clear_cm: "{{ microduck_obstacle_clear_cm }}"
+picrawler_obstacle_stop_cm: "{{ microduck_obstacle_stop_cm }}"
+picrawler_tipover_tilt_deg: "{{ microduck_tipover_tilt_deg }}"
+picrawler_nose_down_deg: "{{ microduck_nose_down_deg }}"
+picrawler_bump_stop_ms2: 0            # no accelerometer values from robotd
+picrawler_battery_low_v: "{{ microduck_battery_low_v }}"
+picrawler_battery_critical_v: "{{ microduck_battery_critical_v }}"
+
+picrawler_speech_language: "{{ microduck_language }}"
+picrawler_location: "{{ microduck_location }}"
+picrawler_agent_wake_words: "{{ microduck_wake_words }}"
+picrawler_agent_speed: "{{ microduck_speed }}"
+picrawler_agent_policies: false       # learned for the crawler's gait
+picrawler_agent_command_models: {}    # intent classifier and keyword rules: 1 GB RAM
+picrawler_agent_model_url: ""
+picrawler_agent_remote_url: ""
+picrawler_agent_claude_api_key: ""
+
+picrawler_tls_ca: true
+picrawler_tls_extra_sans: "{{ microduck_tls_extra_sans }}"
+picrawler_web_tls: true
+picrawler_web_redirect_listen: ""
+picrawler_web_listen: "{{ microduck_web_listen }}"
+picrawler_web_users: "{{ microduck_web_users }}"
+picrawler_mcp_listen: "{{ microduck_mcp_listen }}"
+picrawler_mcp_clients: "{{ microduck_mcp_clients }}"
+picrawler_mcp_speed: "{{ microduck_speed }}"

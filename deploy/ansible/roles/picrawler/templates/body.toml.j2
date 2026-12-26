@@ -10,6 +10,10 @@ lockout_s = {{ picrawler_executor_lockout_s }}
 heartbeat_timeout_s = {{ picrawler_watchdog_heartbeat_timeout_s }}
 sit_after_disconnect_s = {{ picrawler_watchdog_sit_after_disconnect_s }}
 
+[interlock]   # the body's own obstacle stop (services/body/adapter.py)
+min_cm = {{ picrawler_interlock_min_cm }}
+clear_cm = {{ picrawler_interlock_clear_cm }}
+
 [battery]
 low_v = {{ picrawler_battery_low_v }}
 critical_v = {{ picrawler_battery_critical_v }}

@@ -1,0 +1,39 @@
+---
+# Settings to change in inventory/group_vars/microduck; what the duck
+# dictates is in vars/main.yml.
+
+# Commit of this checkout to install. Uncommitted changes are left out.
+microduck_version: HEAD
+
+# Web UI login: [{name, role: admin|viewer, password_hash}], hash: python -m services.web.hashpw
+microduck_web_users: []
+# 443, 8080 and 8443 belong to the duck's own services
+microduck_web_listen: "0.0.0.0:9443"
+# More names or addresses for the certificate, e.g. ["DNS:duck.local"]
+microduck_tls_extra_sans: ["IP:192.168.42.1"]      # over the USB cable
+
+# MCP server for Claude Code: [{name, scope: observe|move, token_sha256}], see services/README.md
+microduck_mcp_clients: []
+microduck_mcp_listen: "0.0.0.0:8090"
+
+microduck_language: de
+microduck_wake_words: [ente, duck, roboter, robot]
+# For the weather: {latitude, longitude, name}; empty: no weather
+microduck_location: {}
+
+# Share of the duck's full walking speed (services/body_microduck/motion.py), 1-100
+microduck_speed: 90
+# Stop before something this near to its beak; it walks on for 4 cm
+microduck_obstacle_stop_cm: 20
+microduck_obstacle_clear_cm: 25
+# Leaning further than this from upright, and nose down while walking forward (degrees)
+microduck_tipover_tilt_deg: 60
+microduck_nose_down_deg: 30
+# Its battery (2S): empty at 6.6 V by the duck's own scale
+microduck_battery_low_v: 7.0
+microduck_battery_critical_v: 6.8
+
+# For all our services together, so that the duck's 50 Hz control loop keeps
+# its share of the 1 GB RAM and of the CPU. Not measured on a duck yet.
+microduck_memory_max: 400M
+microduck_cpu_weight: 20

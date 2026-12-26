@@ -11,6 +11,7 @@ VARS = ROOT / "deploy/ansible/roles/mosquitto/vars/main.yml"
 # service package -> (broker role, sensor name)
 SERVICES = {
     "body": ("body", None),
+    "body_microduck": ("body", None),        # sensor_microduck has two accounts: tests/test_microduck.py
     "arbiter": ("arbiter", None),
     "agent": ("agent", None),
     "mcp": ("mcp", None),
@@ -31,6 +32,7 @@ SERVICES = {
 
 # Subscriptions built at run time, checked by a dedicated test instead.
 DYNAMIC = {("body", "__main__.py"),         # adapter.topics, see test_body_subscriptions
+           ("body_microduck", "__main__.py"),   # the same adapter
            ("cli", "__main__.py")}          # Session.publish/start wrap the bus; the callers use constants
 
 

@@ -7,8 +7,8 @@ listen = "{{ picrawler_mcp_listen }}"
 {% if picrawler_mcp_listen is match('(127\.|localhost:|\[::1\])') %}
 # loopback only: plain HTTP, `tailscale serve` in front terminates TLS
 {% else %}
-cert = "{{ picrawler_config_dir }}/mcp-tls/cert.pem"
-key = "{{ picrawler_config_dir }}/mcp-tls/key.pem"
+cert = "{{ picrawler_mcp_tls_dir }}/cert.pem"
+key = "{{ picrawler_mcp_tls_dir }}/key.pem"
 {% endif %}
 # MCP clients send no Origin header; any request that does comes from a web page
 allowed_origins = []

@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+robot_id = "{{ picrawler_robot_id }}"
+
+[mqtt]
+host = "{{ picrawler_mqtt_host }}"
+port = {{ picrawler_mqtt_port }}
+username = "sensor-ultrasonic"
+password_file = "{{ picrawler_mqtt_secret_dir }}/sensor-ultrasonic.pass"
+
+# a second account: each sensor may only write its own subtree
+[mqtt_imu]
+username = "sensor-imu"
+password_file = "{{ picrawler_mqtt_secret_dir }}/sensor-imu.pass"

@@ -107,6 +107,11 @@ journalctl -u picrawler-body -f
 sudo systemctl stop picrawler.target
 ```
 
+## A Microduck
+
+`ansible-playbook microduck.yml` installs our services on a Microduck; it shares only templates and
+the local CA with `site.yml`. See [docs/microduck.md](../../docs/microduck.md).
+
 ## Important variables
 
 | Variable | Default | Meaning |

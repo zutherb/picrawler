@@ -5,3 +5,9 @@ picrawler:
     crawler1:
       ansible_host: picrawler.local
       ansible_user: pi
+# A Microduck (microduck.yml, docs/microduck.md), over its USB-C cable
+microduck:
+  hosts:
+    duck1:
+      ansible_host: 192.168.42.1
+      ansible_user: microduck

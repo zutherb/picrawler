@@ -1,0 +1,12 @@
+#!/bin/sh
+# Stop our services on the duck. --remove also takes the units away, so that
+# they do not come back with the next start; the files next to this script stay.
+set -eu
+systemctl stop picrawler.target picrawler.slice
+if [ "${1:-}" = --remove ]; then
+    [ ! -w /etc/systemd/system ] || systemctl disable --quiet picrawler.target
+    for dir in /etc/systemd/system /run/systemd/system; do
+        [ ! -w "$dir" ] || rm -f "$dir"/picrawler.target "$dir"/picrawler.slice "$dir"/picrawler-*.service
+    done
+    systemctl daemon-reload
+fi

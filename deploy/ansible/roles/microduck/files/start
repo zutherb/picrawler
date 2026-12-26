@@ -1,0 +1,35 @@
+#!/bin/sh
+# Start our services on the duck: install the units, then start them.
+# On the shipping image / is read-only, so the units live in /run and this
+# has to run again after every reboot; on a writable system they are enabled.
+# Prints "changed" when units changed, and "enabled" or "until reboot".
+set -eu
+cd "$(dirname "$0")/units"
+if [ -w /etc/systemd/system ]; then dir=/etc/systemd/system; else dir=/run/systemd/system; fi
+mkdir -p "$dir"
+changed=
+for unit in *; do
+    if ! cmp -s "$unit" "$dir/$unit"; then
+        cp "$unit" "$dir/$unit"
+        changed=1
+    fi
+done
+for unit in "$dir"/picrawler-*.service; do      # of an earlier version
+    name=$(basename "$unit")
+    if [ ! -e "$name" ]; then
+        systemctl stop "$name" || true
+        rm -f "$unit"
+        changed=1
+    fi
+done
+if [ -n "$changed" ]; then
+    systemctl daemon-reload
+    echo changed
+fi
+if [ "$dir" = /etc/systemd/system ]; then
+    systemctl enable --quiet picrawler.target
+    echo enabled
+else
+    echo "until reboot"
+fi
+systemctl start picrawler.target

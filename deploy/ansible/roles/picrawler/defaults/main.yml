@@ -347,6 +347,11 @@ picrawler_watchdog_sit_after_disconnect_s: 5.0
 # walking gait at start: classic or policy (int8 model learned_locomotion/policies/gait_policy_int8.tflite, CPU)
 picrawler_gait_default: classic
 picrawler_steps_max: 10
+# Own obstacle stop of the body, below the arbiter's. Once something was that
+# near, a reading up to clear_cm does not clear the way: up close the
+# ultrasonic hears detours of its echo.
+picrawler_interlock_min_cm: 15
+picrawler_interlock_clear_cm: 60
 # 2S Li-ion pack: warn below low_v, sit down and refuse motion below critical_v.
 # Raised from 7.0/6.6 V: at 7.3 V resting the Pi reset under servo load
 # (energy cells like the Molicel M35A sag a lot). While low, moves are
@@ -779,6 +784,7 @@ picrawler_tls_sans: >-
 # client speak through the robot's speaker.
 picrawler_mcp_enabled: false
 picrawler_mcp_listen: "0.0.0.0:8090"
+picrawler_mcp_tls_dir: "{{ picrawler_config_dir }}/mcp-tls"
 # [{name, scope: observe|move, token_sha256, say: false}]
 picrawler_mcp_clients: []
 picrawler_mcp_calls_per_minute: 60
@@ -801,6 +807,7 @@ picrawler_web_redirect_listen: "{{ '0.0.0.0:80' if picrawler_web_tls | bool else
 # HTTPS, so passwords never cross the WLAN in clear text (certificate: see
 # picrawler_tls_ca). /ca.crt serves the CA certificate to install on devices.
 picrawler_web_tls: true
+picrawler_web_tls_dir: "{{ picrawler_config_dir }}/web-tls"
 # Video recordings from the live page (admins only), stored on the web
 # user's state dir (NVMe with the storage role). Recording stops at the time
 # limit, at the storage limit or when free space drops below the floor.

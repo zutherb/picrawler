@@ -1,0 +1,37 @@
+# {{ ansible_managed }}
+[Unit]
+Description=PiCrawler {{ service.description }}
+After=picrawler-mosquitto.service{{ ' robotd.service tofd.service' if service.robot | default(false) else '' }}
+Wants=picrawler-mosquitto.service
+PartOf=picrawler.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+Slice=picrawler.slice
+# /etc/passwd cannot be extended on the duck
+DynamicUser=yes
+{% if service.robot | default(false) %}
+# the sockets of robotd and tofd
+SupplementaryGroups=robot
+{% endif %}
+StateDirectory=picrawler/{{ service.name }}
+LoadCredential=config.toml:{{ microduck_secret_dir }}/{{ service.name }}.toml
+{% for user in service.mqtt_users %}
+LoadCredential={{ user }}.pass:{{ microduck_secret_dir }}/{{ user }}.pass
+{% endfor %}
+{% if service.tls is defined %}
+LoadCredential=cert.pem:{{ microduck_secret_dir }}/{{ service.tls }}/cert.pem
+LoadCredential=key.pem:{{ microduck_secret_dir }}/{{ service.tls }}/key.pem
+LoadCredential=ca.crt:{{ microduck_secret_dir }}/ca.crt
+{% endif %}
+WorkingDirectory={{ picrawler_src_dir }}
+ExecStart={{ picrawler_venv }}/bin/python3 -m {{ service.module }} --config %d/config.toml
+Nice=5
+TimeoutStopSec=10
+Restart=on-failure
+RestartSec=2
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ProtectHome=yes

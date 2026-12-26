@@ -11,13 +11,13 @@ import time
 
 from picrawler.executor import Command, Priority
 from services.body.battery import BatteryMonitor, RuntimeEstimator
+from services.body.drive import DRIVE
 from services.mapper.store import MapperStore
 from services.body.power import PowerWatch
 from services.common import schema
 
 PRIORITY = {"goal": Priority.GOAL, "reflex": Priority.REFLEX}
 COMMAND_TOPICS = ("cmd/action", "cmd/frame", "cmd/drive", "cmd/stop", "cmd/heartbeat")
-DRIVE = "drive"                           # cmd/drive as an executor action (services/body/walker.py)
 GAIT_TOPIC = "config/gait"                # retained {"gait": "classic" | "policy" | "trot"} (services/body/walker.py)
 IMU_TOPIC = "sensor/imu/attitude"
 DRIVE_TURNS = 0.3                         # share of the full turn rate that counts as turning away
@@ -47,6 +47,7 @@ class Interlock:
         self.topic = cfg.get("topic", "sensor/ultrasonic/distance")
         self.field = cfg.get("field", "cm")
         self.min_cm = cfg.get("min_cm", 15.0)
+        self.clear_cm = cfg.get("clear_cm", self.CLEAR_CM)      # for a sensor without the ultrasonic's detours
         self.stale_s = cfg.get("stale_s", 1.0)
         self.actions = tuple(cfg.get("actions", ("forward",)))
         self.window = collections.deque(maxlen=cfg.get("median_of", 3))
@@ -65,7 +66,7 @@ class Interlock:
         cm = self.distance()
         if cm is not None and cm < self.min_cm:
             self._near = cm
-        elif cm is not None and self._near is not None and cm > self.CLEAR_CM:
+        elif cm is not None and self._near is not None and cm > self.clear_cm:
             self._near = None
 
     def moved_away(self):
@@ -94,8 +95,11 @@ class Interlock:
 
 class BodyAdapter:
 
-    def __init__(self, executor, publish, cfg=None, wall=time.time, mono=time.monotonic, walker=None):
+    def __init__(self, executor, publish, cfg=None, wall=time.time, mono=time.monotonic, walker=None,
+                 not_ready=None):
         cfg = cfg or {}
+        # fn() -> why the robot cannot move now, or None (another robot's body: services/body_microduck)
+        self.not_ready = not_ready or (lambda: None)
         self.walker = walker              # PolicyWalker or None (no numpy / learned_locomotion)
         self.default_gait = cfg.get("gait", {}).get("default", "classic")
         self.board = None       # servo board name, for state/battery (picrawler/board.py)
@@ -137,7 +141,7 @@ class BodyAdapter:
         """Everything the body subscribes to."""
         topics = COMMAND_TOPICS + ((self.interlock.topic,) if self.interlock.enabled else ())
         if self.walker is not None:
-            topics += (GAIT_TOPIC, IMU_TOPIC)
+            topics += (GAIT_TOPIC,) + ((IMU_TOPIC,) if self.walker.sensors is not None else ())
         return topics
 
     # --- connection ---
@@ -161,7 +165,7 @@ class BodyAdapter:
 
     def on_message(self, suffix, payload, retain=False):
         if self.walker is not None and suffix == IMU_TOPIC:
-            if not retain:
+            if not retain and self.walker.sensors is not None:
                 self.walker.sensors.feed_imu(payload)
             return
         if self.walker is not None and suffix == GAIT_TOPIC:
@@ -228,6 +232,10 @@ class BodyAdapter:
         if cmd.priority == Priority.GOAL and not self._heartbeat_fresh():
             self._reject(suffix, payload, "no heartbeat from a controller")
             return
+        reason = self.not_ready()
+        if reason is not None:
+            self._reject(suffix, payload, reason)
+            return
         if not self.executor.submit(cmd):
             self._reject(suffix, payload, "busy or locked out by a higher priority")
             return
@@ -255,6 +263,8 @@ class BodyAdapter:
             reason = "no heartbeat from a controller"
         elif not ours and not self._idle():
             reason = "busy"
+        else:
+            reason = self.not_ready()
         if reason is not None:
             self._reject_drive(payload, reason)
             return

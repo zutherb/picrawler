@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+[Unit]
+Description=PiCrawler services on the Microduck
+Wants=picrawler-mosquitto.service{% for service in microduck_services %} picrawler-{{ service.name }}.service{% endfor %}
+
+
+[Install]
+WantedBy=multi-user.target

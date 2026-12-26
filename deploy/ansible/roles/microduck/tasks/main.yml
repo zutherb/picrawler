@@ -1,0 +1,41 @@
+---
+- name: Check the settings
+  ansible.builtin.assert:
+    that:
+      - microduck_web_users | length > 0
+      - microduck_web_users | rejectattr('password_hash', 'match', '^scrypt\$') | list | length == 0
+      - microduck_web_users | rejectattr('role', 'in', ['admin', 'viewer']) | list | length == 0
+    fail_msg: >-
+      microduck_web_users needs at least one user with role admin|viewer and a scrypt
+      password_hash (python -m services.web.hashpw), see inventory/group_vars/microduck.
+    quiet: true
+
+# The script module needs no Python on the robot, and this brings it.
+- name: Install Python and mosquitto below {{ microduck_dir }}
+  ansible.builtin.script:
+    cmd: "python-env.sh {{ microduck_dir }}"
+  register: microduck_env
+  changed_when: "'unchanged' not in microduck_env.stdout"
+
+- name: Gather facts
+  ansible.builtin.setup:
+    gather_subset: [min, network]
+
+- name: Check that this is a Microduck
+  ansible.builtin.command:
+    cmd: systemctl cat robotd.service
+  changed_when: false
+  check_mode: false
+
+- name: Install the services
+  ansible.builtin.include_tasks: source.yml
+
+- name: Read the broker rights per role
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/roles/mosquitto/vars/main.yml"
+
+- name: Configure the services
+  ansible.builtin.include_tasks: config.yml
+
+- name: Set up the units
+  ansible.builtin.include_tasks: units.yml

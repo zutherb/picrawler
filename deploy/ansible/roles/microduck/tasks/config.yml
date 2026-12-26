@@ -1,0 +1,124 @@
+---
+# Everything here is readable by root only; systemd passes each unit its files.
+- name: Create the directory for configs and secrets
+  ansible.builtin.file:
+    path: "{{ microduck_secret_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write the broker passwords
+  ansible.builtin.copy:
+    # generated once and kept on the control machine (credentials/, not in git)
+    content: "{{ lookup('ansible.builtin.password', playbook_dir ~ '/credentials/' ~ inventory_hostname ~ '-mqtt-' ~ item.name, length=32, chars=['ascii_letters', 'digits']) }}\n"
+    dest: "{{ microduck_secret_dir }}/{{ item.name }}.pass"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ mosquitto_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+  register: microduck_passwords
+  notify: Restart picrawler
+
+- name: Check the broker's password file
+  ansible.builtin.stat:
+    path: "{{ microduck_secret_dir }}/mosquitto.passwd"
+  register: microduck_passwd
+
+# mosquitto_passwd salts every hash: only build it again when a password changed
+- name: Build the broker's password file
+  ansible.builtin.shell: |
+    set -eu
+    umask 077
+    cd {{ microduck_secret_dir | quote }}
+    trap 'rm -f passwd.new' EXIT
+    : > passwd.new
+    for user in {{ mosquitto_users | map(attribute='name') | join(' ') }}; do
+        printf '%s:%s\n' "$user" "$(cat "$user.pass")" >> passwd.new
+    done
+    {{ picrawler_venv }}/bin/mosquitto_passwd -U passwd.new
+    mv passwd.new mosquitto.passwd
+  when: microduck_passwords is changed or not microduck_passwd.stat.exists
+  changed_when: true
+  notify: Restart picrawler
+
+- name: Write the broker's rights
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/roles/mosquitto/templates/picrawler.acl.j2"
+    dest: "{{ microduck_secret_dir }}/mosquitto.acl"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart picrawler
+
+- name: Write the broker's config
+  ansible.builtin.template:
+    src: mosquitto.conf.j2
+    dest: "{{ microduck_secret_dir }}/mosquitto.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart picrawler
+
+- name: Set up the local CA
+  ansible.builtin.import_role:
+    name: picrawler
+    tasks_from: ca.yml
+
+- name: Certificate for the web UI
+  ansible.builtin.include_role:
+    name: picrawler
+    tasks_from: tls_cert.yml
+  vars:
+    tls_dir: "{{ microduck_secret_dir }}/web-tls"
+    tls_group: root
+
+- name: Certificate for the MCP server
+  ansible.builtin.include_role:
+    name: picrawler
+    tasks_from: tls_cert.yml
+  vars:
+    tls_dir: "{{ microduck_secret_dir }}/mcp-tls"
+    tls_group: root
+  when: microduck_mcp_clients | length > 0
+
+- name: Write the service configs
+  ansible.builtin.template:
+    src: "{{ lookup('ansible.builtin.first_found', [item.template, playbook_dir ~ '/roles/picrawler/templates/' ~ item.template]) }}"
+    dest: "{{ microduck_secret_dir }}/{{ item.name }}.toml"
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    # where the unit finds its files (LoadCredential= in service.j2)
+    picrawler_mqtt_secret_dir: "/run/credentials/picrawler-{{ item.name }}.service"
+    picrawler_config_dir: "{{ picrawler_mqtt_secret_dir }}"
+    picrawler_web_tls_dir: "{{ picrawler_mqtt_secret_dir }}"
+    picrawler_mcp_tls_dir: "{{ picrawler_mqtt_secret_dir }}"
+  loop: "{{ microduck_services }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Restart picrawler
+
+# `sudo /var/lib/robot/picrawler/picrawler status` (services/cli)
+- name: Write the command line tool's config
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/roles/picrawler/templates/cli.toml.j2"
+    dest: "{{ microduck_secret_dir }}/cli.toml"
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    picrawler_cli_user: root
+    picrawler_mqtt_secret_dir: "{{ microduck_secret_dir }}"
+
+- name: Install the command line tool
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/roles/picrawler/templates/picrawler-cli.sh.j2"
+    dest: "{{ microduck_dir }}/picrawler"
+    owner: root
+    group: root
+    mode: "0755"

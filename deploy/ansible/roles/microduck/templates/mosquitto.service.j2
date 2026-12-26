@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+[Unit]
+Description=PiCrawler MQTT broker
+PartOf=picrawler.target
+
+[Service]
+# conda-forge's build does not notify systemd; the clients reconnect by themselves
+Type=simple
+Slice=picrawler.slice
+DynamicUser=yes
+StateDirectory=picrawler/mosquitto
+LoadCredential=conf:{{ microduck_secret_dir }}/mosquitto.conf
+LoadCredential=passwd:{{ microduck_secret_dir }}/mosquitto.passwd
+LoadCredential=acl:{{ microduck_secret_dir }}/mosquitto.acl
+ExecStart={{ picrawler_venv }}/sbin/mosquitto -c %d/conf
+Restart=on-failure
+RestartSec=2

@@ -494,14 +494,14 @@
 - name: Certificate for the web UI
   ansible.builtin.include_tasks: "{{ 'tls_cert.yml' if picrawler_tls_ca | bool else 'tls_selfsigned.yml' }}"
   vars:
-    tls_dir: "{{ picrawler_config_dir }}/web-tls"
+    tls_dir: "{{ picrawler_web_tls_dir }}"
     tls_group: "{{ picrawler_web_user }}"
   when: picrawler_web_tls | bool
 
 - name: Certificate for the MCP server
   ansible.builtin.include_tasks: "{{ 'tls_cert.yml' if picrawler_tls_ca | bool else 'tls_selfsigned.yml' }}"
   vars:
-    tls_dir: "{{ picrawler_config_dir }}/mcp-tls"
+    tls_dir: "{{ picrawler_mcp_tls_dir }}"
     tls_group: "{{ picrawler_mcp_user }}"
   when: picrawler_mcp_enabled | bool
 

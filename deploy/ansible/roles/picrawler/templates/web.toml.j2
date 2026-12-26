@@ -10,8 +10,8 @@ redirect_listen = "{{ picrawler_web_redirect_listen }}"
 {% endif %}
 vision_stream = "http://127.0.0.1:8081/stream.mjpg"
 {% if picrawler_web_tls | bool %}
-cert = "{{ picrawler_config_dir }}/web-tls/cert.pem"
-key = "{{ picrawler_config_dir }}/web-tls/key.pem"
+cert = "{{ picrawler_web_tls_dir }}/cert.pem"
+key = "{{ picrawler_web_tls_dir }}/key.pem"
 {% endif %}
 {% if picrawler_tls_ca | bool %}
 ca_cert = "{{ picrawler_config_dir }}/ca.crt"

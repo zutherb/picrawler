@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+per_listener_settings false
+allow_anonymous false
+password_file /run/credentials/picrawler-mosquitto.service/passwd
+acl_file /run/credentials/picrawler-mosquitto.service/acl
+persistence true
+persistence_location /var/lib/picrawler/mosquitto/
+log_dest stderr
+
+listener {{ picrawler_mqtt_port }} {{ picrawler_mqtt_host }}

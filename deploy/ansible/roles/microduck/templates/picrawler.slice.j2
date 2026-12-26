@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+# All our services together: robotd walks and balances on the same small CPU.
+[Unit]
+Description=PiCrawler services on the Microduck
+
+[Slice]
+CPUWeight={{ microduck_cpu_weight }}
+MemoryMax={{ microduck_memory_max }}

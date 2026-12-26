@@ -1,0 +1,14 @@
+---
+# All settings: roles/microduck/defaults/main.yml. Secrets: vault.yml (vault.example.yml).
+ansible_python_interpreter: /var/lib/robot/picrawler/env/bin/python3   # installed by the playbook
+ansible_remote_tmp: /tmp/.ansible-${USER}                              # / may be read-only
+
+microduck_web_users:
+  - name: admin
+    role: admin
+    password_hash: "{{ vault_microduck_web_password_hash | default('') }}"
+
+# Claude Code or another MCP client; none: no MCP server.
+# Token and hash: python3 -m services.mcp.token laptop
+# microduck_mcp_clients:
+#   - {name: laptop, scope: move, token_sha256: "{{ vault_microduck_mcp_token_sha256 }}"}

@@ -1,0 +1,4 @@
+---
+# Copy to vault.yml (not in git) and encrypt it with ansible-vault.
+# python3 -m services.web.hashpw  (prints scrypt$...)
+vault_microduck_web_password_hash: "CHANGE_ME"

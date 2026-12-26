@@ -1,0 +1,10 @@
+---
+# Our services on a Microduck (Pollen Robotics), next to its own software:
+#   ansible-playbook microduck.yml
+# What runs there, what does not and why: docs/microduck.md
+- name: Install the PiCrawler services on a Microduck
+  hosts: microduck
+  gather_facts: false       # no Python on it yet, see roles/microduck/tasks/main.yml
+  become: true
+  roles:
+    - microduck
