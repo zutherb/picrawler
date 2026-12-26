@@ -161,6 +161,12 @@ const PC = {
     for (const c of label) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     return PC.BOX_COLORS[h % PC.BOX_COLORS.length];
   },
+  // Not every camera is 16:9: the Microduck's sits upright in its head.
+  fitVideo(img) {
+    if (!img.naturalWidth || !img.naturalHeight) return;
+    img.parentElement.style.setProperty("--video-aspect", (img.naturalWidth / img.naturalHeight).toFixed(4));
+  },
+
   drawBoxes(canvas, objects) {
     const ctx = canvas.getContext("2d");
     const w = canvas.clientWidth, h = canvas.clientHeight;

@@ -1,0 +1,294 @@
+"""Voice control of the simulated Microduck: our real services, on this computer.
+
+    spikes/microduck/sim.sh voice                        speak: "Roboter, geh drei Schritte vor"
+    spikes/microduck/sim.sh voice --say "Roboter, sitz"  a macOS voice says it instead, no microphone
+
+microphone -> services.sensor_speech (Vosk) -> agent (intent classifier) -> arbiter
+-> body_microduck -> robotd of the simulator. The broker listens on 127.0.0.1 only
+and nothing is recorded. On macOS `say` speaks the replies in place of Piper.
+On a real duck neither sensor_speech nor voice runs (docs/microduck.md).
+"""
+import argparse
+import asyncio
+import json
+import os
+import pathlib
+import queue
+import secrets
+import shlex
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from services.body_microduck.motion import ACTIONS
+from services.common.mqtt import Bus
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+PORT = 18831
+WEB_PORT = 8088
+VIDEO = "http://127.0.0.1:8089/stream.mjpg"      # the vision service in the VM (vm/vm.sh)
+START_S = 30.0
+QUIET_S = 2.5                # this long without a motion or a reply: the next sentence
+SENTENCE_S = 45.0
+VOICE = "Anna"
+
+
+def toml(tables):
+    """Just enough TOML for our configs: JSON's strings, numbers, lists and booleans are TOML's."""
+    lines = []
+    for name, values in tables.items():
+        lines.append("[%s]" % name)
+        lines += ["%s = %s" % (key, json.dumps(value, ensure_ascii=False)) for key, value in values.items()]
+    return "\n".join(lines) + "\n"
+
+
+def pretend_systemd(run):
+    """Folder with the systemctl and journalctl the web UI calls (units.py)."""
+    folder = run / "bin"
+    folder.mkdir(exist_ok=True)
+    for tool in ("systemctl", "journalctl"):
+        path = folder / tool
+        path.write_text("#!/bin/sh\nexec %s %s %s %s \"$@\"\n" % (
+            shlex.quote(sys.executable), shlex.quote(str(REPO / "spikes/microduck/units.py")), shlex.quote(str(run)), tool))
+        path.chmod(0o700)
+    return folder
+
+
+def web_config(run, mqtt, password, names=()):
+    """The web UI on this computer only; user "admin"."""
+    from services.web.auth import hash_password
+    return {"mqtt": mqtt, "http": {"listen": "127.0.0.1:%d" % WEB_PORT, "vision_stream": VIDEO}, "log": {"path": str(run / "web.db")},
+            "system": {"units": ["picrawler-%s.service" % name for name in names]},
+            "users.admin": {"role": "admin", "password_hash": hash_password(password)}}
+
+
+def configs(run, model, microphone):
+    mqtt = {"host": "127.0.0.1", "port": PORT}
+    duck = {"socket": str(run / "robotd.sock"), "tof_socket": str(run / "tof.sock")}
+    return {
+        "services.body_microduck": {"mqtt": mqtt, "duck": duck, "limits": {"actions": list(ACTIONS)}},
+        "services.sensor_microduck": {"mqtt": mqtt, "duck": duck},
+        "services.arbiter": {"mqtt": mqtt},
+        "services.agent": {"mqtt": mqtt, "missions": {"policies": False}, "agent": {
+            "language": "de", "require_wake_word": True, "wake_words": ["crawler", "krabbler", "roboter", "robot"]}},
+        "services.sensor_speech": {"mqtt": mqtt, "sensor": {
+            "language": "de", "asr": "vosk", "vosk_model": str(model), "device_name": microphone,
+            "vad_min_level": 30.0,        # -61 dB instead of -41: a laptop across the desk, its input turned down to 27 %, peaked at -47
+            "vosk_words": str(REPO / "services/sensor_speech/vosk_grammar_de.json")}},
+    }
+
+
+class Subscriptions(dict):
+    """amqtt awaits while it loops over its subscriptions; one more client then breaks the connection."""
+
+    def __iter__(self):
+        return iter(list(self.keys()))
+
+    def items(self):
+        return list(super().items())
+
+
+def start_broker():
+    from amqtt.broker import Broker
+    ready, failed = threading.Event(), []
+
+    async def serve():
+        try:
+            broker = Broker({"listeners": {"default": {"type": "tcp", "bind": "127.0.0.1:%d" % PORT}},
+                             "plugins": {"amqtt.plugins.authentication.AnonymousAuthPlugin": {"allow_anonymous": True}}})
+            broker._subscriptions = Subscriptions()
+            await broker.start()
+        except Exception as e:      # noqa: BLE001 - reported by the main thread
+            failed.append(e)
+            return
+        finally:
+            ready.set()
+        await asyncio.Event().wait()
+
+    threading.Thread(target=lambda: asyncio.run(serve()), name="broker", daemon=True).start()
+    ready.wait(START_S)
+    if failed or not ready.is_set():
+        raise SystemExit("voice: the broker did not start: %s" % (failed or "timeout"))
+
+
+def default_microphone():
+    import pyaudio
+    pa = pyaudio.PyAudio()
+    try:
+        return pa.get_default_input_device_info()["name"]
+    except OSError:
+        raise SystemExit("voice: no microphone") from None
+    finally:
+        pa.terminate()
+
+
+class Dialogue:
+    """Prints what is heard, answered and done, and speaks the replies."""
+
+    def __init__(self, bus, aloud):
+        self.bus = bus
+        self.online = set()
+        self.running = None
+        self.seen = None
+        self.last = time.monotonic()      # something happened
+        self.replies = queue.Queue()
+        self.aloud = aloud
+        threading.Thread(target=self._speak, name="replies", daemon=True).start()
+
+    def on_message(self, suffix, payload, retain):
+        if not isinstance(payload, dict):
+            return
+        if suffix == "status" or suffix.endswith("/status"):
+            (self.online.add if payload.get("status") == "online" else self.online.discard)(suffix)
+        if retain:
+            return
+        text = None
+        if suffix == "sensor/speech/text":
+            text = "heard    %s" % payload.get("text")
+        elif suffix == "agent/reply" and not payload.get("partial"):
+            text = "agent    %s  (%s)" % (payload.get("text"), payload.get("brain"))
+            self.replies.put(payload.get("text") or "")
+        elif suffix in ("event/rejected", "arbiter/rejected", "event/stop"):
+            text = "%-8s %s" % ("stop" if suffix == "event/stop" else "refused", payload.get("reason"))
+        elif suffix == "sensor/vision/detections":
+            self._sees(payload.get("objects") or [])
+        elif suffix == "state/motion":
+            name = payload.get("name") if payload.get("status") == "running" else None
+            if name != self.running:
+                text = "duck     %s" % (name or payload.get("error") or "done")
+            self.running = name
+        if text:
+            self.last = time.monotonic()
+            print(text, flush=True)
+
+    def _sees(self, objects):
+        """One line when something comes or goes, not one per frame."""
+        labels = sorted(str(o.get("label")) for o in objects)
+        if labels != self.seen:
+            self.seen = labels
+            print("sees     %s" % (", ".join("%s (%.0f%%, %+.0f degrees)" % (
+                o.get("label"), 100 * o.get("score", 0), o.get("bearing_deg", 0)) for o in objects) or "nobody"), flush=True)
+
+    def _speak(self):
+        while True:
+            text = self.replies.get()
+            if not self.aloud or not text:
+                continue
+            self.bus.publish("voice/speaking", {"speaking": True, "ts": time.time()})     # not to hear itself
+            try:
+                subprocess.run(["say", "-v", VOICE, "--", text], check=False)
+            finally:
+                self.bus.publish("voice/speaking", {"speaking": False, "ts": time.time()})
+
+    def settle(self):
+        """Wait until nothing moves and nothing was said for a while."""
+        until = time.monotonic() + SENTENCE_S
+        while time.monotonic() < until:
+            if self.running is None and time.monotonic() - self.last > QUIET_S:
+                return
+            time.sleep(0.1)
+
+
+def say_all(sentences, model, bus, dialogue):
+    """Each sentence as a WAV through the speech sensor's own recognizer: all but microphone and VAD."""
+    from services.sensor_speech.asr import VoskAsr, load_words
+    asr = VoskAsr(str(model), load_words(REPO / "services/sensor_speech/vosk_grammar_de.json"))
+    with tempfile.TemporaryDirectory() as folder:
+        for sentence in sentences:
+            wav = pathlib.Path(folder) / "say.wav"
+            subprocess.run(["say", "-v", VOICE, "-o", str(wav), "--data-format=LEI16@16000", "--", sentence], check=True)
+            print("\nsaid     %s" % sentence, flush=True)
+            started = time.monotonic()
+            text = asr.transcribe(wav.read_bytes())
+            dialogue.last = time.monotonic()
+            if text:
+                bus.publish("sensor/speech/text", {"text": text, "language": "de", "mic": "say", "duration_s": 0.0,
+                                                   "asr_s": round(time.monotonic() - started, 2), "ts": time.time()}, 1)
+            else:
+                print("heard    nothing", flush=True)
+            dialogue.settle()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--run", type=pathlib.Path, required=True, help="folder with the simulator's sockets")
+    parser.add_argument("--model", type=pathlib.Path, required=True, help="Vosk model (German)")
+    parser.add_argument("--say", nargs="+", metavar="SENTENCE", help="spoken by macOS instead of the microphone")
+    parser.add_argument("--mic", help="part of the microphone's name (default: the system's input)")
+    parser.add_argument("--quiet", action="store_true", help="only print the replies")
+    parser.add_argument("--vision", action="store_true", help="a vision service joins from outside (vm/vm.sh)")
+    args = parser.parse_args()
+
+    microphone = "" if args.say else args.mic or default_microphone()
+    modules = configs(args.run, args.model, microphone)
+    if args.say:
+        del modules["services.sensor_speech"]
+    login = args.run / "web-login.txt"        # the folder is the user's own; the same password until the stack stops
+    if not login.exists():
+        login.write_text(secrets.token_urlsafe(9) + "\n")
+    password = login.read_text().strip()
+    modules["services.web"] = web_config(args.run, modules["services.agent"]["mqtt"], password,
+                                          [module.split(".")[1] for module in modules] + ["web"])
+    env = dict(os.environ, PATH="%s:%s" % (pretend_systemd(args.run), os.environ["PATH"]))
+    start_broker()
+    bus = Bus({"mqtt": {"host": "127.0.0.1", "port": PORT}}, "picrawler-sim-voice", "sim/status")
+    dialogue = Dialogue(bus, aloud=sys.platform == "darwin" and not args.quiet and not args.say)
+    bus.on_message = dialogue.on_message
+    bus.subscribe("#")
+    bus.start()
+    children = {}
+    try:
+        for module, tables in modules.items():
+            name = module.split(".")[1]
+            path = args.run / ("%s.toml" % name)
+            path.write_text(toml(tables), encoding="utf-8")
+            with open(args.run / ("%s.log" % name), "w") as log:
+                children[name] = subprocess.Popen(
+                    [sys.executable, "-u", "-m", module, "--config", str(path)], cwd=REPO, env=env,
+                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+
+        (args.run / "pids.json").write_text(json.dumps({name: child.pid for name, child in children.items()}))
+
+        def check():
+            for name, child in children.items():
+                if child.poll() is not None:
+                    raise SystemExit("voice: %s ended, see %s" % (name, args.run / ("%s.log" % name)))
+
+        wanted = {"status", "arbiter/status", "agent/status"} | (set() if args.say else {"sensor/speech/status"})
+        if args.vision:
+            wanted.add("sensor/vision/status")
+        until = time.monotonic() + START_S
+        while not wanted <= dialogue.online:
+            check()
+            if time.monotonic() > until:
+                raise SystemExit("voice: not online: %s, see %s/*.log" % (
+                    ", ".join(sorted(wanted - dialogue.online)), args.run))
+            time.sleep(0.1)
+        print("web UI: http://127.0.0.1:%d  user admin, password %s" % (WEB_PORT, password), flush=True)
+        if args.say:
+            say_all(args.say, args.model, bus, dialogue)
+        else:
+            print('listening on "%s", for example: "Roboter, geh drei Schritte vor". Ctrl-C ends it' % microphone,
+                  flush=True)
+            while True:
+                check()
+                time.sleep(0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)      # a second Ctrl-C must not leave services behind
+        for child in children.values():
+            child.terminate()
+        for child in children.values():
+            try:
+                child.wait(5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+        bus.stop()
+
+
+if __name__ == "__main__":
+    main()

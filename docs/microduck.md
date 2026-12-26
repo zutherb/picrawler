@@ -27,13 +27,17 @@ ran in check mode only.
 | mapper | no | made for the crawler's steps; the duck has `mapd` |
 | sensor_hat, power, display, llm | no | no such hardware |
 
-`wave`, `push up`, `dance` and `cmd/frame` need four legs and are refused.
+`dance` is a small choreography of 14 seconds (`motion.dance`): it bobs itself in as in the duck's own
+dance, waddles left and right, rocks, leans too far and shakes its head about it, and bows. It needs
+robotd at its 50 Hz: on an overloaded simulator (16 Hz) the duck fell over. `push up` is three times beak to the
+floor and up again (it has no arms). `wave` and `cmd/frame` need four legs and are refused.
 
 ## Who drives
 
 `robotd` obeys whoever wrote last. So that two controllers do not fight, the body refuses commands
-while the duck's gamepad drives, its autonomy or a game is on, or it is held or has fallen; the
-reason is in `event/rejected`. A `cmd/stop` always goes through and also ends the duck's autonomy.
+while the duck's gamepad drives, its autonomy or a game is on, or it is held; the
+reason is in `event/rejected`. After a fall it gets up by itself (the walking policy does that), and a
+command to a duck on the floor gets it up first. A `cmd/stop` always goes through and also ends the duck's autonomy.
 If our body dies, `robotd` stops by itself after 0.5 s.
 
 ## Measured in the simulator
@@ -79,6 +83,42 @@ crawler  done after 5.2 s
 - The duck stops when the crawler was stopped or refused the command, not for the crawler's distance
   readings: the two stand in different places. The other way round, nothing the duck does reaches
   the crawler.
+
+## Voice control in the simulator
+
+```bash
+spikes/microduck/sim.sh voice                                    # speak: "Roboter, geh drei Schritte vor"
+spikes/microduck/sim.sh voice --say "Roboter, dreh dich nach links"   # a macOS voice says it, no microphone
+```
+
+Our real services run on your computer around the simulated duck: speech sensor (Vosk, German), agent
+(intent classifier, as on the duck), arbiter, body and sensors, with a broker on 127.0.0.1. Nothing is
+recorded; the logs are in `/tmp/microduck-sim-<uid>/`. The microphone needs PortAudio
+(`brew install portaudio`) and macOS asks once whether the terminal may use it; `--mic NAME` picks
+another one, `--quiet` only prints the replies. macOS speaks them, not Piper. On the duck itself speech
+does not run (see the table above), so this tests the understanding, not the duck's microphone.
+
+## The duck's own system in a virtual machine
+
+On a Mac with Apple Silicon `spikes/microduck/vm/vm.sh` boots the duck's real image (four cores, 1 GB)
+and connects it to the simulator. Our vision service runs in it on a simulated NPU:
+
+```
+spikes/microduck/vm/vm.sh setup                                     # once, after sim.sh setup and sim.sh voice
+MICRODUCK_VM_RUN_US=0 spikes/microduck/vm/vm.sh start --webcam --remote strix
+spikes/microduck/vm/vm.sh voice --mic Jabra                         # prints the web UI's address and password
+spikes/microduck/vm/vm.sh stop
+```
+
+- `--webcam`: the duck sees through the Mac's camera; a depth network stands in for its distance sensor.
+- `--remote SSH_HOST`: another computer computes the detector and the depth network (below
+  `~/picrawler-sim` there, through an SSH tunnel, nothing is stored). Only for the simulation. On the Mac
+  alone the control loop fell to 16 to 43 Hz and the duck fell over; with it: 50 Hz.
+- `MICRODUCK_VM_RUN_US`: how long a core runs of every 2000 us, to be as slow as the duck's (default 160).
+  0 switches the brake off: 14 pictures a second in the web UI instead of about 1. The braked numbers come
+  from an overloaded Mac and say little about the real duck.
+- The web UI lists our services and their logs (`units.py`), but cannot restart them; the vision service
+  runs in the VM and is missing there.
 
 ## Installing
 

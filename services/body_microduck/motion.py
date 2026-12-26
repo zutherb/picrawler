@@ -26,6 +26,7 @@ TICK_S = 0.05
 STATE_HZ = 20
 STATE_STALE_S = 0.5
 START_S = 0.6                 # a start from a stand needs more speed than walking on
+LIMP_S = 0.5                  # between off and on after a fall
 UP_TIMEOUT_S = 15.0           # torque on, home pose, rise: 5 s in the simulator
 SIT_TIMEOUT_S = 6.0
 SIT_DOWN_S = 2.0              # "sitting" is true from the start of the way down
@@ -40,7 +41,66 @@ LOOKS = {"look left": (0.35, 0.35, 0.1), "look right": (0.35, -0.35, 0.1),
 EMOTIONS = {"nod": "yes", "shake head": "no", "excited": "excited"}
 EMOTION_S = 3.0
 WALKS = {"forward": (1, 0), "backward": (-1, 0), "turn left": (0, 1), "turn right": (0, -1)}
-ACTIONS = ("stand", "sit", *WALKS, *LOOKS, *EMOTIONS)
+BEAT_S = 0.9
+DANCE_S = 16 * BEAT_S
+DANCE_TURN = 1.8              # rad/s; the gait ignores less than 1.5
+DANCE_CHIRPS = (0.0, 12.6 * BEAT_S, 15.1 * BEAT_S)
+PUSH_UPS = 3                  # the duck has no arms: beak to the floor and up again, its "ground_pick"
+PUSH_UP_TIMEOUT_S = 6.0       # 3.2 s in the simulator
+PERFORMANCES = ("dance", "push up")
+FELL = "the duck fell over"
+ACTIONS = ("stand", "sit", *WALKS, *LOOKS, *EMOTIONS, *PERFORMANCES)
+
+
+def _swell(x, edge=0.15):
+    """0 at both ends of a figure (x from 0 to 1), 1 in between: no figure starts or ends with a jerk."""
+    return max(0.0, min(1.0, x / edge, (1.0 - x) / edge))
+
+
+def dance(t):
+    """(pose, head, mouth, turn) at t seconds: a small choreography of a clumsy duck, in beats.
+
+    0-4    bobs and nods itself in (the duck's own dance, autod/src/brain.rs, State::Dance)
+    4-8    waddles on the spot: a turn left, twice as far right, back again
+    8-12   rocks from side to side, the head late and the other way
+    12-14  leans too far, freezes, shakes its head about it
+    14-16  bows, and comes up with the beak open
+
+    pose stays inside what the walking policy was trained on (roll and pitch 0.26 rad). It is
+    off while the legs step: with a pose, even a level one, they stay where they are. turn: rad/s.
+    """
+    beat = min(max(t, 0.0), DANCE_S) / BEAT_S
+    wave = lambda per_beat, late=0.0: math.sin(2 * math.pi * per_beat * beat - late)      # noqa: E731
+    roll = pitch = neck = nod = yaw = tilt = mouth = turn = 0.0
+    alpha = 0.3
+    if beat < 4:
+        k = _swell(beat / 4)
+        roll, pitch = k * 0.08 * wave(0.5), k * 0.13 * wave(1, -1.0)
+        nod, yaw, tilt = k * 0.18 * wave(0.5), k * 0.35 * wave(0.5, -0.7), k * 0.45 * wave(1, -1.0)
+    elif beat < 8:
+        k = _swell((beat - 4) / 4, 0.05)
+        # half a beat to come to rest: leaning while the feet still step looks like being lifted to robotd
+        turn = 0.0 if beat >= 7.5 else DANCE_TURN * (1 if beat < 5 or beat >= 6.7 else -1)
+        yaw, tilt = k * 0.45 * wave(0.5), k * 0.35 * wave(1)
+        mouth = k * max(0.0, wave(1))
+    elif beat < 12:
+        k = _swell((beat - 8) / 4)
+        roll, pitch = k * 0.20 * wave(0.5), k * 0.05 * wave(1)
+        nod, yaw, tilt = k * 0.15 * wave(1), k * -0.40 * wave(0.5, 0.9), k * -0.45 * wave(0.5, 0.9)
+    elif beat < 14:
+        x = beat - 12
+        lean = min(1.0, x / 0.6) * min(1.0, (2.0 - x) / 0.3)
+        roll, pitch, neck, nod = 0.20 * lean, 0.10 * lean, 0.10 * lean, 0.30 * lean
+        mouth = 0.6 * lean
+        if x > 1.0:
+            alpha, yaw = 0.8, 0.40 * _swell(x - 1.0, 0.2) * wave(2.5)
+    else:
+        x = beat - 14
+        bow, up = _swell(x / 1.0, 0.3), _swell((x - 1.0) / 1.0, 0.2)
+        pitch, nod = 0.18 * bow - 0.05 * up, -0.40 * bow + 0.40 * up
+        mouth, tilt = up, 0.30 * up
+    return ({"z": 0.0, "roll": roll, "pitch": pitch, "active": not 4 <= beat < 8},
+            {"neck_pitch": neck, "head_pitch": nod, "head_yaw": yaw, "head_roll": tilt, "alpha": alpha}, mouth, turn)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -109,8 +169,6 @@ class Duck:
         if state is None:
             return "the duck's motion daemon does not answer"
         safety, move = state.get("safety") or {}, state.get("move") or {}
-        if safety.get("fallen"):
-            return "the duck fell over"
         if safety.get("picked_up"):
             return "the duck is being held"
         if state.get("autonomous"):
@@ -120,7 +178,12 @@ class Duck:
         source = move.get("source")
         if source not in (None, self.client) and "deadman" not in (move.get("limited_by") or ()):
             return "%s is driving the duck" % source
-        return None
+        return FELL if safety.get("fallen") else None        # last: then nothing else is in the way
+
+    def refuses(self):
+        """Why a command is refused, or None. Not for being down: frames() gets it up first."""
+        reason = self.not_ready()
+        return None if reason == FELL else reason
 
     def _now(self):
         reason = self.not_ready()
@@ -161,7 +224,17 @@ class Duck:
         return name in ACTIONS or name == DRIVE
 
     def frames(self, cmd):
-        """The frames of one command."""
+        """The frames of one command. A duck on the floor gets up first, and after a fall."""
+        if cmd.name != "sit" and self._fell():
+            yield from self._get_up()
+        try:
+            yield from self._frames(cmd)
+        except DuckError:
+            if self._fell():
+                yield from self._get_up()
+            raise                         # the command failed all the same
+
+    def _frames(self, cmd):
         if cmd.name == "sit":
             yield from self._sit()
             return
@@ -172,6 +245,14 @@ class Duck:
         elif cmd.name in EMOTIONS:
             self.link.intent("robot.do", {"skill": EMOTIONS[cmd.name]})
             yield from self._wait(EMOTION_S)
+        elif cmd.name == "push up":
+            yield from self._push_ups()
+        elif cmd.name == "dance":
+            try:
+                yield from self._dance()
+            finally:                      # also when stopped
+                self.halt()
+                self._straighten()
         elif cmd.name != "stand":
             try:
                 yield from self._driven() if cmd.name == DRIVE else self._walk(cmd)
@@ -189,6 +270,25 @@ class Duck:
             if self._mono() > until:
                 raise DuckError("the duck did not %s" % what)
             yield from self._wait(POSTURE_POLL_S)
+
+    def _fell(self):
+        """Down, and nothing else keeps us from moving it."""
+        return self.not_ready() == FELL
+
+    def _get_up(self):
+        """The walking policy gets up from any side. After a fall robotd may just hold the joints
+        (seen when the simulator stalled); off and on hands it back to the policy."""
+        self.link.intent("robot.enable", {"on": False})
+        yield from self._wait(LIMP_S)
+        self.link.intent("robot.enable", {"on": True})
+
+        def upright():
+            reason = self.not_ready()
+            if reason not in (None, FELL):
+                raise DuckError(reason)
+            return reason is None and self._posture().get("homed", True)
+
+        yield from self._until(upright, UP_TIMEOUT_S, "get up after its fall")
 
     def _posture(self):
         return self.link.request("robot.policies") or {}
@@ -226,6 +326,40 @@ class Duck:
         self.link.intent("robot.do", {"skill": "sit_toggle"})
         yield from self._until(lambda: self._posture().get("sitting"), SIT_TIMEOUT_S, "sit down")
         yield from self._wait(SIT_DOWN_S)
+
+    def _dance(self):
+        """The walking policy ignores the pose's height, so the figures lean, nod and step."""
+        started, chirps, stepping = self._mono(), list(DANCE_CHIRPS), False
+        while True:
+            t = self._mono() - started
+            if t >= DANCE_S:
+                return
+            self._now()                   # not on when it fell over or was picked up
+            pose, head, mouth, turn = dance(t)
+            if chirps and t >= chirps[0]:
+                chirps.pop(0)
+                self.link.cast("robot.sound", {"tag": "chirp"})       # refused without a loudspeaker: fine
+            self.link.notify("robot.head", head)
+            self.link.notify("robot.mouth", {"open": round(mouth, 2)})
+            if turn or stepping:          # the last one is a zero
+                stepping = bool(turn)
+                self.link.notify("robot.move", self._move(0.0, turn).params)
+            yield Send("robot.pose", pose)
+
+    def _push_ups(self):
+        """A stop comes between two of them: robotd finishes one that has begun, on the spot."""
+        for _ in range(PUSH_UPS):
+            self.link.intent("robot.do", {"skill": "ground_pick"})
+            yield from self._until(lambda: not self._is_up(), PUSH_UP_TIMEOUT_S, "go down")
+            yield from self._until(self._is_up, PUSH_UP_TIMEOUT_S, "come up again")
+
+    def _straighten(self):
+        try:
+            self.link.notify("robot.pose", {"active": False})
+            self.link.notify("robot.head", {})
+            self.link.notify("robot.mouth", {})
+        except DuckError as e:
+            print("body: could not straighten the duck: %s" % e, flush=True)
 
     def _look(self, point):
         for x, y, z in (point, AHEAD):

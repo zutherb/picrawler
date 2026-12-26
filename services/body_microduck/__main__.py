@@ -62,7 +62,7 @@ def main():
         lockout_s=executor_cfg.get("lockout_s", 1.0),
     )
     adapter = BodyAdapter(executor, bus.publish, dict(cfg, gait={"default": duck.gait}), walker=duck,
-                          not_ready=duck.not_ready)
+                          not_ready=duck.refuses)
     adapter.board = "microduck"
 
     for topic in adapter.topics:

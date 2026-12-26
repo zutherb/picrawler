@@ -117,7 +117,16 @@ class TpuDetector:
 
 
 def make_detector(model_path, labels_path=None, threshold=0.4, max_objects=10, faces=False):
-    """The detector for a model file: .hef on a Hailo-10H, anything else on the Edge TPU."""
+    """The detector for a model file: .hef on a Hailo-10H, .rknn on a Rockchip NPU (also a list of
+    files, one per class), anything else on the Edge TPU."""
+    paths = [model_path] if isinstance(model_path, str) else list(model_path)
+    if paths and all(p.endswith(".rknn") for p in paths):
+        if faces:
+            raise DetectorUnavailable("no face detection on this NPU")
+        from .rknn import RknnDetector
+        return RknnDetector(paths, labels_path, threshold, max_objects)
+    if not isinstance(model_path, str):
+        raise DetectorUnavailable("several model files: only .rknn")
     if not model_path.endswith(".hef"):
         return TpuDetector(model_path, labels_path, threshold, max_objects)
     from .hailo import HailoDetector, HailoFaceDetector

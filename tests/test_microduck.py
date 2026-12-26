@@ -1,4 +1,7 @@
 """services/body_microduck and services/sensor_microduck against tests/fake_duck.py."""
+import asyncio
+import contextlib
+import io
 import json
 import math
 import os
@@ -7,18 +10,21 @@ import re
 import shutil
 import tempfile
 import time
+import tomllib
 import unittest
+import unittest.mock
 
 from picrawler.executor import Command
 from services.body.adapter import BodyAdapter
 from services.body_microduck.__main__ import connect, read_volts
-from services.body_microduck.motion import ACTIONS, Duck, DuckExecutor, Speeds
+from services.body_microduck.motion import ACTIONS, DANCE_S, PUSH_UPS, TICK_S, Duck, DuckExecutor, Speeds, dance
 from services.body_microduck.rpc import DuckError, DuckLink, Latest
 from services.body_microduck.shadow import Shadow, parse
 from services.common import topics
 from services.sensor_microduck.__main__ import ATTITUDE_TOPIC, DISTANCE_TOPIC, Reporter
 from services.sensor_microduck.distance import NOTHING, ahead_cm, level_from_gravity
 from services.sensor_imu.attitude import rotate
+from spikes.microduck import voice
 from tests.fake_duck import FakeDuck
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -82,6 +88,32 @@ class MotionTest(DuckCase):
         self.run_action("stand")
         self.assertTrue(self.fake.up)
 
+    def test_dance_ends_straight_also_when_stopped(self):
+        self.run_action("stand")
+        self.executor.submit(Command("action", "dance", 1, 100))
+        self.assertTrue(wait_for(lambda: sum(m == "robot.pose" for m, _ in self.fake.calls) > 5))
+        self.executor.stop()
+        self.assertTrue(wait_for(lambda: ("robot.pose", {"active": False}) in self.fake.calls, 1.0))
+
+    def test_the_dance_stays_inside_what_the_policy_knows(self):
+        frames = [dance(i * TICK_S) for i in range(int(DANCE_S / TICK_S) + 2)]
+        for pose, head, mouth, turn in frames:
+            self.assertTrue(-0.025 <= pose["z"] <= 0.010 and abs(pose["roll"]) < 0.26 and abs(pose["pitch"]) < 0.26)
+            self.assertTrue(max(abs(head[k]) for k in ("neck_pitch", "head_pitch", "head_yaw", "head_roll")) <= 0.5)
+            self.assertTrue(0.0 <= mouth <= 1.0)
+            self.assertTrue(turn == 0 or (abs(turn) >= Speeds().turn_min and pose["roll"] == pose["pitch"] == 0))
+            self.assertFalse(pose["active"] and turn)         # with a pose the legs do not step
+        for (a, _, _, _), (b, _, _, _) in zip(frames, frames[1:]):         # no jerks
+            self.assertLess(max(abs(a[k] - b[k]) for k in ("roll", "pitch")), 0.06)
+        self.assertAlmostEqual(sum(f[3] for f in frames) * TICK_S, 0.0, delta=0.5)       # ends about as it began
+        pose, head, mouth, turn = dance(DANCE_S)
+        self.assertEqual((pose["roll"], round(pose["pitch"], 6), round(mouth, 6), turn), (0, 0, 0, 0))
+
+    def test_push_ups_are_ground_picks(self):
+        self.assertIsNone(self.run_action("push up"))
+        self.assertEqual(self.fake.picks, PUSH_UPS)
+        self.assertTrue(self.fake.up)
+
     def test_stop_reaches_the_duck_at_once(self):
         self.executor.submit(Command("action", "forward", 10, 100))
         self.assertTrue(wait_for(lambda: self.fake.x > 0.02))
@@ -110,8 +142,25 @@ class MotionTest(DuckCase):
         self.executor.submit(Command("action", "forward", 10, 100))
         self.assertTrue(wait_for(lambda: self.fake.x > 0.02))
         self.fake.safety["fallen"] = True
-        self.executor.wait_idle(3)
+        self.executor.wait_idle(5)
         self.assertIn("fell over", " ".join(self.errors))
+        self.assertTrue(wait_for(lambda: self.fake.up))
+        self.assertEqual(self.fake.falls, 1)
+
+    def test_a_command_gets_the_fallen_duck_up(self):
+        self.run_action("stand")
+        self.fake.safety["fallen"] = True
+        self.assertTrue(wait_for(lambda: self.duck.not_ready() == "the duck fell over"))
+        self.assertIsNone(self.duck.refuses())
+        self.assertIsNone(self.run_action("forward", steps=1))
+        self.assertEqual((self.fake.falls, self.fake.up), (1, True))
+
+    def test_nobody_gets_up_in_somebodys_hand(self):
+        self.run_action("stand")
+        self.fake.safety.update(fallen=True, picked_up=True)
+        self.assertTrue(wait_for(lambda: self.duck.refuses() == "the duck is being held"))
+        self.assertIn("held", self.run_action("forward", steps=1) or "")
+        self.assertEqual(self.fake.falls, 0)
 
     def test_the_link_comes_back(self):
         self.fake.drop()
@@ -219,6 +268,32 @@ class ShadowTest(DuckCase):
     def test_other_output_is_skipped(self):
         for line in ("", "picrawler: MQTT broker not reachable", "12:00:00 cmd/action {\"id\": \"cut o"):
             self.assertIsNone(parse(line))
+
+
+class SimVoiceTest(unittest.TestCase):
+    """spikes/microduck/voice.py: our services around the simulated duck."""
+
+    def test_configs_are_toml_for_services_that_exist(self):
+        for module, tables in voice.configs(pathlib.Path("/run/x"), "/m/vosk", 'Mic "ä"').items():
+            with self.subTest(module=module):
+                self.assertEqual(tomllib.loads(voice.toml(tables)), tables)
+                self.assertTrue((voice.REPO / module.replace(".", "/") / "__main__.py").exists())
+
+    def test_reports_what_was_heard_and_done(self):
+        out = io.StringIO()
+        dialogue = voice.Dialogue(None, aloud=False)
+        with contextlib.redirect_stdout(out):
+            for suffix, payload, retain in (
+                    ("agent/status", {"status": "online"}, True),
+                    ("sensor/speech/text", {"text": "roboter geh vor"}, False),
+                    ("state/motion", {"status": "running", "name": "forward"}, False),
+                    ("state/motion", {"status": "running", "name": "forward"}, False),
+                    ("state/motion", {"status": "idle"}, False),
+                    ("agent/reply", {"text": "Okay.", "brain": "intent"}, False)):
+                dialogue.on_message(suffix, payload, retain)
+        self.assertEqual([line.split(None, 1) for line in out.getvalue().splitlines()],
+                         [["heard", "roboter geh vor"], ["duck", "forward"], ["duck", "done"], ["agent", "Okay.  (intent)"]])
+        self.assertEqual(dialogue.online, {"agent/status"})
 
 
 class LinkTest(DuckCase):
@@ -338,6 +413,26 @@ class DeployTest(unittest.TestCase):
         text = (ROOT / "deploy/ansible/roles/microduck/vars/main.yml").read_text()
         for module in re.findall(r"module: (\S+)", text):
             self.assertTrue(os.path.exists(ROOT / module.replace(".", "/") / "__main__.py"), module)
+
+
+class UnitsTest(unittest.TestCase):
+
+    def test_the_web_ui_sees_the_simulations_services(self):
+        from services.web.system import System, SystemActionError
+        with tempfile.TemporaryDirectory() as folder:
+            run = pathlib.Path(folder)
+            (run / "pids.json").write_text(json.dumps({"sensor_speech": os.getpid()}))
+            (run / "sensor_speech.log").write_text("one\ntwo\nheard 'tanz'\n")
+            speech = "picrawler-sensor_speech.service"
+            system = System([speech, "picrawler-agent.service"])
+            path = "%s:%s" % (voice.pretend_systemd(run), os.environ["PATH"])
+            with unittest.mock.patch.dict(os.environ, PATH=path):
+                here, gone = asyncio.run(system.services())
+                self.assertEqual((here["active"], gone["active"]), ("active", "inactive"))
+                self.assertGreater(here["memory"], 0)
+                self.assertIn("heard 'tanz'", asyncio.run(system.journal(speech)))
+                with self.assertRaises(SystemActionError):
+                    asyncio.run(system.restart(speech))
 
 
 if __name__ == "__main__":

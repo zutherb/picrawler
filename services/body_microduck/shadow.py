@@ -54,7 +54,7 @@ class Shadow:
         self.body = BodyAdapter(self.executor, self._publish,
                                 {"gait": {"default": duck.gait}, "interlock": {"enabled": False},
                                  "limits": {"actions": list(ACTIONS)}},
-                                walker=duck, not_ready=duck.not_ready)
+                                walker=duck, not_ready=duck.refuses)
 
     # --- from the crawler ---
 

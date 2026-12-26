@@ -25,6 +25,8 @@ class FakeDuck:
         self.calls = []                      # (method, params) as received
         self.enabled = self.up = self.sitting = False
         self.stuck = False                   # the legs do nothing
+        self.falls = 0                       # got up again
+        self.picks = 0                       # ground_pick: beak to the floor and up
         self.move, self.source, self.moved_at = (0.0, 0.0), None, 0.0
         self.x = self.y = self.yaw = 0.0
         self.extra = {}                      # merged into robot.state: autonomous, soccer
@@ -53,6 +55,10 @@ class FakeDuck:
                 return {"accepted": True}
             if method == "robot.enable":
                 self.enabled = params["on"]
+                if not self.enabled:
+                    self.up = False
+                elif self.safety.pop("fallen", False):          # the walking policy gets up
+                    self.falls += 1
                 if self.enabled and not self.up and not self.sitting:
                     self.rising = time.monotonic() + self.rise_s
                 return {"accepted": True}
@@ -73,6 +79,9 @@ class FakeDuck:
                         self.sitting, self.rising = False, time.monotonic() + self.rise_s
                     else:
                         self.sitting, self.up = True, False
+                elif params["skill"] == "ground_pick":
+                    self.picks += 1
+                    self.up, self.rising = False, time.monotonic() + 0.5
                 return {"accepted": True}
         raise KeyError(method)
 

@@ -5,6 +5,7 @@
 #   sim.sh setup                 once: download and build (needs git, uv, cargo; about 3 GB)
 #   sim.sh start [--headless]    the duck, in a window
 #   sim.sh shadow [user@host]    start it, and let it copy the PiCrawler (default picrawler@picrawler.local)
+#   sim.sh voice [--say TEXT..]  start it, and drive it by voice (German); without --say from the microphone
 #   sim.sh stop
 set -euo pipefail
 HOME_DIR=${MICRODUCK_SIM_DIR:-$HOME/.cache/picrawler-microduck}
@@ -113,10 +114,31 @@ shadow() {
         "$HOME_DIR/venv/bin/python" -m services.body_microduck.shadow --socket "$RUN/robotd.sock"
 }
 
+voice() {       # needs the German Vosk model, and for the microphone PortAudio (brew install portaudio)
+    local python=$HOME_DIR/venv/bin/python model=$HOME_DIR/vosk-model-small-de-0.15 zip
+    if [ ! -d "$model" ]; then
+        zip=$model.zip
+        curl -fsSL -o "$zip" "https://alphacephei.com/vosk/models/$(basename "$zip")"
+        [ "$(sha256 "$zip")" = b7e53c90b1f0a38456f4cd62b366ecd58803cd97cd42b06438e2c131713d5e43 ] ||
+            { echo "wrong checksum: $zip" >&2; exit 1; }
+        unzip -q "$zip" -d "$HOME_DIR"
+        rm "$zip"
+    fi
+    uv pip install -q --python "$python" amqtt==0.12.2 paho-mqtt==2.1.0 numpy vosk==0.3.44 aiohttp==3.14.5
+    case " $* " in *" --say "*) ;; *)
+        local brew=/opt/homebrew/opt/portaudio
+        CFLAGS="-I$brew/include" LDFLAGS="-L$brew/lib" uv pip install -q --python "$python" pyaudio==0.2.14 ;;
+    esac
+    start
+    cd "$REPO"
+    "$python" -m spikes.microduck.voice --run "$RUN" --model "$model" "$@"
+}
+
 case ${1:-} in
     setup) setup ;;
     start) start "${2:-}" ;;
     stop) stop ;;
+    voice) shift; voice "$@" ;;
     shadow) shadow "${2:-}" ;;
-    *) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    *) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

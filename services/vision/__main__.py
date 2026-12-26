@@ -445,7 +445,8 @@ class Vision:
     def accelerator(self):
         """{accelerator, tpu_temp, tpu_mem_used, tpu_mem_total}, as far as known."""
         network = self.detector or self.pose or self.face_detector
-        name = "Hailo-10H" if network and getattr(network, "backend", None) == "hailo" else "Coral" if network and network.tpu else None
+        name = {"hailo": "Hailo-10H", "rknn": "Rockchip NPU"}.get(getattr(network, "backend", None)) or (
+            "Coral" if network and network.tpu else None)
         now = time.monotonic()
         if self.card_stats and now - self._card_at >= CARD_STATS_EVERY_S:
             self._card_at = now
@@ -609,7 +610,13 @@ class Vision:
     def run_inference(self, stopping):
         while not stopping.is_set():
             self.pause()
-            rgb = self.camera.capture_lores()
+            try:
+                rgb = self.camera.capture_lores()
+                self.errors.pop("camera", None)
+            except OSError as e:          # another daemon's camera (mediad.py): it may restart
+                self.errors["camera"] = "no picture: %s" % e
+                stopping.wait(1.0)
+                continue
             small = small_frame(rgb)
             self.attempt("floor", "floor estimate", self.publish_floor, small)
             self.attempt("flow", "floor flow", self.publish_flow, small)
@@ -671,15 +678,20 @@ def main():
         factory = FakeDetector
         face_factory = FakeFaceDetector
     else:
-        sensor, profile = pick_profile(cam_cfg.get("sensors", {}), sensor_names())
-        if sensor:
-            print("vision: camera settings for %s" % sensor, flush=True)
-            geometry_cfg = {**geometry_cfg, **{k: profile[k] for k in ("hfov_deg", "vfov_deg") if k in profile}}
-        camera = PiCamera(buffer, size=size, lores=cam_cfg.get("lores", [300, 300]),
-                          fps=cam_cfg.get("fps", 15), quality=cam_cfg.get("quality", 70), profile=profile)
+        if cam_cfg.get("source") == "mediad":
+            from .mediad import SOCKET, MediadCamera
+            camera = MediadCamera(buffer, cam_cfg.get("socket", SOCKET), fps=cam_cfg.get("fps", 2),
+                                  quality=cam_cfg.get("quality", 70), stream_fps=cam_cfg.get("stream_fps", 10))
+        else:
+            sensor, profile = pick_profile(cam_cfg.get("sensors", {}), sensor_names())
+            if sensor:
+                print("vision: camera settings for %s" % sensor, flush=True)
+                geometry_cfg = {**geometry_cfg, **{k: profile[k] for k in ("hfov_deg", "vfov_deg") if k in profile}}
+            camera = PiCamera(buffer, size=size, lores=cam_cfg.get("lores", [300, 300]),
+                              fps=cam_cfg.get("fps", 15), quality=cam_cfg.get("quality", 70), profile=profile)
 
         def factory():
-            return make_detector(det_cfg["model"], det_cfg["labels"], det_cfg.get("threshold", 0.4))
+            return make_detector(det_cfg["model"], det_cfg.get("labels"), det_cfg.get("threshold", 0.4))
 
         face_factory = None
         if privacy_cfg.get("model"):
@@ -723,7 +735,7 @@ def main():
                     face_factory=face_factory, privacy_cfg=privacy_cfg, aspect=size[0] / size[1],
                     depth_factory=depth_factory, depth_cfg=depth_cfg, pose_factory=pose_factory,
                     pose_cfg=cfg.get("pose", {}), imprint_factory=imprint_factory)
-    if not args.fake and det_cfg.get("model", "").endswith(".hef"):
+    if not args.fake and str(det_cfg.get("model", "")).endswith(".hef"):
         from .hailo import card_stats
         vision.card_stats = card_stats
     camera.set_filter(vision.filter_frame)
@@ -738,6 +750,8 @@ def main():
     server = StreamServer(buffer, stream_cfg.get("host", "127.0.0.1"), stream_cfg.get("port", 8081),
                           on_viewer=vision.on_viewer)
     vision.viewers = lambda: server.viewers
+    if hasattr(camera, "viewers"):
+        camera.viewers = vision.viewers
     stopping = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
     signal.signal(signal.SIGINT, lambda *_: stopping.set())

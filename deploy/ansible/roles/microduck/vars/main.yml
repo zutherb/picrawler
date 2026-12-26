@@ -101,6 +101,8 @@ picrawler_allowed_actions:
   - nod
   - shake head
   - excited
+  - dance
+  - push up
 picrawler_interlock_min_cm: "{{ microduck_obstacle_stop_cm }}"
 picrawler_interlock_clear_cm: "{{ microduck_obstacle_clear_cm }}"
 picrawler_obstacle_stop_cm: "{{ microduck_obstacle_stop_cm }}"

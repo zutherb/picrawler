@@ -18,7 +18,10 @@ const feedRows = new Map();
 function startVideo() {
   video.src = "/stream.mjpg?" + Date.now();
 }
-video.addEventListener("load", () => document.getElementById("placeholder").classList.add("hidden"));
+video.addEventListener("load", () => {
+  document.getElementById("placeholder").classList.add("hidden");
+  PC.fitVideo(video);
+});
 video.addEventListener("error", () => {
   document.getElementById("placeholder").classList.remove("hidden");
   setTimeout(startVideo, 3000);
