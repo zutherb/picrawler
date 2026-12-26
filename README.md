@@ -21,6 +21,8 @@ The project is written up step by step on bernd-zuther.de:
   (`services/body`, the access rights in `services/common/topics.py`, what happens when a connection drops)
 - [Part 3: Who Decides? The Arbiter, Its Rules, and the Priority Chain](https://bernd-zuther.de/en/blog/2026/12/24/picrawler-part3-arbiter-rules-priority-chain/)
   (`services/arbiter`: safety rules from the config, manual control, scan, agent, gestures, wander)
+- [Part 4: From a Spoken Command to agent/goal – the Agent Service](https://bernd-zuther.de/en/blog/2026/12/26/picrawler-part4-agent-service-voice-control/)
+  (`services/agent`: wake word, the order of the brains, tools, the stop fast path, missions)
 
 ## Layout
 

@@ -9,6 +9,7 @@ Blog posts on single services:
 
 - `services.body` and the broker ACL: [Part 2: A Wire to the Outside World – MQTT, Broker ACL, and the Body Service](https://bernd-zuther.de/en/blog/2026/12/23/picrawler-part2-mqtt-broker-acl-body-service/)
 - `services.arbiter`: [Part 3: Who Decides? The Arbiter, Its Rules, and the Priority Chain](https://bernd-zuther.de/en/blog/2026/12/24/picrawler-part3-arbiter-rules-priority-chain/)
+- `services.agent`: [Part 4: From a Spoken Command to agent/goal – the Agent Service](https://bernd-zuther.de/en/blog/2026/12/26/picrawler-part4-agent-service-voice-control/)
 
 | Service | Job | MQTT user |
 |---|---|---|
