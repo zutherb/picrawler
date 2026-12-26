@@ -63,9 +63,10 @@ On the Pi 4: 0.6 s to load, 0.4 ms per request, 45 MB RSS (mostly numpy).
 
 ## Hugging Face
 
-`huggingface/` holds the model card and a standalone script for a public copy
-(`zutherb/picrawler-intent`). The robot keeps using the file in this repository,
-so that the model always fits `services/agent/intent.py`.
+Published (public, GPL-3.0): https://huggingface.co/zutherb/picrawler-intent.
+`huggingface/` holds its model card and standalone script. The robot keeps using
+the file in this repository, so that the model always fits
+`services/agent/intent.py`; after a retraining, upload `intent.npz` again.
 
 ## Behaviour changes on a Pi 4
 
