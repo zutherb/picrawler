@@ -360,7 +360,7 @@
   when: picrawler_speech_enabled | bool
 
 - name: Set up the language model on the Hailo-10H
-  ansible.builtin.include_tasks: llm.yml
+  ansible.builtin.include_tasks: "{{ 'llm_vision.yml' if picrawler_llm_vision | bool else 'llm.yml' }}"
   when: picrawler_llm_enabled | bool
 
 - name: Create vision model directory

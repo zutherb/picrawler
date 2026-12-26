@@ -58,6 +58,17 @@ def room_label(name):
 ARTICLES = {"der", "die", "das", "den", "dem", "the", "ins", "in", "zum", "zur", "a"}
 
 
+# what the detector knows (COCO); anything else is searched by the vision language model (see.py), if there is one
+DETECTABLE = frozenset((
+    "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light",
+    "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep", "cow",
+    "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella", "handbag", "tie", "suitcase", "frisbee",
+    "skis", "snowboard", "sports ball", "kite", "baseball bat", "baseball glove", "skateboard", "surfboard",
+    "tennis racket", "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
+    "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch",
+    "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard", "cell phone",
+    "microwave", "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase", "scissors", "teddy bear",
+    "hair drier", "toothbrush"))
 ROOM_WORDS = ("room", "kitchen", "bathroom", "bedroom", "living room", "hallway")
 
 
@@ -68,14 +79,15 @@ def label_of(label):
 
 
 def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_url="http://127.0.0.1:8081/snapshot.jpg",
-                fetch_snapshot=None, weather=None, now=None):
+                fetch_snapshot=None, weather=None, now=None, eyes=None):
     """Return the tool functions bound to a World (plus the mission tools
     when a MissionRunner is given). snapshot_url/fetch_snapshot back
     capture_frame; fetch_snapshot(url, timeout) -> jpeg bytes or None,
     defaulting to a plain urllib GET of the vision service's own local
     endpoint (services/vision/stream.py). weather: an info.Weather for the
     configured place (None: weather says no place is set); now: a clock
-    returning a datetime (tests)."""
+    returning a datetime (tests); eyes: see.Eyes, the search missions' second
+    look and their only one for things the detector does not know."""
 
     weather_source = weather          # the inner tool function below takes the name
     # language: "de"/"en" or a callable returning the current one (switched at run time)
@@ -169,7 +181,7 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
                         english["rooms_known"] % {"rooms": ", ".join(room_names())})
         if runner is not None and getattr(world, "gait", None) in DRIVING_GAITS:
             # walks to other places too (pilot.py) instead of turning once around
-            return start(SearchObjectMission(label, lang()), "search_object_started", label=label)
+            return start(search_mission(label), "search_object_started", label=label)
         for turn_no in range(SEARCH_TURNS + 1):
             found = world.find(label)
             if found is not None:
@@ -234,6 +246,10 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         refused = runner.start(mission, snapshot, snapshot.now)
         return note(english[refused] if refused else english[key] % fmt)
 
+    def search_mission(label):
+        known = label in DETECTABLE or label in getattr(world, "learned", [])
+        return SearchObjectMission(label, lang(), eyes=eyes, by_eyes=eyes is not None and not known)
+
     def scan_surroundings() -> str:
         """Turn once around and report everything the camera recognizes. Runs on its own; returns at once."""
         return start(ScanSurroundingsMission(lang()), "scan_surroundings_started")
@@ -248,7 +264,7 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         label = label_of(label)
         if not label:
             return note("label must not be empty")
-        return start(SearchObjectMission(label, lang()), "search_object_started", label=label)
+        return start(search_mission(label), "search_object_started", label=label)
 
     def patrol() -> str:
         """Walk a short round through the room, turning away from obstacles.
@@ -337,6 +353,7 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         """Cancel the running mission (scan, search, patrol, follow)."""
         return note(english["cancelled"] if runner.cancel("cancel_mission") else english["no_mission"])
 
+    search_object.any_thing = eyes is not None
     search_object.learned = lambda: list(world.learned)      # for the keyword brain: "such meine Tasse"
     return tools + [scan_surroundings, search_object, patrol, follow, come_here, calibrate_step, explore_room,
                     explore_home, go_to_room, name_room, list_rooms, cancel_mission]

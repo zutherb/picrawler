@@ -128,6 +128,7 @@ TEXTS = {
         "scan_seen": "Rundum gesehen: %(things)s.",
         "scan_nothing": "Ich habe rundum nichts erkannt.",
         "found": "Ich habe %(label)s gefunden, %(where)s.",
+        "found_maybe": "Ich glaube, hier vor mir ist es: %(label)s.",
         "not_found": "Ich habe %(label)s nicht gefunden.",
         "patrol_done": "Meine Runde ist beendet.",
         "follow_done": "Ich höre jetzt auf zu folgen.",
@@ -139,6 +140,7 @@ TEXTS = {
         "lost": "Ich habe %(label)s aus den Augen verloren.",
         "lost_person": "Ich habe dich aus den Augen verloren.",
         "no_camera": "Meine Kamera liefert gerade nichts.",
+        "no_eyes": "Mein Bildmodell antwortet gerade nicht, danach kann ich nicht suchen.",
         "no_distance": "Mein Abstandssensor liefert nichts, ich laufe nicht blind los.",
         "battery": "Mein Akku ist schwach, ich breche ab.",
         "timeout": "Das hat zu lange gedauert, ich breche ab.",
@@ -187,6 +189,7 @@ TEXTS = {
         "scan_seen": "Seen all around: %(things)s.",
         "scan_nothing": "Nothing recognized all around.",
         "found": "Found %(label)s, %(where)s.",
+        "found_maybe": "I think it is here in front of me: %(label)s.",
         "not_found": "Did not find %(label)s.",
         "patrol_done": "Patrol finished.",
         "follow_done": "Stopped following.",
@@ -198,6 +201,7 @@ TEXTS = {
         "lost": "Lost sight of %(label)s.",
         "lost_person": "Lost sight of the person.",
         "no_camera": "The camera reports nothing.",
+        "no_eyes": "The picture model does not answer, cannot search for that.",
         "no_distance": "No distance reading, not walking blind.",
         "battery": "Battery low, mission aborted.",
         "timeout": "Mission took too long, aborted.",
@@ -279,6 +283,8 @@ DRIVE_GOOD_S = 5.0         # a drive that lasted this long was no failed attempt
 DEG_PER_STEP = 25          # one turning step is roughly 20 to 30 degrees
 SETTLE_S = 0.8             # stand still before believing the camera
 VISION_WAIT_S = 3.0        # after settling, wait this long for a fresh frame
+SURE_SCORE = 0.8           # the detector alone is believed from here on; below, `eyes` have a second look
+LOOK_TIMEOUT_S = 15.0      # the vision language model answers within seconds or not at all
 
 
 class LookingMission:
@@ -365,16 +371,27 @@ class ScanSurroundingsMission(LookingMission):
 class SearchObjectMission(LookingMission):
     """SCAN the current view -> ROTATE until a full turn -> REPOSITION (walk on
     when the way is clear, else turn away), at most max_repositions times.
-    Done as soon as a fresh, confident detection of the label is in view."""
+    Done as soon as a fresh, confident detection of the label is in view.
+
+    eyes (see.Eyes: look_for(thing, language) -> object with done and answer)
+    ask the vision language model about the standing robot's picture: whether
+    an unsure detection is right (a "no" goes on searching, no answer
+    believes the detector), and, with by_eyes, for a thing the detector does
+    not know at all. thing: how to say it, article included."""
 
     name = "search_object"
     max_duration_s = 240.0
     SCAN, ROTATE, REPOSITION = "scan", "rotate", "reposition"
 
     def __init__(self, label, language="de", max_repositions=3, clear_cm=40.0, walk_steps=2, away_steps=4,
-                 **kwargs):
+                 eyes=None, by_eyes=False, thing=None, **kwargs):
         super().__init__(language, **kwargs)
         self.label = label
+        self.eyes = eyes
+        self.by_eyes = by_eyes
+        self.thing = thing or spoken_label(label, language)
+        self._asked = None                     # (the look, since, the detection it is about or None)
+        self._silent = 0                       # looks in a row the model did not answer
         self.max_repositions = max_repositions
         self.clear_cm = clear_cm
         self.walk_steps = walk_steps
@@ -387,30 +404,64 @@ class SearchObjectMission(LookingMission):
             if self._last_action["name"] == "forward":     # the way was blocked: turn away instead
                 return self.act("turn left", self.away_steps)
             return running(self._last_action)
-        objects, status = self.view(world, now)
-        if status == "wait":
-            return running()
-        if status == "silent":
-            return MissionResult(MissionStatus.FAILED, reason=self.t["no_camera"])
-        matches = [o for o in objects if o.get("label") == self.label]
-        if matches:
-            best = max(matches, key=lambda o: o["score"])
-            where = self.t["where"][position(best["box"])[0]] if _is_box(best.get("box")) else ""
-            return MissionResult(MissionStatus.DONE, reason=self.t["found"] % {
-                "label": spoken_label(self.label, self.language), "where": where})
+        if self._asked:
+            (_, _, seen), answer = self._asked, self.answer(now)
+            if answer == "wait":
+                return running()
+            self._silent = self._silent + 1 if answer is None else 0
+            if self.by_eyes and self._silent >= 2:
+                return MissionResult(MissionStatus.FAILED, reason=self.t["no_eyes"])
+            if answer or (seen and answer is None):
+                return self.found(seen)
+        else:
+            objects, status = self.view(world, now)
+            if status == "wait":
+                return running()
+            if status == "silent":
+                return MissionResult(MissionStatus.FAILED, reason=self.t["no_camera"])
+            best = max((o for o in objects if o.get("label") == self.label), key=lambda o: o["score"], default=None)
+            if best and not self.unsure(best):
+                return self.found(best)
+            if best or self.by_eyes:
+                self.ask(now, best)
+                return running()
         self.looks += 1
         if self.looks < self.looks_per_round():
             self.state = self.ROTATE
             return self.act("turn left", self.turn_steps)
         if self.repositions >= self.max_repositions:
-            return MissionResult(MissionStatus.FAILED, reason=self.t["not_found"] % {
-                "label": spoken_label(self.label, self.language)})
+            return MissionResult(MissionStatus.FAILED, reason=self.t["not_found"] % {"label": self.thing})
         self.state = self.REPOSITION
         self.repositions += 1
         self.looks = 0
         if world.distance_cm is not None and world.distance_cm > self.clear_cm:
             return self.act("forward", self.walk_steps)
         return self.act("turn left", self.away_steps)
+
+    def found(self, seen):
+        """seen: the detection, or None when only the eyes saw it: they say yes to about one
+        thing in fifteen that is not there (spikes/vlm), so that is said as a guess."""
+        if seen is None:
+            return MissionResult(MissionStatus.DONE, reason=self.t["found_maybe"] % {"label": self.thing})
+        box = seen.get("box")
+        where = self.t["where"][position(box)[0]] if _is_box(box) else ""
+        return MissionResult(MissionStatus.DONE, reason=self.t["found"] % {"label": self.thing, "where": where})
+
+    # --- the second look, also used at the wheel of a policy (pilot.DrivenSearch) ---
+
+    def unsure(self, seen):
+        return self.eyes is not None and seen["score"] < SURE_SCORE
+
+    def ask(self, now, seen=None):
+        self._asked = (self.eyes.look_for(self.thing, self.language), now, seen)
+
+    def answer(self, now):
+        """"wait", or the finished look's True, False or None."""
+        look, since, _ = self._asked
+        if not look.done and now - since < LOOK_TIMEOUT_S:
+            return "wait"
+        self._asked = None
+        return look.answer if look.done else None
 
 
 class PatrolMission:

@@ -24,3 +24,10 @@ Measured 2026-12-23 on the Pi 5, HailoRT 5.3.0, the model alone on the card:
 
 A second process in the `SHARED` group can take the vision service's connection
 down when it ends. Check `sensor/vision/status` after a run.
+
+## Pictures with the agent's prompts
+
+`bench_pictures.py` asks the running server (`services/llm`) the questions of
+`services/agent/see.py` about 12 COCO pictures: yes/no for twelve things,
+descriptions, times; `--chat` for small talk. Results of the test beforehand:
+`docs/hailo-10h.md`.

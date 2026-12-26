@@ -1,0 +1,21 @@
+---
+# The model of services/llm (picrawler-llm with picrawler_llm_vision); the
+# server itself comes with the source tree and uses vision's hailo_platform.
+- name: Create the model directory
+  ansible.builtin.file:
+    path: "{{ picrawler_llm_data_dir }}"
+    state: directory
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0755"
+
+- name: Download the vision language model (3.2 GB)
+  ansible.builtin.get_url:
+    url: "{{ picrawler_llm_vision_url }}"
+    dest: "{{ picrawler_llm_data_dir }}/{{ picrawler_llm_vision_url | basename }}"
+    checksum: "sha256:{{ picrawler_llm_vision_sha256 }}"
+    owner: "{{ picrawler_user }}"
+    group: "{{ picrawler_user }}"
+    mode: "0644"
+    timeout: 60
+  notify: Restart picrawler

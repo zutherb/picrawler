@@ -54,6 +54,14 @@ url = "http://127.0.0.1:{{ picrawler_llm_port }}"
 model = "{{ picrawler_llm_chat_model }}"
 timeout_s = 30
 max_sentences = 2
+{% if picrawler_llm_vision | bool %}
+
+# the same model looks at the camera picture
+[see]
+url = "http://127.0.0.1:{{ picrawler_llm_port }}"
+model = "{{ picrawler_llm_chat_model }}"
+timeout_s = 30
+{% endif %}
 {% endif %}
 {% if picrawler_agent_model_url | length > 0 %}
 

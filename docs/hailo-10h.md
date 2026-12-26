@@ -128,6 +128,37 @@ Measured 2026-12-22: about 7 s to load, first token after 0.65 s, then about
 4.8 tokens/s; the Pi's CPU stays free. German answers are clumsy, and it got
 "obstacle ahead on the left, which way?" wrong: not for motion decisions.
 
+### One model for small talk and pictures (`picrawler_llm_vision`)
+
+Off by default until it is measured on the robot. `true` replaces hailo-ollama
+and Qwen3-1.7B by `services/llm` with Qwen3-VL-2B (3.2 GB): hailo-ollama
+ignores pictures, HailoRT's Python `VLM` class answers with and without one.
+What is loaded when:
+
+| Model | Where | Loaded |
+|---|---|---|
+| detector, faces, depth, pose, places | Hailo | always, first at boot |
+| Qwen3-VL-2B (small talk, picture questions, second look of a search) | Hailo | always, after vision answers |
+| FunctionGemma (commands) | Pi CPU, cores 0-2 | always |
+
+Nothing is swapped at run time: the card holds the key/value cache of one
+language model, loading took 23 to 246 s next to vision and the NVMe on the one
+PCIe lane, and a process of the group that ends can take vision down. Because
+detection drops to about 2 frames/s while the model writes, it is only asked
+while the robot stands (`services/agent/see.py`), never for obstacles.
+
+Tested beforehand 2026-12-26 with the same model in Ollama's 4-bit version
+(another machine, 12 indoor COCO pictures at 336x336, the agent's own prompts,
+`spikes/vlm/bench_pictures.py`): things in the picture found 18 of 18, things
+not in it denied 116 of 126 (German) and 112 of 126 (English); stricter
+questions were no better. Descriptions of rooms were mostly right with an
+invention now and then (a coffee maker, a fireplace), colours and counts right.
+Its German small talk is weaker than Qwen3-1.7B's ("Ich bin in der Luft").
+The HEF is quantized differently, so this says nothing final about the card.
+
+To measure on the robot: `python -m spikes.vlm.bench_pictures` (answers and
+times), whether 3.2 GB load next to vision, frame rate meanwhile.
+
 ## Open questions, to measure on the robot
 
 - Whether the Fusion HAT+ supplies the module's peak while the servos walk.

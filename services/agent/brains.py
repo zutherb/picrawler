@@ -9,6 +9,7 @@
 - KeywordBrain: deterministic German/English command parser. Always
   available; the fallback when no model is loaded or reachable.
 """
+import difflib
 import json
 import re
 import time
@@ -252,6 +253,10 @@ PATTERNS = [
 # for objects shown to the robot (vision/imprint.py), whatever they are called
 SEARCH_LEARNED = re.compile(r"\b(such\w*|find\w*|search\w*|look for|wo (ist|sind|liegt)|where (is|are|'s))\b", re.I)
 SEARCH = re.compile(r"\b(?:such|find|search)\w*\s+(?:die|den|das|eine?n?|the|a)?\s*(\w+)", re.I)
+# Only with the vision language model, which can look for anything. Not "finde": "ich finde die Musik toll"
+SEARCH_ANYTHING = re.compile(r"\b(?:suche?|search for|look for|find)\s+(?:bitte\s+|mal\s+|nach\s+)*"
+                             r"(?:den|die|das|dem|der|eine[nmr]?|ein|meine[nmr]?|mein|the|an?|my)\s+"
+                             r"([\w-]+(?:\s+[\w-]+)?)\s*[.!?]*$", re.I)
 # Questions the keyword brain answers itself: a Pi 4 runs no model, and the
 # spoken reply comes from info.spoken()'s tables anyway (tool name, kwargs)
 INFO_PATTERNS = [
@@ -390,6 +395,13 @@ class KeywordBrain:
             label = label_of(GERMAN_LABELS.get(word, word))
             if label in SEARCHABLE:
                 return self._mission_reply("search_object", self._tools["search_object"](label), label)
+        m = SEARCH_ANYTHING.search(lowered)
+        if m and getattr(self._tools["search_object"], "any_thing", False) \
+                and not roomish(m.group(1)) and m.group(1) not in UNNAMED | self._known_rooms():
+            thing = m.group(1)
+            close = difflib.get_close_matches(thing, GERMAN_LABELS, 1, 0.9)       # "flashe"
+            label = GERMAN_LABELS[close[0]] if close else thing
+            return self._mission_reply("search_object", self._tools["search_object"](label), label)
         return None
 
     def _known_rooms(self):

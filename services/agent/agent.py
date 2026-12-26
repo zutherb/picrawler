@@ -80,13 +80,14 @@ MESSAGES = {
 class Agent:
 
     def __init__(self, publish, brains, cfg=None, world=None, runner=None, fast_path=None, switch=None,
-                 wall=time.time, mono=time.monotonic):
+                 see=None, wall=time.time, mono=time.monotonic):
         cfg = cfg or {}
         self.publish = publish
         self.world = world or World(publish)
         self.brains = list(brains)
         self.runner = runner              # MissionRunner or None
         self.fast_path = fast_path        # fn(text) -> reply or None, e.g. KeywordBrain.mission
+        self.see = see                    # see.SeeBrain: questions about the camera picture, or None
         if runner is not None:
             runner.announce = self.announce_mission
             runner.on_change = self.status
@@ -320,6 +321,12 @@ class Agent:
             if reply is not None:
                 return reply, "missions"
         mode, brains = self.effective_mode(), self.active_brains()
+        if self.see is not None and mode in ("auto", "chat") and self.see.wants(text):
+            # before the chat model's early start: both are the same model, and it answers one at a time
+            try:
+                return self.see.ask(text, on_sentence=on_sentence), self.see.name
+            except BrainUnavailable as e:
+                print("agent: %s unavailable: %s" % (self.see.name, e))
         for brain in brains:
             if hasattr(brain, "set_talk"):
                 brain.set_talk({"auto": None, COMMAND_BRAIN: "self"}.get(mode, "next"))
@@ -444,7 +451,8 @@ class Agent:
                    and o.get("label") != "person" and isinstance(o.get("bearing_deg"), (int, float))]
         near = [o for o in objects if abs(o["bearing_deg"] - bearing) <= POINT_MATCH_DEG]
         if not near:
-            return self.messages["nothing_there"]
+            # it looks there by now: the picture model may know what the detector does not
+            return None if self.see is not None else self.messages["nothing_there"]
         best = min(near, key=lambda o: abs(o["bearing_deg"] - bearing))
         label = spoken_label(best["label"], self.language)
         if self.language == "de":

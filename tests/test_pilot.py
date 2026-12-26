@@ -5,6 +5,7 @@ body is reduced to "walks as commanded" (no PyBullet)."""
 import dataclasses
 import math
 import unittest
+from unittest import mock
 
 try:
     import numpy as np
@@ -198,6 +199,30 @@ class PilotTest(unittest.TestCase):
         self.assertEqual(set(without[:95]), {P.LOOK_ROUND})
         self.assertEqual(without[-1], (0.4, -0.5))
         self.assertEqual(next(drives(0.0)), (0.4, -0.5))            # with the IMU the policy knows its turns
+
+    def test_search_stands_still_for_the_second_look(self):
+        def run(answer):
+            eyes = mock.Mock()
+            eyes.look_for.return_value = mock.Mock(done=True, answer=answer)
+            robot = Robot(None)
+            mission = P.DrivenSearch(SearchObjectMission("cup", "en", eyes=eyes), P.Pilot(lambda obs: np.array([[0.4, 0.0]])))
+            results = []
+            for k in range(28):
+                robot.world.on_message("sensor/vision/detections", {"objects": [
+                    {"label": "cup", "score": 0.6, "box": [0.4, 0.4, 0.6, 0.6], "bearing_deg": 0.0}]})
+                robot.t += C.DT
+                world = dataclasses.replace(robot.world.snapshot(), gyro_z=0.0, gait="policy")
+                results.append(mission.tick(world, robot.t))
+                if results[-1].status is not MissionStatus.RUNNING:
+                    break
+            return eyes, results
+        eyes, results = run(True)
+        self.assertEqual((results[-1].status, results[-1].reason), (MissionStatus.DONE, "Found a cup, ahead."))
+        self.assertEqual(results[-2].drive, (0.0, 0.0))             # stood still while the model looked
+        eyes, results = run(False)
+        self.assertEqual(results[-1].status, MissionStatus.RUNNING)
+        self.assertNotEqual(results[-1].drive, (0.0, 0.0))          # drives on
+        self.assertEqual(eyes.look_for.call_count, 1)               # and does not ask about the same cup at once
 
     def test_not_stuck_behind_a_person_walking_as_fast(self):
         pilot = P.Pilot(lambda obs: np.array([[0.8, 0.0]]), lambda obs: self.fail("unstick"))

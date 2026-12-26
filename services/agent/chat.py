@@ -1,4 +1,4 @@
-"""Small talk with a local chat model (hailo-ollama on the Hailo-10H).
+"""Small talk with a local chat model on the Hailo-10H (services/llm, or hailo-ollama).
 
 ChatBrain sits right after FunctionGemma: FunctionGemma alone decides what
 moves the robot, and hands on what is no command. ChatBrain never gets
@@ -24,6 +24,7 @@ hailo-ollama 5.3.0 quirks: an unescaped newline in a message is an HTTP
 characters of prompt (ours are short); closing the stream stops the
 generation.
 """
+import base64
 import http.client
 import json
 import re
@@ -116,6 +117,19 @@ class Stream(threading.Thread):
                 pass
 
 
+def chat_body(model, system, text, image=None, temperature=0.3, max_tokens=None):
+    """Request for Ollama's /api/chat, streamed; image: JPEG bytes (services/llm only)."""
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": text}]
+    for m in messages:
+        m["content"] = m["content"].replace("\r", " ").replace("\n", "\\n")
+    if image is not None:
+        messages[1]["images"] = [base64.b64encode(image).decode()]
+    options = {"temperature": temperature}
+    if max_tokens:
+        options["num_predict"] = max_tokens
+    return json.dumps({"model": model, "stream": True, "messages": messages, "options": options})
+
+
 class ChatBrain:
     """Talk only, through an Ollama-style /api/chat (hailo-ollama)."""
 
@@ -131,19 +145,14 @@ class ChatBrain:
         self.is_command = is_command          # fn(text) -> True/False/None (None: unknown)
         self.timeout = timeout
         self.max_sentences = max_sentences
-        self.suffix = " /no_think" if model.startswith("qwen3") else ""
+        self.suffix = " /no_think" if model.startswith("qwen3:") else ""       # Qwen3-VL-Instruct does not think
         self._open = opener or self._start
         self._mono = mono
         self._down_until = 0.0
         self._pending = None                  # (text, Stream) started by prefetch()
 
     def _body(self, text):
-        messages = [{"role": "system", "content": SYSTEM.get(self.language, SYSTEM["en"])},
-                    {"role": "user", "content": text + self.suffix}]
-        for m in messages:
-            m["content"] = m["content"].replace("\r", " ").replace("\n", "\\n")
-        return json.dumps({"model": self.model, "stream": True, "messages": messages,
-                           "options": {"temperature": 0.3}})
+        return chat_body(self.model, SYSTEM.get(self.language, SYSTEM["en"]), text + self.suffix)
 
     def _start(self, text):
         stream = Stream(self.host, self.port, self._body(text), self.timeout)
@@ -181,6 +190,15 @@ class ChatBrain:
             if self._mono() < self._down_until:
                 raise BrainUnavailable("chat model skipped after a recent failure")
             stream = self._open(text)
+        try:
+            return self.read(stream, on_sentence)
+        except BrainUnavailable:
+            if stream.error is not None:
+                self._down_until = self._mono() + RETRY_AFTER_S
+            raise
+
+    def read(self, stream, on_sentence=None):
+        """The answer as it comes in, sentence by sentence, cut after max_sentences."""
         said = []
         deadline = self._mono() + self.timeout
         with stream.changed:
@@ -204,7 +222,6 @@ class ChatBrain:
                 on_sentence(rest)
         if not said:
             if stream.error is not None:
-                self._down_until = self._mono() + RETRY_AFTER_S
                 raise BrainUnavailable("chat model: %s" % stream.error)
             raise BrainUnavailable("chat model gave no answer")
         return " ".join(said)

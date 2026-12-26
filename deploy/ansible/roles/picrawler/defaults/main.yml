@@ -222,6 +222,17 @@ picrawler_mapper_services:
 # Try it: curl localhost:8000/api/chat -d '{"model": "qwen3:1.7b", "messages": [...]}'
 picrawler_llm_enabled: "{{ picrawler_hailo | bool }}"
 picrawler_llm_port: 8000
+# Which model stays loaded. The card holds one language model at a time, and
+# loading takes from seconds to minutes, so nothing is swapped at run time:
+#   false: Qwen3-1.7B on hailo-ollama, small talk only
+#   true:  Qwen3-VL-2B on our own server (services/llm), small talk and
+#          questions about the camera picture, and the second look of a search
+#          (services/agent/see.py). Next to the vision service on the robot
+#          its answers about pictures are not measured yet.
+picrawler_llm_vision: false
+picrawler_llm_vision_url: https://dev-public.hailo.ai/v5.5.0/blob/Qwen3-VL-2B-Instruct.hef
+picrawler_llm_vision_sha256: "331efbe256ac051a1b87a507b4819d74bd81dfa4614d3eb84e5589f4a2685987"
+picrawler_llm_vision_model: "qwen3-vl:2b"
 # hailo_model_zoo_genai at the tag of pcie_hailo_version
 picrawler_llm_repo: https://github.com/hailo-ai/hailo_model_zoo_genai.git
 picrawler_llm_version: "v{{ pcie_hailo_version | default('5.5.0') }}"
@@ -238,8 +249,21 @@ picrawler_llm_models:
     sha256: 5f79058424a6fe3d45230c821e53cb3212038ad9ab1393967af879285ecf3ab9
     parameter_size: "1.7B"
 # The agent's small talk (services/agent/chat.py), "name:tag" of a model above
-picrawler_llm_chat_model: "qwen3:1.7b"
-picrawler_llm_services:
+picrawler_llm_chat_model: "{{ picrawler_llm_vision_model if picrawler_llm_vision | bool else 'qwen3:1.7b' }}"
+picrawler_llm_services: "{{ picrawler_llm_vision_services if picrawler_llm_vision | bool else picrawler_llm_text_services }}"
+picrawler_llm_vision_services:
+  - name: llm
+    description: PiCrawler language model with pictures on the Hailo-10H (localhost only)
+    # --after: the vision models are loaded first
+    exec: >-
+      {{ picrawler_venv }}/bin/python -m services.llm --port {{ picrawler_llm_port }}
+      --hef {{ picrawler_llm_data_dir }}/{{ picrawler_llm_vision_url | basename }} --name {{ picrawler_llm_vision_model }}
+      --after http://127.0.0.1:8081/snapshot.jpg
+    groups: [hailo]
+    cpu_affinity: "3"
+    restart: on-failure
+    stop_timeout: 20
+picrawler_llm_text_services:
   - name: llm
     description: hailo-ollama language model server on the Hailo-10H (localhost only)
     exec: "{{ picrawler_llm_dir }}/bin/hailo-ollama"

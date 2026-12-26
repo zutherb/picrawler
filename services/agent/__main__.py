@@ -12,6 +12,8 @@ Brains in order of preference, from agent.toml:
   [chat]           url, model (default qwen3:1.7b), timeout_s, max_sentences: small talk with a
                    local model (hailo-ollama on the Hailo-10H, chat.py), right after FunctionGemma;
                    never gets tools; started early when the intent classifier sees no command
+  [see]            url, model (qwen3-vl:2b), timeout_s: questions about the camera picture and the
+                   search missions' second look (see.py); needs services/llm, not hailo-ollama
   [claude]         Claude via the Anthropic API (needs internet and a key)
   [remote]         OpenAI-compatible server in the LAN (optional, e.g. a Mac)
   [litert]         Gemma 4 E2B on the Pi via LiteRT-LM
@@ -42,7 +44,8 @@ from .functiongemma import FunctionGemmaBrain
 from .intent import DEFAULT_MODEL, IntentBrain, IntentModel
 from .missions import MissionRunner
 from .info import GEOIP_URL, Weather
-from .tools import build_tools
+from .see import Eyes, SeeBrain
+from .tools import build_tools, default_fetch_snapshot
 from .world import World
 
 SUBSCRIPTIONS = ("status", "arbiter/status", "state/motion", "state/battery", "event/rejected", "arbiter/rejected",
@@ -122,6 +125,16 @@ def chat_brain(cfg, language, is_command):
         return None
     return ChatBrain(chat["url"], chat.get("model", "qwen3:1.7b"), language, is_command=is_command,
                      timeout=chat.get("timeout_s", 30), max_sentences=chat.get("max_sentences", 2))
+
+
+def eyes(cfg, fake):
+    """The model that looks at the camera picture, or None."""
+    see = cfg.get("see", {})
+    if fake or not see.get("url"):
+        return None
+    url = see.get("snapshot_url", "http://127.0.0.1:8081/snapshot.jpg")
+    return Eyes(see["url"], see.get("model", "qwen3-vl:2b"), lambda: default_fetch_snapshot(url),
+                timeout=see.get("timeout_s", 30))
 
 
 def shared_brains(cfg, tools, fake):
@@ -214,8 +227,9 @@ def main():
     place = cfg.get("location", {})
     weather = Weather(place.get("latitude"), place.get("longitude"), place.get("name", ""),
                       auto=bool(place.get("auto", False)), geoip_url=place.get("geoip_url", GEOIP_URL))
+    look = eyes(cfg, args.fake)
     tools = build_tools(world, speed=agent_cfg.get("speed", 60), log=lambda t: print("tool:", t), runner=runner,
-                        language=lambda: current["language"], weather=weather)
+                        language=lambda: current["language"], weather=weather, eyes=look)
     languages = Languages(cfg, tools, args.fake)
 
     def switch(new):
@@ -224,7 +238,9 @@ def main():
         return built
 
     brains, fast_path = languages(language)
-    agent = Agent(bus.publish, brains, agent_cfg, world=world, runner=runner, fast_path=fast_path, switch=switch)
+    agent = Agent(bus.publish, brains, agent_cfg, world=world, runner=runner, fast_path=fast_path, switch=switch,
+                  see=look and SeeBrain(look, lambda: current["language"],
+                                        moving=lambda: world.motion.get("status") == "running"))
     for topic in SUBSCRIPTIONS:
         bus.subscribe(topic, qos=0 if topic.startswith("sensor/vision") else 1)
     bus.on_message = agent.on_message

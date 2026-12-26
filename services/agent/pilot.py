@@ -24,8 +24,8 @@ from learned_locomotion.unstick.world import AHEAD_M, AWAY_M
 
 import numpy as np
 
-from .missions import (DRIVING_GAITS, FollowMission, GoToRoomMission, MissionResult, MissionStatus, PatrolMission,
-                       SearchObjectMission, position, running, spoken_label)
+from .missions import (DRIVING_GAITS, SETTLE_S, FollowMission, GoToRoomMission, MissionResult, MissionStatus,
+                       PatrolMission, SearchObjectMission, position, running, spoken_label)
 
 POLICIES = os.path.join(os.path.dirname(os.path.abspath(common.__file__)), "policies")
 FLOOR_FRESH_S = 1.5
@@ -243,9 +243,14 @@ class DrivenToTarget(Driven):
         return None
 
 
+REJECTED_S = 5.0           # after a "no" of the second look: drive on without believing the detector
+
+
 class DrivenSearch(Driven):
 
     streak = 0
+    look_at = None                          # standing still for the second look until then
+    reject_until = float("-inf")
 
     def steer(self, now):
         if now - self.started_at < LOOK_ROUND_S and not self.pilot.imu_ok[0] and self.pilot.lost_for() >= C.FORGET_S:
@@ -255,11 +260,18 @@ class DrivenSearch(Driven):
     def goal(self, world, now):
         label = spoken_label(self.label, self.rules.language)
         seen = self.look(world, now)
+        if self.look_at is not None:
+            return self.second_look(now)
+        if now < self.reject_until:
+            seen = seen and False           # None stays: no new picture
         if seen is not None:
             self.streak = self.streak + 1 if seen else 0
         if seen:
             self.report(seen)
             if self.streak >= STEADY:
+                if self.rules.unsure(seen):
+                    self.look_at, self.doubt = now + SETTLE_S, seen
+                    return running(drive=(0.0, 0.0))
                 box = seen.get("box")
                 where = self.t["where"][position(box)[0]] if isinstance(box, (list, tuple)) and len(box) == 4 else ""
                 return self.end(MissionStatus.DONE, "found", label=label, where=where)
@@ -268,6 +280,22 @@ class DrivenSearch(Driven):
         if now - self.started_at > self.max_duration_s - 10.0:
             return self.end(MissionStatus.FAILED, "not_found", label=label)
         return None
+
+
+    def second_look(self, now):
+        """Stand, ask the vision language model, then end the mission or drive on."""
+        if self.rules._asked is None:
+            if now >= self.look_at:
+                self.rules.ask(now, self.doubt)
+            return running(drive=(0.0, 0.0))
+        answer = self.rules.answer(now)
+        if answer == "wait":
+            return running(drive=(0.0, 0.0))
+        self.look_at = None
+        if answer is False:
+            self.streak, self.reject_until = 0, now + REJECTED_S
+            return None
+        return self.rules.found(self.doubt)
 
 
 class DrivenPatrol(Driven):
@@ -322,5 +350,7 @@ class Pilots:
         else:
             name, driven = {SearchObjectMission: ("search", DrivenSearch), PatrolMission: ("roam", DrivenPatrol),
                             GoToRoomMission: ("route", DrivenRoute)}.get(type(mission), (None, None))
+        if getattr(mission, "by_eyes", False):
+            name = None                     # it has to stand still for every look
         policy = self.policy(name) if name else None
         return driven(mission, Pilot(policy, self.policy("unstick"))) if policy else mission
