@@ -51,6 +51,35 @@ Hence the smallest speeds in `services/body_microduck/motion.py` (`Speeds`); che
 real duck. Before a wall (stop at 20 cm) it stood 14 cm away by the depth sensor but 5 cm by
 odometry; which of the two is off is not clarified, so measure it with a ruler.
 
+## Shadow mode: a simulated duck copies the PiCrawler
+
+The PiCrawler is driven as usual (gamepad, web, voice, missions), and a simulated duck in a window
+on your computer does the same, through the code that would run on a real one:
+
+```bash
+spikes/microduck/sim.sh setup       # once: Pollen's robotd and simulator, about 3 GB in ~/.cache/picrawler-microduck
+spikes/microduck/sim.sh shadow      # opens the window; other address: shadow picrawler@192.168.178.44
+spikes/microduck/sim.sh stop
+```
+
+It only listens: `picrawler mqtt` on the robot prints the messages over SSH, and nothing goes back.
+The robot needs no update for it. The terminal shows both side by side:
+
+```
+crawler  forward
+duck     forward
+duck     done after 1.6 s, moved 16 cm, turned 2 degrees
+crawler  done after 5.2 s
+```
+
+- It shows whether commands, stops and missions make sense on a duck, and what it refuses (`wave`).
+- It does not show whether a real duck stays on its feet. The simulator knows no carpet, and
+  nothing of your rooms: the duck walks through an empty scene and drifts away from the crawler's
+  path.
+- The duck stops when the crawler was stopped or refused the command, not for the crawler's distance
+  readings: the two stand in different places. The other way round, nothing the duck does reaches
+  the crawler.
+
 ## Installing
 
 One time, on the control machine:

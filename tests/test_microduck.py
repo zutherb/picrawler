@@ -1,4 +1,5 @@
 """services/body_microduck and services/sensor_microduck against tests/fake_duck.py."""
+import json
 import math
 import os
 import pathlib
@@ -13,6 +14,7 @@ from services.body.adapter import BodyAdapter
 from services.body_microduck.__main__ import connect, read_volts
 from services.body_microduck.motion import ACTIONS, Duck, DuckExecutor, Speeds
 from services.body_microduck.rpc import DuckError, DuckLink, Latest
+from services.body_microduck.shadow import Shadow, parse
 from services.common import topics
 from services.sensor_microduck.__main__ import ATTITUDE_TOPIC, DISTANCE_TOPIC, Reporter
 from services.sensor_microduck.distance import NOTHING, ahead_cm, level_from_gravity
@@ -157,6 +159,66 @@ class NotReadyTest(DuckCase):
 
     def test_battery(self):
         self.assertEqual(read_volts(self.link), 7.6)
+
+
+class ShadowTest(DuckCase):
+    """The crawler's messages as `picrawler mqtt` prints them, copied by the duck."""
+
+    def setUp(self):
+        super().setUp()
+        self.lines = []
+        self.shadow = Shadow(Duck(self.link, self.state), self.state, out=self.lines.append)
+        self.shadow.executor.start()
+        self.addCleanup(self.shadow.executor.shutdown, sit=False)
+        self.shadow.body.on_connect()
+
+    def feed(self, topic, payload, retained=False):
+        line = "12:00:00 %s%s %s" % (topic, " (retained)" if retained else "", json.dumps(payload))
+        self.shadow.on_message(*parse(line))
+
+    def walk(self, command_id="a1", steps=10, name="forward"):
+        self.feed("cmd/heartbeat", {"ts": 1.0})                  # another clock than ours
+        self.feed("cmd/action", {"id": command_id, "name": name, "steps": steps, "speed": 100, "ts": 1.0})
+
+    def test_copies_a_command_whatever_the_crawlers_clock_says(self):
+        self.walk(steps=3)
+        self.shadow.executor.wait_idle(5)
+        self.assertGreater(self.fake.x, 0.05)
+        self.assertIn("duck     forward", self.lines)
+        self.assertTrue(any("duck     done after" in line and "moved" in line for line in self.lines), self.lines)
+
+    def test_stops_with_the_crawler(self):
+        for number, (topic, payload) in enumerate((
+                ("cmd/stop", {"reason": "user"}), ("event/stop", {"reason": "obstacle 14 cm (body interlock)"}),
+                ("event/watchdog", {"message": "heartbeat lost, stopped"}),
+                ("event/rejected", {"topic": "cmd/action", "id": "s3", "reason": "obstacle 14 cm ahead"}))):
+            with self.subTest(topic=topic):
+                self.walk("s%d" % number)
+                self.assertTrue(wait_for(lambda: self.shadow.executor.state.status == "running"))
+                self.feed(topic, payload)
+                self.assertTrue(wait_for(lambda: self.shadow.executor.state.status == "idle", 0.5))
+                time.sleep(1.1)                                  # the lockout after a stop
+
+    def test_a_refusal_of_something_else_does_not_stop_it(self):
+        self.walk("a1")
+        self.assertTrue(wait_for(lambda: self.shadow.executor.state.status == "running"))
+        self.feed("event/rejected", {"topic": "cmd/action", "id": "other", "reason": "busy"})
+        self.feed("event/stop", {"reason": "old"}, retained=True)
+        self.assertEqual(self.shadow.executor.state.status, "running")
+
+    def test_stops_when_the_connection_ends(self):
+        self.walk()
+        self.assertTrue(wait_for(lambda: self.fake.x > 0.01))
+        self.shadow.lost()
+        self.assertTrue(wait_for(lambda: self.shadow.executor.state.status == "idle", 0.5))
+
+    def test_what_the_duck_cannot_do_is_reported(self):
+        self.walk(name="wave", steps=1)
+        self.assertTrue(any(line.startswith("duck     refused cmd/action") for line in self.lines), self.lines)
+
+    def test_other_output_is_skipped(self):
+        for line in ("", "picrawler: MQTT broker not reachable", "12:00:00 cmd/action {\"id\": \"cut o"):
+            self.assertIsNone(parse(line))
 
 
 class LinkTest(DuckCase):

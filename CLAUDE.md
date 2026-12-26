@@ -29,7 +29,7 @@ picrawler/
 services/         # python -m services.<name> --config x.toml [--fake]; needs Python 3.11 (tomllib)
   common/         # config, paho wrapper (Bus), schema validation
   body/           # BodyAdapter: MQTT <-> executor, watchdog; walker.py = policy gait (RL policy on the CPU for forward/backward/turns, retained config/gait switches classic/policy, IMU heading hold)
-  body_microduck/, sensor_microduck/ # the same BodyAdapter and sensor topics on a Microduck (Pollen Robotics) through its robotd/tofd sockets (rpc.py, motion.py: actions as generators for the MotionExecutor, distance.py); docs/microduck.md, tests/fake_duck.py
+  body_microduck/, sensor_microduck/ # the same BodyAdapter and sensor topics on a Microduck (Pollen Robotics) through its robotd/tofd sockets (rpc.py, motion.py: actions as generators for the MotionExecutor, distance.py); docs/microduck.md, tests/fake_duck.py; shadow.py = a simulated duck copies the crawler, listening only
   arbiter/        # Arbiter: rules, heartbeat, Manual > Scan (scan.py, local map) > AgentGoals > GestureGoals (gestures.py: right/left arm up, wave) > Wander
   sensor_ultrasonic/, sensor_gamepad/, sensor_imu/ (BNO085, attitude.py = pure quaternion math + compass diagnosis, System tab, BumpDetector), sensor_hat/ (HAT buttons + status LED, logic.py; Robot HAT GPIOs or Fusion HAT+ sysfs)
   vision/         # camera, MJPEG on 127.0.0.1:8081, Edge TPU detector; geometry.py + floor.py (floor edge for the map); depth.py (MiDaS on the TPU -> 8x8 ToF-like grid, sensor/vision/depth, plus a 32x32 point cloud on sensor/vision/points); privacy.py blurs faces before encoding, fail-closed; pose.py = MoveNet keypoints on the Coral, ViTPose small (hailo.HailoPose, heatmaps, 3:4 crop) on a Hailo (in mode detect while a person is seen, or mode pose)
@@ -58,6 +58,7 @@ spikes/agent/     # Gemma/tool calls/whisper/Piper measured on the Pi (spike M-A
 spikes/depth/     # MiDaS depth on the Coral/CPU as a ToF stand-in (M-V2): floor-fitted cm, 8x8 grid; Pi results pending
 spikes/vlm/       # Qwen2-VL-2B on the Hailo-10H: free scene descriptions, measured alone and next to the services
 spikes/functiongemma/ # FunctionGemma 270M fine-tuned on our tools (Mac), converted to .litertlm, benched on the Pi
+spikes/microduck/   # sim.sh: Pollen's robotd + MuJoCo duck on a Mac/Linux computer, and the shadow mode in its window
 spikes/intent/      # intent classifier for the Pi 4: data from the FunctionGemma generators, scikit-learn, evaluated against KeywordBrain
 spikes/voiceclone/  # Piper voice of one real speaker from their talks (Whisper, Resemblyzer, DeepFilterNet), test audio for the ASR only, never published
 ```
