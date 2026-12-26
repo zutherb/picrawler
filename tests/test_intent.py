@@ -46,6 +46,14 @@ class IntentBrainTest(unittest.TestCase):
         from services.agent.intent import IntentModel
         cls.model = IntentModel(DEFAULT_MODEL)
 
+    def test_the_published_script_scores_the_same(self):
+        from spikes.intent.huggingface.intent_model import IntentModel
+        published = IntentModel(DEFAULT_MODEL)
+        for text in ("geh zwei Schritte vor", "Turn left!", "Oma hat angerufen", ""):
+            for (name, p), (other, q) in zip(self.model.predict(text), published.predict(text)):
+                self.assertEqual(name, other)
+                self.assertAlmostEqual(p, q, places=5)
+
     def setUp(self):
         from services.agent.intent import IntentBrain
         self.body, self.world, _ = make_world()

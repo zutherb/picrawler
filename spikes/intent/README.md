@@ -34,8 +34,9 @@ cp work/intent.npz ../../services/agent/intent.npz
 ## Results (2026-12-14)
 
 `evaluate.py` runs `KeywordBrain` and `IntentBrain` the agent's way
-(mission fast path, then `ask`) against tools on a fake world. None of these
-sets is in the training data.
+(mission fast path, then `ask`) against tools on a fake world. The sets were
+worded separately; five of the 27 voice commands ("Tanz", "Was siehst du") and
+"Stop!" are also produced by the generators. Without the five: 21/22.
 
 | set | keywords hit | intent hit | wrong moves (kw -> intent) |
 |---|---|---|---|
@@ -45,7 +46,7 @@ sets is in the training data.
 | **voice (real speaker, Vosk)** | **12/27** | **26/27** | 10 -> 1 |
 | chatter (80 lines of room talk, written) | - | - | 17 -> 7 |
 | chatter_vosk (the same, spoken, as Vosk heard it) | - | - | 41 -> 29 |
-| English (bench, fresh, fresh2, missions, info) | 43/131 | 104/131 | 22 -> 3 |
+| English (bench, fresh, fresh2, missions, info) | 45/131 | 104/131 | 22 -> 3 |
 | **total** | **100/312 (32 %)** | **258/312 (83 %)** | **114 -> 42** |
 
 The one voice "miss" is `wie ist das wetter`: it was recorded as a chat
@@ -59,6 +60,12 @@ guessing below the threshold (`--fallback`, not the default) there were
 about 40 more wrong moves for 2 more hits.
 
 On the Pi 4: 0.6 s to load, 0.4 ms per request, 45 MB RSS (mostly numpy).
+
+## Hugging Face
+
+`huggingface/` holds the model card and a standalone script for a public copy
+(`zutherb/picrawler-intent`). The robot keeps using the file in this repository,
+so that the model always fits `services/agent/intent.py`.
 
 ## Behaviour changes on a Pi 4
 
