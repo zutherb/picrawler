@@ -147,13 +147,22 @@ PCIe lane, and a process of the group that ends can take vision down. Because
 detection drops to about 2 frames/s while the model writes, it is only asked
 while the robot stands (`services/agent/see.py`), never for obstacles.
 
-Tested beforehand 2026-12-26 with the same model in Ollama's 4-bit version
-(another machine, 12 indoor COCO pictures at 336x336, the agent's own prompts,
-`spikes/vlm/bench_pictures.py`): things in the picture found 18 of 18, things
-not in it denied 116 of 126 (German) and 112 of 126 (English); stricter
-questions were no better. Descriptions of rooms were mostly right with an
-invention now and then (a coffee maker, a fireplace), colours and counts right.
-Its German small talk is weaker than Qwen3-1.7B's ("Ich bin in der Luft").
+Tested beforehand 2026-12-26 with the same model in Ollama's 4-bit version on
+another machine, with the agent's own prompts: 100 COCO pictures of rooms, 588
+yes/no questions each, against COCO's labels.
+
+| Question, picture | there: yes | of these small (<1 % of the picture) | not there: no |
+|---|---|---|---|
+| German, 336x336 | 248/288 (86 %) | 75/106 | 286/300 (95 %) |
+| English, 336x336 | 271/288 (94 %) | 92/106 | 278/300 (92 %) |
+| German, 640x640 | 255/288 (88 %) | 83/106 | 282/300 (94 %) |
+
+Some of the 14 wrong German "yes" are things COCO did not label (a desk as
+"Tisch"). So the second look at an unsure find asks in English. Stricter
+wordings made it worse (12 pictures, `spikes/vlm/bench_pictures.py`).
+Descriptions of rooms were mostly right, with a slip now and then (a kitchen
+called a living room), in clumsy German. Its small talk is weaker than
+Qwen3-1.7B's ("Ich bin in der Luft").
 The HEF is quantized differently, so this says nothing final about the card.
 
 To measure on the robot: `python -m spikes.vlm.bench_pictures` (answers and

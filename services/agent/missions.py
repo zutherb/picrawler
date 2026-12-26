@@ -223,6 +223,18 @@ LABELS_DE = {"person": "eine Person", "cat": "eine Katze", "dog": "einen Hund", 
              "refrigerator": "einen Kühlschrank", "oven": "einen Backofen", "microwave": "eine Mikrowelle",
              "sink": "ein Spülbecken"}
 
+# what the detector knows (COCO); anything else is searched by the vision language model (see.py), if there is one
+DETECTABLE = frozenset((
+    "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light",
+    "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep", "cow",
+    "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella", "handbag", "tie", "suitcase", "frisbee",
+    "skis", "snowboard", "sports ball", "kite", "baseball bat", "baseball glove", "skateboard", "surfboard",
+    "tennis racket", "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
+    "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch",
+    "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard", "cell phone",
+    "microwave", "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase", "scissors", "teddy bear",
+    "hair drier", "toothbrush"))
+
 
 # English results that are tool output, not speech ("Started mission patrol."):
 # what the robot says instead when it speaks English (FunctionGemma's fixed
@@ -453,7 +465,11 @@ class SearchObjectMission(LookingMission):
         return self.eyes is not None and seen["score"] < SURE_SCORE
 
     def ask(self, now, seen=None):
-        self._asked = (self.eyes.look_for(self.thing, self.language), now, seen)
+        # nobody hears the question: the model misses fewer things when asked in English (94 against
+        # 86 % of 288, docs/hailo-10h.md); names from people stay in their language
+        thing, language = (spoken_label(self.label, "en"), "en") if seen and self.label in DETECTABLE \
+            else (self.thing, self.language)
+        self._asked = (self.eyes.look_for(thing, language), now, seen)
 
     def answer(self, now):
         """"wait", or the finished look's True, False or None."""

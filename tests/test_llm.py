@@ -248,6 +248,13 @@ class SearchWithEyesTest(unittest.TestCase):
         self.assertEqual(self.search(eyes, 0.6)[1], (MissionStatus.FAILED, "Did not find a cat."))
         self.assertEqual(eyes.asked[0], "a cat")
 
+    def test_the_second_look_asks_in_english(self):
+        eyes = Glance(True)
+        sim = Sim(SearchObjectMission("cat", "de", eyes=eyes))
+        sim.vision = cat_at(0, 360, score=0.6)
+        self.assertIn("eine Katze gefunden", sim.run()[2])
+        self.assertEqual(eyes.asked, ["a cat"])
+
     def test_things_only_the_model_knows(self):
         sim, (status, reason) = self.search(Glance(lambda n: n == 3), by_eyes=True)
         self.assertEqual((status, reason, len(sim.sent)), (MissionStatus.DONE, "I think it is here in front of me: a cat.", 2))

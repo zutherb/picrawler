@@ -15,8 +15,8 @@ import urllib.request
 
 from . import info
 
-from .missions import (DRIVING_GAITS, CalibrateStepMission, ExploreHomeMission, ExploreRoomMission, FollowMission,
-                       GoToRoomMission, PatrolMission, ScanSurroundingsMission, SearchObjectMission, join_words, texts)
+from .missions import (DETECTABLE, DRIVING_GAITS, CalibrateStepMission, ExploreHomeMission, ExploreRoomMission,
+                       FollowMission, GoToRoomMission, PatrolMission, ScanSurroundingsMission, SearchObjectMission, join_words, texts)
 
 MAX_STEPS = 5
 ACTIONS = ("stand", "sit", "wave", "push up", "dance", "look left", "look right", "look up", "look down",
@@ -58,17 +58,6 @@ def room_label(name):
 ARTICLES = {"der", "die", "das", "den", "dem", "the", "ins", "in", "zum", "zur", "a"}
 
 
-# what the detector knows (COCO); anything else is searched by the vision language model (see.py), if there is one
-DETECTABLE = frozenset((
-    "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light",
-    "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep", "cow",
-    "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella", "handbag", "tie", "suitcase", "frisbee",
-    "skis", "snowboard", "sports ball", "kite", "baseball bat", "baseball glove", "skateboard", "surfboard",
-    "tennis racket", "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
-    "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch",
-    "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard", "cell phone",
-    "microwave", "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase", "scissors", "teddy bear",
-    "hair drier", "toothbrush"))
 ROOM_WORDS = ("room", "kitchen", "bathroom", "bedroom", "living room", "hallway")
 
 
