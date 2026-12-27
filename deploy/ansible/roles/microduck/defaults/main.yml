@@ -16,6 +16,11 @@ microduck_tls_extra_sans: ["IP:192.168.42.1"]      # over the USB cable
 microduck_mcp_clients: []
 microduck_mcp_listen: "0.0.0.0:8090"
 
+# Spoken commands: Vosk on the duck, from its face microphone. Needs [audio] pet_detect of the
+# duck's robotd.toml to stay off (as shipped), only one program can have the microphone.
+microduck_speech: true
+# Its Vosk model is the only one installed: with another language chosen in the web UI,
+# speech stays with this one (two models at once do not fit into microduck_memory_max)
 microduck_language: de
 microduck_wake_words: [ente, duck, roboter, robot]
 # For the weather: {latitude, longitude, name}; empty: no weather
@@ -34,6 +39,7 @@ microduck_battery_low_v: 7.0
 microduck_battery_critical_v: 6.8
 
 # For all our services together, so that the duck's 50 Hz control loop keeps
-# its share of the 1 GB RAM and of the CPU. Not measured on a duck yet.
-microduck_memory_max: 400M
+# its share of the 1 GB RAM and of the CPU. Measured in the VM: 336 MB, of it
+# 203 MB speech, without the MCP server (docs/microduck.md).
+microduck_memory_max: 450M
 microduck_cpu_weight: 20

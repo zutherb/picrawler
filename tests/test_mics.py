@@ -132,6 +132,12 @@ class MicSetTest(unittest.TestCase):
         self.assertEqual([p["usb"] for p in pairs], list(range(40)))          # nothing lost
         self.assertEqual([p["hat"] for p in pairs], list(range(40)))          # and still side by side
 
+    def test_a_silent_microphone_does_not_block_the_end(self):
+        mics, _ = self.numbered()
+        stopping = threading.Event()
+        threading.Timer(0.1, stopping.set).start()
+        self.assertIsNone(mics.read(stopping))
+
     def test_configuration(self):
         self.assertEqual(configured_microphones({"device_name": "USB"}), [{"name": "mic", "device": "USB"}])
         self.assertEqual(configured_microphones({"microphones": [{"name": "USB", "device": "x"}]}),
@@ -165,6 +171,15 @@ class ArecordTest(unittest.TestCase):
         self.assertIsNone(open_arecord("voicehat (hw:2,0)", 48000, 4, self.command("exit 1\n")))
         self.assertIsNone(open_arecord("pulse", 48000, 4, self.command("cat /dev/zero\n")))
         self.assertIsNone(open_arecord("USB (hw:3,0)", 48000, 4, "/nonexistent/arecord"))
+
+
+    def test_alsa_device_by_name(self):
+        from services.sensor_speech.__main__ import AlsaMicrophone
+        mic = AlsaMicrophone("default", self.command('[ "$3" = default ] && cat /dev/zero\n'))
+        self.addCleanup(mic.close)
+        self.assertEqual((mic.name, mic.read()), ("alsa:default", bytes(2 * FRAME_SAMPLES)))
+        with self.assertRaises(OSError):              # busy or not there
+            AlsaMicrophone("default", self.command("exit 1\n"))
 
 
 class TracksAndStatsTest(unittest.TestCase):

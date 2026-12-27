@@ -37,5 +37,10 @@
 - name: Configure the services
   ansible.builtin.include_tasks: config.yml
 
+# after config.yml, which loads the picrawler role's defaults (picrawler_languages)
+- name: Install the speech model
+  ansible.builtin.include_tasks: speech.yml
+  when: microduck_speech | bool
+
 - name: Set up the units
   ansible.builtin.include_tasks: units.yml

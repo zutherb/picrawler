@@ -10,7 +10,8 @@ microduck_unit_dir: "{{ microduck_dir }}/units"
 # Units run under DynamicUser: /etc/passwd cannot be extended there. systemd
 # hands each one its files (config, passwords, keys) as credentials.
 microduck_services: >-
-  {{ microduck_core_services + (microduck_mcp_services if microduck_mcp_clients | length > 0 else []) }}
+  {{ microduck_core_services + (microduck_speech_services if microduck_speech | bool else [])
+     + (microduck_mcp_services if microduck_mcp_clients | length > 0 else []) }}
 microduck_core_services:
   - name: body
     module: services.body_microduck
@@ -40,6 +41,14 @@ microduck_core_services:
     template: web.toml.j2
     mqtt_users: [ui]
     tls: web-tls
+microduck_speech_services:
+  - name: speech
+    module: services.sensor_speech
+    description: spoken commands, recognized on the duck (Vosk)
+    template: sensor.toml.j2
+    sensor: speech
+    mqtt_users: [sensor-speech]
+    microphone: true
 microduck_mcp_services:
   - name: mcp
     module: services.mcp
@@ -53,6 +62,7 @@ mosquitto_users:
   - {name: body, role: body}
   - {name: sensor-ultrasonic, role: sensor, sensor: ultrasonic}
   - {name: sensor-imu, role: sensor, sensor: imu}
+  - {name: sensor-speech, role: sensor, sensor: speech}
   - {name: arbiter, role: arbiter}
   - {name: agent, role: agent}
   - {name: ui, role: ui}
@@ -78,7 +88,12 @@ network_hotspot_enabled: false
 picrawler_imu_enabled: true           # the arbiter's tip-over rules, from the duck's own IMU
 picrawler_vision_depth: false
 picrawler_hat_enabled: false
-picrawler_speech_enabled: false
+picrawler_speech_enabled: "{{ microduck_speech }}"
+picrawler_speech_asr: vosk
+picrawler_speech_dir: "{{ microduck_dir }}/speech"
+# ALSA's default is the face microphone, read with the duck's arecord (no PortAudio there)
+picrawler_speech_microphones: [{name: face, device: "alsa:default"}]
+picrawler_wake_enabled: false         # the agent finds the wake word in the text
 picrawler_llm_enabled: false
 picrawler_llm_vision: false
 picrawler_gestures_enabled: false     # no camera of ours

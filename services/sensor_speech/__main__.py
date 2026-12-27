@@ -49,6 +49,7 @@ STATUS_TOPIC = "sensor/speech/status"
 STALL_EXIT_CODE = 3
 RELEASE_EXIT_CODE = 4
 MIC_OFF = "off"
+ALSA_PREFIX = "alsa:"
 # PortAudio makes the ALSA buffer two of these blocks long; one frame (60 ms
 # in all) is too short for a busy Pi.
 BLOCK_FRAMES = 4
@@ -153,6 +154,26 @@ class Microphone:
             self._pa.terminate()
 
 
+class AlsaMicrophone:
+    """16 kHz mono from an ALSA device by its name ("default", "plughw:facemic"), only with
+    arecord: a Microduck has alsa-utils but no PortAudio."""
+
+    def __init__(self, device, command="arecord"):
+        self.name = ALSA_PREFIX + device
+        self._arecord = Arecord(device, SAMPLE_RATE, command)
+        try:
+            self._arecord.read(FRAME_SAMPLES)          # no such device, or another program has it
+        except OSError:
+            self._arecord.close()
+            raise
+
+    def read(self):
+        return self._arecord.read(FRAME_SAMPLES)
+
+    def close(self):
+        self._arecord.close()
+
+
 class FakeMicrophone:
     """Silence with a burst of 'speech' every 12 s (for --fake)."""
 
@@ -187,8 +208,11 @@ def make_asr(s):
 
 
 def open_microphone(pa_holder):
-    """opener for MicSet: Microphone(device, skipping indices already taken), one PyAudio."""
+    """opener for MicSet: Microphone(device, skipping indices already taken), one PyAudio;
+    "alsa:NAME" is read with arecord and needs none."""
     def opener(device, taken):
+        if device.startswith(ALSA_PREFIX):
+            return AlsaMicrophone(device[len(ALSA_PREFIX):])
         if "pa" not in pa_holder:
             import pyaudio
             pa_holder["pa"] = pyaudio.PyAudio()
@@ -332,7 +356,9 @@ def main():
             print("sensor-speech: language %s, asr %s" % (asr.language, asr.name), flush=True)
             status()
         with watchdog.reading():
-            frames = mics.read()
+            frames = mics.read(stopping)
+        if frames is None:
+            break
         muted = time.monotonic() < muted_until[0]
         if wake is not None:
             # the model was trained and measured on unfiltered audio

@@ -224,11 +224,14 @@ class MicSet:
                 self._stalled[name] = True
                 self._stop.wait(1.0)
 
-    def read(self):
-        """{name: frame}; blocks on the first microphone only."""
+    def read(self, stopping=None):
+        """{name: frame}; blocks on the first microphone only. None once `stopping` is set and
+        nothing comes: systemd ends arecord together with the service."""
         pace = self._queues[self.order[0]]
         while True:
-            self._arrived.acquire()
+            while not self._arrived.acquire(timeout=0.5):
+                if stopping is not None and stopping.is_set():
+                    return None
             try:
                 frames = {self.order[0]: pace.popleft()}
                 break

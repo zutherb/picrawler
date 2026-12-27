@@ -1,0 +1,36 @@
+---
+- name: Create the directory for the speech model
+  ansible.builtin.file:
+    path: "{{ picrawler_speech_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the Vosk model
+  ansible.builtin.get_url:
+    url: "{{ microduck_vosk.vosk_model_url }}"
+    dest: "{{ picrawler_speech_dir }}/{{ microduck_vosk.vosk_model_url | basename }}"
+    checksum: "sha256:{{ microduck_vosk.vosk_model_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  vars: &model
+    microduck_vosk: "{{ picrawler_languages[microduck_language] }}"
+
+# python's zipfile: the duck's unzip is busybox's, which unarchive does not take
+- name: Unpack the Vosk model
+  ansible.builtin.shell: |
+    set -eu
+    umask 022
+    cd {{ picrawler_speech_dir | quote }}
+    rm -rf new && mkdir new
+    {{ picrawler_venv }}/bin/python3 -I -m zipfile -e {{ microduck_vosk.vosk_model_url | basename | quote }} new
+    rm -rf {{ microduck_model | quote }}
+    mv new/{{ microduck_model | quote }} . && rmdir new
+  args:
+    creates: "{{ picrawler_speech_dir }}/{{ microduck_model }}"
+  vars:
+    <<: *model
+    microduck_model: "{{ microduck_vosk.vosk_model_url | basename | regex_replace('\\.zip$', '') }}"
+  notify: Restart picrawler

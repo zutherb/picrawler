@@ -8,7 +8,7 @@
 # Every download is pinned by its SHA-256, nothing is resolved on the robot.
 # New versions: resolve on any computer and replace the list below,
 #   micromamba create --dry-run --json --platform linux-aarch64 -c conda-forge --override-channels \
-#     python=3.13 mosquitto numpy aiohttp paho-mqtt cryptography
+#     python=3.13 mosquitto numpy aiohttp paho-mqtt cryptography requests tqdm srt
 # (one "url#sha256:..." line per entry of actions.LINK).
 set -eu
 umask 022
@@ -16,6 +16,9 @@ DIR=$1
 MICROMAMBA_URL=https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-linux-aarch64
 MICROMAMBA_SHA256=5f052d6b83c48b49cadd4a1819600835e8d9d33052879a9b68c9880de90e4b07
 NEED_MB=700
+# not on conda-forge; requests, tqdm and srt are what it imports
+VOSK_URL=https://files.pythonhosted.org/packages/a4/23/3130a69fa0bf4f5566a52e415c18cd854bf561547bb6505666a6eb1bb625/vosk-0.3.45-py3-none-manylinux2014_aarch64.whl
+VOSK_SHA256=54efb47dd890e544e9e20f0316413acec7f8680d04ec095c6140ab4e70262704
 
 fail() { echo "python-env: $*" >&2; exit 1; }
 
@@ -74,9 +77,15 @@ https://conda.anaconda.org/conda-forge/linux-aarch64/cffi-2.1.1-py313h17ab224_4.
 https://conda.anaconda.org/conda-forge/linux-aarch64/yarl-1.25.1-py313h024482b_1.conda#sha256:d7202d77798241b86078c277e9dee719b2d811c489e70cb4ab0e20c59ecd2084
 https://conda.anaconda.org/conda-forge/linux-aarch64/cryptography-51.0.1-py311h40f29f8_0.conda#sha256:d7ab0d3af8119fba7aa94abc6f1ca4123559bee2dc4e1a655ecd4a781895b2b8
 https://conda.anaconda.org/conda-forge/linux-aarch64/aiohttp-3.14.5-py313hd50f550_1.conda#sha256:aa02bf22384d1a99d4bd4da03e233e8cd9ce0dc289fac634b26ebfb062d9df53
+https://conda.anaconda.org/conda-forge/noarch/charset-normalizer-3.5.1-pyhd8ed1ab_0.conda#sha256:cb60ef3e0631c8bacb4f7057196dee4496091a22baa3bb4b9bccb12c7e1c921b
+https://conda.anaconda.org/conda-forge/noarch/certifi-2026.11.20-pyhd8ed1ab_0.conda#sha256:60d65913b729133a61c3dd0497155703d7549ee0032e845757629f7c364d28fd
+https://conda.anaconda.org/conda-forge/noarch/urllib3-2.8.1-pyh5ded981_0.conda#sha256:1bafaa90ef96a9864efec4c4b6ff88c03f2215c62788f58e8aa7cf3ea8732d54
+https://conda.anaconda.org/conda-forge/noarch/requests-2.34.2-pyhcf101f3_0.conda#sha256:1715246b19c9f85ee022933b4845f2fc14ac9184981b7b7d9b728bec8e9588da
+https://conda.anaconda.org/conda-forge/noarch/tqdm-4.70.2-pyhfa0c392_0.conda#sha256:75ab595e0ba0f7061b2cfc75d95b2aa2f688373e076ed14c795ee83d6ef73c9e
+https://conda.anaconda.org/conda-forge/noarch/srt-3.5.3-pyhd8ed1ab_1.conda#sha256:c6030263ffc6de8f02b3c70bd77368b779f8306e783ed665c048903f491ae358
 LOCK
 
-version=$(sha256sum "$lock" | cut -c1-12)
+version=$({ cat "$lock"; echo $VOSK_SHA256; } | sha256sum | cut -c1-12)
 env=$DIR/env-$version
 if [ -x "$env/bin/python3" ] && [ "$(readlink "$DIR/env" 2>/dev/null)" = "env-$version" ]; then
     rm -f "$lock"
@@ -98,7 +107,9 @@ chmod 755 "$work/micromamba"
 # the environment at its final path (it cannot be moved), in use only once it is linked
 rm -rf "$env"
 HOME=$work TMPDIR=$work "$work/micromamba" create -y -q --no-rc -r "$work/root" -p "$env" --file "$lock" >&2
-"$env/bin/python3" -c 'import aiohttp, cryptography, numpy, paho.mqtt.client' || fail "the new environment does not work"
+echo "vosk @ $VOSK_URL --hash=sha256:$VOSK_SHA256" > "$work/vosk.txt"
+HOME=$work TMPDIR=$work "$env/bin/python3" -m pip install -q --no-deps --no-cache-dir --require-hashes --root-user-action=ignore -r "$work/vosk.txt" >&2
+"$env/bin/python3" -c 'import aiohttp, cryptography, numpy, paho.mqtt.client, vosk' || fail "the new environment does not work"
 ln -sfn "env-$version" "$DIR/env"
 for old in "$DIR"/env-*; do
     [ "$old" = "$env" ] || rm -rf "$old"

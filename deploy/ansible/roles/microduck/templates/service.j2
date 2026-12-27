@@ -16,6 +16,9 @@ DynamicUser=yes
 # the sockets of robotd and tofd
 SupplementaryGroups=robot
 {% endif %}
+{% if service.microphone | default(false) %}
+SupplementaryGroups=audio
+{% endif %}
 StateDirectory=picrawler/{{ service.name }}
 LoadCredential=config.toml:{{ microduck_secret_dir }}/{{ service.name }}.toml
 {% for user in service.mqtt_users %}

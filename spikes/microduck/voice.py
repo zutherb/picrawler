@@ -8,28 +8,34 @@ microphone -> services.sensor_speech (Vosk) -> agent (intent classifier) -> arbi
 and nothing is recorded. On macOS `say` speaks the replies in place of Piper.
 With the simulator on another computer (vm/away.sh) that one runs all but the speech sensor
 (--speech-elsewhere), and the computer with microphone and loudspeaker only that (--ears).
-On a real duck neither sensor_speech nor voice runs (docs/microduck.md).
+With --on-duck the speech sensor runs in the VM as on a real duck, and this computer is only its
+microphone (vm/vm.sh voice --on-duck).
 """
 import argparse
+import array
 import asyncio
 import json
 import os
 import pathlib
 import queue
+import random
 import secrets
 import shlex
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import wave
 
 from services.body_microduck.motion import ACTIONS
 from services.common.mqtt import Bus
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 PORT = 18831
+MIC_PORT = 7916              # --on-duck: raw 16 kHz mono for the VM's arecord (vm/vm.sh)
 WEB_PORT = 8088
 VIDEO = "http://127.0.0.1:8089/stream.mjpg"      # the vision service in the VM (vm/vm.sh)
 START_S = 30.0
@@ -37,6 +43,7 @@ OTHER_HALF_S = 240.0         # --ears: the broker there starts after the vision 
 QUIET_S = 2.5                # this long without a motion or a reply: the next sentence
 SENTENCE_S = 45.0
 VOICE = "Anna"
+FRAME = 480                  # samples, 30 ms
 DUCK_SENTENCES = ("such die ente", "suche die ente", "suche eine ente", "folge der ente", "siehst du die ente")
 
 
@@ -208,6 +215,60 @@ class Dialogue:
             time.sleep(0.1)
 
 
+def synthesize(sentence, wav):
+    subprocess.run(["say", "-v", VOICE, "-o", str(wav), "--data-format=LEI16@16000", "--", sentence], check=True)
+
+
+class SpokenMicrophone:
+    """The sentences of --say as a microphone hears them: in real time, faint noise in between."""
+
+    def __init__(self):
+        self.pcm = b""
+        self.noise = array.array("h", (int(random.gauss(0, 25)) for _ in range(FRAME))).tobytes()
+        self.next = time.monotonic()
+
+    def say(self, sentence):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "say.wav"
+            synthesize(sentence, path)
+            with wave.open(str(path)) as wav:
+                pcm = wav.readframes(wav.getnframes())
+        self.pcm = pcm + self.noise[:-len(pcm) % len(self.noise)]          # whole frames
+
+    def read(self):
+        self.next = max(self.next + FRAME / 16000, time.monotonic() - 0.5)
+        time.sleep(max(0.0, self.next - time.monotonic()))
+        frame, self.pcm = self.pcm[:len(self.noise)], self.pcm[len(self.noise):]
+        return frame or self.noise
+
+
+def serve_microphone(microphone):
+    """Hands the microphone to whoever connects (one at a time): the arecord in the VM."""
+    server = socket.create_server(("127.0.0.1", MIC_PORT))
+
+    def serve():
+        while True:
+            client, _ = server.accept()
+            with client:
+                try:
+                    while True:
+                        client.sendall(microphone.read())
+                except OSError:
+                    pass                # the speech sensor ended; the next one connects again
+    threading.Thread(target=serve, name="microphone", daemon=True).start()
+
+
+def say_to_the_duck(sentences, microphone, dialogue):
+    time.sleep(3.0)                 # the sensor learns the room's noise first, else the first word is cut
+    for sentence in sentences:
+        print("\nsaid     %s" % sentence, flush=True)
+        microphone.say(sentence)
+        while microphone.pcm:
+            time.sleep(0.1)
+        dialogue.last = time.monotonic() + 1.0          # until the end of the sentence is noticed
+        dialogue.settle()
+
+
 def say_all(sentences, model, run, bus, dialogue):
     """Each sentence as a WAV through the speech sensor's own recognizer: all but microphone and VAD."""
     from services.sensor_speech.asr import VoskAsr, load_words
@@ -215,7 +276,7 @@ def say_all(sentences, model, run, bus, dialogue):
     with tempfile.TemporaryDirectory() as folder:
         for sentence in sentences:
             wav = pathlib.Path(folder) / "say.wav"
-            subprocess.run(["say", "-v", VOICE, "-o", str(wav), "--data-format=LEI16@16000", "--", sentence], check=True)
+            synthesize(sentence, wav)
             print("\nsaid     %s" % sentence, flush=True)
             started = time.monotonic()
             text = asr.transcribe(wav.read_bytes())
@@ -249,18 +310,19 @@ def main():
     where = parser.add_mutually_exclusive_group()
     where.add_argument("--ears", action="store_true", help="only microphone and spoken replies; the broker's port leads to the other half")
     where.add_argument("--speech-elsewhere", action="store_true", help="the other half: all but microphone and spoken replies")
+    where.add_argument("--on-duck", action="store_true", help="the speech sensor runs in the VM, this computer is its microphone")
     args = parser.parse_args()
     if args.say and (args.ears or args.speech_elsewhere):
         parser.error("--say needs everything on one computer")
     signal.signal(signal.SIGTERM, end_like_ctrl_c)
 
-    deaf = args.say or args.speech_elsewhere
+    deaf = args.say or args.speech_elsewhere       # no microphone of this computer is open
     microphone = "" if deaf else args.mic or default_microphone()
     words(args.run)
     modules = configs(args.run, args.model, microphone)
     if args.ears:
         modules = {"services.sensor_speech": modules["services.sensor_speech"]}
-    elif deaf:
+    elif deaf or args.on_duck:
         del modules["services.sensor_speech"]
     if not args.ears:
         password = add_web(args, modules)
@@ -274,6 +336,13 @@ def main():
     bus.subscribe("#")
     bus.start()
     children = {}
+    if args.on_duck:
+        if args.say:
+            source = SpokenMicrophone()
+        else:
+            from services.sensor_speech.__main__ import Microphone
+            source = Microphone(microphone)
+        serve_microphone(source)
     try:
         for module, tables in modules.items():
             name = module.split(".")[1]
@@ -294,7 +363,8 @@ def main():
 
         if not args.speech_elsewhere:
             (args.run / "sensor_speech.pid").unlink(missing_ok=True)       # of an earlier run, see units.py
-        wanted = {"status", "arbiter/status", "agent/status"} | (set() if deaf else {"sensor/speech/status"})
+        wanted = {"status", "arbiter/status", "agent/status"} | (
+            set() if deaf and not args.on_duck else {"sensor/speech/status"})
         if args.vision:
             wanted.add("sensor/vision/status")
         until = time.monotonic() + (OTHER_HALF_S if args.ears else START_S)
@@ -306,7 +376,9 @@ def main():
             time.sleep(0.1)
         if not args.ears:
             print("web UI: http://127.0.0.1:%d  user admin, password %s" % (WEB_PORT, password), flush=True)
-        if args.say:
+        if args.say and args.on_duck:
+            say_to_the_duck(args.say, source, dialogue)
+        elif args.say:
             say_all(args.say, args.model, args.run, bus, dialogue)
         else:
             if not deaf:

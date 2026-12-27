@@ -9,6 +9,7 @@
 #                               --stage: a room with a second duck, seen by its own camera (stage.py);
 #                               --remote: another computer (Linux, python3) computes the NPU's networks and the depth
 #   vm.sh voice [--say TEXT..]  drive it by voice; our vision service runs in the VM on the simulated NPU
+#                               --on-duck: the speech sensor (Vosk) too, this computer is only the microphone
 #   vm.sh status                health, memory and CPU load in terms of the duck's cores
 #   vm.sh shell [command..]     a shell in the VM (password of sudo: microduck)
 #   vm.sh cpu US|off            how long a core runs of every 2000 us
@@ -30,6 +31,7 @@ RUN_US=${MICRODUCK_VM_RUN_US:-500}           # of 2000, 0: no brake, see docs/mi
 HOST=192.168.127.254                         # this computer, as gvproxy shows it to the VM
 MAC=5a:94:ef:e4:0c:ee                        # gvproxy gives this one the address it forwards ssh to
 SSH_PORT=2222 BODY_PORT=7811 CAMERA_PORT=7911 DEPTH_PORT=7912 NPU_PORT=7950 DEPTH_NET_PORT=7913
+MIC_PORT=7916                                # as in voice.py
 REMOTE_DIR=picrawler-sim                     # in the home directory there
 VIDEO_PORT=8089                              # voice.py: the web UI takes the vision service's stream from here
 # Depth Anything V2 metric (Apache 2.0) as ONNX; same distances as the LiteRT export of litert-community
@@ -214,6 +216,39 @@ stop() {
     rm -f "${RUN:?}/net.sock" "${RUN:?}/robotd.sock" "${RUN:?}/tof.sock" "${RUN:?}/web-login.txt"
 }
 
+speech_on_duck() {      # as deploy/ansible/roles/microduck sets it up, but the VM has no sound card
+    local dir=$1 model=vosk-model-small-de-0.15
+    guest "[ -d $dir/speech/$model ]" || {
+        (cd "$HOME_DIR" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - $model) | guest "cat > /tmp/vm/model.tar"
+        as_root mkdir -p $dir/speech
+        as_root tar xf /tmp/vm/model.tar -C $dir/speech
+        guest rm /tmp/vm/model.tar
+    }
+    (cd "$HERE/../../.." && "$HOME_DIR/venv/bin/python" -c "
+import pathlib
+from spikes.microduck.voice import words
+print(words(pathlib.Path('$RUN')).read_text('utf-8'))") | guest 'cat > /tmp/vm/words.json'
+    guest "mkdir -p /tmp/vm/bin && printf '#!/bin/sh\nexec nc $HOST $MIC_PORT\n' > /tmp/vm/bin/arecord && chmod 755 /tmp/vm/bin/arecord"
+    guest 'cat > /tmp/vm/speech.toml' <<T
+[mqtt]
+host = "$HOST"
+port = 18831
+[sensor]
+language = "de"
+asr = "vosk"
+vosk_model = "$dir/speech/$model"
+vosk_words = "/tmp/vm/words.json"
+device_name = "alsa:default"
+vad_min_level = 30.0
+T
+    as_root systemctl stop picrawler-speech 2> /dev/null || true
+    # restarts until voice.py serves the broker and the microphone
+    as_root "systemd-run -q --collect --unit=picrawler-speech --slice=picrawler.slice -p User=microduck -p MemoryMax=300M" \
+        "-p Restart=always -p RestartSec=2 -p TimeoutStopSec=10 -p WorkingDirectory=$dir/src-vm" \
+        "-E PYTHONUNBUFFERED=1 -E PATH=/tmp/vm/bin:/usr/bin:/bin" \
+        "$dir/env/bin/python3 -m services.sensor_speech --config /tmp/vm/speech.toml"
+}
+
 voice() {       # speech, agent, arbiter and body here, vision in the VM; it needs sim.sh voice's packages
     running vm || fail "first: $0 start [--webcam]"
     [ -d "$HOME_DIR/vosk-model-small-de-0.15" ] || fail "first, once: $(dirname "$HERE")/sim.sh voice"
@@ -272,7 +307,8 @@ T
     as_root "systemd-run -q --collect --unit=picrawler-vision --slice=picrawler.slice -p User=microduck -p MemoryMax=400M" \
         "-p Restart=always -p RestartSec=2 -p WorkingDirectory=$dir/src-vm -E PYTHONUNBUFFERED=1 -E PYTHONPATH=$dir/src-vm/lib" \
         "$dir/env/bin/python3 -m services.vision --config /tmp/vm/vision.toml"
-    trap 'as_root systemctl stop picrawler-vision 2> /dev/null || true' EXIT
+    trap 'as_root systemctl stop picrawler-vision picrawler-speech 2> /dev/null || true' EXIT
+    case " $* " in *" --on-duck "*) speech_on_duck "$dir" ;; esac
     cd "$repo"
     "$HOME_DIR/venv/bin/python" -u -m spikes.microduck.voice --run "$RUN" --model "$HOME_DIR/vosk-model-small-de-0.15" --vision "$@"
 }
@@ -293,5 +329,5 @@ case ${1:-} in
     cpu) cpu "${2:-}" ;;
     reset) reset ;;
     stop) stop ;;
-    *) sed -n '2,18s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    *) sed -n '2,19s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

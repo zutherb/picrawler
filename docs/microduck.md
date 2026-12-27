@@ -17,12 +17,13 @@ ran in check mode only.
 | MQTT broker, arbiter | yes | unchanged |
 | body | `services/body_microduck` | moves through `robotd` instead of servos; validation, watchdog, interlock and battery are the body's own `BodyAdapter` |
 | sensor_ultrasonic, sensor_imu | `services/sensor_microduck` | same topics, from the duck's 8x8 depth sensor and trunk IMU |
-| agent | yes, typed commands | intent classifier and keyword rules; no language model fits next to the duck's own software |
+| agent | yes, spoken and typed commands | intent classifier and keyword rules; no language model fits next to the duck's own software |
 | web, CLI | yes | web on port 9443 (8080 and 8443 are the duck's); no video there, the duck's own console shows it |
 | MCP server | when a client is configured | motion and distance; no camera picture |
 | learned policies (`agent/pilot.py`, policy gait) | no | trained for the crawler's legs; missions use the step rules |
 | vision | no | `mediad` owns the camera, and there is no Coral or Hailo. Searching, following and `come_here` therefore do not work |
-| sensor_speech, voice | no | the duck owns microphone and speaker; speech alone took 449 MB on the Pi |
+| sensor_speech | yes (`microduck_speech`) | Vosk recognizes on the duck, 203 MB; the face microphone is free as shipped, see below |
+| voice | no | replies are text only (web UI): Piper would need more memory, and the duck uses the speaker itself |
 | sensor_gamepad | no | the duck's `padd` owns the pad |
 | mapper | no | made for the crawler's steps; the duck has `mapd` |
 | sensor_hat, power, display, llm | no | no such hardware |
@@ -36,6 +37,24 @@ one number computed from them, and only while the duck stands: sitting, the floo
 dance, waddles left and right, rocks, leans too far and shakes its head about it, and bows. It needs
 robotd at its 50 Hz: on an overloaded simulator (16 Hz) the duck fell over. `push up` is three times beak to the
 floor and up again (it has no arms). `wave` and `cmd/frame` need four legs and are refused.
+
+## Speech on the duck
+
+The speech sensor reads the face microphone (ALSA's `default`) with the duck's own `arecord`; Vosk and
+the sentence grammar are the crawler's. The duck's software opens the microphone only for `[audio]
+pet_detect` in `robotd.toml`, which is off as shipped. Switched on, it holds the microphone and our speech
+sensor does not start (one program at a time). Say "Roboter" as the wake word: "Ente" is not in the
+grammar. Only the model of `microduck_language` is installed, a second one would not fit into the memory limit.
+
+Measured 2026-12-27 in the VM (below) with all our services except MCP, eight sentences of a macOS voice:
+
+| CPU brake | understood | Vosk per sentence | first sentence | control loop | our services |
+|---|---|---|---|---|---|
+| 500 of 2000 | 8 of 8 | 0.08 to 0.17 s | 0.44 s | 50 Hz | 335 MB, 568 MB left |
+| 250 of 2000 | 8 of 8 | 0.21 to 0.40 s | 0.99 s | 50 Hz, 1 missed tick | 336 MB, 567 MB left |
+
+Open until a real duck: its microphone (level, motor noise while walking, its own quacking), heat, and
+memory bandwidth. A synthetic voice says nothing about real ones.
 
 ## Who drives
 
@@ -100,8 +119,8 @@ Our real services run on your computer around the simulated duck: speech sensor 
 (intent classifier, as on the duck), arbiter, body and sensors, with a broker on 127.0.0.1. Nothing is
 recorded; the logs are in `/tmp/microduck-sim-<uid>/`. The microphone needs PortAudio
 (`brew install portaudio`) and macOS asks once whether the terminal may use it; `--mic NAME` picks
-another one, `--quiet` only prints the replies. macOS speaks them, not Piper. On the duck itself speech
-does not run (see the table above), so this tests the understanding, not the duck's microphone.
+another one, `--quiet` only prints the replies. macOS speaks them, not Piper. Here Vosk runs on your
+computer; `vm.sh voice --on-duck` (next section) runs it in the duck's own system.
 
 ## The duck's own system in a virtual machine
 
@@ -112,9 +131,12 @@ and connects it to the simulator. Our vision service runs in it on a simulated N
 spikes/microduck/vm/vm.sh setup                                     # once, after sim.sh setup and sim.sh voice
 MICRODUCK_VM_RUN_US=0 spikes/microduck/vm/vm.sh start --webcam --remote strix
 spikes/microduck/vm/vm.sh voice --mic Jabra                         # prints the web UI's address and password
+spikes/microduck/vm/vm.sh voice --on-duck                           # Vosk in the VM, the Mac is only its microphone
 spikes/microduck/vm/vm.sh stop
 ```
 
+- `--on-duck`: the speech sensor runs in the VM as on a duck. The VM has no sound card, so its `arecord`
+  is a stand-in that fetches the Mac's microphone (or the `--say` sentences) over the network. Not with `away.sh`.
 - `--webcam`: the duck sees through the Mac's camera; a depth network stands in for its distance sensor.
 - `--remote SSH_HOST`: another computer computes the detector and the depth network (below
   `~/picrawler-sim` there, through an SSH tunnel, nothing is stored). Only for the simulation. On the Mac
@@ -178,7 +200,7 @@ spikes/microduck/vm/away.sh macmini stop
   within 1.5 m stands in the picture as amber patches, red below 35 cm. Walked into the wall with the stick
   held, the body's interlock stopped it 14 cm before it. The webcam does not move with the duck: a hand in
   front of it stays as far away while the duck walks.
-- Speech is recognized here, only the text goes over. The camera's picture goes over as JPEGs and is not stored.
+- Speech is recognized here (not on the duck), only the text goes over. The camera's picture goes over as JPEGs and is not stored.
 - The physics run next to `robotd`, not next to the window: it asks the body at least twice per 20 ms
   tick, and one exchange over Wi-Fi took 11 ms in the median and over 100 ms at times.
 - Measured with a Mac mini M4 that computes the networks itself, brake off, during a dance: control loop

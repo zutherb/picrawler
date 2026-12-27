@@ -1,0 +1,8 @@
+---
+# The picrawler role's handler of this name is only known once config.yml has loaded that role;
+# source.yml notifies it before.
+- name: Restart picrawler
+  ansible.builtin.systemd_service:
+    name: picrawler.target
+    state: restarted
+  when: picrawler_services_start | bool
