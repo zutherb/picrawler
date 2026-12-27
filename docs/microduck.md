@@ -15,18 +15,29 @@ ran in check mode only.
 | Service | On the duck | Why |
 |---|---|---|
 | MQTT broker, arbiter | yes | unchanged |
-| body | `services/body_microduck` | moves through `robotd` instead of servos; validation, watchdog, interlock and battery are the body's own `BodyAdapter` |
-| sensor_ultrasonic, sensor_imu | `services/sensor_microduck` | same topics, from the duck's 8x8 depth sensor and trunk IMU |
+| body | yes, `services/body/microduck/` | moves through `robotd` instead of servos; validation, watchdog, interlock and battery are the same `BodyAdapter` |
+| sensor_ultrasonic | yes, `microduck.py` in it | same topic, from the 8x8 depth sensor in the head |
+| sensor_imu | yes, twice, `microduck.py` in it | trunk IMU as `sensor/imu`, head IMU as `sensor/imu-head` |
 | agent | yes, spoken and typed commands | intent classifier and keyword rules; no language model fits next to the duck's own software |
 | web, CLI | yes | web on port 9443 (8080 and 8443 are the duck's); no video there, the duck's own console shows it |
 | MCP server | when a client is configured | motion and distance; no camera picture |
 | learned policies (`agent/pilot.py`, policy gait) | no | trained for the crawler's legs; missions use the step rules |
 | vision | no | `mediad` owns the camera, and there is no Coral or Hailo. Searching, following and `come_here` therefore do not work |
-| sensor_speech | yes (`microduck_speech`) | Vosk recognizes on the duck, 203 MB; the face microphone is free as shipped, see below |
+| sensor_speech | yes (`microduck_speech`) | Vosk recognizes on the duck, 201 MB; the face microphone is free as shipped, see below |
 | voice | no | replies are text only (web UI): Piper would need more memory, and the duck uses the speaker itself |
 | sensor_gamepad | no | the duck's `padd` owns the pad |
 | mapper | no | made for the crawler's steps; the duck has `mapd` |
 | sensor_hat, power, display, llm | no | no such hardware |
+
+There are no services of the duck's own: `board = "microduck"` in a config picks the duck's side of
+body, sensor_ultrasonic and sensor_imu, as `auto` picks the crawler's servo board. What they share for
+talking to `robotd` and `tofd` is in `services/common/microduck.py`.
+
+The duck has two IMUs, so sensor_imu runs twice with different configs (`[sensor]` `name` and `source`),
+each with its own broker account. `sensor/imu` is the trunk: body, arbiter and agent use it.
+`sensor/imu-head` moves with the head and says nothing about the body's stand; nothing uses it yet. On the
+RK3566 board `robotd` reads it by default. On the Zero 3W prototype `tofd` does, and in the simulator there
+is none: the service then reports `absent`.
 
 The web UI leaves out what a robot does not have (`features` in `services/web/state.py`): map, gamepad,
 Bluetooth, gait, pose, face blurring, `wave`. A service that was seen once and is gone stays, as a fault.
@@ -48,10 +59,15 @@ grammar. Only the model of `microduck_language` is installed, a second one would
 
 Measured 2026-12-27 in the VM (below) with all our services except MCP, eight sentences of a macOS voice:
 
-| CPU brake | understood | Vosk per sentence | first sentence | control loop | our services |
+| CPU brake | understood | Vosk per sentence | first sentence | control loop | memory left |
 |---|---|---|---|---|---|
-| 500 of 2000 | 8 of 8 | 0.08 to 0.17 s | 0.44 s | 50 Hz | 335 MB, 568 MB left |
-| 250 of 2000 | 8 of 8 | 0.21 to 0.40 s | 0.99 s | 50 Hz, 1 missed tick | 336 MB, 567 MB left |
+| 500 of 2000 | 8 of 8 | 0.10 to 0.19 s | 0.48 s | 50 Hz | 544 MB |
+| 250 of 2000 | 8 of 8 | 0.21 to 0.41 s | 1.03 s | 50 Hz, 1 missed tick | 544 MB |
+
+Our services hold 331 MB (speech 201, each sensor process 12), plus the files they read: 487 MB
+without a limit, mostly the Vosk model's file cache. With `microduck_memory_max` (450 MB) and a cold cache, as
+measured in the table, the kernel only dropped file cache and killed nothing. The head IMU was `absent`, as
+always in the simulator.
 
 Open until a real duck: its microphone (level, motor noise while walking, its own quacking), heat, and
 memory bandwidth. A synthetic voice says nothing about real ones.
@@ -75,7 +91,7 @@ If our body dies, `robotd` stops by itself after 0.5 s.
 | standing up from limp | about 5 s |
 | `cmd/stop` | our side idle after 24 ms |
 
-Hence the smallest speeds in `services/body_microduck/motion.py` (`Speeds`); check them first on a
+Hence the smallest speeds in `services/body/microduck/motion.py` (`Speeds`); check them first on a
 real duck. Before a wall (stop at 20 cm) it stood 14 cm away by the depth sensor but 5 cm by
 odometry; which of the two is off is not clarified, so measure it with a ruler.
 

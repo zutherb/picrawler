@@ -11,7 +11,6 @@ VARS = ROOT / "deploy/ansible/roles/mosquitto/vars/main.yml"
 # service package -> (broker role, sensor name)
 SERVICES = {
     "body": ("body", None),
-    "body_microduck": ("body", None),        # sensor_microduck has two accounts: tests/test_microduck.py
     "arbiter": ("arbiter", None),
     "agent": ("agent", None),
     "mcp": ("mcp", None),
@@ -32,7 +31,7 @@ SERVICES = {
 
 # Subscriptions built at run time, checked by a dedicated test instead.
 DYNAMIC = {("body", "__main__.py"),         # adapter.topics, see test_body_subscriptions
-           ("body_microduck", "__main__.py"),   # the same adapter
+           ("sensor_imu", "__main__.py"),   # named by the config, see test_each_imu_stays_in_its_subtree
            ("cli", "__main__.py")}          # Session.publish/start wrap the bus; the callers use constants
 
 
@@ -67,9 +66,9 @@ def resolve(node, consts, loops):
 
 
 def scan_service(package):
-    """(writes, reads, unresolved) found in services/<package>/*.py."""
+    """(writes, reads, unresolved) found in services/<package>/**/*.py."""
     writes, reads, unresolved = set(), set(), []
-    for path in sorted((ROOT / "services" / package).glob("*.py")):
+    for path in sorted((ROOT / "services" / package).rglob("*.py")):
         tree = ast.parse(path.read_text())
         consts = constants(tree)
         loops = {}
@@ -128,6 +127,13 @@ class AclTest(unittest.TestCase):
         body = BodyAdapter(executor=None, publish=lambda *m: None)
         for topic in body.topics:
             self.assertTrue(topics.allowed("body", "read", topic), topic)
+
+    def test_each_imu_stays_in_its_subtree(self):
+        from services.sensor_imu.__main__ import topics as imu_topics
+        self.assertEqual(imu_topics("imu"), ("sensor/imu/attitude", "sensor/imu/status"))
+        for topic in imu_topics("imu-head"):
+            self.assertTrue(topics.allowed("sensor", "write", topic, "imu-head"), topic)
+            self.assertFalse(topics.allowed("sensor", "write", topic, "imu"), topic)
 
     def test_only_the_arbiter_may_move_the_body(self):
         movers = [role for role in topics.ACL if topics.allowed(role, "write", "cmd/action", "x")]

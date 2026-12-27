@@ -281,7 +281,7 @@ class FakeFeed:
         except ImportError:    # numpy missing in this environment
             pose = None
         tracker = Gestures()
-        from services.sensor_imu.__main__ import FakeImu
+        from services.sensor_imu.bno08x import FakeImu
         from services.sensor_imu.attitude import Attitude
         imu, attitude = FakeImu(), Attitude()
         t = 0

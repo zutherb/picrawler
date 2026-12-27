@@ -115,7 +115,7 @@ shadow() {
     # no password and no open broker port here: the crawler's own command line tool prints the messages
     ssh -o ServerAliveInterval=2 -o ServerAliveCountMax=2 "${1:-picrawler@picrawler.local}" \
         "picrawler mqtt --width 5000 'cmd/#' 'event/#' state/motion" < /dev/null |
-        "$HOME_DIR/venv/bin/python" -m services.body_microduck.shadow --socket "$RUN/robotd.sock"
+        "$HOME_DIR/venv/bin/python" -m services.body.microduck.shadow --socket "$RUN/robotd.sock"
 }
 
 voice_setup() {

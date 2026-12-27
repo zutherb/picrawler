@@ -257,7 +257,7 @@ def run_servos(args, argv):
 
 
 def run_ultrasonic(args, argv):
-    from services.sensor_ultrasonic.__main__ import RealSonar, valid
+    from services.sensor_ultrasonic.sonar import RealSonar, valid
     _as_root(argv)
     print(ultrasonic_map(args.trig, args.echo))
     print("\nHold a hand 10-50 cm in front of the sensor. Ctrl-C ends.\n")

@@ -1,4 +1,4 @@
-"""services/body_microduck and services/sensor_microduck against tests/fake_duck.py."""
+"""The Microduck behind services/body, sensor_ultrasonic and sensor_imu, against tests/fake_duck.py."""
 import asyncio
 import contextlib
 import io
@@ -17,14 +17,18 @@ import unittest.mock
 
 from picrawler.executor import Command
 from services.body.adapter import BodyAdapter
-from services.body_microduck.__main__ import connect, read_volts
-from services.body_microduck.motion import ACTIONS, DANCE_S, PUSH_UPS, TICK_S, Duck, DuckExecutor, Speeds, dance
-from services.body_microduck.rpc import DuckError, DuckLink, Latest
-from services.body_microduck.shadow import Shadow, parse
-from services.common import topics
-from services.sensor_microduck.__main__ import ATTITUDE_TOPIC, DISTANCE_TOPIC, GRID_TOPIC, Reporter
-from services.sensor_microduck.distance import NOTHING, ahead_cm, grid, level_from_gravity
-from services.sensor_imu.attitude import rotate
+from services.body.microduck.motion import ACTIONS, DANCE_S, PUSH_UPS, TICK_S, Duck, DuckExecutor, Speeds, dance
+from services.body.microduck.robot import read_volts
+from services.body.microduck.shadow import Shadow, parse
+from services.common.microduck import DuckError, DuckLink, Latest, robot_link
+from services.common.presence import Absent, Presence
+from services.sensor_imu.__main__ import make_hardware as make_imu
+from services.sensor_imu.attitude import Attitude, rotate
+from services.sensor_imu.microduck import DuckImu
+from services.sensor_ultrasonic.__main__ import GRID_TOPIC, step
+from services.sensor_ultrasonic.__main__ import TOPIC as DISTANCE_TOPIC
+from services.sensor_ultrasonic.distance import NOTHING, ahead_cm, grid, level_from_gravity
+from services.sensor_ultrasonic.microduck import DuckDepth
 from spikes.microduck import units, voice
 from spikes.microduck.vm import window
 from tests.fake_duck import FakeDuck
@@ -48,8 +52,7 @@ class DuckCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, folder)
         self.fake = FakeDuck().start(folder)
         self.addCleanup(self.fake.stop)
-        self.link, self.state = connect({"socket": self.fake.robotd})
-        self.link.log = lambda text: None
+        self.link, self.state = robot_link({"socket": self.fake.robotd}, "picrawler", log=lambda text: None)
         self.link.start()
         self.addCleanup(self.link.stop)
         self.assertTrue(wait_for(lambda: self.link.connected and self.state.get(1)))
@@ -298,6 +301,21 @@ class SimVoiceTest(unittest.TestCase):
         self.assertEqual(dialogue.online, {"agent/status"})
 
 
+class HeadImuTest(DuckCase):
+
+    def test_the_same_service_reads_either_imu(self):
+        cfg = {"board": "microduck", "duck": {"socket": self.fake.robotd}}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            trunk = make_imu(cfg, False)
+            head = make_imu(dict(cfg, sensor={"name": "imu-head", "source": "head"}), False, "imu-head")
+            self.assertTrue(wait_for(lambda: trunk.samples.get(1) and head.samples.get(1)))
+        self.assertAlmostEqual(Attitude().message(*trunk.open().read())["pitch"], 0.0, delta=0.1)
+        message = Attitude().message(*head.open().read())
+        self.assertAlmostEqual(abs(message["pitch"]), 20.0, delta=0.1)
+        self.assertEqual(message["accel"], [0.0, 0.0, 9.81])
+
+
 class LinkTest(DuckCase):
 
     def test_refusal_and_unknown_method(self):
@@ -376,40 +394,57 @@ class FakeBus:
     def publish(self, topic, payload):
         self.sent.append((topic, payload))
 
-    def publish_status(self, status):
+    def publish_status(self, status, reason=None):
         self.status.append(status)
 
 
-class ReporterTest(unittest.TestCase):
+class SensorTest(unittest.TestCase):
 
-    def test_messages_and_status(self):
-        state, frames, distance, attitude = Latest(), Latest(), FakeBus(), FakeBus()
-        reporter = Reporter(state, frames, distance, attitude)
-        reporter.tick()
-        self.assertEqual((distance.status, attitude.status), (["absent"], ["absent"]))
-        state.set(dict(STATE, policy="walk", imu={"gyro": [0, 0, 0], "quat": [math.cos(0.2), 0, 0, math.sin(0.2)]}))
+    def test_distance_and_status(self):
+        state, frames, bus = Latest(), Latest(), FakeBus()
+        depth_sensor, presence = DuckDepth(state, frames), Presence(bus)
+        step(depth_sensor, bus, presence)
+        step(depth_sensor, bus, presence)
+        self.assertEqual(bus.status, ["absent"])
+        presence.announce()                                                        # the broker came back
+        self.assertEqual(bus.status, ["absent", "absent"])
+        state.set(dict(STATE, policy="walk"))
         frames.set(depth({}))
-        reporter.tick()
-        reporter.tick()
-        self.assertEqual([m[0] for m in distance.sent], [GRID_TOPIC, DISTANCE_TOPIC])          # a frame goes out once
-        self.assertAlmostEqual(attitude.sent[0][1]["yaw"], math.degrees(0.4), delta=0.2)
-        self.assertEqual(distance.status, ["absent", "online"])
+        step(depth_sensor, bus, presence)
+        step(depth_sensor, bus, presence)
+        self.assertEqual([m[0] for m in bus.sent], [GRID_TOPIC, DISTANCE_TOPIC])   # a frame goes out once
+        self.assertEqual(bus.status[2:], ["online"])
         state.set(dict(STATE, policy="rise"))                                      # its height is unknown
-        reporter._grid_at = None
+        depth_sensor._grid_at = None
         frames.set(depth({}))
-        reporter.tick()
-        self.assertEqual([m[0] for m in distance.sent[2:]], [GRID_TOPIC])          # the zones are there in any posture
+        step(depth_sensor, bus, presence)
+        self.assertEqual([m[0] for m in bus.sent[2:]], [GRID_TOPIC])               # the zones are there in any posture
+
+    def test_touching_a_wall_is_a_distance(self):
+        class Wall:
+            def read(self):
+                return 0.0, None
+        bus = FakeBus()
+        step(Wall(), bus, Presence(bus))
+        self.assertEqual(bus.sent[0][1]["cm"], 0.0)
+
+    def test_attitude(self):
+        state = Latest()
+        imu = DuckImu(state)
+        with self.assertRaises(Absent):
+            imu.open()
+        state.set(dict(STATE, imu={"gyro": [0, 0, 0], "quat": [math.cos(0.2), 0, 0, math.sin(0.2)]}))
+        message = Attitude().message(*imu.open().read())
+        self.assertAlmostEqual(message["yaw"], math.degrees(0.4), delta=0.2)
+        self.assertNotIn("accel", message)
+        with self.assertRaises(ValueError):
+            DuckImu(state, "tail")
 
     def test_the_grid_shows_zones_and_gaps(self):
         frame = {"distance_mm": [1234] + [0] * 63, "status": [5] + [255] * 63}
         zones = grid(frame)
         self.assertEqual((zones["cm"][0][:2], len(zones["cm"]), len(zones["cm"][7])), ([123, None], 8, 8))
         self.assertIsNone(grid({"distance_mm": [1], "status": [5]}))
-
-    def test_each_account_stays_in_its_subtree(self):
-        self.assertTrue(topics.allowed("sensor", "write", GRID_TOPIC, "ultrasonic"))
-        self.assertTrue(topics.allowed("sensor", "write", DISTANCE_TOPIC, "ultrasonic"))
-        self.assertTrue(topics.allowed("sensor", "write", ATTITUDE_TOPIC, "imu"))
 
 
 class DeployTest(unittest.TestCase):

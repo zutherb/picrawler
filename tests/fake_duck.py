@@ -47,6 +47,8 @@ class FakeDuck:
             if method == "robot.subscribe":
                 client["subscribed"] = True
                 return {"accepted": True}
+            if method == "head_imu.stream":
+                return {"accepted": True, "sensor": "LSM6DSV16X", "hz": 60}
             if method == "robot.move":
                 self.move, self.source, self.moved_at = (params["vx"], params["vyaw"]), client.get("name"), time.monotonic()
                 return {"accepted": True}
@@ -105,6 +107,12 @@ class FakeDuck:
                 "frames": {"tof": {"pos": [0.08, 0.0, 0.11], "quat": [1.0, 0.0, 0.0, 0.0]}},
             }, **self.extra)
 
+    @staticmethod
+    def head_imu():
+        """The head looks 20 degrees down."""
+        half = math.radians(10)
+        return {"quat": [math.cos(half), 0.0, math.sin(half), 0.0], "gyro": [0.0, 0.0, 0.0], "accel": [0.0, 0.0, 9.81]}
+
     def depth(self):
         """A wall across the way, seen by the level rows; nothing elsewhere."""
         with self.lock:
@@ -160,10 +168,10 @@ class FakeDuck:
             with write:
                 sock.sendall(json.dumps(message).encode() + b"\n")
 
-        def push():
+        def push(method, params):
             while not self.closing.wait(STATE_S):
                 try:
-                    send({"jsonrpc": "2.0", "method": "robot.state", "params": self.state()})
+                    send({"jsonrpc": "2.0", "method": method, "params": params()})
                 except OSError:
                     return
 
@@ -178,8 +186,10 @@ class FakeDuck:
                     send(dict(answer, id=message["id"]))
                 except OSError:
                     return
+            if message["method"] == "head_imu.stream":
+                threading.Thread(target=push, args=("head_imu.frame", self.head_imu), daemon=True).start()
             if message["method"] == "robot.subscribe" and client.pop("subscribed", False):
-                threading.Thread(target=push, daemon=True).start()
+                threading.Thread(target=push, args=("robot.state", self.state), daemon=True).start()
 
     def serve_tofd(self, sock):
         for line in sock.makefile("rb"):

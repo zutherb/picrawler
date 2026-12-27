@@ -28,7 +28,7 @@ from PyObjCTools import AppHelper
 import window
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
-from services.sensor_microduck.distance import BEAMS, FLOOR_SHARE, FOV_DEG, MAX_RANGE_M, MIN_RANGE_M, SIZE     # noqa: E402
+from services.sensor_ultrasonic.distance import BEAMS, FLOOR_SHARE, FOV_DEG, MAX_RANGE_M, MIN_RANGE_M, SIZE     # noqa: E402
 
 RETRY_S = 1.0
 FPS = 25

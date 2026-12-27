@@ -26,7 +26,7 @@ microduck_wake_words: [ente, duck, roboter, robot]
 # For the weather: {latitude, longitude, name}; empty: no weather
 microduck_location: {}
 
-# Share of the duck's full walking speed (services/body_microduck/motion.py), 1-100
+# Share of the duck's full walking speed (services/body/microduck/motion.py), 1-100
 microduck_speed: 90
 # Stop before something this near to its beak; it walks on for 4 cm
 microduck_obstacle_stop_cm: 20
@@ -39,7 +39,7 @@ microduck_battery_low_v: 7.0
 microduck_battery_critical_v: 6.8
 
 # For all our services together, so that the duck's 50 Hz control loop keeps
-# its share of the 1 GB RAM and of the CPU. Measured in the VM: 336 MB, of it
-# 203 MB speech, without the MCP server (docs/microduck.md).
+# its share of the 1 GB RAM and of the CPU. Measured in the VM: 331 MB, of it
+# 201 MB speech, plus file cache, without the MCP server (docs/microduck.md).
 microduck_memory_max: 450M
 microduck_cpu_weight: 20

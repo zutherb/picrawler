@@ -1,7 +1,7 @@
 """Shadow mode: a (simulated) Microduck copies what the PiCrawler is told to do.
 
     ssh picrawler@picrawler.local "picrawler mqtt --width 5000 'cmd/#' 'event/#' state/motion" \\
-        | python -m services.body_microduck.shadow --socket <robotd.sock>
+        | python -m services.body.microduck.shadow --socket <robotd.sock>
 
 spikes/microduck/sim.sh shadow does this and starts the simulator. The input is
 text from the crawler's own command line tool, one way only: nothing here can
@@ -21,8 +21,8 @@ import threading
 import time
 
 from services.body.adapter import BodyAdapter
+from services.common.microduck import ROBOT_SOCKET, robot_link
 
-from .__main__ import DEFAULT_SOCKET, connect
 from .motion import ACTIONS, STATE_STALE_S, Duck, DuckExecutor, wrap
 
 TICK_S = 0.1
@@ -126,10 +126,10 @@ class Shadow:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--socket", default=DEFAULT_SOCKET, help="robotd's socket (of the simulated duck)")
+    parser.add_argument("--socket", default=ROBOT_SOCKET, help="robotd's socket (of the simulated duck)")
     args = parser.parse_args()
 
-    link, state = connect({"socket": args.socket}, client="picrawler")
+    link, state = robot_link({"socket": args.socket}, "picrawler")
     shadow = Shadow(Duck(link, state), state, out=lambda text: print(text, flush=True))
     link.start()
     until = time.monotonic() + CONNECT_S

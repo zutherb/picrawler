@@ -4,7 +4,7 @@
     spikes/microduck/sim.sh voice --say "Roboter, sitz"  a macOS voice says it instead, no microphone
 
 microphone -> services.sensor_speech (Vosk) -> agent (intent classifier) -> arbiter
--> body_microduck -> robotd of the simulator. The broker listens on 127.0.0.1 only
+-> body -> robotd of the simulator. The broker listens on 127.0.0.1 only
 and nothing is recorded. On macOS `say` speaks the replies in place of Piper.
 With the simulator on another computer (vm/away.sh) that one runs all but the speech sensor
 (--speech-elsewhere), and the computer with microphone and loudspeaker only that (--ears).
@@ -30,7 +30,7 @@ import threading
 import time
 import wave
 
-from services.body_microduck.motion import ACTIONS
+from services.body.microduck.motion import ACTIONS
 from services.common.mqtt import Bus
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -49,8 +49,10 @@ DUCK_SENTENCES = ("such die ente", "suche die ente", "suche eine ente", "folge d
 
 def toml(tables):
     """Just enough TOML for our configs: JSON's strings, numbers, lists and booleans are TOML's."""
-    lines = []
+    lines = ["%s = %s" % (key, json.dumps(value)) for key, value in tables.items() if not isinstance(value, dict)]
     for name, values in tables.items():
+        if not isinstance(values, dict):
+            continue
         lines.append("[%s]" % name)
         lines += ["%s = %s" % (key, json.dumps(value, ensure_ascii=False)) for key, value in values.items()]
     return "\n".join(lines) + "\n"
@@ -88,8 +90,9 @@ def configs(run, model, microphone):
     mqtt = {"host": "127.0.0.1", "port": PORT}
     duck = {"socket": str(run / "robotd.sock"), "tof_socket": str(run / "tof.sock")}
     return {
-        "services.body_microduck": {"mqtt": mqtt, "duck": duck, "limits": {"actions": list(ACTIONS)}},
-        "services.sensor_microduck": {"mqtt": mqtt, "duck": duck},
+        "services.body": {"board": "microduck", "mqtt": mqtt, "duck": duck, "limits": {"actions": list(ACTIONS)}},
+        "services.sensor_ultrasonic": {"board": "microduck", "mqtt": mqtt, "duck": duck},
+        "services.sensor_imu": {"board": "microduck", "mqtt": mqtt, "duck": duck, "sensor": {"rate_hz": 10}},
         "services.arbiter": {"mqtt": mqtt},
         "services.agent": {"mqtt": mqtt, "missions": {"policies": False}, "agent": {
             "language": "de", "require_wake_word": True, "wake_words": ["crawler", "krabbler", "roboter", "robot"]}},

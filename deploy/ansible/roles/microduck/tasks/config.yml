@@ -94,6 +94,7 @@
     mode: "0600"
   vars:
     sensor: "{{ item.sensor | default('') }}"
+    sensor_settings: "{{ item.settings | default({}) }}"
     # where the unit finds its files (LoadCredential= in service.j2)
     picrawler_mqtt_secret_dir: "/run/credentials/picrawler-{{ item.name }}.service"
     picrawler_config_dir: "{{ picrawler_mqtt_secret_dir }}"

@@ -19,11 +19,9 @@ import time
 
 from picrawler.executor import MotionExecutor, Priority
 from services.body.drive import DRIVE, Drive
-
-from .rpc import DuckError
+from services.common.microduck import UP_POLICIES, DuckError
 
 TICK_S = 0.05
-STATE_HZ = 20
 STATE_STALE_S = 0.5
 START_S = 0.6                 # a start from a stand needs more speed than walking on
 LIMP_S = 0.5                  # between off and on after a fall
@@ -33,7 +31,6 @@ SIT_DOWN_S = 2.0              # "sitting" is true from the start of the way down
 TOGGLE_AGAIN_S = 1.0
 POSTURE_POLL_S = 0.2
 MAX_COAST_SHARE = 0.3         # a single step ends before it is at speed
-UP_POLICIES = ("walk", "stand")          # robot.state "policy" while it is on its feet and free
 LOOK_S = 1.5
 AHEAD = (0.5, 0.0, 0.1)       # a point in the trunk frame (m): x forward, y left, z up
 LOOKS = {"look left": (0.35, 0.35, 0.1), "look right": (0.35, -0.35, 0.1),

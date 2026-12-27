@@ -1,64 +1,64 @@
-"""Ultrasonic sensor node: publishes distance readings as facts.
+"""Distance sensor node: publishes how far the way ahead is clear, as facts.
 
     python -m services.sensor_ultrasonic --config /etc/picrawler/sensor-ultrasonic.toml [--fake]
 
 Publishes sensor/ultrasonic/distance {"cm": 12.4, "ts": ...} and a retained
 sensor/ultrasonic/status (LWT offline). Never publishes commands.
+
+The hardware is chosen by `board` in the config: the ultrasonic sensor (sonar.py),
+or with "microduck" the 8x8 depth sensor in the duck's head (microduck.py), which
+also gives sensor/ultrasonic/grid {"rows", "cols", "cm", "max_cm", "ts"}: all
+zones, only to look at.
 """
-import math
 import signal
 import threading
 import time
 
-from services.common import config
+from services.common import config, microduck
 from services.common.mqtt import Bus, now
+from services.common.presence import Absent, Presence
 
 TOPIC = "sensor/ultrasonic/distance"
-MAX_CM = 400.0
+GRID_TOPIC = "sensor/ultrasonic/grid"
 
 
-class RealSonar:
-    def __init__(self, trig="D1", echo="D0", timeout=0.02):
-        # D0-D3 are the same Pi GPIOs on the Robot HAT and the Fusion HAT+;
-        # robot_hat's Pin/Ultrasonic only use lgpio here, not the HAT's MCU
-        from robot_hat import Pin, Ultrasonic
-        from picrawler.board import digital_pin
-        self._sonar = Ultrasonic(Pin(digital_pin(trig)), Pin(digital_pin(echo)), timeout=timeout)
-
-    def read(self):
-        # One attempt per tick: robot_hat busy-waits on the echo pin, and its
-        # default of 10 retries kept a whole core at ~90 % whenever echoes
-        # were lost (the Pi 5 reached 94 C and dropped its NVMe). A missed
-        # reading is skipped; the next tick comes 1/rate_hz later anyway.
-        return self._sonar.read(times=1)
+def make_hardware(cfg, fake):
+    """read() -> (cm or None, zones or None), or raises Absent."""
+    if not fake and cfg.get("board") == microduck.BOARD:
+        from .microduck import DuckDepth
+        return DuckDepth.connect(cfg.get("duck", {}))
+    from .sonar import FakeSonar, RealSonar, Sonar
+    sensor_cfg = cfg.get("sensor", {})
+    return Sonar(FakeSonar() if fake else RealSonar(
+        sensor_cfg.get("trig_pin", "D1"), sensor_cfg.get("echo_pin", "D0")))
 
 
-class FakeSonar:
-    """Slowly approaches an obstacle and backs off again (for testing)."""
-
-    def __init__(self):
-        self._t0 = time.monotonic()
-
-    def read(self):
-        t = time.monotonic() - self._t0
-        return 40 + 30 * math.sin(t / 3)
-
-
-def valid(cm):
-    # robot_hat returns -1/-2 on timeouts; very large values are echoes lost.
-    return isinstance(cm, (int, float)) and 0 < cm <= MAX_CM
+def step(hardware, bus, presence):
+    """One reading to its messages."""
+    try:
+        cm, zones = hardware.read()
+    except Absent as e:
+        if presence.set("absent", reason=str(e)):
+            print("sensor-ultrasonic: %s" % e, flush=True)
+        return
+    except Exception as e:
+        print("read failed: %s" % e)
+        return
+    presence.set("online")
+    if zones is not None:
+        bus.publish(GRID_TOPIC, dict(zones, ts=now()))
+    if cm is not None:
+        bus.publish(TOPIC, {"cm": cm, "ts": now()})
 
 
 def main():
-    args = config.arg_parser("PiCrawler ultrasonic sensor").parse_args()
+    args = config.arg_parser("PiCrawler distance sensor").parse_args()
     cfg = config.load(args.config)
-    sensor_cfg = cfg.get("sensor", {})
-    rate_hz = sensor_cfg.get("rate_hz", 10)
+    rate_hz = cfg.get("sensor", {}).get("rate_hz", 10)
 
-    sonar = FakeSonar() if args.fake else RealSonar(
-        sensor_cfg.get("trig_pin", "D1"), sensor_cfg.get("echo_pin", "D0"))
+    hardware = make_hardware(cfg, args.fake)
     bus = Bus(cfg, client_id="picrawler-sensor-ultrasonic", status_topic="sensor/ultrasonic/status")
-    bus.on_connect = lambda: bus.publish_status("online")
+    presence = Presence(bus)
 
     stopping = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
@@ -69,13 +69,7 @@ def main():
     period = 1.0 / rate_hz
     while not stopping.is_set():
         started = time.monotonic()
-        try:
-            cm = sonar.read()
-        except Exception as e:
-            print("read failed: %s" % e)
-            cm = None
-        if valid(cm):
-            bus.publish(TOPIC, {"cm": round(float(cm), 1), "ts": now()})
+        step(hardware, bus, presence)
         stopping.wait(max(0.0, period - (time.monotonic() - started)))
     bus.stop()
 

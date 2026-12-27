@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from services.sensor_imu.__main__ import FakeImu, candidates, find_imu
+from services.sensor_imu.bno08x import FakeImu, candidates, find_imu
 from services.sensor_imu.attitude import (Attitude, BumpDetector, axis_angle, compass, conjugate, euler_deg,
                                           mount_quaternion, multiply, rotate, tilt_deg, wrap180)
 

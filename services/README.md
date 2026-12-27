@@ -181,8 +181,8 @@ Where each cable goes on either board: [docs/wiring.md](../docs/wiring.md).
 
 ## Another robot: Microduck
 
-`services.body_microduck` and `services.sensor_microduck` take the place of body, ultrasonic and IMU
-on Pollen Robotics' biped; arbiter, agent, web, CLI and MCP server run there unchanged. What works,
+`board = "microduck"` makes body, ultrasonic and IMU use the daemons of Pollen Robotics' biped; the IMU
+service runs twice there (`[sensor]` `name` and `source`), for trunk and head. Arbiter, agent, web, CLI and MCP server run there unchanged. What works,
 what does not and how to install it: [docs/microduck.md](../docs/microduck.md).
 
 ## Robot HAT buttons and LED

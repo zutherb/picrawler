@@ -1,4 +1,5 @@
-"""JSON-RPC over a unix socket to the Microduck's own daemons (robotd, tofd).
+"""JSON-RPC over a unix socket to the Microduck's own daemons (robotd, tofd), for the
+duck side of every service (services/body/microduck, services/sensor_*/microduck.py).
 
 One JSON object per line, both ways (duck-ipc-proto in pollen-robotics/microduck).
 Requests carry an id and are answered; notifications carry none. The link
@@ -12,6 +13,11 @@ import time
 API_VERSION = 79            # duck-ipc-proto this was written against; robotd does not refuse others
 ANSWER_S = 1.0
 RETRY_S = (0.5, 5.0)        # pause between connection attempts, first and longest
+BOARD = "microduck"         # `board` in a service's config
+ROBOT_SOCKET = "/run/robotd.sock"
+TOF_SOCKET = "/run/tofd/tof.sock"
+STATE_HZ = 20
+UP_POLICIES = ("walk", "stand")          # robot.state "policy" while it is on its feet and free
 
 
 class DuckError(Exception):
@@ -210,3 +216,39 @@ class Latest:
     def get(self, max_age_s):
         value = self._value
         return value[0] if value is not None and self._mono() - value[1] <= max_age_s else None
+
+
+def robot_link(duck_cfg, client, log=print):
+    """(link to robotd, newest robot.state) from a config's [duck]; the link still has to be started."""
+    state = Latest()
+    link = DuckLink(
+        duck_cfg.get("socket", ROBOT_SOCKET), client,
+        on_connect=lambda link: link.request("robot.subscribe", {"hz": STATE_HZ}),
+        on_notify=lambda method, params: state.set(params) if method == "robot.state" else None, log=log)
+    return link, state
+
+
+def head_imu_link(duck_cfg, client, log=print):
+    """(link, newest sample of the IMU in the head); the link still has to be started. A connection
+    of its own: robotd sends nothing else on it. As on the RK3566 board; on the Zero 3W prototype
+    tofd reads this IMU, and robotd's answer says so."""
+    samples = Latest()
+
+    def subscribe(link):
+        answer = link.request("head_imu.stream") or {}
+        if answer.get("unavailable"):
+            log("duck: head IMU: %s" % answer["unavailable"])
+    link = DuckLink(
+        duck_cfg.get("socket", ROBOT_SOCKET), client, on_connect=subscribe,
+        on_notify=lambda method, params: samples.set(params) if method == "head_imu.frame" else None, log=log)
+    return link, samples
+
+
+def tof_link(duck_cfg, log=print):
+    """(link to tofd, newest depth frame); the link still has to be started."""
+    depth = Latest()
+    link = DuckLink(
+        duck_cfg.get("tof_socket", TOF_SOCKET), None,       # tofd takes no greeting
+        on_connect=lambda link: link.request("tof.stream"),
+        on_notify=lambda method, params: depth.set(params) if "distance_mm" in params else None, log=log)
+    return link, depth

@@ -4,7 +4,7 @@
 
 [sensor]
 name = "{{ sensor }}"
-{% for key, value in (picrawler_sensor_settings[sensor] | default({})).items() %}
+{% for key, value in (picrawler_sensor_settings[sensor] | default({}) | combine(sensor_settings | default({}))).items() %}
 {% if value is sequence and value is not string and value | length > 0 and value[0] is mapping %}
 {# a list of tables (microphones): TOML inline tables, not JSON objects #}
 {{ key }} = [{% for t in value %}{ {% for k, v in t.items() %}{{ k }} = {{ v | to_json }}{{ ", " if not loop.last }}{% endfor %} }{{ ", " if not loop.last }}{% endfor %}]

@@ -98,7 +98,7 @@ class BodyAdapter:
     def __init__(self, executor, publish, cfg=None, wall=time.time, mono=time.monotonic, walker=None,
                  not_ready=None):
         cfg = cfg or {}
-        # fn() -> why the robot cannot move now, or None (another robot's body: services/body_microduck)
+        # fn() -> why the robot cannot move now, or None (services/body/microduck)
         self.not_ready = not_ready or (lambda: None)
         self.walker = walker              # PolicyWalker or None (no numpy / learned_locomotion)
         self.default_gait = cfg.get("gait", {}).get("default", "classic")

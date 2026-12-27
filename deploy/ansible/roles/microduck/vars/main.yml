@@ -14,16 +14,34 @@ microduck_services: >-
      + (microduck_mcp_services if microduck_mcp_clients | length > 0 else []) }}
 microduck_core_services:
   - name: body
-    module: services.body_microduck
+    module: services.body
     description: motion through the duck's robotd
     template: body.toml.j2
     mqtt_users: [body]
     robot: true
-  - name: sensors
-    module: services.sensor_microduck
-    description: distance and attitude from the duck's own sensors
-    template: sensors.toml.j2
-    mqtt_users: [sensor-ultrasonic, sensor-imu]
+  - name: ultrasonic
+    module: services.sensor_ultrasonic
+    description: distance ahead from the duck's depth sensor
+    template: sensor.toml.j2
+    sensor: ultrasonic
+    mqtt_users: [sensor-ultrasonic]
+    robot: true
+  - name: imu
+    module: services.sensor_imu
+    description: attitude from the duck's trunk IMU
+    template: sensor.toml.j2
+    sensor: imu
+    settings: {source: trunk, rate_hz: 10}
+    mqtt_users: [sensor-imu]
+    robot: true
+  # the same service a second time: the duck has another IMU in its head
+  - name: imu-head
+    module: services.sensor_imu
+    description: attitude of the duck's head
+    template: sensor.toml.j2
+    sensor: imu-head
+    settings: {source: head, rate_hz: 10}
+    mqtt_users: [sensor-imu-head]
     robot: true
   - name: arbiter
     module: services.arbiter
@@ -62,6 +80,7 @@ mosquitto_users:
   - {name: body, role: body}
   - {name: sensor-ultrasonic, role: sensor, sensor: ultrasonic}
   - {name: sensor-imu, role: sensor, sensor: imu}
+  - {name: sensor-imu-head, role: sensor, sensor: imu-head}
   - {name: sensor-speech, role: sensor, sensor: speech}
   - {name: arbiter, role: arbiter}
   - {name: agent, role: agent}
@@ -70,7 +89,7 @@ mosquitto_users:
   - {name: cli, role: cli}
 
 picrawler_robot_id: "duck"
-picrawler_board: auto                 # not used: there is no servo board of ours
+picrawler_board: microduck            # body, ultrasonic and imu use the duck's daemons
 picrawler_mqtt_host: "127.0.0.1"
 picrawler_mqtt_port: 1883
 picrawler_install_dir: "{{ microduck_dir }}"
@@ -101,7 +120,7 @@ picrawler_wander_enabled: false
 picrawler_web_recording_enabled: false
 
 picrawler_gait_default: duck
-# as in services/body_microduck/motion.py ACTIONS (tests/test_microduck.py)
+# as in services/body/microduck/motion.py ACTIONS (tests/test_microduck.py)
 picrawler_allowed_actions:
   - stand
   - sit
