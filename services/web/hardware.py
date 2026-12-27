@@ -102,13 +102,18 @@ BOARD_NAMES = {"robot_hat": "Robot HAT", "fusion_hat": "Fusion HAT+"}
 
 
 def assess(local, facts, now):
-    """[{name, status: ok|warn|bad|unknown, detail}] for the admin page."""
+    """[{name, status: ok|warn|bad|unknown, detail}] for the System page: what this robot has. A part whose
+    service was never seen is left out; one that was, and is gone, is a fault and stays."""
+    duck = ((_fact(facts, "state/battery", now)[0]) or {}).get("board") == "microduck"
     out = []
 
     body_on, _ = _online(facts, "status", now)
     battery = _fresh(facts, "state/battery", now)
     name = BOARD_NAMES.get((battery or {}).get("board"), "servo board")
-    if not local.get("i2c_bus", True):
+    if duck:                                  # its motors hang on its own daemon, not on a board of ours
+        out.append(component("Motors", "ok" if body_on else "bad", "robotd, %s" % (
+            "body online" if body_on else "body service offline")))
+    elif not local.get("i2c_bus", True):
         out.append(component("Servo board", "bad", "no I2C bus (/dev/i2c-1): enable I2C"))
     elif not body_on:
         out.append(component("Servo board", "bad", "body service offline: no board found, or servos not driven"))
@@ -131,14 +136,16 @@ def assess(local, facts, now):
 
     sonar_on, _ = _online(facts, "sensor/ultrasonic/status", now)
     reading = _fresh(facts, "sensor/ultrasonic/distance", now)
+    sonar = "Distance sensor (ToF)" if duck else "Ultrasonic"
     if not sonar_on:
-        out.append(component("Ultrasonic", "bad", "sensor service offline"))
+        out.append(component(sonar, "bad", "sensor service offline"))
     elif reading is None:
-        out.append(component("Ultrasonic", "warn", "online, but no readings"))
+        out.append(component(sonar, "ok" if duck else "warn", "online; measures ahead only while the duck stands" if duck
+                             else "online, but no readings"))
     elif reading.get("cm") is None:
-        out.append(component("Ultrasonic", "warn", "no echo: unplugged, or nothing within range"))
+        out.append(component(sonar, "warn", "no echo: unplugged, or nothing within range"))
     else:
-        out.append(component("Ultrasonic", "ok", "%.0f cm" % reading["cm"]))
+        out.append(component(sonar, "ok", "%.0f cm" % reading["cm"]))
 
     vision_on, vision = _online(facts, "sensor/vision/status", now)
     cameras = local.get("cameras")
@@ -154,7 +161,10 @@ def assess(local, facts, now):
 
     pci, nodes = local.get("tpu_pci"), local.get("tpu_devices") or []
     tpu_used = bool(vision and vision.get("tpu"))
-    if local.get("hailo_pci"):               # replaces the Coral (docs/hailo-10h.md)
+    if duck:
+        out.append(component("NPU", "ok" if tpu_used else "warn", "%s · %s" % (
+            (vision or {}).get("accelerator") or "Rockchip NPU", "detector running" if tpu_used else "not used by the vision service")))
+    elif local.get("hailo_pci"):               # replaces the Coral (docs/hailo-10h.md)
         if not local.get("hailo_devices"):
             out.append(component("Hailo-10H", "bad", "on PCIe, but no /dev/h1x-* (driver hailo1x_pci, reboot)"))
         elif tpu_used:
@@ -178,21 +188,22 @@ def assess(local, facts, now):
         out.append(component("OLED display", "ok", "drawing"))
     elif display_on:
         out.append(component("OLED display", "warn", "service online, no recent picture"))
-    else:
-        out.append(component("OLED display", "bad" if "display/status" in facts else "unknown",
-                             "display service offline"))
+    elif "display/status" in facts:
+        out.append(component("OLED display", "bad", "display service offline"))
 
     adapters = local.get("bluetooth")
     pad_on, pad = _online(facts, "sensor/gamepad/status", now)
+    pad_known = "sensor/gamepad/status" in facts
     if adapters == []:
-        out.append(component("Bluetooth", "bad", "no adapter"))
+        if pad_known:
+            out.append(component("Bluetooth", "bad", "no adapter"))
     else:
         out.append(component("Bluetooth", "ok", ", ".join(adapters) if adapters else "adapter"))
     if pad_on and pad.get("connected"):
         out.append(component("Gamepad", "ok", pad.get("name") or "connected"))
     elif pad_on:
         out.append(component("Gamepad", "warn", "not connected (switch it on or pair it)"))
-    else:
+    elif pad_known:
         out.append(component("Gamepad", "unknown", "gamepad service offline"))
 
     imu = _fact(facts, "sensor/imu/status", now)[0]
@@ -215,6 +226,8 @@ def assess(local, facts, now):
                                        ("playback", "Speaker", "voice/status", "voice")):
         devices = (audio or {}).get(kind)
         running, _ = _online(facts, service, now)
+        if service not in facts and not devices:
+            continue
         if audio is not None and not devices:
             out.append(component(name, "bad", "no %s device" % kind))
         elif running:

@@ -9,6 +9,7 @@ import pathlib
 import re
 import shutil
 import tempfile
+import threading
 import time
 import tomllib
 import unittest
@@ -21,10 +22,11 @@ from services.body_microduck.motion import ACTIONS, DANCE_S, PUSH_UPS, TICK_S, D
 from services.body_microduck.rpc import DuckError, DuckLink, Latest
 from services.body_microduck.shadow import Shadow, parse
 from services.common import topics
-from services.sensor_microduck.__main__ import ATTITUDE_TOPIC, DISTANCE_TOPIC, Reporter
-from services.sensor_microduck.distance import NOTHING, ahead_cm, level_from_gravity
+from services.sensor_microduck.__main__ import ATTITUDE_TOPIC, DISTANCE_TOPIC, GRID_TOPIC, Reporter
+from services.sensor_microduck.distance import NOTHING, ahead_cm, grid, level_from_gravity
 from services.sensor_imu.attitude import rotate
-from spikes.microduck import voice
+from spikes.microduck import units, voice
+from spikes.microduck.vm import window
 from tests.fake_duck import FakeDuck
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -71,7 +73,7 @@ class MotionTest(DuckCase):
     def test_walks_the_steps_after_standing_up(self):
         self.assertIsNone(self.run_action("forward", steps=4))
         self.assertAlmostEqual(self.fake.x, 0.18, delta=0.05)
-        self.assertEqual(self.fake.move, (0.0, 0.0))
+        self.assertTrue(wait_for(lambda: self.fake.move == (0.0, 0.0)))      # the stop is still on its way
 
     def test_turns_left_and_right(self):
         self.assertIsNone(self.run_action("turn left", steps=2))
@@ -389,15 +391,23 @@ class ReporterTest(unittest.TestCase):
         frames.set(depth({}))
         reporter.tick()
         reporter.tick()
-        self.assertEqual([m[0] for m in distance.sent], [DISTANCE_TOPIC])          # a frame goes out once
+        self.assertEqual([m[0] for m in distance.sent], [GRID_TOPIC, DISTANCE_TOPIC])          # a frame goes out once
         self.assertAlmostEqual(attitude.sent[0][1]["yaw"], math.degrees(0.4), delta=0.2)
         self.assertEqual(distance.status, ["absent", "online"])
         state.set(dict(STATE, policy="rise"))                                      # its height is unknown
+        reporter._grid_at = None
         frames.set(depth({}))
         reporter.tick()
-        self.assertEqual(len(distance.sent), 1)
+        self.assertEqual([m[0] for m in distance.sent[2:]], [GRID_TOPIC])          # the zones are there in any posture
+
+    def test_the_grid_shows_zones_and_gaps(self):
+        frame = {"distance_mm": [1234] + [0] * 63, "status": [5] + [255] * 63}
+        zones = grid(frame)
+        self.assertEqual((zones["cm"][0][:2], len(zones["cm"]), len(zones["cm"][7])), ([123, None], 8, 8))
+        self.assertIsNone(grid({"distance_mm": [1], "status": [5]}))
 
     def test_each_account_stays_in_its_subtree(self):
+        self.assertTrue(topics.allowed("sensor", "write", GRID_TOPIC, "ultrasonic"))
         self.assertTrue(topics.allowed("sensor", "write", DISTANCE_TOPIC, "ultrasonic"))
         self.assertTrue(topics.allowed("sensor", "write", ATTITUDE_TOPIC, "imu"))
 
@@ -433,6 +443,34 @@ class UnitsTest(unittest.TestCase):
                 self.assertIn("heard 'tanz'", asyncio.run(system.journal(speech)))
                 with self.assertRaises(SystemActionError):
                     asyncio.run(system.restart(speech))
+
+    def test_a_service_on_another_computer_is_there_while_its_log_arrives(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run, speech = pathlib.Path(folder), "picrawler-sensor_speech.service"
+            (run / "pids.json").write_text("{}")
+            self.assertIn("inactive", units.show(run, speech))
+            (run / "sensor_speech.pid").write_text("%d\n" % os.getpid())
+            shown = units.show(run, speech)
+            self.assertIn("ActiveState=active", shown)
+            self.assertNotIn("Memory", shown)       # that would be the receiver's, not the service's
+
+
+class WindowTest(unittest.TestCase):
+
+    def test_a_window_elsewhere_gets_the_newest_state(self):
+        state = window.State()
+        server = window.Server(("127.0.0.1", 0), window.Handler)
+        server.state = state
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        state.put([0.0, 0.0])
+        state.put([1.0, 2.5])
+        states = window.states(server.server_address[1])
+        self.addCleanup(states.close)
+        self.assertEqual(list(next(states)), [1.0, 2.5])
+        state.put([3.0, 4.0])
+        self.assertEqual(list(next(states)), [3.0, 4.0])
 
 
 if __name__ == "__main__":

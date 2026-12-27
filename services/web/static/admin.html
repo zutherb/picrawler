@@ -32,19 +32,19 @@
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel" data-needs="vision">
       <div class="row">
         <h2>Vision mode</h2>
         <span class="muted" id="vision-note"></span>
       </div>
       <div class="row" id="modes">
         <button data-mode="detect">objects and gestures</button>
-        <button data-mode="pose">gestures only (pose)</button>
+        <button data-mode="pose" data-needs="pose">gestures only (pose)</button>
         <button data-mode="off">off (stream only)</button>
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel" data-needs="imprint">
       <div class="row">
         <h2>Learned objects</h2>
         <span class="muted" id="imprint-note"></span>
@@ -62,7 +62,7 @@
       <ul class="feed" id="imprint-list"></ul>
     </section>
 
-    <section class="panel">
+    <section class="panel" data-needs="gamepad">
       <div class="row">
         <h2>Bluetooth</h2>
         <button id="scan" class="primary">Search (20 s)</button>
@@ -74,7 +74,7 @@
       </table></div>
     </section>
 
-    <section class="panel">
+    <section class="panel" data-needs="gamepad">
       <h2>Gamepad test</h2>
       <p class="muted">Press buttons to see their names, e.g. for <code>[manual] buttons</code> in arbiter.toml. The robot drives with the left stick, or the D-pad while the stick is centered.</p>
       <div class="tiles">

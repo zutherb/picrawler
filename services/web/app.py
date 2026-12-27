@@ -288,7 +288,7 @@ class WebApp:
 
     async def events(self, request):
         recent = list(reversed(self.store.query(limit=30)))
-        initial = [("status", self.state.snapshot), ("history", recent), ("recording", self.recorder.status)]
+        initial = [("status", dict(self.state.snapshot, features=self.state.features())), ("history", recent), ("recording", self.recorder.status)]
         if self.state.local_map is not None:
             initial.append(("map", self.state.local_map))
         if self.state.world_map is not None:

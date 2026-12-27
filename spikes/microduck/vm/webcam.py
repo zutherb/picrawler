@@ -15,6 +15,9 @@ The network may run on another computer (vm.sh start --remote): there
 `webcam.py --depth MODEL.onnx --depth-server PORT` answers pictures with
 distances, and here `--depth-at HOST:PORT` asks it.
 
+The camera may be at another computer as well (away.sh): there `--send PORT` gives
+its picture as JPEGs to whoever connects, here `--camera tcp://HOST:PORT` takes it.
+
 Nothing is stored, the ports are on 127.0.0.1, and the camera is on only while
 the duck's software reads from it.
 """
@@ -39,10 +42,21 @@ STALE_S = 3.0
 MEAN, STD = np.float32([0.485, 0.456, 0.406]), np.float32([0.229, 0.224, 0.225])
 
 
+def camera_input(camera):
+    return ["-f", "avfoundation", "-framerate", "30", "-pixel_format", "nv12", "-video_size", "1280x720", "-i", camera + ":none"]
+
+
+def send_command(camera):
+    return ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", *camera_input(camera),
+            "-vf", "fps=%d" % FPS, "-pix_fmt", "yuvj420p", "-c:v", "mjpeg", "-q:v", "5", "-f", "mjpeg", "pipe:1"]
+
+
 def command(camera, depth_fd=None):
     portrait = "fps=%d,crop=404:720,scale=%d:%d,transpose=2" % (FPS, HEIGHT, WIDTH)
-    start = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-f", "avfoundation", "-framerate", "30",
-             "-pixel_format", "nv12", "-video_size", "1280x720", "-i", camera + ":none"]
+    source = camera_input(camera)
+    if camera.startswith("tcp://"):       # the clock on arrival: after a gap in the network the pictures are not late for good
+        source = ["-fflags", "nobuffer", "-use_wallclock_as_timestamps", "1", "-f", "mjpeg", "-i", camera]
+    start = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", *source]
     frames = ["-pix_fmt", "uyvy422", "-f", "rawvideo", "pipe:1"]
     if depth_fd is None:
         return start + ["-vf", portrait] + frames
@@ -200,6 +214,26 @@ class Camera(socketserver.BaseRequestHandler):
             print("webcam: off", flush=True)
 
 
+class Sender(socketserver.BaseRequestHandler):
+
+    def handle(self):
+        if not self.server.free.acquire(timeout=3):
+            return
+        process = subprocess.Popen(send_command(self.server.name), stdout=subprocess.PIPE)
+        print("webcam: on", flush=True)
+        try:
+            for data in iter(lambda: process.stdout.read1(1 << 16), b""):
+                self.request.sendall(data)
+            print("webcam: no picture; may this terminal use the camera (System Settings, Privacy)?", flush=True)
+        except OSError:
+            pass
+        finally:
+            process.kill()
+            process.wait()
+            self.server.free.release()
+            print("webcam: off", flush=True)
+
+
 class DepthSensor(socketserver.StreamRequestHandler):
     disable_nagle_algorithm = True
 
@@ -226,7 +260,12 @@ def main():
     parser.add_argument("--depth-port", type=int, default=7912)
     parser.add_argument("--depth-at", metavar="HOST:PORT", help="ask the depth server there instead of --depth")
     parser.add_argument("--depth-server", type=int, metavar="PORT", help="no camera, only answer depth questions")
+    parser.add_argument("--send", type=int, metavar="PORT", help="only send the camera's picture to another computer")
     args = parser.parse_args()
+    if args.send:
+        server = Server(("127.0.0.1", args.send), Sender)
+        server.name, server.free = args.camera, threading.Lock()
+        server.serve_forever()
     if args.depth_server:
         server = Server(("127.0.0.1", args.depth_server), DepthServer)
         server.network = Network(args.depth, threads=8)

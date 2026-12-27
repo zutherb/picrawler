@@ -89,7 +89,7 @@ function tileGroups(s) {
     ]],
     ["Network", [
       ["Wi-Fi", fmt(s.wifi_dbm, 0, " dBm"), level(s.wifi_dbm, -70, -80, true), null],
-      ["Traffic", `↓ ${rate(s.net_rx)} ↑ ${rate(s.net_tx)}`, "", null],
+      ["Traffic", s.net_rx == null && s.net_tx == null ? "–" : `↓ ${rate(s.net_rx)} ↑ ${rate(s.net_tx)}`, "", null],
     ]],
     ["Audio", [microphoneTile(s)]],
   ];
@@ -122,11 +122,26 @@ function microphoneTile(s) {
   return ["Microphone", fmt(s.mic_db, 0, " dBFS"), "ok", parts.filter(Boolean).join(" · ")];
 }
 
+// A value that never came is something this robot does not have; one that stops coming stays, as "–".
+// Of the crawler's parts, what is offline or not mounted is a fault and shows at once.
+let features = {};
+PC.on("status", (s) => { features = s.features || {}; });
+
+function missing(label, value) {
+  if (value === "–") return true;
+  if (label === "I2C timeouts") return features.board === "microduck";      // no servo board of ours
+  if (label === "Microphone") return value === "offline" && features.speech === false;
+  return ABSENT.includes(value) && features.board === "microduck";
+}
+
 const tiles = new Map();      // label -> {dot, text, detail}
+
+const ABSENT = ["–", "offline", "not mounted"];
 
 function renderTile(groupBox, [label, value, lvl, detail]) {
   let t = tiles.get(label);
   if (!t) {
+    if (missing(label, value)) return;
     t = { dot: PC.el("span", { class: "dot" }), text: document.createTextNode(""), detail: PC.el("div", { class: "detail" }) };
     groupBox.append(PC.el("div", { class: "tile" }, PC.el("div", { class: "label" }, label),
       PC.el("div", { class: "value" }, t.dot, t.text), t.detail));
@@ -151,6 +166,7 @@ function renderNow(s) {
       groupBoxes.set(group, groupBox);
     }
     for (const spec of specs) renderTile(groupBox, spec);
+    groupBox.parentElement.classList.toggle("unavailable", !groupBox.children.length);
   }
   const alert = document.getElementById("power-alert");
   alert.classList.toggle("hidden", !s.under_voltage && !s.i2c_errors);
@@ -270,6 +286,8 @@ function updateChart(c, data, width) {
   c.bands.replaceChildren();
   c.grid.replaceChildren();
   c.empty.classList.toggle("hidden", values.length > 0);
+  c.seen = c.seen || values.length > 0;
+  c.card.classList.toggle("unavailable", (!c.seen && data.length > 0) || missing(chart.title.replace(/ \(.*/, ""), ""));
   if (!values.length) {
     c.paths.forEach((p) => p.setAttribute("d", ""));
     c.x = null;

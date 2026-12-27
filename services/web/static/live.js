@@ -236,6 +236,7 @@ function tile(label, value, level) {
 function online(x) { return x && x.status === "online"; }
 
 PC.on("status", (s) => {
+  const has = s.features || {};
   const tiles = document.getElementById("tiles");
   tiles.textContent = "";
   tiles.append(tile("Body", online(s.body) ? "online" : "offline", online(s.body) ? "ok" : "bad"));
@@ -253,13 +254,13 @@ PC.on("status", (s) => {
   const v = s.vision || {};
   showBlur(v);
   const vtext = online(v) ? `${v.mode}${v.tpu ? "" : ", no accelerator"} · ${v.fps ?? "?"} fps` : "offline";
-  tiles.append(tile("Vision", vtext, !online(v) ? "bad" : (v.error || !v.tpu) ? "warn" : "ok"));
+  if (has.vision !== false) tiles.append(tile("Vision", vtext, !online(v) ? "bad" : (v.error || !v.tpu) ? "warn" : "ok"));
   if (online(v) && v.inference_ms != null) tiles.append(tile("Inference", `${v.inference_ms} ms`, "ok"));
-  tiles.append(tile("Distance", s.distance_cm != null ? `${s.distance_cm} cm` : "–",
+  if (has.distance !== false) tiles.append(tile("Distance", s.distance_cm != null ? `${s.distance_cm} cm` : "–",
                     s.distance_cm != null && s.distance_cm < 15 ? "bad" : s.distance_cm != null ? "ok" : ""));
   const pad = (s.sensors || {}).gamepad;
   const padText = pad && pad.connected ? (pad.name || "connected") : "not connected";
-  tiles.append(tile("Gamepad", padText, pad && pad.connected ? "ok" : ""));
+  if (has.gamepad !== false) tiles.append(tile("Gamepad", padText, pad && pad.connected ? "ok" : ""));
   if (v.error) tiles.append(tile("Vision note", v.error, "warn"));
   const speech = (s.sensors || {}).speech;
   if (speech) tiles.append(tile("Microphone", online(speech) ? (speech.error ? "ASR error" : "listening") : "offline",

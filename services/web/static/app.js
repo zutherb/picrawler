@@ -82,8 +82,8 @@ const PC = {
         <a href="/" data-page="live">Live</a>
         <a href="/log" data-page="log">Log</a>
         <a href="/remote" data-page="remote" class="admin-only">Remote</a>
-        <a href="/videos" data-page="videos" class="admin-only">Videos</a>
-        <a href="/speech" data-page="speech" class="admin-only">Speech</a>
+        <a href="/videos" data-page="videos" class="admin-only" data-needs="vision">Videos</a>
+        <a href="/speech" data-page="speech" class="admin-only" data-needs="speech">Speech</a>
         <a href="/system" data-page="system" class="admin-only">System</a>
         <a href="/admin" data-page="admin" class="admin-only">Admin</a>
         <a href="/mqtt" data-page="mqtt" class="admin-only">MQTT</a>
@@ -103,6 +103,7 @@ const PC = {
     header.querySelector("#stop").addEventListener("click", () => PC.stop(false));
     header.querySelector("#theme").addEventListener("click", PC.toggleTheme);
     PC.on("status", (s) => PC.showBattery(s.battery));
+    PC.on("status", (s) => PC.showFeatures(s.features || {}));
     PC.updateThemeButton();
     header.querySelector("#logout").addEventListener("click", async () => {
       await PC.api("POST", "/logout");
@@ -116,6 +117,16 @@ const PC = {
         PC.stop(false);
       }
     });
+  },
+
+  // Leave out what this robot does not have: data-needs="gamepad" (services/web/state.py, features).
+  // Until the first status such parts keep their place but stay invisible, so nothing flashes up.
+  showFeatures(f) {
+    for (const el of document.querySelectorAll("[data-needs]")) el.classList.toggle("unavailable", f[el.dataset.needs] === false);
+    for (const b of document.querySelectorAll("#actions [data-action]")) {
+      b.classList.toggle("unavailable", Array.isArray(f.actions) && !f.actions.includes(b.dataset.action));
+    }
+    document.body.classList.add("features-known");
   },
 
   // 75 -> "1:15"
@@ -246,7 +257,7 @@ const PC = {
     return g.action ? `${g.gesture} → ${g.action}` : `${g.gesture} (${g.reason || "no action"})`;
   },
 
-  // A depth panel that follows sensor/vision/depth: shown while grids arrive, hidden 5 s after they stop.
+  // A depth panel that follows sensor/vision/depth or a ToF sensor (sensor/ultrasonic/grid): shown while grids arrive, hidden 5 s after they stop.
   bindDepth(panel, canvas, status) {
     let last = null, at = 0;
     const redraw = () => PC.drawDepth(canvas, last && last.status === "ok" ? last : null);
@@ -255,7 +266,12 @@ const PC = {
       at = performance.now();
       panel.hidden = false;
       redraw();
-      if (status) status.textContent = d.status === "ok"
+      const tof = d.sensor === "tof";
+      const title = panel.querySelector("h2"), info = panel.querySelector("p");
+      title.textContent = tof ? "Distance sensor (ToF)" : "Depth (camera)";
+      if (tof) canvas.setAttribute("aria-label", "Distance grid of the ToF sensor");
+      if (tof && info) info.textContent = "Measured distances in cm, as the sensor in the head sees them: brighter = nearer, empty = nothing in range.";
+      if (status) status.textContent = tof ? `${d.cols} × ${d.rows} zones` : d.status === "ok"
         ? `${d.ms} ms · fit ${Math.round(d.fit_rms * 100)} %` + (d.echo_anchor ? " · echo" : "") +
           (d.drop_cm != null ? ` · edge ${Math.round(d.drop_cm)} cm` : "")
         : "no floor in view";

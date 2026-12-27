@@ -112,8 +112,9 @@ class LiveState:
                 self._handle(self.tracker.close_all())
         elif suffix == "sensor/vision/imprint":
             self._set("imprint", payload)
-        elif suffix == "sensor/vision/depth":
+        elif suffix in ("sensor/vision/depth", "sensor/ultrasonic/grid"):       # the grid: a real ToF sensor
             if not retain:
+                payload = dict(payload, sensor="tof", status="ok") if suffix.endswith("grid") else payload
                 self.push("depth", payload)
         elif suffix == "sensor/vision/detections":
             if retain:
@@ -172,6 +173,26 @@ class LiveState:
             self._dirty = True
         elif suffix in LOGGED_EVENTS and not retain:
             self._log_event(suffix.split("/", 1)[1], payload)
+
+    def features(self):
+        """What this robot has, for the pages: they leave out the rest. A service that was seen once
+        counts, online or not: what is broken has to stay visible. The broker keeps its last status."""
+        s, seen = self.snapshot, self._services
+        vision, body, gait = s["vision"] or {}, s["body"] or {}, s["gait"] or {}
+        return {
+            "board": (s["battery"] or {}).get("board"),
+            "gamepad": "gamepad" in seen,
+            "speech": "speech" in seen,
+            "vision": "vision" in seen,
+            "agent": "agent" in seen,
+            "distance": "ultrasonic" in seen,
+            "map": "mapper" in seen or self.local_map is not None or self.world_map is not None,
+            "gait": len(gait.get("gaits") or ()) != 1,         # one gait: nothing to choose
+            "pose": vision.get("pose", True),
+            "faces": bool(vision.get("blur_faces") or vision.get("face_network", True)),
+            "imprint": bool((s["imprint"] or {}).get("available")) or vision.get("status") == "offline",
+            "actions": body.get("actions"),                    # None: an older body, unknown
+        }
 
     def _set(self, key, payload):
         self.snapshot[key] = payload
@@ -301,4 +322,5 @@ class LiveState:
             self.store.prune()
         if self._dirty:
             self._dirty = False
+            self.snapshot["features"] = self.features()
             self.push("status", self.snapshot)

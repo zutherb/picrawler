@@ -6,6 +6,7 @@ Publishes what our services know from the crawler, so that arbiter, agent, web
 and body need no change:
 
     sensor/ultrasonic/distance  {"cm", "ts"}  from the head's 8x8 depth sensor (tofd, distance.py)
+    sensor/ultrasonic/grid      {"rows", "cols", "cm", "max_cm", "ts"}  all 64 zones, only to look at
     sensor/imu/attitude         roll, pitch, yaw, tilt, gyro  from the trunk IMU (robotd)
 
 with the retained status of both. One process, two broker accounts: each
@@ -17,6 +18,7 @@ sensor may only write its own subtree (services/common/topics.py).
 """
 import signal
 import threading
+import time
 
 from services.body_microduck.__main__ import connect
 from services.body_microduck.motion import UP_POLICIES
@@ -25,13 +27,15 @@ from services.common import config
 from services.common.mqtt import Bus, now
 from services.sensor_imu.attitude import Attitude
 
-from .distance import ahead_cm
+from .distance import ahead_cm, grid
 
 DISTANCE_TOPIC = "sensor/ultrasonic/distance"
+GRID_TOPIC = "sensor/ultrasonic/grid"
 ATTITUDE_TOPIC = "sensor/imu/attitude"
 DEFAULT_TOF_SOCKET = "/run/tofd/tof.sock"
 RATE_HZ = 10
 FRESH_S = 0.3
+GRID_EVERY_S = 0.3
 
 
 class Reporter:
@@ -42,6 +46,7 @@ class Reporter:
         self.distance_bus, self.attitude_bus = distance_bus, attitude_bus
         self.attitude = Attitude()
         self._frame = None                # sent already
+        self._grid_at = None
         self._status = {}
 
     def tick(self):
@@ -54,6 +59,12 @@ class Reporter:
             w, x, y, z = imu["quat"]
             message = self.attitude.message((x, y, z, w), gyro_rad_s=imu["gyro"])
             self.attitude_bus.publish(ATTITUDE_TOPIC, dict(message, ts=now()))
+        if frame is not None and frame is not self._frame and (
+                self._grid_at is None or time.monotonic() - self._grid_at >= GRID_EVERY_S):
+            zones = grid(frame)
+            if zones is not None:
+                self._grid_at = time.monotonic()
+                self.distance_bus.publish(GRID_TOPIC, dict(zones, ts=now()))
         if state is not None and frame is not None and frame is not self._frame:
             self._frame = frame
             # sitting or getting up, its height is unknown and the floor would look like a wall

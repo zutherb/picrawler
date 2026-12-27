@@ -12,12 +12,12 @@
   <main>
     <div class="grid-live">
       <div class="main-col">
-        <section class="panel">
+        <section class="panel" data-needs="vision">
           <div class="row">
             <h2>Camera</h2>
             <label class="muted"><input type="checkbox" id="boxes" checked> boxes</label>
-            <label class="muted" title="Body and gestures of the person in front of the camera"><input type="checkbox" id="poses" checked> pose</label>
-            <label class="muted" id="blur-label"><input type="checkbox" id="blur" checked disabled> blur faces</label>
+            <label class="muted" data-needs="pose" title="Body and gestures of the person in front of the camera"><input type="checkbox" id="poses" checked> pose</label>
+            <label class="muted" id="blur-label" data-needs="faces"><input type="checkbox" id="blur" checked disabled> blur faces</label>
             <span class="muted" id="objects"></span>
             <span class="rec-controls">
               <span class="rec-indicator hidden" id="rec-indicator"></span>
@@ -30,7 +30,7 @@
             <canvas id="overlay"></canvas>
           </div>
         </section>
-        <section class="panel admin-only hidden" id="agent-panel">
+        <section class="panel admin-only hidden" id="agent-panel" data-needs="agent">
           <div class="row">
             <h2>Agent</h2>
             <span class="muted" id="agent-state"></span>
@@ -53,7 +53,7 @@
         <section class="panel">
           <div class="row">
             <h2>Status</h2>
-            <label class="muted admin-only hidden" id="gait-label">gait
+            <label class="muted admin-only hidden" id="gait-label" data-needs="gait">gait
               <select id="gait" disabled>
                 <option value="classic">classic</option>
                 <option value="policy">policy (RL)</option>
@@ -66,7 +66,7 @@
         </section>
       </div>
       <div class="side">
-        <section class="panel map-panel" id="map-panel"></section>
+        <section class="panel map-panel" id="map-panel" data-needs="map"></section>
         <section class="panel map-panel" id="depth-panel" hidden>
           <div class="row">
             <h2>Depth (camera)</h2>

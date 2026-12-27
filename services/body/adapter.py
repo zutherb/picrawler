@@ -149,7 +149,7 @@ class BodyAdapter:
     def on_connect(self):
         self._disconnected_since = None
         self._sat_after_disconnect = False
-        self.publish("status", {"status": "online", "ts": self._wall()}, 1, True)
+        self.publish("status", {"status": "online", "actions": sorted(self.limits.actions), "ts": self._wall()}, 1, True)
         self.on_state(self.executor.state)
         if self.walker is not None:
             if self.default_gait != self.walker.gait:

@@ -470,6 +470,7 @@ class Vision:
             fps=self.fps, inference_ms=self.inference_ms, face_ms=self.face_ms if self.blur.enabled else None,
             tpu_busy=self.tpu_busy, inferences_hz=self.inferences_hz, error="; ".join(errors) or None,
             resting=self.rest.resting, blur_faces=self.blur.enabled, faces=self.blur.faces if self.blur.enabled else None,
+            pose=self.pose is not None or self.pose_factory is not None, face_network=self.face_factory is not None,
             depth=self.depth is not None, depth_ms=self.depth_ms,
             pose_ms=self.pose_ms if self.mode == "pose" or self.person_near(now) else None,
             **self.accelerator(),

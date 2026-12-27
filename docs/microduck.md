@@ -27,6 +27,11 @@ ran in check mode only.
 | mapper | no | made for the crawler's steps; the duck has `mapd` |
 | sensor_hat, power, display, llm | no | no such hardware |
 
+The web UI leaves out what a robot does not have (`features` in `services/web/state.py`): map, gamepad,
+Bluetooth, gait, pose, face blurring, `wave`. A service that was seen once and is gone stays, as a fault.
+It shows the depth sensor's 64 zones (`sensor/ultrasonic/grid`) in any posture. The distance ahead is
+one number computed from them, and only while the duck stands: sitting, the floor would look like a wall.
+
 `dance` is a small choreography of 14 seconds (`motion.dance`): it bobs itself in as in the duck's own
 dance, waddles left and right, rocks, leans too far and shakes its head about it, and bows. It needs
 robotd at its 50 Hz: on an overloaded simulator (16 Hz) the duck fell over. `push up` is three times beak to the
@@ -119,6 +124,28 @@ spikes/microduck/vm/vm.sh stop
   from an overloaded Mac and say little about the real duck.
 - The web UI lists our services and their logs (`units.py`), but cannot restart them; the vision service
   runs in the VM and is missing there.
+
+### On another Mac
+
+`vm/away.sh` runs all of this on a second Mac with Apple Silicon. Only the window, the camera, the
+microphone and the spoken replies stay here:
+
+```
+spikes/microduck/vm/away.sh macmini setup                # once, after vm.sh setup here; about 4 minutes
+spikes/microduck/vm/away.sh macmini start --mic Jabra    # Ctrl-C ends voice control, the duck stays
+spikes/microduck/vm/away.sh macmini stop
+```
+
+- It needs an ssh login with a key there and Homebrew's `podman` (for vfkit and gvproxy, no podman machine).
+  Everything else goes to `~/.cache/picrawler-microduck` there. All traffic is in the ssh connection; no
+  port is open to the network.
+- `cockpit.py` is one window with the duck on the left (drag turns, scrolling zooms) and the web UI on the
+  right, logged in as admin. Closing it does not stop the duck.
+- Speech is recognized here, only the text goes over. The camera's picture goes over as JPEGs and is not stored.
+- The physics run next to `robotd`, not next to the window: it asks the body at least twice per 20 ms
+  tick, and one exchange over Wi-Fi took 11 ms in the median and over 100 ms at times.
+- Measured with a Mac mini M4 that computes the networks itself, brake off, during a dance: control loop
+  49.8 to 50 Hz without a missed tick, 13.7 pictures a second in the web UI.
 
 ## Installing
 

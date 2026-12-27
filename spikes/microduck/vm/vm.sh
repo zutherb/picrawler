@@ -5,6 +5,7 @@
 #   vm.sh setup                 once, after ../sim.sh setup: download, build (needs podman, uv; about 3 GB)
 #   vm.sh start [--headless] [--webcam [NAME]] [--remote SSH_HOST]   the duck in a window, driven from the VM; --webcam: it sees
 #                               through this computer's camera, which also stands in for the depth sensor;
+#                               (tcp://HOST:PORT: webcam.py --send there); --window-at PORT: the window is elsewhere (window.py);
 #                               --remote: another computer (Linux, python3) computes the NPU's networks and the depth
 #   vm.sh voice [--say TEXT..]  drive it by voice; our vision service runs in the VM on the simulated NPU
 #   vm.sh status                health, memory and CPU load in terms of the duck's cores
@@ -122,15 +123,18 @@ start() {
     stop
     local remote= depth=(--depth "$VM/depth/model.onnx")
     local port name python=$SIM/.venv/bin/mjpython window= webcam= tof=$BODY_PORT       # a window needs the main thread on macOS
+    local body=(-m mjlab_microduck.sim.body_server)
     local eyes="--frame-port $CAMERA_PORT --cameras a --camera-fps 15"
     while [ $# -gt 0 ]; do
         case $1 in
             --headless) window=--headless python=$SIM/.venv/bin/python ;;
+            --window-at) [ -n "${2:-}" ] || fail "--window-at PORT"
+                         python=$SIM/.venv/bin/python body=("$HERE/window.py" --serve "$2"); shift ;;
             --webcam) webcam="FaceTime HD Camera" eyes= tof=$DEPTH_PORT
                       if [ -n "${2:-}" ] && [ "${2#--}" = "$2" ]; then webcam=$2; shift; fi ;;
             --remote) [ -n "${2:-}" ] || fail "--remote SSH_HOST"
                       remote=$2 depth=(--depth-at "127.0.0.1:$DEPTH_NET_PORT"); shift ;;
-            *) fail "start [--headless] [--webcam [NAME]] [--remote SSH_HOST]" ;;
+            *) fail "start [--headless | --window-at PORT] [--webcam [NAME]] [--remote SSH_HOST]" ;;
         esac
         shift
     done
@@ -139,7 +143,7 @@ start() {
     done
     if [ -n "$remote" ]; then remote_setup "$remote"; fi
     mkdir -p "$RUN" && chmod 700 "$RUN"
-    (cd "$SIM" && PYTHONPATH=src exec nohup "$python" -m mjlab_microduck.sim.body_server --port $BODY_PORT \
+    (cd "$SIM" && PYTHONPATH=src exec nohup "$python" "${body[@]}" --port $BODY_PORT \
         $eyes --keyframe SIT $window \
         --scene src/mjlab_microduck/robot/microduck/scene_backlash.xml) > "$RUN/body.log" 2>&1 < /dev/null &
     echo $! > "$RUN/body.pid"
@@ -283,5 +287,5 @@ case ${1:-} in
     cpu) cpu "${2:-}" ;;
     reset) reset ;;
     stop) stop ;;
-    *) sed -n '2,16s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    *) sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

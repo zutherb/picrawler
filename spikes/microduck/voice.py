@@ -6,6 +6,8 @@
 microphone -> services.sensor_speech (Vosk) -> agent (intent classifier) -> arbiter
 -> body_microduck -> robotd of the simulator. The broker listens on 127.0.0.1 only
 and nothing is recorded. On macOS `say` speaks the replies in place of Piper.
+With the simulator on another computer (vm/away.sh) that one runs all but the speech sensor
+(--speech-elsewhere), and the computer with microphone and loudspeaker only that (--ears).
 On a real duck neither sensor_speech nor voice runs (docs/microduck.md).
 """
 import argparse
@@ -31,6 +33,7 @@ PORT = 18831
 WEB_PORT = 8088
 VIDEO = "http://127.0.0.1:8089/stream.mjpg"      # the vision service in the VM (vm/vm.sh)
 START_S = 30.0
+OTHER_HALF_S = 240.0         # --ears: the broker there starts after the vision service was copied into the VM
 QUIET_S = 2.5                # this long without a motion or a reply: the next sentence
 SENTENCE_S = 45.0
 VOICE = "Anna"
@@ -112,6 +115,10 @@ def start_broker():
     ready.wait(START_S)
     if failed or not ready.is_set():
         raise SystemExit("voice: the broker did not start: %s" % (failed or "timeout"))
+
+
+def end_like_ctrl_c(signum, frame):
+    raise KeyboardInterrupt
 
 
 def default_microphone():
@@ -212,6 +219,16 @@ def say_all(sentences, model, bus, dialogue):
             dialogue.settle()
 
 
+def add_web(args, modules):
+    login = args.run / "web-login.txt"        # the folder is the user's own; the same password until the stack stops
+    if not login.exists():
+        login.write_text(secrets.token_urlsafe(9) + "\n")
+    password = login.read_text().strip()
+    names = [module.split(".")[1] for module in modules] + (["sensor_speech"] if args.speech_elsewhere else []) + ["web"]
+    modules["services.web"] = web_config(args.run, modules["services.agent"]["mqtt"], password, names)
+    return password
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run", type=pathlib.Path, required=True, help="folder with the simulator's sockets")
@@ -220,22 +237,29 @@ def main():
     parser.add_argument("--mic", help="part of the microphone's name (default: the system's input)")
     parser.add_argument("--quiet", action="store_true", help="only print the replies")
     parser.add_argument("--vision", action="store_true", help="a vision service joins from outside (vm/vm.sh)")
+    where = parser.add_mutually_exclusive_group()
+    where.add_argument("--ears", action="store_true", help="only microphone and spoken replies; the broker's port leads to the other half")
+    where.add_argument("--speech-elsewhere", action="store_true", help="the other half: all but microphone and spoken replies")
     args = parser.parse_args()
+    if args.say and (args.ears or args.speech_elsewhere):
+        parser.error("--say needs everything on one computer")
+    signal.signal(signal.SIGTERM, end_like_ctrl_c)
 
-    microphone = "" if args.say else args.mic or default_microphone()
+    deaf = args.say or args.speech_elsewhere
+    microphone = "" if deaf else args.mic or default_microphone()
     modules = configs(args.run, args.model, microphone)
-    if args.say:
+    if args.ears:
+        modules = {"services.sensor_speech": modules["services.sensor_speech"]}
+    elif deaf:
         del modules["services.sensor_speech"]
-    login = args.run / "web-login.txt"        # the folder is the user's own; the same password until the stack stops
-    if not login.exists():
-        login.write_text(secrets.token_urlsafe(9) + "\n")
-    password = login.read_text().strip()
-    modules["services.web"] = web_config(args.run, modules["services.agent"]["mqtt"], password,
-                                          [module.split(".")[1] for module in modules] + ["web"])
+    if not args.ears:
+        password = add_web(args, modules)
     env = dict(os.environ, PATH="%s:%s" % (pretend_systemd(args.run), os.environ["PATH"]))
-    start_broker()
-    bus = Bus({"mqtt": {"host": "127.0.0.1", "port": PORT}}, "picrawler-sim-voice", "sim/status")
-    dialogue = Dialogue(bus, aloud=sys.platform == "darwin" and not args.quiet and not args.say)
+    if not args.ears:
+        start_broker()
+    bus = Bus({"mqtt": {"host": "127.0.0.1", "port": PORT}}, "picrawler-sim-ears" if args.ears else "picrawler-sim-voice",
+              "sim/ears/status" if args.ears else "sim/status")
+    dialogue = Dialogue(bus, aloud=sys.platform == "darwin" and not args.quiet and not deaf)
     bus.on_message = dialogue.on_message
     bus.subscribe("#")
     bus.start()
@@ -250,6 +274,7 @@ def main():
                     [sys.executable, "-u", "-m", module, "--config", str(path)], cwd=REPO, env=env,
                     stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
 
+        (args.run / ("ears.pid" if args.ears else "voice.pid")).write_text("%d\n" % os.getpid())
         (args.run / "pids.json").write_text(json.dumps({name: child.pid for name, child in children.items()}))
 
         def check():
@@ -257,22 +282,26 @@ def main():
                 if child.poll() is not None:
                     raise SystemExit("voice: %s ended, see %s" % (name, args.run / ("%s.log" % name)))
 
-        wanted = {"status", "arbiter/status", "agent/status"} | (set() if args.say else {"sensor/speech/status"})
+        if not args.speech_elsewhere:
+            (args.run / "sensor_speech.pid").unlink(missing_ok=True)       # of an earlier run, see units.py
+        wanted = {"status", "arbiter/status", "agent/status"} | (set() if deaf else {"sensor/speech/status"})
         if args.vision:
             wanted.add("sensor/vision/status")
-        until = time.monotonic() + START_S
+        until = time.monotonic() + (OTHER_HALF_S if args.ears else START_S)
         while not wanted <= dialogue.online:
             check()
             if time.monotonic() > until:
                 raise SystemExit("voice: not online: %s, see %s/*.log" % (
                     ", ".join(sorted(wanted - dialogue.online)), args.run))
             time.sleep(0.1)
-        print("web UI: http://127.0.0.1:%d  user admin, password %s" % (WEB_PORT, password), flush=True)
+        if not args.ears:
+            print("web UI: http://127.0.0.1:%d  user admin, password %s" % (WEB_PORT, password), flush=True)
         if args.say:
             say_all(args.say, args.model, bus, dialogue)
         else:
-            print('listening on "%s", for example: "Roboter, geh drei Schritte vor". Ctrl-C ends it' % microphone,
-                  flush=True)
+            if not deaf:
+                print('listening on "%s", for example: "Roboter, geh drei Schritte vor". Ctrl-C ends it' % microphone,
+                      flush=True)
             while True:
                 check()
                 time.sleep(0.5)

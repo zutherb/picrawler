@@ -65,9 +65,11 @@ def extract(source, folder):
         (folder / "Image").write_bytes(kernel)
         (folder / "config").write_bytes(kernel_config(kernel))
         for kind in ("duck", "person"):
+            home = "/opt/robot/detector/" + kind
+            release = volume.inode_at(home + "/current").readlink().decode()      # inode_at does not follow links
             for suffix in ("rknn", "onnx"):
                 name = "%s_detect.%s" % (kind, suffix)
-                (folder / "models" / name).write_bytes(read("/opt/robot/detector/%s/current/%s" % (kind, name)))
+                (folder / "models" / name).write_bytes(read("%s/%s/%s" % (home, release, name)))
     print("image: %s" % kernel_name)
 
 

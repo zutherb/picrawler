@@ -3,6 +3,8 @@
 # tofd with their MuJoCo body, and our shadow mode. See docs/microduck.md.
 #
 #   sim.sh setup                 once: download and build (needs git, uv, cargo; about 3 GB)
+#   sim.sh setup --body          the same without robotd and tofd, for vm/vm.sh (no cargo)
+#   sim.sh setup --voice         Vosk model and packages of "voice", without the microphone's
 #   sim.sh start [--headless]    the duck, in a window
 #   sim.sh shadow [user@host]    start it, and let it copy the PiCrawler (default picrawler@picrawler.local)
 #   sim.sh voice [--say TEXT..]  start it, and drive it by voice (German); without --say from the microphone
@@ -32,9 +34,11 @@ sha256() {      # not shasum or sha256sum: which of them exists, and works, diff
 
 setup() {
     mkdir -p "$HOME_DIR/policies"
-    checkout microduck $DAEMON_COMMIT
     checkout microduck_rl $SIM_COMMIT
-    (cd "$HOME_DIR/microduck" && nice cargo build -q -j 4 -p robotd -p tof)
+    if [ "${1:-}" != --body ]; then
+        checkout microduck $DAEMON_COMMIT
+        (cd "$HOME_DIR/microduck" && nice cargo build -q -j 4 -p robotd -p tof)
+    fi
     [ -d "$SIM/.venv" ] || uv venv -q --python 3.12 "$SIM/.venv"
     uv pip install -q --python "$SIM/.venv/bin/python" mujoco==3.10.0 numpy==2.5.5 pillow==13.0.0 onnxruntime==1.32.0
     [ -d "$HOME_DIR/venv" ] || uv venv -q --python 3.12 "$HOME_DIR/venv"      # for our own code, no packages needed
@@ -114,7 +118,7 @@ shadow() {
         "$HOME_DIR/venv/bin/python" -m services.body_microduck.shadow --socket "$RUN/robotd.sock"
 }
 
-voice() {       # needs the German Vosk model, and for the microphone PortAudio (brew install portaudio)
+voice_setup() {
     local python=$HOME_DIR/venv/bin/python model=$HOME_DIR/vosk-model-small-de-0.15 zip
     if [ ! -d "$model" ]; then
         zip=$model.zip
@@ -125,6 +129,11 @@ voice() {       # needs the German Vosk model, and for the microphone PortAudio 
         rm "$zip"
     fi
     uv pip install -q --python "$python" amqtt==0.12.2 paho-mqtt==2.1.0 numpy vosk==0.3.44 aiohttp==3.14.5
+}
+
+voice() {       # needs the German Vosk model, and for the microphone PortAudio (brew install portaudio)
+    local python=$HOME_DIR/venv/bin/python model=$HOME_DIR/vosk-model-small-de-0.15
+    voice_setup
     case " $* " in *" --say "*) ;; *)
         local brew=/opt/homebrew/opt/portaudio
         CFLAGS="-I$brew/include" LDFLAGS="-L$brew/lib" uv pip install -q --python "$python" pyaudio==0.2.14 ;;
@@ -135,10 +144,10 @@ voice() {       # needs the German Vosk model, and for the microphone PortAudio 
 }
 
 case ${1:-} in
-    setup) setup ;;
+    setup) if [ "${2:-}" = --voice ]; then voice_setup; else setup "${2:-}"; fi ;;
     start) start "${2:-}" ;;
     stop) stop ;;
     voice) shift; voice "$@" ;;
     shadow) shadow "${2:-}" ;;
-    *) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    *) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

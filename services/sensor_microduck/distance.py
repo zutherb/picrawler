@@ -23,6 +23,7 @@ HALF_WIDTH_M = 0.12
 BEAK_M = 0.18                             # trunk origin to the tip of the beak
 CONFIRM_M = 0.08                          # a zone alone is noise: another one must be this near
 AHEAD_RAD = 0.3
+GRID_MAX_CM = 300                         # what is drawn darkest
 
 
 def beams():
@@ -48,6 +49,16 @@ def level_from_gravity(gravity):
     x, y = -gy, gx                        # cross(gravity, down)
     n = math.sqrt(x * x + y * y + w * w)
     return (x / n, y / n, 0.0, w / n)
+
+
+def grid(frame):
+    """The zones as the web UI's depth panel shows them: cm per zone, None where nothing was measured.
+    As the head sees them, in any posture; nothing decides by it."""
+    distances, status = frame.get("distance_mm") or (), frame.get("status") or ()
+    if len(distances) != SIZE * SIZE or len(status) != SIZE * SIZE:
+        return None
+    cm = [round(mm / 10) if code in TRUSTED and mm > 0 else None for mm, code in zip(distances, status)]
+    return {"rows": SIZE, "cols": SIZE, "max_cm": GRID_MAX_CM, "cm": [cm[i:i + SIZE] for i in range(0, SIZE * SIZE, SIZE)]}
 
 
 def ahead_cm(frame, state):

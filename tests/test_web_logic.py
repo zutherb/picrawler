@@ -80,6 +80,22 @@ class StoreAndStateTest(unittest.TestCase):
         self.pushed = []
         self.state = LiveState(self.store, SightingTracker(), lambda e, d: self.pushed.append((e, d)), wall=self.clock)
 
+    def test_features_leave_out_what_was_never_there(self):
+        has = self.state.features()
+        self.assertFalse(has["gamepad"] or has["map"] or has["vision"] or has["speech"])
+        for suffix, payload in (("sensor/gamepad/status", {"status": "offline"}), ("mapper/status", {"status": "online"}),
+                                ("sensor/vision/status", {"status": "online", "pose": False, "blur_faces": False, "face_network": False}),
+                                ("state/gait", {"gait": "duck", "gaits": ["duck"]}), ("status", {"status": "online", "actions": ["sit"]})):
+            self.state.on_message(suffix, payload, retain=True)
+        has = self.state.features()
+        self.assertTrue(has["gamepad"] and has["map"] and has["vision"])         # offline is broken, not absent
+        self.assertFalse(has["pose"] or has["faces"] or has["gait"] or has["imprint"])
+        self.assertEqual(has["actions"], ["sit"])
+
+    def test_a_tof_sensors_grid_goes_to_the_depth_panel(self):
+        self.state.on_message("sensor/ultrasonic/grid", {"rows": 8, "cols": 8, "cm": [], "ts": 1.0})
+        self.assertIn(("depth", {"rows": 8, "cols": 8, "cm": [], "ts": 1.0, "sensor": "tof", "status": "ok"}), self.pushed)
+
     def detections(self, *labels):
         self.state.on_message("sensor/vision/detections",
                               {"objects": [{"label": l, "score": 0.9} for l in labels]})
@@ -389,7 +405,18 @@ class HardwareTest(unittest.TestCase):
         self.assertEqual(result["Coral Edge TPU"], "warn")
         nothing = self.status({}, {})
         self.assertEqual(nothing["Battery"], "unknown")
-        self.assertEqual(nothing["Gamepad"], "unknown")
+        self.assertFalse({"Gamepad", "OLED display"} & set(nothing))      # never seen: this robot has none
+        gone = self.status({}, {k: ({"status": "offline"}, 1000.0) for k in ("sensor/gamepad/status", "display/status")})
+        self.assertEqual((gone["Gamepad"], gone["OLED display"]), ("unknown", "bad"))
+
+    def test_a_microduck_is_not_measured_as_a_crawler(self):
+        facts = {k: (v, 1000.0) for k, v in {
+            "status": {"status": "online"}, "sensor/ultrasonic/status": {"status": "online"},
+            "state/battery": {"present": True, "voltage": 7.4, "level": "ok", "board": "microduck", "ts": 999.0},
+            "sensor/vision/status": {"status": "online", "tpu": True, "accelerator": "Rockchip NPU"}}.items()}
+        result = self.status({"i2c_bus": False, "tpu_pci": 0, "tpu_devices": [], "bluetooth": [], "audio": None}, facts)
+        self.assertEqual(set(result), {"Motors", "Battery", "Distance sensor (ToF)", "Camera", "NPU"})
+        self.assertEqual(set(result.values()), {"ok"}, result)
 
     def test_parsers(self):
         self.assertEqual(hardware.parse_cameras("Available cameras\n-----------------\n"

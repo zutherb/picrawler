@@ -596,3 +596,7 @@ kbd { font-family: var(--font-mono); font-size: 0.75em; padding: 1px 5px; border
 .metrics-table summary { cursor: pointer; color: var(--muted); }
 .table-wrap { overflow-x: auto; }
 .metrics-table table { font-size: 12px; font-family: var(--font-mono); }
+
+/* parts this robot does not have (PC.showFeatures) */
+.unavailable { display: none !important; }
+body:not(.features-known) [data-needs] { visibility: hidden; }
