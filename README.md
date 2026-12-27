@@ -23,6 +23,8 @@ The project is written up step by step on bernd-zuther.de:
   (`services/arbiter`: safety rules from the config, manual control, scan, agent, gestures, wander)
 - [Part 4: From a Spoken Command to agent/goal – the Agent Service](https://bernd-zuther.de/en/blog/2026/12/26/picrawler-part4-agent-service-voice-control/)
   (`services/agent`: wake word, the order of the brains, tools, the stop fast path, missions)
+- [LiteRT-LM and Gemma 4 E2B: How a Language Model Runs Offline on a Raspberry Pi](https://bernd-zuther.de/en/blog/2026/12/27/litert-lm-gemma-4-e2b-language-model-raspberry-pi/)
+  (the offline language model behind `services/agent`: LiteRT, LiteRT-LM, tool calls, measurements on the Pi 5 and the Hailo-10H)
 
 ## Layout
 

@@ -11,6 +11,8 @@ service over MQTT, and the end-to-end latency.
 real tools, system prompt and model, but a `FakeWorld`: every movement
 "succeeds" instantly and is only recorded.
 
+Blog post with these measurements: [LiteRT-LM and Gemma 4 E2B: How a Language Model Runs Offline on a Raspberry Pi](https://bernd-zuther.de/en/blog/2026/12/27/litert-lm-gemma-4-e2b-language-model-raspberry-pi/).
+
 ## Setup (2026-12-05)
 
 - Pi 5 8 GB, Debian 13, all robot services running (vision streaming at
