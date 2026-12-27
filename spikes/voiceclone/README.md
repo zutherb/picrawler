@@ -22,6 +22,13 @@ opposite ranking.
 Three talks (one English, two German) gave 769 German clips (72 min)
 after step 2, 324 (32 min) after step 3; English 450 -> 220 (25 min).
 
+## Data: read sentences
+
+`record.py` shows the 150 sentences of `sentences_de.txt` one by one in the
+browser and writes one WAV each plus `metadata.csv` to
+`~/voiceclone-recordings/de` (outside the repository). They are written the
+way people talk, with the robot's commands in between; not trained with yet.
+
 ## Training (Strix Halo, ROCm)
 
 `Dockerfile` builds `piper-train:rocm` (piper1-gpl with `[train]`) on a

@@ -457,6 +457,26 @@ class UnitsTest(unittest.TestCase):
 
 class WindowTest(unittest.TestCase):
 
+    def test_the_second_duck_walks_its_points_and_then_stands(self):
+        from spikes.microduck.vm import stage
+        friend = stage.Friend([0.0, 0.0, 0.12, 1.0, 0.0, 0.0, 0.0] + [0.0] * 30)
+        self.assertEqual(friend.step(0.02)[:3], [stage.START[0], stage.START[1], 0.12])
+        friend.told({"walk": [[-1.0, 0.6]], "face": 0.0})
+        poses = [friend.step(0.02) for _ in range(900)]
+        self.assertAlmostEqual(poses[-1][0], -1.0, delta=0.06)
+        self.assertAlmostEqual(friend.heading % 6.2832, 0.0, delta=0.04)
+        self.assertEqual(poses[-1][7:], [0.0] * 30)
+        self.assertLess(max(abs(b[0] - a[0]) for a, b in zip(poses, poses[1:])), 0.005)
+
+    def test_what_is_nearer_counts_in_every_zone(self):
+        try:
+            from spikes.microduck.vm import webcam
+        except ImportError as e:
+            self.skipTest(str(e))
+        camera = [900, 0, 700, 0], [5, 255, 5, 0]
+        simulator = [400, 300, 0, 0], [5, 5, 255, 255]
+        self.assertEqual(webcam.nearer(camera, simulator), ([400, 300, 700, 0], [5, 5, 5, 0]))
+
     def test_a_window_elsewhere_gets_the_newest_state(self):
         state = window.State()
         server = window.Server(("127.0.0.1", 0), window.Handler)

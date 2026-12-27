@@ -6,6 +6,7 @@
 #   vm.sh start [--headless] [--webcam [NAME]] [--remote SSH_HOST]   the duck in a window, driven from the VM; --webcam: it sees
 #                               through this computer's camera, which also stands in for the depth sensor;
 #                               (tcp://HOST:PORT: webcam.py --send there); --window-at PORT: the window is elsewhere (window.py);
+#                               --stage: a room with a second duck, seen by its own camera (stage.py);
 #                               --remote: another computer (Linux, python3) computes the NPU's networks and the depth
 #   vm.sh voice [--say TEXT..]  drive it by voice; our vision service runs in the VM on the simulated NPU
 #   vm.sh status                health, memory and CPU load in terms of the duck's cores
@@ -25,7 +26,7 @@ IMAGE_SHA256=43c9ab6ea4da0805f6dcb7cb5ae9ed80c5474ce82042c4040f2fca3e19147866
 KERNEL_COMMIT=a0e08036e6c71576b1039325033245bbd90b370b     # armbian/linux-rockchip, as in the image's recipe
 DISK_BYTES=62537072640                       # its 64 GB eMMC; takes only what is written
 MEMORY_MB=1024
-RUN_US=${MICRODUCK_VM_RUN_US:-160}           # of 2000, 0: no brake, see docs/microduck.md
+RUN_US=${MICRODUCK_VM_RUN_US:-500}           # of 2000, 0: no brake, see docs/microduck.md
 HOST=192.168.127.254                         # this computer, as gvproxy shows it to the VM
 MAC=5a:94:ef:e4:0c:ee                        # gvproxy gives this one the address it forwards ssh to
 SSH_PORT=2222 BODY_PORT=7811 CAMERA_PORT=7911 DEPTH_PORT=7912 NPU_PORT=7950 DEPTH_NET_PORT=7913
@@ -122,7 +123,7 @@ start() {
     if running vm && running body; then echo "already running"; return; fi
     stop
     local remote= depth=(--depth "$VM/depth/model.onnx")
-    local port name python=$SIM/.venv/bin/mjpython window= webcam= tof=$BODY_PORT       # a window needs the main thread on macOS
+    local stage= port name python=$SIM/.venv/bin/mjpython window= webcam= tof=$BODY_PORT       # a window needs the main thread on macOS
     local body=(-m mjlab_microduck.sim.body_server)
     local eyes="--frame-port $CAMERA_PORT --cameras a --camera-fps 15"
     while [ $# -gt 0 ]; do
@@ -130,17 +131,22 @@ start() {
             --headless) window=--headless python=$SIM/.venv/bin/python ;;
             --window-at) [ -n "${2:-}" ] || fail "--window-at PORT"
                          python=$SIM/.venv/bin/python body=("$HERE/window.py" --serve "$2"); shift ;;
+            --stage) stage=--stage ;;
             --webcam) webcam="FaceTime HD Camera" eyes= tof=$DEPTH_PORT
                       if [ -n "${2:-}" ] && [ "${2#--}" = "$2" ]; then webcam=$2; shift; fi ;;
             --remote) [ -n "${2:-}" ] || fail "--remote SSH_HOST"
                       remote=$2 depth=(--depth-at "127.0.0.1:$DEPTH_NET_PORT"); shift ;;
-            *) fail "start [--headless | --window-at PORT] [--webcam [NAME]] [--remote SSH_HOST]" ;;
+            *) fail "start [--headless | --window-at PORT] [--stage | --webcam [NAME]] [--remote SSH_HOST]" ;;
         esac
         shift
     done
     for port in $SSH_PORT $BODY_PORT $CAMERA_PORT $DEPTH_PORT $NPU_PORT $DEPTH_NET_PORT; do
         if nc -z 127.0.0.1 "$port" 2>/dev/null; then fail "port $port is in use"; fi
     done
+    if [ -n "$stage" ]; then
+        [ "${body[0]}" = "$HERE/window.py" ] && [ -z "$webcam" ] || fail "--stage needs --window-at PORT and no --webcam"
+        body+=(--stage)
+    fi
     if [ -n "$remote" ]; then remote_setup "$remote"; fi
     mkdir -p "$RUN" && chmod 700 "$RUN"
     (cd "$SIM" && PYTHONPATH=src exec nohup "$python" "${body[@]}" --port $BODY_PORT \
@@ -150,7 +156,7 @@ start() {
     echo "${webcam:+webcam}" > "$RUN/eyes"
     if [ -n "$webcam" ]; then
         nohup "$SIM/.venv/bin/python" -u "$HERE/webcam.py" --camera "$webcam" --port $CAMERA_PORT \
-            "${depth[@]}" --depth-port $DEPTH_PORT > "$RUN/webcam.log" 2>&1 < /dev/null &
+            "${depth[@]}" --depth-port $DEPTH_PORT --also 127.0.0.1:$BODY_PORT > "$RUN/webcam.log" 2>&1 < /dev/null &
         echo $! > "$RUN/webcam.pid"
     fi
     if [ -n "$remote" ]; then
@@ -287,5 +293,5 @@ case ${1:-} in
     cpu) cpu "${2:-}" ;;
     reset) reset ;;
     stop) stop ;;
-    *) sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    *) sed -n '2,18s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

@@ -157,6 +157,22 @@ class WorldAndToolsTest(unittest.TestCase):
         self.assertEqual({t["function"]["name"] for t in TOOL_SCHEMAS}, set(self.tools))
 
 
+class SaySensedTest(unittest.TestCase):
+
+    def test_the_tools_english_reports_in_german(self):
+        from services.agent.brains import say_sensed
+        for english, german in (
+                ("Obstacle 9 cm ahead.", "Vor mir ist in 9 Zentimetern etwas."),
+                ("Found duck after 7 turn(s). I see: duck on the center, at medium distance (score 0.70).",
+                 "Ich habe eine Ente gefunden, vor mir."),
+                ("I see: duck on the left, close (score 0.70); duck on the left, close (score 0.50); person on the right, far away (score 0.60).",
+                 "Ich sehe eine Ente links und eine Person rechts."),
+                ("Did not find cat after a full turn.", "Ich habe eine Katze nicht gefunden."),
+                ("The robot refused: battery", None)):
+            self.assertEqual(say_sensed(english, "de"), german)
+        self.assertIsNone(say_sensed("Obstacle 9 cm ahead.", "en"))
+
+
 class KeywordBrainTest(unittest.TestCase):
 
     def setUp(self):
@@ -201,7 +217,7 @@ class KeywordBrainTest(unittest.TestCase):
         self.assertEqual(self.body.sent[-1][0], "cmd/stop")
         self.world.on_message("sensor/vision/detections", {"objects": [{"label": "cat", "score": 0.9,
                                                                          "box": [0.4, 0.4, 0.6, 0.6]}]})
-        self.assertIn("Found cat", self.brain.ask("such die Katze"))
+        self.assertEqual("Ich habe eine Katze gefunden, vor mir.", self.brain.ask("such die Katze"))
         self.assertEqual(self.brain.ask("erzähl einen Witz"), "Das habe ich nicht verstanden.")
 
 

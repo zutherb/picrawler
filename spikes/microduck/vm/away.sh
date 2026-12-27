@@ -4,7 +4,8 @@
 # with a key; no port is open to the network. See docs/microduck.md.
 #
 #   away.sh SSH_HOST setup      once, after vm.sh setup here: copies what was built here, installs the rest there
-#   away.sh SSH_HOST start [--headless] [--camera NAME] [--mic NAME]
+#   away.sh SSH_HOST start [--headless] [--camera NAME] [--mic NAME] [--stage] [--no-mic]
+#                               --stage: no camera here, the duck sees a room with a second duck (stage.py)
 #                               prints the web UI's address; Ctrl-C ends voice control, the duck stays
 #   away.sh SSH_HOST status
 #   away.sh SSH_HOST stop       everything, there and here
@@ -53,13 +54,15 @@ end() {
 }
 
 start() {
-    local window=--window camera="FaceTime HD Camera" mic=() port
+    local window=--window camera="FaceTime HD Camera" mic=() port stage= deaf= eyes="--webcam tcp://127.0.0.1:$SEND_PORT"
     while [ $# -gt 0 ]; do
         case $1 in
             --headless) window= ;;
             --camera) camera=${2:?NAME}; shift ;;
             --mic) mic=(--mic "${2:?NAME}"); shift ;;
-            *) fail "start [--headless] [--camera NAME] [--mic NAME]" ;;
+            --stage) stage=--stage eyes=--stage ;;
+            --no-mic) deaf=1 ;;
+            *) fail "start [--headless] [--camera NAME] [--mic NAME] [--stage] [--no-mic]" ;;
         esac
         shift
     done
@@ -71,9 +74,11 @@ start() {
     done
     rm -f "$RUN"/*.log
     [ -p "$RUN/open" ] || mkfifo "$RUN/open"       # never ends: what runs there ends when the connection does
-    nohup "$HOME_DIR/microduck_rl/.venv/bin/python" -u "$HERE/webcam.py" --camera "$camera" --send $SEND_PORT \
-        > "$RUN/camera.log" 2>&1 < /dev/null &
-    echo $! > "$RUN/camera.pid"
+    if [ -z "$stage" ]; then
+        nohup "$HOME_DIR/microduck_rl/.venv/bin/python" -u "$HERE/webcam.py" --camera "$camera" --send $SEND_PORT \
+            > "$RUN/camera.log" 2>&1 < /dev/null &
+        echo $! > "$RUN/camera.pid"
+    fi
     nohup ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=5 -o ServerAliveCountMax=3 \
         -R "127.0.0.1:$SEND_PORT:127.0.0.1:$SEND_PORT" -L "127.0.0.1:$WEB_PORT:127.0.0.1:$WEB_PORT" \
         -L "127.0.0.1:$WINDOW_PORT:127.0.0.1:$WINDOW_PORT" -L "127.0.0.1:$BROKER_PORT:127.0.0.1:$BROKER_PORT" "$HOST" > "$RUN/tunnel.log" 2>&1 < /dev/null &
@@ -83,14 +88,14 @@ start() {
     if ! there "kill -0 \$(cat /tmp/microduck-vm-\$(id -u)/vm.pid) 2>/dev/null"; then
         copy_code
         # caffeinate: that Mac does not sleep while the VM runs
-        there "cd $THERE/repo && spikes/microduck/vm/vm.sh start --webcam tcp://127.0.0.1:$SEND_PORT --window-at $WINDOW_PORT &&
+        there "cd $THERE/repo && spikes/microduck/vm/vm.sh start $eyes --window-at $WINDOW_PORT &&
             { nohup caffeinate -i -w \$(cat /tmp/microduck-vm-\$(id -u)/vm.pid) > /dev/null 2>&1 < /dev/null & }" || { stop; fail "it did not start on $HOST"; }
     fi
     rm -f "$RUN/web-login.txt"
     if [ -n "$window" ]; then                  # closing it does not stop the duck
-        "$HOME_DIR/microduck_rl/.venv/bin/python" -c 'import Quartz, WebKit' 2> /dev/null ||
-            uv pip install -q --python "$HOME_DIR/microduck_rl/.venv/bin/python" pyobjc-framework-WebKit==13.1 pyobjc-framework-Quartz==13.1
-        nohup "$HOME_DIR/microduck_rl/.venv/bin/python" -u "$HERE/cockpit.py" --state $WINDOW_PORT --web http://127.0.0.1:$WEB_PORT --login "$RUN/web-login.txt" \
+        "$HOME_DIR/microduck_rl/.venv/bin/python" -c 'import paho.mqtt, Quartz, WebKit' 2> /dev/null ||
+            uv pip install -q --python "$HOME_DIR/microduck_rl/.venv/bin/python" pyobjc-framework-WebKit==13.1 pyobjc-framework-Quartz==13.1 paho-mqtt==2.1.0
+        nohup "$HOME_DIR/microduck_rl/.venv/bin/python" -u "$HERE/cockpit.py" $stage --state $WINDOW_PORT --web http://127.0.0.1:$WEB_PORT --broker $BROKER_PORT --login "$RUN/web-login.txt" \
             --scene "$HOME_DIR/microduck_rl/src/mjlab_microduck/robot/microduck/scene_backlash.xml" > "$RUN/window.log" 2>&1 < /dev/null &
         echo $! > "$RUN/window.pid"
     fi
@@ -108,6 +113,7 @@ start() {
     (for _ in $(seq 180); do grep -m 1 -E 'web UI|^voice: |^vm: ' "$RUN/voice.log" && break; sleep 1; done
         sed -n 's/^web UI: .*, password //p' "$RUN/voice.log" > "$RUN/web-login.new" && mv "$RUN/web-login.new" "$RUN/web-login.txt") &
     cd "$REPO"
+    if [ -n "$deaf" ]; then while running voice; do sleep 1; done; return; fi
     "$HOME_DIR/venv/bin/python" -u -m spikes.microduck.voice --ears --run "$RUN" --model "$HOME_DIR/vosk-model-small-de-0.15" \
         ${mic[@]+"${mic[@]}"}
 }
@@ -125,5 +131,5 @@ case ${2:-} in
     start) shift 2; start "$@" ;;
     status) there "$THERE/repo/spikes/microduck/vm/vm.sh status" ;;
     stop) stop ;;
-    *) sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    *) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

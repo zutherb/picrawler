@@ -37,6 +37,7 @@ OTHER_HALF_S = 240.0         # --ears: the broker there starts after the vision 
 QUIET_S = 2.5                # this long without a motion or a reply: the next sentence
 SENTENCE_S = 45.0
 VOICE = "Anna"
+DUCK_SENTENCES = ("such die ente", "suche die ente", "suche eine ente", "folge der ente", "siehst du die ente")
 
 
 def toml(tables):
@@ -68,6 +69,14 @@ def web_config(run, mqtt, password, names=()):
             "users.admin": {"role": "admin", "password_hash": hash_password(password)}}
 
 
+def words(run):
+    """The speech sensor's sentences and those about ducks: "Ente" was heard as "Ende"."""
+    path = run / "words.json"
+    path.write_text(json.dumps(json.loads((REPO / "services/sensor_speech/vosk_grammar_de.json").read_text("utf-8")) + [
+        start + sentence for start in ("", "roboter ") for sentence in DUCK_SENTENCES], ensure_ascii=False), "utf-8")
+    return path
+
+
 def configs(run, model, microphone):
     mqtt = {"host": "127.0.0.1", "port": PORT}
     duck = {"socket": str(run / "robotd.sock"), "tof_socket": str(run / "tof.sock")}
@@ -80,7 +89,7 @@ def configs(run, model, microphone):
         "services.sensor_speech": {"mqtt": mqtt, "sensor": {
             "language": "de", "asr": "vosk", "vosk_model": str(model), "device_name": microphone,
             "vad_min_level": 30.0,        # -61 dB instead of -41: a laptop across the desk, its input turned down to 27 %, peaked at -47
-            "vosk_words": str(REPO / "services/sensor_speech/vosk_grammar_de.json")}},
+            "vosk_words": str(run / "words.json")}},
     }
 
 
@@ -199,10 +208,10 @@ class Dialogue:
             time.sleep(0.1)
 
 
-def say_all(sentences, model, bus, dialogue):
+def say_all(sentences, model, run, bus, dialogue):
     """Each sentence as a WAV through the speech sensor's own recognizer: all but microphone and VAD."""
     from services.sensor_speech.asr import VoskAsr, load_words
-    asr = VoskAsr(str(model), load_words(REPO / "services/sensor_speech/vosk_grammar_de.json"))
+    asr = VoskAsr(str(model), load_words(words(run)))
     with tempfile.TemporaryDirectory() as folder:
         for sentence in sentences:
             wav = pathlib.Path(folder) / "say.wav"
@@ -247,6 +256,7 @@ def main():
 
     deaf = args.say or args.speech_elsewhere
     microphone = "" if deaf else args.mic or default_microphone()
+    words(args.run)
     modules = configs(args.run, args.model, microphone)
     if args.ears:
         modules = {"services.sensor_speech": modules["services.sensor_speech"]}
@@ -297,7 +307,7 @@ def main():
         if not args.ears:
             print("web UI: http://127.0.0.1:%d  user admin, password %s" % (WEB_PORT, password), flush=True)
         if args.say:
-            say_all(args.say, args.model, bus, dialogue)
+            say_all(args.say, args.model, args.run, bus, dialogue)
         else:
             if not deaf:
                 print('listening on "%s", for example: "Roboter, geh drei Schritte vor". Ctrl-C ends it' % microphone,

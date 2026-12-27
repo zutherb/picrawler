@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sätze einsprechen</title>
+<style>
+body{margin:0;background:#0D0F14;color:#eee;font:18px system-ui;display:flex;flex-direction:column;height:100vh;align-items:center}
+header,footer{width:min(1000px,92vw);display:flex;gap:16px;align-items:center;padding:18px 0;color:#a5aab4}
+header select{background:#14161D;color:#eee;border:1px solid #333;padding:6px;border-radius:6px;max-width:300px}
+#count{margin-left:auto}#text{flex:1;display:flex;align-items:center;text-align:center;font-size:clamp(30px,5vw,60px);line-height:1.3;width:min(1100px,92vw);justify-content:center}
+#bar{height:12px;width:min(1000px,92vw);background:#14161D;border-radius:6px;overflow:hidden}#level{height:100%;width:0;background:#4caf6d}
+#hint{min-height:28px;padding:12px;color:#FFC555}.on{color:#ff6b5e}
+button{background:#FFB020;color:#14161D;border:0;border-radius:8px;padding:14px 22px;font:600 18px system-ui;cursor:pointer}button.more{background:#23262f;color:#eee}
+footer{justify-content:center;flex-wrap:wrap}
+</style>
+<header><span id="state">bereit</span><select id="mic" aria-label="Mikrofon"></select><span id="count"></span></header>
+<div id="text">Sprich so, als würdest du es jemandem erzählen. Nicht betonen, nicht vorlesen.</div>
+<div id="bar"><div id="level"></div></div><div id="hint"></div>
+<footer><button id="next">Start (Leertaste)</button><button class="more" id="again">Noch mal (R)</button><button class="more" id="back">Zurück (←)</button><button class="more" id="skip">Weiter (→)</button><button class="more" id="hear">Anhören (A)</button><button class="more" id="pause">Pause (P)</button></footer>
+<script>
+const $ = id => document.getElementById(id);
+let list = [], done = [], at = 0, ctx, stream, chunks = [], on = false, peak = 0, busy = false, last = null;
+const show = () => {
+  $("text").textContent = at < list.length ? list[at] : "Geschafft! Du kannst das Fenster schließen.";
+  $("count").textContent = `Satz ${Math.min(at + 1, list.length)} von ${list.length}, ${done.filter(Boolean).length} aufgenommen`;
+  $("state").textContent = on ? "● Aufnahme" : "Pause"; $("state").className = on ? "on" : "";
+  $("next").textContent = on ? "Fertig, nächster (Leertaste)" : "Aufnehmen (Leertaste)";
+};
+async function open(id) {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (ctx) await ctx.close();
+  // the raw voice: what a call would clean up is part of it
+  const audio = {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1};
+  if (id) audio.deviceId = {exact: id};
+  stream = await navigator.mediaDevices.getUserMedia({audio});
+  ctx = new AudioContext();
+  const code = "registerProcessor('tap', class extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice());return true}})";
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], {type: "text/javascript"})));
+  const tap = new AudioWorkletNode(ctx, "tap");
+  tap.port.onmessage = e => {
+    let top = 0; for (const v of e.data) top = Math.max(top, Math.abs(v));
+    $("level").style.width = Math.min(100, 100 * Math.sqrt(top)) + "%"; $("level").style.background = top > .97 ? "#e2483d" : "#4caf6d";
+    if (on) { chunks.push(e.data); peak = Math.max(peak, top); }
+  };
+  ctx.createMediaStreamSource(stream).connect(tap);
+  const mics = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput");
+  const now = stream.getAudioTracks()[0].getSettings().deviceId;
+  $("mic").replaceChildren(...mics.map(d => new Option(d.label, d.deviceId, false, d.deviceId === now)));
+  return mics;
+}
+function wav() {
+  const n = chunks.reduce((a, c) => a + c.length, 0), b = new DataView(new ArrayBuffer(44 + 2 * n)), rate = ctx.sampleRate;
+  const s = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  s(0, "RIFF"); b.setUint32(4, 36 + 2 * n, true); s(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, rate, true); b.setUint32(28, 2 * rate, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); s(36, "data"); b.setUint32(40, 2 * n, true);
+  let o = 44; for (const c of chunks) for (const v of c) { b.setInt16(o, Math.max(-1, Math.min(1, v)) * 32767, true); o += 2; }
+  return [new Blob([b], {type: "audio/wav"}), n / rate];
+}
+const begin = () => { chunks = []; peak = 0; on = at < list.length; show(); };
+async function next() {
+  if (busy) return; busy = true;
+  try {
+    if (!ctx) { const mics = await open(); const jabra = mics.find(d => /jabra/i.test(d.label)); if (jabra) await open(jabra.deviceId); begin(); return; }
+    if (!on) { begin(); return; }
+    await new Promise(r => setTimeout(r, 150));          // the last sound, before the key was hit
+    on = false; const [blob, seconds] = wav();
+    if (seconds < .7) { $("hint").textContent = "Zu kurz, bitte noch mal."; begin(); return; }
+    if (peak < .03) { $("hint").textContent = "Kaum etwas zu hören. Richtiges Mikrofon? Bitte noch mal."; begin(); return; }
+    if (peak > .98) { $("hint").textContent = "Zu laut, etwas weiter weg. Bitte noch mal."; begin(); return; }
+    const answer = await fetch("/take/" + at, {method: "POST", body: blob});
+    if (!answer.ok) { $("hint").textContent = "Nicht gespeichert, bitte noch mal."; begin(); return; }
+    $("hint").textContent = ""; last = blob; done[at] = true; at++; begin();
+  } catch (e) { on = false; $("hint").textContent = "Fehler: " + e.message; show(); } finally { busy = false; }
+}
+const go = d => { at = Math.max(0, Math.min(list.length - 1, at + d)); ctx && on ? begin() : show(); };
+const pause = () => { on = false; show(); };
+const hear = () => { if (last) { pause(); new Audio(URL.createObjectURL(last)).play(); } };
+$("next").onclick = next; $("again").onclick = () => ctx && begin(); $("back").onclick = () => go(-1); $("skip").onclick = () => go(1); $("pause").onclick = pause; $("hear").onclick = hear;
+$("mic").onchange = async e => { on = false; await open(e.target.value); show(); };
+addEventListener("keydown", e => {
+  const f = {" ": next, r: () => ctx && begin(), ArrowLeft: () => go(-1), ArrowRight: () => go(1), p: pause, a: hear}[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (f && !e.repeat && !e.metaKey && !e.ctrlKey) { e.preventDefault(); document.activeElement.blur(); f(); }
+});
+fetch("/state").then(r => r.json()).then(s => { list = s.sentences; done = s.done; at = Math.max(0, done.indexOf(false)); if (done.every(Boolean)) at = list.length; $("count").textContent = `${done.filter(Boolean).length} von ${list.length} aufgenommen`; });
+</script></html>

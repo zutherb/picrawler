@@ -18,6 +18,9 @@ distances, and here `--depth-at HOST:PORT` asks it.
 The camera may be at another computer as well (away.sh): there `--send PORT` gives
 its picture as JPEGs to whoever connects, here `--camera tcp://HOST:PORT` takes it.
 
+With --also HOST:PORT the simulator's own sensor counts as well, zone by zone what is nearer:
+walls in the simulation, which no camera sees.
+
 Nothing is stored, the ports are on 127.0.0.1, and the camera is on only while
 the duck's software reads from it.
 """
@@ -134,9 +137,43 @@ class DepthServer(socketserver.StreamRequestHandler):
             self.wfile.write(json.dumps(self.server.network.look(data)).encode() + b"\n")
 
 
+class Body:
+    """The simulator's own depth sensor."""
+
+    def __init__(self, address):
+        host, port = address.rsplit(":", 1)
+        self.address, self.connection, self.lock = (host, int(port)), None, threading.Lock()
+
+    def frame(self):
+        """(distance_mm, status), or None while the simulator does not answer."""
+        with self.lock:
+            try:
+                if self.connection is None:
+                    sock = socket.create_connection(self.address, 1.0)
+                    self.connection = sock, sock.makefile("rb")
+                sock, answers = self.connection
+                sock.sendall(b'{"op": "tof"}\n')
+                answer = json.loads(answers.readline())
+                return answer["distance_mm"], answer["status"]
+            except (OSError, ValueError, KeyError):
+                if self.connection is not None:
+                    self.connection[0].close()
+                self.connection = None
+                return None
+
+
+def nearer(one, other):
+    """Two frames as one: in every zone what is nearer."""
+    zones = []
+    for a, b in zip(zip(*one), zip(*other)):
+        measured = [z for z in (a, b) if z[1] == MEASURED]
+        zones.append(min(measured) if measured else a)
+    return [z[0] for z in zones], [z[1] for z in zones]
+
+
 class Depth:
-    def __init__(self, network):
-        self.network = network
+    def __init__(self, network, body=None):
+        self.network, self.body = network, body
         self.answer, self.at = None, 0.0
 
     def watch(self, pipe):
@@ -181,6 +218,9 @@ class Depth:
             distances, status = [0] * ZONES ** 2, [NOT_READY] * ZONES ** 2
         else:
             distances, status = self.answer
+        simulated = self.body.frame() if self.body else None
+        if simulated:
+            distances, status = nearer((distances, status), simulated)
         return {"rows": ZONES, "cols": ZONES, "distance_mm": distances, "status": status}
 
 
@@ -259,6 +299,7 @@ def main():
     parser.add_argument("--depth", metavar="MODEL", help="also be the depth sensor")
     parser.add_argument("--depth-port", type=int, default=7912)
     parser.add_argument("--depth-at", metavar="HOST:PORT", help="ask the depth server there instead of --depth")
+    parser.add_argument("--also", metavar="HOST:PORT", help="the simulator, whose own depth sensor counts too")
     parser.add_argument("--depth-server", type=int, metavar="PORT", help="no camera, only answer depth questions")
     parser.add_argument("--send", type=int, metavar="PORT", help="only send the camera's picture to another computer")
     args = parser.parse_args()
@@ -273,7 +314,7 @@ def main():
         server.serve_forever()
     network = RemoteNetwork(args.depth_at) if args.depth_at else Network(args.depth) if args.depth else None
     server = Server(("127.0.0.1", args.port), Camera)
-    server.name, server.free, server.depth = args.camera, threading.Lock(), Depth(network) if network else None
+    server.name, server.free, server.depth = args.camera, threading.Lock(), Depth(network, Body(args.also) if args.also else None) if network else None
     if server.depth:
         sensor = Server(("127.0.0.1", args.depth_port), DepthSensor)
         sensor.depth = server.depth

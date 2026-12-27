@@ -85,7 +85,7 @@ class IntentModel:
 
 # --- brain -------------------------------------------------------------------
 
-from .brains import (DONE_PREFIXES, GERMAN_LABELS, SEARCHABLE, TOMORROW, UNNAMED, KeywordBrain,  # noqa: E402
+from .brains import (DONE_PREFIXES, GERMAN_LABELS, SEARCHABLE, TOMORROW, UNNAMED, KeywordBrain, say_sensed,  # noqa: E402
                      roomish)
 from .info import spoken as info_spoken  # noqa: E402
 from .numwords import to_digits  # noqa: E402
@@ -250,4 +250,4 @@ class IntentBrain(KeywordBrain):
             if tool in ("go_to_room", "name_room", "explore_room") and kwargs:
                 return self._room_reply(result)
             return self._mission_reply(tool, result, kwargs.get("label"))
-        return self.confirm if str(result).startswith(DONE_PREFIXES) else result
+        return self.confirm if str(result).startswith(DONE_PREFIXES) else say_sensed(str(result), self.language) or result

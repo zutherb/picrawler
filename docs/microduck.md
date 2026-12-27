@@ -119,11 +119,43 @@ spikes/microduck/vm/vm.sh stop
 - `--remote SSH_HOST`: another computer computes the detector and the depth network (below
   `~/picrawler-sim` there, through an SSH tunnel, nothing is stored). Only for the simulation. On the Mac
   alone the control loop fell to 16 to 43 Hz and the duck fell over; with it: 50 Hz.
-- `MICRODUCK_VM_RUN_US`: how long a core runs of every 2000 us, to be as slow as the duck's (default 160).
-  0 switches the brake off: 14 pictures a second in the web UI instead of about 1. The braked numbers come
-  from an overloaded Mac and say little about the real duck.
+- `MICRODUCK_VM_RUN_US`: how long a core runs of every 2000 us, to be about as slow as the duck's (default
+  500, an estimate, see below). 0 switches the brake off.
 - The web UI lists our services and their logs (`units.py`), but cannot restart them; the vision service
   runs in the VM and is missing there.
+
+#### How close the VM is to the duck
+
+Measured 2026-12-27 in the VM on an idle Mac mini M4 (one core each):
+
+| run_us of 2000 | Python loop | slower than unbraked | AES-256-CBC, 16 KB | control loop |
+|---|---|---|---|---|
+| 0 (off) | 7 ms | 1x | 2232 MB/s | 50 Hz |
+| 1000 | 20 ms | 2.9x | 861 MB/s | 50 Hz |
+| 700 | 30 ms | 4.3x | | |
+| 500 | 48 ms | 6.9x | | |
+| 400 | 56 to 61 ms | 8 to 9x | 244 MB/s | 50 Hz |
+| 250 | 120 ms | 17x | 136 MB/s | 50 Hz, 1 missed tick in 6 s |
+| 160 | 184 to 188 ms | 27x | 77 MB/s | 50 Hz, 2 missed ticks in 7 s |
+| 125 | 244 ms | 35x | 63 MB/s | 50 Hz, 2 missed ticks in 8 s |
+
+- The brake costs more than its share: 160 of 2000 would be 12.5x, it is 27x. Every period the core goes
+  idle and starts again.
+- A real RK3566 (Radxa Zero 3W at 1.6 GHz) does 751 MB/s AES
+  ([sbc-bench](https://github.com/ThomasKaiser/sbc-bench/blob/master/Results.md)), so the old default of 160
+  was far too slow. No single value fits: AES has its own instructions and asks for about 900, ordinary
+  code for less. 500 is an estimate until the same loop has run on a duck.
+- The simulated NPU: Pollen's `duck-bench` takes 26 to 32 ms (p50) and 41 to 47 ms (p95) here, 25.7 and
+  58.4 ms on a Radxa Zero 3. Its CPU figure is useless with the brake, the kernel counts by timer ticks.
+- Not simulated: heat (Pollen saw 95 C and 408 MHz flat out), memory bandwidth, the eMMC, camera and codecs.
+
+### A room with a second duck
+
+`--stage` (with `away.sh`, or `vm.sh` with `--window-at`) replaces webcam and depth network: the duck sees a
+light room through its own simulated camera, with a wall and a second duck (`stage.py`). That one is a
+puppet: no software, no physics, it plays a recorded walk (`gait.json`) along the points it is sent. So
+searching, recognizing, following and stopping happen in one world. `--no-mic` leaves out the microphone;
+typed commands still go in over MQTT.
 
 ### On another Mac
 
@@ -141,6 +173,11 @@ spikes/microduck/vm/away.sh macmini stop
   port is open to the network.
 - `cockpit.py` is one window with the duck on the left (drag turns, scrolling zooms) and the web UI on the
   right, logged in as admin. Closing it does not stop the duck.
+- A wall stands 1.5 m ahead of the start and a box beside it (`OBSTACLES` in `window.py`). The duck's depth
+  sensor takes in every zone what is nearer, the wall there or what the webcam sees here. What it measures
+  within 1.5 m stands in the picture as amber patches, red below 35 cm. Walked into the wall with the stick
+  held, the body's interlock stopped it 14 cm before it. The webcam does not move with the duck: a hand in
+  front of it stays as far away while the duck walks.
 - Speech is recognized here, only the text goes over. The camera's picture goes over as JPEGs and is not stored.
 - The physics run next to `robotd`, not next to the window: it asks the body at least twice per 20 ms
   tick, and one exchange over Wi-Fi took 11 ms in the median and over 100 ms at times.
