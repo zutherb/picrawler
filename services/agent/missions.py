@@ -221,7 +221,7 @@ LABELS_DE = {"person": "eine Person", "cat": "eine Katze", "dog": "einen Hund", 
              "tv": "einen Fernseher", "potted plant": "eine Pflanze", "bed": "ein Bett", "book": "ein Buch",
              "dining table": "einen Tisch", "laptop": "einen Laptop", "backpack": "einen Rucksack",
              "refrigerator": "einen Kühlschrank", "oven": "einen Backofen", "microwave": "eine Mikrowelle",
-             "sink": "ein Spülbecken"}
+             "sink": "ein Spülbecken", "duck": "eine Ente"}
 
 # what the detector knows (COCO); anything else is searched by the vision language model (see.py), if there is one
 DETECTABLE = frozenset((

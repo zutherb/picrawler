@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 
 from .info import spoken as info_spoken
-from .missions import LABELS_DE, spoken_label, spoken_texts, texts
+from .missions import LABELS_DE, join_words, spoken_label, spoken_texts, texts
 from .tools import ALL_SCHEMAS, label_of, schemas_for
 
 SYSTEM_PROMPT = (
@@ -301,6 +301,38 @@ def roomish(word):
 OBJECT_KEYS = {"search_object_started", "follow_started"}
 
 
+SEEN = re.compile(r"([a-z ]+) on the (left|center|right), ")
+FOUND = re.compile(r"Found (.+?) after \d+ turn\(s\)\. (.*)", re.DOTALL)
+
+
+def say_sensed(result, language):
+    """What look, distance and search report, for a brain without a language model: their
+    English results are written for one, with scores. None for any other result."""
+    if language != "de":
+        return None
+    t = texts("de")
+    if result == "No distance reading.":
+        return "Mein Abstandssensor misst gerade nichts."
+    m = re.fullmatch(r"Obstacle (\d+) cm ahead\.", result)
+    if m:
+        return "Vor mir ist in %s Zentimetern etwas." % m.group(1)
+    m = re.fullmatch(r"Did not find (.+) after a full turn\.", result)
+    if m:
+        return t["not_found"] % {"label": spoken_label(m.group(1), "de")}
+    m = FOUND.fullmatch(result)
+    if m:
+        where = next((side for label, side in SEEN.findall(m.group(2)) if label.strip() == m.group(1)), None)
+        thing = spoken_label(m.group(1), "de")
+        return t["found"] % {"label": thing, "where": t["where"][where]} if where else "Ich habe %s gefunden." % thing
+    if result.startswith("I see: "):
+        things = dict.fromkeys("%s %s" % (spoken_label(label.strip(), "de"), t["where"][side])
+                               for label, side in SEEN.findall(result[len("I see: "):]))
+        return "Ich sehe %s." % join_words(list(things), "de") if things else None
+    if result == "Nothing recognized in view.":
+        return "Ich erkenne gerade nichts."
+    return t["no_camera"] if result.startswith("The camera reports nothing") else None
+
+
 def say_result(result, language):
     """An English tool result (TEXTS["en"]) in `language`, or None if it has no entry."""
     english, spoken = texts("en"), spoken_texts(language)
@@ -336,7 +368,7 @@ COMPOUND = re.compile(r"\b(und|dann|danach|anschließend|and|then)\b")
 FOLLOW = re.compile(r"\b(?:(?:folge?|follow)\s+(?:dem|der|the)\s+(\w+)"
                     r"|(?:lauf|geh)\s+(?:dem|der)\s+(\w+)\s+(?:nach|hinterher))\b", re.I)
 GERMAN_LABELS = {"katze": "cat", "hund": "dog", "person": "person", "mensch": "person", "ball": "sports ball",
-                 "stuhl": "chair", "flasche": "bottle", "tasse": "cup", "becher": "cup"}
+                 "stuhl": "chair", "flasche": "bottle", "tasse": "cup", "becher": "cup", "ente": "duck"}
 SEARCHABLE = set(GERMAN_LABELS.values()) | set(LABELS_DE)
 
 
@@ -443,7 +475,8 @@ class KeywordBrain:
         m = SEARCH.search(lowered)
         if m:
             word = m.group(1)
-            return self._tools["search"](GERMAN_LABELS.get(word, word))
+            result = self._tools["search"](GERMAN_LABELS.get(word, word))
+            return say_sensed(result, self.language) or result
         for pattern, tool, kwargs in PATTERNS:
             if re.search(pattern, lowered):
                 if tool in ("walk", "turn"):
@@ -451,7 +484,7 @@ class KeywordBrain:
                 result = self._tools[tool](**kwargs)
                 # Tool texts are English for the model; a plain movement only
                 # needs a short confirmation the voice can say.
-                return self.confirm if result.startswith(DONE_PREFIXES) else result
+                return self.confirm if result.startswith(DONE_PREFIXES) else say_sensed(result, self.language) or result
         return self.not_understood
 
     @staticmethod
