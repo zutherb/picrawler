@@ -24,8 +24,8 @@ sys.path[:0] = [os.path.join(HERE, "..", ".."), FG, os.path.join(HERE, "..", "ag
 from bench_agent import CASES, score  # noqa: E402
 from bench_brain import MissionWorld, StubRunner, load_voice  # noqa: E402
 from evaluate import comparable, remapped  # noqa: E402  (spikes/functiongemma/evaluate.py)
-from fresh_cases import FRESH, FRESH2, FRESH3, INFO_DE, INFO_REMAP  # noqa: E402
-from fresh_cases_en import BENCH_EN, FRESH2_EN, FRESH_EN, INFO_EN, MISSIONS_EN  # noqa: E402
+from fresh_cases import FRESH, FRESH2, FRESH3, FRESH4, FRESH5, INFO_DE, INFO_REMAP  # noqa: E402
+from fresh_cases_en import BENCH_EN, FRESH2_EN, FRESH4_EN, FRESH_EN, INFO_EN, MISSIONS_EN  # noqa: E402
 from fresh_cases_en import INFO_REMAP as INFO_REMAP_EN  # noqa: E402
 from services.agent.brains import KeywordBrain  # noqa: E402
 from services.agent.intent import IntentBrain, IntentModel  # noqa: E402
@@ -66,10 +66,10 @@ def chatter():
 def sets():
     written, heard = chatter()
     de = [("bench", remapped(CASES, INFO_REMAP)), ("fresh", FRESH), ("fresh2", FRESH2), ("fresh3", FRESH3),
-          ("info", INFO_DE), ("voice", load_voice(sorted(glob.glob(os.path.join(FG, "data", "voice1_*.jsonl"))))),
+          ("info", INFO_DE), ("fresh4", FRESH4), ("fresh5", FRESH5), ("voice", load_voice(sorted(glob.glob(os.path.join(FG, "data", "voice1_*.jsonl"))))),
           ("chatter", written), ("chatter_vosk", heard)]
     en = [("bench_en", remapped(BENCH_EN, INFO_REMAP_EN)), ("fresh_en", FRESH_EN), ("fresh2_en", FRESH2_EN),
-          ("missions_en", MISSIONS_EN), ("info_en", INFO_EN)]
+          ("missions_en", MISSIONS_EN), ("info_en", INFO_EN), ("fresh4_en", FRESH4_EN)]
     return [(n, c, "de") for n, c in de] + [(n, c, "en") for n, c in en]
 
 

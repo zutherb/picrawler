@@ -69,3 +69,20 @@ intelligibility, so the run stopped at epoch 73; an early checkpoint
 (epoch 4-24) is the useful test voice. Ready-made zero-shot cloners
 (XTTS-v2, F5-TTS, Qwen3-TTS, Chatterbox) are the alternative for test
 audio when the voice need not run on a Pi.
+
+### English (en2, 2026-12-28)
+
+The 220 cleaned English clips (25 min) on the Ryan medium checkpoint, 80
+epochs, frozen as above. `EVAL_LANG=en`, 60 sentences of the English grammar:
+
+| voice | WER | "robot" first | similarity |
+|---|---|---|---|
+| Ryan (base) | 7.7 % | 56/60 | 0.62 |
+| epoch 3 | 9.5 % | 53/60 | 0.75 |
+| epoch 9 | 7.9 % | 57/60 | 0.79 |
+| epoch 38 | 8.1 % | 56/60 | 0.81 |
+| epoch 79 | 9.1 % | 58/60 | 0.82 |
+
+Unlike German, longer training costs little intelligibility here; epoch 9 to 38 is
+the useful range.
+`../intent/voice_test.py` uses both voices to test the command models.
