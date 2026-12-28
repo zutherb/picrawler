@@ -26,6 +26,7 @@ run_picrawler_dual_tpu.py, 50 Hz: observation (40) ─> int8 policy on pci:1 ─
 | `common.py` | everywhere | Data contract: observation layout, CPG, body→leg frames, quantization |
 | `make_urdf.py` | desktop | Writes `picrawler.urdf`: legs from `picrawler/kinematics.py` (C 33, A 48, B 78 mm), torso parts as boxes with estimated masses (~670 g), SF006 servo limits |
 | `record_videos.py` | desktop | Side-by-side MP4s of policy and plain CPG per scenario, sensor failures included, plus metrics.json |
+| `mujoco_sim.py` | desktop | The crawler in a MuJoCo window, driven with the keyboard: learned gait, plain trot or the classic code; `--check` prints speeds without a window. Not used for training |
 | `sim_env.py` | desktop | `PiCrawlerVisionEnv`: 50 Hz, 4 substeps, domain randomization, vision delay |
 | `evaluate_gait.py` | desktop | Compares gait policies on flat, rough and sill floors: falls, way, heading, modelled servo power |
 | `train_and_export_int8.py` | desktop | PPO → Keras → int8 TFLite → `edgetpu_compiler` |
