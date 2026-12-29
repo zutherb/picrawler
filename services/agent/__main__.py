@@ -51,8 +51,9 @@ from .world import World
 SUBSCRIPTIONS = ("status", "arbiter/status", "state/motion", "state/battery", "event/rejected", "arbiter/rejected",
                  "event/stop", "sensor/vision/detections", "sensor/ultrasonic/distance", "sensor/gamepad/state",
                  "sensor/speech/text", "sensor/speech/wake", "agent/ask", "map/frontier", "map/route", "map/rooms", "config/language",
-                 "config/brain", "sensor/vision/imprint",
-                 "state/gait", "sensor/imu/attitude", "sensor/vision/floor")     # what the policies see (pilot.py)
+                 "config/brain", "sensor/vision/imprint", "sensor/vision/status",
+                 "state/gait", "sensor/imu/attitude", "sensor/vision/floor",
+                 "sensor/vision/depth")                                          # what the policies see (pilot.py)
 
 
 def command_models(cfg, language):

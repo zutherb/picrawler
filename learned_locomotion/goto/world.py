@@ -13,7 +13,7 @@ PyBullet evaluation. Errors are modelled on the robot's services:
 """
 import numpy as np
 
-from learned_locomotion.goto import contract
+from learned_locomotion.goto import contract, flats
 
 COLUMNS = 8
 CAMERA_M = 0.066            # camera and ultrasonic ahead of the body's centre
@@ -27,6 +27,8 @@ class Rooms:
 
     solid_target = True                 # the target is a thing that can be seen and touched
     moving = False                      # the target walks, see advance()
+    flat_share = 0.0                    # of the rooms: a whole flat from goto/flats.py (training)
+    pool_size = 150
 
     def __init__(self, n, rng, max_obstacles=5, hard=None):
         self.n, self.rng, self.k = n, rng, max_obstacles
@@ -40,12 +42,22 @@ class Rooms:
         for name in ("hfov", "vfov", "tilt", "tilt_err", "bearing_err", "miss", "us_miss", "us_echo"):
             setattr(self, name, np.zeros(n))
         self.imu_ok, self.sonar_ok, self.floor_ok = (np.ones(n, bool) for _ in range(3))
+        self.flat = np.zeros(n, bool)
+        self.boxes = np.full((n, flats.BOXES, 4), FAR)
+        self.fields = np.zeros((n, *flats.GRID), np.float32)       # way to the target in a flat
+        self.pool = [flats.Layout(rng, ROBOT_R) for _ in range(self.pool_size)] if self.flat_share and hard is None else []
+        self.layouts = [None] * n
         self.reset(np.arange(n))
 
     def reset(self, idx):
         rng = self.rng
         for i in np.atleast_1d(idx):
-            self._room(i)
+            self.flat[i] = bool(self.pool) and rng.random() < self.flat_share
+            if self.flat[i]:
+                self._flat(i, self.pool[rng.integers(len(self.pool))])
+            else:
+                self.boxes[i] = FAR
+                self._room(i)
             wide = rng.random() < 0.7       # the 102 degree camera of the robot, else the original one
             self.hfov[i], self.vfov[i] = np.radians((102.0, 67.0) if wide else (53.5, 31.0))
             self.tilt[i] = np.radians(8.0)
@@ -53,6 +65,34 @@ class Rooms:
             self.bearing_err[i] = np.radians(rng.normal(0, 1.5))
             self.miss[i] = rng.uniform(0.02, 0.2)
             self.us_miss[i], self.us_echo[i] = rng.uniform(0, 0.1), rng.uniform(0, 0.03)
+
+    # --- flats ---
+
+    def _flat(self, i, layout):
+        self._enter(i, layout)
+        r, h = self.rng.uniform(0.04, 0.18), self.rng.uniform(0.1, 1.6)
+        self._place(i, r, h, lambda start, goal: 0.8 + r < np.hypot(*(goal - start)) < 2.6
+                    and (self.rng.random() < 0.1 or layout.sees(start, goal)))
+
+    def _enter(self, i, layout):
+        self.layouts[i], self.half[i], self.boxes[i] = layout, layout.half, layout.boxes
+        self.obst[i], self.obst_r[i] = FAR, 0.05
+
+    def _place(self, i, r, h, fits, tries=60):
+        """Target and robot somewhere in the flat where fits(start, goal); the last try counts anyway."""
+        rng, layout = self.rng, self.layouts[i]
+        for _ in range(tries):
+            g = rng.integers(flats.GOALS)
+            goal = np.array(layout.at(*layout.goals[g]))
+            start = np.array(layout.at(*layout.stand[rng.integers(len(layout.stand))])) + rng.uniform(-0.04, 0.04, 2)
+            if np.hypot(*(goal - start)) > r + START_GAP and fits(start, goal):
+                break
+        self.target[i], self.target_r[i], self.target_h[i], self.fields[i] = goal, r, h, layout.fields[g]
+        self.pose[i] = (*start, rng.uniform(-np.pi, np.pi))
+
+    def flat_way(self):
+        """Way left to the target around the walls, for the rows that are flats."""
+        return flats.look_up(self.fields, self.pose[:, 0], self.pose[:, 1])
 
     def _room(self, i):
         rng = self.rng
@@ -124,7 +164,17 @@ class Rooms:
         across2 = (rel ** 2).sum(-1)[:, None] - along ** 2
         inside = radii[:, None] ** 2 - across2
         hit = np.where((inside > 0) & (along > 0), along - np.sqrt(np.maximum(inside, 0)), FAR)
-        return np.minimum(best, np.maximum(hit.min(axis=2), 0.0))
+        best = np.minimum(best, np.maximum(hit.min(axis=2), 0.0))
+        f = np.flatnonzero(self.flat)
+        if len(f):
+            b = self.boxes[f][:, None] - np.tile(eye[f], 2)[:, None, None]             # f, 1, boxes, 4
+            with np.errstate(divide="ignore", invalid="ignore"):
+                x = b[..., [0, 2]] / dx[f][..., None, None]
+                y = b[..., [1, 3]] / dy[f][..., None, None]
+            enter = np.maximum(x.min(axis=-1), y.min(axis=-1))
+            leave = np.minimum(x.max(axis=-1), y.max(axis=-1))
+            best[f] = np.minimum(best[f], np.where((leave >= enter) & (leave > 0), np.maximum(enter, 0.0), FAR).min(axis=2))
+        return best
 
     def to_target(self):
         """(bearing, distance to its near side) from the camera."""
@@ -143,6 +193,10 @@ class Rooms:
         xy = self.pose[:, :2]
         o = (np.hypot(*(self.obst - xy[:, None]).transpose(2, 0, 1)) - self.obst_r).min(axis=1)
         w = (self.half - np.abs(xy)).min(axis=1)
+        f = np.flatnonzero(self.flat)
+        if len(f):
+            b, p = self.boxes[f], xy[f, None]
+            w[f] = np.minimum(w[f], np.hypot(*np.maximum(np.maximum(b[..., :2] - p, p - b[..., 2:]), 0.0).transpose(2, 0, 1)).min(axis=1))
         t = np.hypot(*(self.target - xy).T) - self.target_r if self.solid_target else np.full(self.n, FAR)
         return np.minimum(o, w) - ROBOT_R, t - ROBOT_R
 

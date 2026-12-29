@@ -15,6 +15,8 @@ import threading
 import time
 import uuid
 
+from ..common.depth_check import DepthCheck
+
 ACTION_TIMEOUT_S = 30.0
 STALE_S = 2.0
 IMU_STALE_S = 0.5
@@ -71,6 +73,8 @@ class World:
         self.gyro_at = None
         self.floor = None                 # bands of sensor/vision/floor
         self.floor_at = None
+        self._floor_edge_at = None        # floor_at of the floor edge; else floor is the checked depth grid
+        self.depth_check = DepthCheck()
         self.rooms = None                 # map/rooms: named rooms, the current one
 
     # --- incoming (network thread) ---
@@ -129,10 +133,17 @@ class World:
         elif suffix == "sensor/vision/floor" and not retain:
             if isinstance(payload.get("bands"), list):
                 self.floor, self.floor_at = payload["bands"], self._mono()
+                self._floor_edge_at = self.floor_at
+        elif suffix == "sensor/vision/depth" and not retain:
+            now = self._mono()
+            bands = self.depth_check.saw(payload, now)
+            if self._floor_edge_at is None or now - self._floor_edge_at > 2.0:     # else the floor edge says it already
+                self.floor, self.floor_at = (bands, now) if bands else (None, None)
         elif suffix == "map/rooms":
             self.rooms = payload
         elif suffix == "sensor/ultrasonic/distance" and not retain:
             cm = payload.get("cm")
+            self.depth_check.heard(cm, self._mono())
             if isinstance(cm, (int, float)) and not isinstance(cm, bool):
                 self.distance_cm, self.distance_at = cm, self._mono()
 
@@ -240,6 +251,7 @@ class World:
             frontier_at=self.frontier_at,
             route=self.route if self.route_at is not None and now - self.route_at <= STALE_S else None,
             route_at=self.route_at,
+            rooms=self.rooms if isinstance(self.rooms, dict) else None,
             gait=self.gait,
             gyro_z=self.gyro_z if self.gyro_at is not None and now - self.gyro_at <= IMU_STALE_S else None,
             floor=self.floor,

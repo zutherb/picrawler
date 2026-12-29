@@ -14,6 +14,7 @@ anywhere although it wants to, the unstick policy takes over until it is
 free again.
 """
 import collections
+import dataclasses
 import math
 import os
 
@@ -25,29 +26,41 @@ from learned_locomotion.unstick.world import AHEAD_M, AWAY_M
 import numpy as np
 
 from .missions import (DRIVING_GAITS, SETTLE_S, FollowMission, GoToRoomMission, MissionResult, MissionStatus,
-                       PatrolMission, SearchObjectMission, position, running, spoken_label)
+                       PatrolMission, SearchObjectMission, position, running, spoken_label, way_left)
 
 POLICIES = os.path.join(os.path.dirname(os.path.abspath(common.__file__)), "policies")
 FLOOR_FRESH_S = 1.5
 NO_CAMERA_S = 5.0
-LOST_S = 30.0               # target not seen for this long
+LOST_S = 45.0               # target not seen for this long
+# Somebody went around a corner: the route policy walks to where they were seen last, then the
+# robot turns to the side they went to. The follow policy only turned on the spot.
+CHASE_AFTER_S, CHASE_S = 1.5, 25.0
+CHASE_NEAR_M = 0.25         # there
+CHASE_TURN_S = 12.0
 STEADY = 3                  # search: seen in this many pictures running
 # Search without IMU: first once around in one direction. The policy only guesses its turns then and
 # swept to and fro on one spot of the real room (2026-12-25). In simulated rooms without IMU and floor
 # columns, on soft servos (120 each): found 57 -> 66 %, falls 18 -> 10 %.
 LOOK_ROUND_S = 20.0         # the robot turns about 12 deg/s, the camera sees 102 deg
 LOOK_ROUND = (0.0, 0.95)
+# Search with a map: not found where it is, so through the other rooms, the nearest first
+HERE_S = 25.0               # looking around in one room
+NO_WAY_S = 8.0              # no way to a room for this long: the next one
+SEARCH_HOME_S = 480.0       # the whole home instead of the rules' 240 s
 NO_GAIN_S = 40.0            # route: no closer to the room for this long
 STUCK_S = 4.0               # wanting to move this long without anything changing
 UNSTICK_S = 40.0
+# Follow keeps to the person better with the echo alone: 57 % of 120 walks through random flats instead of
+# 35 % with depth columns, but touches things in 62 % instead of 39 %. The way around a corner has them.
+WITHOUT_COLUMNS = ("follow",)
 YES, NO, ZERO = np.ones(1, bool), np.zeros(1, bool), np.zeros(1)
 
 
 class Pilot:
     """One policy at the wheel: feed() the world, saw() the target, then drive()."""
 
-    def __init__(self, policy, unstick=None):
-        self.policy, self.unstick = policy, unstick
+    def __init__(self, policy, unstick=None, columns=True):
+        self.policy, self.unstick, self.columns = policy, unstick, columns
         self.tracker = C.Tracker(1, COLUMNS)
         self.action = np.zeros((1, 2))
         self.sonar = collections.deque(maxlen=3)
@@ -66,7 +79,7 @@ class Pilot:
             self.sonar.append(min(cm / 100.0, 3.0))
         self.sonar_ok = np.array([cm is not None])
         self.ahead = np.array([float(np.median(self.sonar)) if self.sonar else 0.0])
-        fresh = world.floor_at is not None and now - world.floor_at <= FLOOR_FRESH_S
+        fresh = self.columns and world.floor_at is not None and now - world.floor_at <= FLOOR_FRESH_S
         columns = floor_columns(world.floor) if fresh and world.floor_at != self.floor_at else None
         self.floor_ok = np.array([fresh])
         for tracker in self._trackers():
@@ -216,10 +229,45 @@ class Driven:
 class DrivenToTarget(Driven):
     """come_here and follow."""
 
-    def __init__(self, rules, pilot):
+    chase = None                            # (the pilot on the way to the last place, until)
+    turn_until = None
+    chased = False
+    side = 1.0                              # they went to the left (1) or right (-1)
+
+    def __init__(self, rules, pilot, route=None):
         super().__init__(rules, pilot)
+        self.route = route                  # makes the pilot for the chase
         if rules.last_bearing is not None:                  # who beckoned
             pilot.saw(rules.last_bearing)
+
+    def steer(self, now):
+        lost, tracker = self.pilot.lost_for(), self.pilot.tracker
+        if lost < CHASE_AFTER_S or self.route is None:
+            self.chase, self.turn_until, self.chased = None, None, False
+            return super().steer(now)
+        if self.chase is None and self.turn_until is None and not self.chased:
+            self.chased = True
+            if lost < C.FORGET_S and tracker.known[0]:
+                pilot = self.route()
+                pilot.feed(self.world, now)
+                x, y = tracker.target[0]
+                pilot.saw(math.degrees(math.atan2(y, x)), math.hypot(x, y))
+                self.chase = (pilot, now + CHASE_S)
+        if self.chase is not None:
+            pilot, until = self.chase
+            x, y = pilot.tracker.target[0]
+            if math.hypot(x, y) > CHASE_NEAR_M and now < until:
+                if pilot.lost_for() >= 1.0:                     # as often as the map would say it
+                    pilot.saw(math.degrees(math.atan2(y, x)), math.hypot(x, y))
+                drive = pilot.drive(now)
+                self.pilot.action = pilot.action                # the memory of the other one goes along
+                return drive
+            self.chase, self.turn_until = None, now + CHASE_TURN_S
+        if self.turn_until is not None:
+            if now < self.turn_until:
+                return self.pilot.go(0.0, 0.8 * self.side)
+            self.turn_until = None
+        return super().steer(now)
 
     def pick(self, found):
         if found and self.pilot.lost_for() < C.FORGET_S:
@@ -227,11 +275,19 @@ class DrivenToTarget(Driven):
         return self.rules.pick(found)
 
     def goal(self, world, now):
+        self.world = world
+        if self.chase is not None:
+            self.chase[0].feed(world, now)
         if self.rules.stay and now - self.started_at >= self.rules.duration_s:
             return self.end(MissionStatus.DONE, "follow_done")
         seen = self.look(world, now)
         if seen:
             self.seen_at = now
+            before, bearing = self.pilot.bearing_deg() if self.pilot.lost_for() < 1.5 else None, seen["bearing_deg"]
+            if before is not None and abs(bearing - before) > 3.0:
+                self.side = 1.0 if bearing > before else -1.0
+            elif abs(bearing) > 25.0:
+                self.side = 1.0 if bearing > 0 else -1.0
             target = self.report(seen)
             if not self.rules.stay and C.arrived(*target, self.pilot.ahead, self.pilot.sonar_ok)[0]:
                 return self.end(MissionStatus.DONE, "arrived")
@@ -249,10 +305,27 @@ REJECTED_S = 5.0           # after a "no" of the second look: drive on without b
 class DrivenSearch(Driven):
 
     streak = 0
+    leg = leg_pilot = None                  # the room it walks to, and the route policy at the wheel until then
+    been = ()                               # rooms done
+    here_since = None
     look_at = None                          # standing still for the second look until then
     reject_until = float("-inf")
 
+    def __init__(self, rules, pilot, route=None):
+        super().__init__(rules, pilot)
+        self.route = route                  # makes the pilot for a leg; None: stays without the map
+
+    def tick(self, world, now):
+        result = super().tick(world, now)
+        if self.leg is None or result.status is not MissionStatus.RUNNING or self.by_rules:
+            return result
+        return dataclasses.replace(result, room=self.leg)
+
     def steer(self, now):
+        if self.leg_pilot is not None:
+            drive = self.leg_pilot.drive(now)
+            self.pilot.action = self.leg_pilot.action           # its memory goes along
+            return drive
         if now - self.started_at < LOOK_ROUND_S and not self.pilot.imu_ok[0] and self.pilot.lost_for() >= C.FORGET_S:
             return self.pilot.go(*LOOK_ROUND)
         return super().steer(now)
@@ -266,8 +339,13 @@ class DrivenSearch(Driven):
             seen = seen and False           # None stays: no new picture
         if seen is not None:
             self.streak = self.streak + 1 if seen else 0
+        if self.look_at is None:
+            self.through_the_home(world, now)
         if seen:
             self.report(seen)
+            if self.leg_pilot is not None:                  # there it is: no need to go on to the room
+                self.leg = self.leg_pilot = None
+                self.here_since = now
             if self.streak >= STEADY:
                 if self.rules.unsure(seen):
                     self.look_at, self.doubt = now + SETTLE_S, seen
@@ -281,6 +359,52 @@ class DrivenSearch(Driven):
             return self.end(MissionStatus.FAILED, "not_found", label=label)
         return None
 
+    def through_the_home(self, world, now):
+        """Looked around long enough here: on to the next room the map knows."""
+        known = world.rooms or {}
+        rooms = {r["name"]: r for r in known.get("rooms") or () if isinstance(r, dict) and _number(r.get("x_cm"))
+                 and _number(r.get("y_cm")) and isinstance(r.get("name"), str)}
+        if self.route is None or not known.get("usable") or len(rooms) < 2:
+            self.leg = self.leg_pilot = None
+            return
+        self.extended, self.max_duration_s = True, SEARCH_HOME_S
+        if self.leg_pilot is not None:
+            self.leg_pilot.feed(world, now)
+            r = world.route if world.route_at != self.route_at and (world.route or {}).get("room") == self.leg else None
+            if r is not None:
+                self.route_at = world.route_at
+                if r.get("status") == "target" and _number(r.get("bearing_deg")) and _number(r.get("distance_cm")):
+                    self.leg_pilot.saw(r["bearing_deg"], r["distance_cm"] / 100.0)
+                    self.way_at = now
+                    left = way_left(r)
+                    if _number(left) and left < self.nearest - 5.0:
+                        self.nearest, self.nearer_at = left, now
+            if (r or {}).get("status") != "arrived" and now - self.way_at <= NO_WAY_S and now - self.nearer_at <= NO_GAIN_S:
+                return
+            self.leg = self.leg_pilot = None                # there, or no way to it
+            self.here_since = now
+            self.pilot.tracker.reset(YES)
+            return
+        if self.here_since is None:
+            self.here_since = now
+        if now - self.here_since < HERE_S or self.lost_sight_for() < 3.0:
+            return
+        at = rooms.get(known.get("current")) or rooms.get(self.been[-1] if self.been else None)
+        if at is not None and at["name"] not in self.been:
+            self.been += (at["name"],)
+        left = [r for n, r in rooms.items() if n not in self.been]
+        if not left:
+            self.been, self.here_since = (), now            # once more, it may have been overlooked
+            return
+        x, y = (at["x_cm"], at["y_cm"]) if at else (left[0]["x_cm"], left[0]["y_cm"])
+        room = min(left, key=lambda r: math.hypot(r["x_cm"] - x, r["y_cm"] - y))
+        self.leg, self.leg_pilot = room["name"], self.route()
+        self.leg_pilot.feed(world, now)
+        self.been += (room["name"],)
+        self.route_at, self.way_at, self.nearer_at, self.nearest = world.route_at, now, now, math.inf
+
+    def lost_sight_for(self):
+        return self.pilot.lost_for()
 
     def second_look(self, now):
         """Stand, ask the vision language model, then end the mission or drive on."""
@@ -317,7 +441,7 @@ class DrivenRoute(Driven):
         if r is None or r.get("status") != "target":
             result = self.rules.tick(world, now)
             return result if result.action or result.status is not MissionStatus.RUNNING else running(drive=(0.0, 0.0))
-        remaining = r.get("remaining_cm")
+        remaining = way_left(r)
         if _number(remaining) and (self.best is None or remaining < self.best - 5.0):
             self.best, self.best_at = remaining, now
         if self.best_at is not None and now - self.best_at > NO_GAIN_S:
@@ -353,4 +477,9 @@ class Pilots:
         if getattr(mission, "by_eyes", False):
             name = None                     # it has to stand still for every look
         policy = self.policy(name) if name else None
-        return driven(mission, Pilot(policy, self.policy("unstick"))) if policy else mission
+        if not policy:
+            return mission
+        pilot, route = Pilot(policy, self.policy("unstick"), name not in WITHOUT_COLUMNS), self.policy("route")
+        if driven in (DrivenSearch, DrivenToTarget) and route:
+            return driven(mission, pilot, lambda: Pilot(route, self.policy("unstick")))
+        return driven(mission, pilot)

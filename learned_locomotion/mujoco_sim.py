@@ -53,7 +53,8 @@ ROUND = ((2, "policy", (0.0, 0.0)), (9, "policy", (1.0, 0.0)), (6, "policy", (0.
          (1, "policy", (0.0, 0.0)), (6, "classic", "wave"), (12, "classic", (1.0, 0.0)), (12, "classic", "dance"))
 
 
-def build():
+def build(furnish=None):
+    """The crawler on a floor; furnish(spec, solid) puts something else there than WORLD."""
     text = open(os.path.join(HERE, "picrawler.urdf"), encoding="utf-8").read()
     text = re.sub(r'(<robot name="picrawler">)',
                   r'\1<mujoco><compiler discardvisual="false" fusestatic="false"/></mujoco>', text)
@@ -75,8 +76,11 @@ def build():
                      rgb1=(0.93, 0.93, 0.90), rgb2=(0.60, 0.66, 0.74), width=256, height=1536)
     solid = {"contype": 0, "conaffinity": 1, "friction": (FRICTION, 0.005, 0.0001)}
     world.add_geom(name="floor", type=plane, size=(5, 5, 0.1), material="floor", **solid)
-    for name, pos, size, rgba in WORLD:
-        world.add_geom(name=name, type=box, pos=pos, size=size, rgba=rgba, **solid)
+    if furnish is not None:
+        furnish(spec, solid)
+    else:
+        for name, pos, size, rgba in WORLD:
+            world.add_geom(name=name, type=box, pos=pos, size=size, rgba=rgba, **solid)
     world.add_light(type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL, pos=(0.5, -0.5, 2.0), dir=(-0.2, 0.2, -1.0),
                     diffuse=(0.7, 0.7, 0.7))
     return spec.compile()
@@ -85,8 +89,8 @@ def build():
 class Crawler:
     """Body and servos. targets: (4, 3) URDF joint angles the servos are told."""
 
-    def __init__(self):
-        self.model = build()
+    def __init__(self, furnish=None):
+        self.model = build(furnish)
         self.data = mujoco.MjData(self.model)
         joints = [self.model.joint("%s_%s" % (leg, part)) for leg in LEGS for part in ("hip", "femur", "knee")]
         self.qpos = np.array([j.qposadr[0] for j in joints])

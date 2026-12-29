@@ -17,6 +17,7 @@ class GotoSim:
     episode_steps = 450         # 90 s
     imu_missing, sonar_missing, floor_missing = 0.25, 0.25, 0.25      # share of the robots without one
     near_m, near_cost, touch_cost = 0.08, 0.2, 1.0
+    floor_lapse_s = None        # so often on average the floor columns stop or come back in the middle (depth_check.py)
 
     def __init__(self, n=256, seed=0, hard=None, randomize=True):
         self.n, self.rng, self.randomize = n, np.random.default_rng(seed), randomize
@@ -51,7 +52,8 @@ class GotoSim:
     def _goal(self):
         """(point to walk to next, way left to the target)."""
         r = self.rooms
-        return r.target, np.hypot(*(r.target - r.pose[:, :2]).T) - r.target_r
+        left = np.hypot(*(r.target - r.pose[:, :2]).T) - r.target_r
+        return r.target, np.where(r.flat, r.flat_way() - r.target_r, left) if r.flat.any() else left
 
     def _claims(self):
         """Who says now that it has arrived."""
@@ -91,6 +93,9 @@ class GotoSim:
         self.sonar = np.roll(self.sonar, 1, axis=1)
         self.sonar[:, 0] = r.sonar()
         self.sonar_m = np.median(self.sonar[:, :3], axis=1)
+        if self.floor_lapse_s and not fresh:
+            lapse = self.rng.random(self.n) < C.DT / self.floor_lapse_s
+            r.floor_ok = np.where(lapse, self.rng.random(self.n) > self.floor_missing, r.floor_ok)
         self.seen = r.detect()
         self.tracker.saw(*self.seen)
         if fresh or self.tick % C.FLOOR_EVERY == 0:

@@ -27,6 +27,8 @@ run_picrawler_dual_tpu.py, 50 Hz: observation (40) ─> int8 policy on pci:1 ─
 | `make_urdf.py` | desktop | Writes `picrawler.urdf`: legs from `picrawler/kinematics.py` (C 33, A 48, B 78 mm), torso parts as boxes with estimated masses (~670 g), SF006 servo limits |
 | `record_videos.py` | desktop | Side-by-side MP4s of policy and plain CPG per scenario, sensor failures included, plus metrics.json |
 | `mujoco_sim.py` | desktop | The crawler in a MuJoCo window, driven with the keyboard: learned gait, plain trot or the classic code; `--check` prints speeds without a window. Not used for training |
+| `mujoco_home.py` | desktop | The crawler explores a furnished 4-room flat in MuJoCo with the real services; writes walk and map |
+| `mujoco_policies.py` | desktop | All policies in that flat, or with `--flats` in random ones, through the real agent, arbiter and body; also without depth grid and with a wrong one |
 | `sim_env.py` | desktop | `PiCrawlerVisionEnv`: 50 Hz, 4 substeps, domain randomization, vision delay |
 | `evaluate_gait.py` | desktop | Compares gait policies on flat, rough and sill floors: falls, way, heading, modelled servo power |
 | `train_and_export_int8.py` | desktop | PPO → Keras → int8 TFLite → `edgetpu_compiler` |
@@ -192,3 +194,26 @@ The simulated sensors behave like the robot's:
 - **Torque.** The URDF uses 1.8 N·m and 8.5 rad/s per joint as specified.
   Hobby servos of this size deliver roughly 0.2 N·m. If the policy relies on
   strength the robot does not have, lower `effort` in the URDF and retrain.
+
+## All policies in a 4-room flat, 2026-12-28
+
+`mujoco_policies.py`: MuJoCo, with the real agent, arbiter, body and mapper. The flat was not used for
+training or for any choice. "Before" had only the echo; "now" has the depth grid as long as the echo
+confirms it (`services/common/depth_check.py`), and search goes through the rooms of the map.
+
+| | before: ok, runs touching things | now | now, depth grid deliberately wrong |
+|---|---|---|---|
+| goto (24) | 92 %, 12 % | 92 %, 0 % | 96 %, 12 % |
+| follow (12 / 24) | 100 %, 75 % | 100 %, 92 % | 100 %, 83 % |
+| search without a map (24) | 46 %, 58 % | 50 %, 8 % | 67 %, 54 % |
+| search in another room, with a map (16) | - | 81 %, 25 % | 81 %, 81 % |
+| roam (12) | 2.7 m2, 92 % | 2.5 m2, 25 % | 2.5 m2, 100 % |
+| route (12) | 75 %, 100 % | 67 %, 33 % | 67 %, 92 % |
+| unstick (24) | 83 %, 21 % | 92 %, 8 % | 92 %, 8 % |
+
+With 12-24 runs, differences below about 25 points may be chance.
+
+Retraining in random flats (`goto/train.py --flats`, from scratch and with `--start` from the old
+policies, 38 runs) gave nothing that was better in 60 other flats, so `policies/` is unchanged. What
+helped was around the policies. Follow gets no depth columns: with them it stayed with the person less
+often (35 % instead of 57 % of 120 walks through random flats).

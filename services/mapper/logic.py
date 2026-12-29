@@ -60,7 +60,8 @@ map/rooms (retained): {"rooms": [{"name", "x_cm", "y_cm", "radius_cm",
 "free_m2"}], "current": the room it stands in or None, "usable", "ts"}.
 Rooms are in the saved map's frame: after a restart they are usable (named,
 found, walked to) only once a place was recognized. While the agent's
-go_to_room mission runs, map/route says once a second how to get there
+go_to_room mission runs (or another one is on a leg to a room, agent/mission
+"leg"), map/route says once a second how to get there
 over known free floor (explore.route): {"status": "target", "bearing_deg",
 "distance_cm", "remaining_cm", "room"}, "arrived", "no_path",
 "unknown_room", "lost" (not localized yet) or "no_map".
@@ -104,6 +105,7 @@ import collections
 import math
 import statistics
 
+from ..common.depth_check import DepthCheck
 from . import explore
 from .places import LoopCloser, Places, Recognizer, rigid_transform, valid_descriptor
 
@@ -142,6 +144,10 @@ MAX_OBJECTS = 60
 MAX_ROOMS = 20
 NAMED_ROOM_RADIUS_CM = 200.0  # a room named where the crawler stands, without exploring it
 SPLIT_MIN_RADIUS_CM = 100.0   # a room found by splitting the home (explore.segment)
+# Distance to things on the way to a room, share of robot_cm. A door 85 cm wide closes on the map when a
+# few cells are drawn wrong by a position 20 cm off; then the way is planned tighter. The sensors
+# keep the crawler off what is really there.
+ROUTE_MARGINS = (1.0, 0.66, 0.33)      # of 15 cm: three, two and one cell of the grid
 ARRIVE_CM = 40.0              # go_to_room: this close to the room's centre is there
 STUCK_MIN_CM = 10.0           # walks shorter than this are not judged
 STUCK_RATIO = 0.25            # measured below this share of the counted distance: held back
@@ -490,6 +496,7 @@ class WorldMapper:
         self.trail = collections.deque(maxlen=self.trail_len)
         self.since = None
         self._last_distance = self._last_floor = self._last_depth = self._last_points = None
+        self.depth_check = DepthCheck()       # depth is drawn only while the echo confirms it
         self._last_range = None               # (t, cm) of the newest echo
         self._walk_ranges = []                # echoes during the running walk
         self._walk_flow = []                  # (dt, ahead_cm) of good flow frames during it
@@ -571,6 +578,7 @@ class WorldMapper:
             cm = payload.get("cm")
             cm = float(cm) if isinstance(cm, (int, float)) and not isinstance(cm, bool) and cm > 0 else None
             self._last_range = (now, cm)
+            self.depth_check.heard(cm, now)
             if self.pose.walk is not None:
                 self._walk_ranges.append((now, cm))
             if not self._usable(now):
@@ -589,16 +597,18 @@ class WorldMapper:
                 self._walk_flow.append((float(dt), float(ahead)))
         elif suffix == self.SCAN_TOPIC:
             self._on_scan(payload)
-        elif suffix == self.DEPTH_TOPIC and self._usable(now) and payload.get("status") == "ok" \
-                and isinstance(payload.get("columns"), list):
-            if self._scan is not None:        # every grid while turning, not only every depth_every_s
+        elif suffix == self.DEPTH_TOPIC and payload.get("status") == "ok" and isinstance(payload.get("columns"), list):
+            confirmed = self.depth_check.saw(payload, now) is not None              # compared also while not mapping
+            if not self._usable(now):
+                return
+            if self._scan is not None and confirmed:        # every grid while turning, not only every depth_every_s
                 self.pose.advance(now)
                 self._scan_depth(payload)
             if self._last_depth is not None and now - self._last_depth < self.depth_every_s:
                 return
             self._last_depth = now
             self.pose.advance(now)
-            for col in payload["columns"]:
+            for col in payload["columns"] if confirmed else ():
                 if not isinstance(col, dict):
                     continue
                 bearing, cm = col.get("bearing_deg"), col.get("cm")
@@ -606,15 +616,16 @@ class WorldMapper:
                         and 0 < cm <= self.floor_max_cm:
                     self.grid.cone(self.pose.x, self.pose.y, self.pose.heading + bearing, float(cm),
                                    self.depth_beam_deg, self.floor_max_cm)
-            for bearing, cm in self._drop_columns(payload):     # stair edges: obstacles for the planner
+            for bearing, cm in self._drop_columns(payload):     # stair edges: the echo cannot confirm them,
+                # drawn all the same, a detour is better than a fall
                 self.grid.cone(self.pose.x, self.pose.y, self.pose.heading + bearing, cm,
                                self.depth_beam_deg, self.floor_max_cm)
-            if self.exploring is not None and (self._last_points is None
+            if confirmed and self.exploring is not None and (self._last_points is None
                                                or now - self._last_points > POINTS_FRESH_S):
                 self._add_voxels(payload)
         elif suffix == self.POINTS_TOPIC and isinstance(payload.get("points"), list):
             self._last_points = now
-            if self.exploring is not None and self._usable(now):
+            if self.exploring is not None and self._usable(now) and self.depth_check.trusted(now):
                 self.pose.advance(now)
                 for p in payload["points"]:
                     if isinstance(p, list) and len(p) == 3:
@@ -883,10 +894,16 @@ class WorldMapper:
 
     def _on_mission(self, payload, now):
         mission, event = payload.get("mission"), payload.get("event")
+        if event == "leg":                                 # another mission wants to get to a room, search_object
+            self.going = {"name": room_name(payload["room"])} if payload.get("room") else None
+            self._last_route = None
+            return
         if mission == self.GO_MISSION:
             self.going = {"name": room_name(payload.get("label"))} if event == "started" else None
             self._last_route = None
             return
+        if event == "ended":
+            self.going = None
         if mission not in (self.EXPLORE_MISSION, self.HOME_MISSION):
             return
         if event == "started":
@@ -1073,10 +1090,13 @@ class WorldMapper:
             out["status"] = "lost"
         else:
             p = self.pose
-            out.update(explore.route(self.grid.cells, self.cell_cm, (p.x, p.y, p.heading),
-                                     (room["x_cm"], room["y_cm"]), robot_cm=self.robot_cm,
-                                     arrive_cm=min(ARRIVE_CM, room["radius_cm"]), reach_cm=room["radius_cm"]),
-                       step_cm=round(p.step_cm, 2))
+            for share in ROUTE_MARGINS:
+                way = explore.route(self.grid.cells, self.cell_cm, (p.x, p.y, p.heading),
+                                    (room["x_cm"], room["y_cm"]), robot_cm=self.robot_cm * share,
+                                    arrive_cm=min(ARRIVE_CM, room["radius_cm"]), reach_cm=room["radius_cm"])
+                if way["status"] != "no_path":
+                    break
+            out.update(way, step_cm=round(p.step_cm, 2))
         self.publish(self.ROUTE_TOPIC, out, 0, False)
 
     # --- persistence ---

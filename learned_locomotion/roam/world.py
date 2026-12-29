@@ -5,7 +5,7 @@ from learned_locomotion.goto.world import FAR, START_GAP
 from learned_locomotion.route.world import WALL_SLOTS, Homes
 
 KINDS = ("empty", "furnished", "home")      # up to one thing; three to six; two rooms and a door
-CELL_M, REACH_M, CELLS = 0.25, 0.20, 20     # floor counts as visited this close to the body's centre
+CELL_M, REACH_M, CELLS = 0.25, 0.20, 28     # floor counts as visited this close to the body's centre
 
 
 class RoamRooms(Homes):
@@ -32,6 +32,12 @@ class RoamRooms(Homes):
                     self.obst[i, j], self.obst_r[i, j] = c, r
             self.pose[i] = (*start, rng.uniform(-np.pi, np.pi))
         self.target[i], self.target_r[i], self.target_h[i] = 0.0, 0.0, 0.0
+        self.err[i] = self.err_scale[i] = 0.0
+
+    def _flat(self, i, layout):
+        self._enter(i, layout)
+        self.visited[i], self.mapped[i] = False, True
+        self._place(i, 0.0, 0.0, lambda start, goal: True)
         self.err[i] = self.err_scale[i] = 0.0
 
     def detect(self):

@@ -238,7 +238,7 @@ JSON in UTF-8 and contain `ts` (Unix time in seconds, float).
 | `web/status` | web → | 1 | yes (LWT `offline`) |
 | `display/frame` | display → web | 0 | yes (`{"w", "h", "data"}`, 1-bit pixels base64, only when the picture changes) |
 | `remote/state` | web → arbiter | 0 | no (`{"x", "y", "speed"?, "action"?, "user"}`, while a remote control is held) |
-| `agent/mission` | agent → web | 1 | no (`{"event": "started", "mission", "label"}` or `{"event": "ended", "mission", "status", "reason", "steps", "seconds"}`, for the event log) |
+| `agent/mission` | agent → web | 1 | no (`{"event": "started", "mission", "label"}`, `{"event": "leg", "mission", "room"}` when the mapper shall show the way to a room (null: no longer), or `{"event": "ended", "mission", "status", "reason", "steps", "seconds"}`, for the event log) |
 | `voice/say` | MCP → voice | 1 | no (`{"text"}`, at most 300 characters; dropped while two texts wait) |
 | `mcp/status` | MCP → arbiter | 1 | yes (LWT `offline`, plus `busy`, `client`) |
 | `mcp/event` | MCP → web | 1 | no (`{"kind": "call", "client", "tool", "args", "result", "error"}`, `{"kind": "denied", …, "scope"}` or `{"kind": "lockout", "address"}`, for the event log) |
@@ -363,6 +363,19 @@ flight and only sends while the body is idle):
    go_to_room drive this way while the gait is `policy`
    (`services/agent/pilot.py`); with the classic gait, or without the policy
    files, they walk by their step rules.
+   Besides the echo the policies get the depth grid (`sensor/vision/depth`),
+   but only while the ultrasonic sensor confirms it
+   (`services/common/depth_check.py`): both must have agreed straight ahead at
+   least 3 times in the last 8 comparisons and in the last 30 s. Without an ultrasonic
+   sensor, or when they contradict each other, the depth is not used. The
+   mapper checks the same way before it draws depth columns or points; only a
+   floor that ends (`drop`, the cliff stop) counts without the echo, which
+   cannot see it. Compared
+   is `columns_unanchored`, the camera alone, before the echo corrects its scale. To the
+   sides the grid is only trusted by inference: the echo looks ahead only.
+   search_object goes through the rooms of `map/rooms`, the nearest first,
+   when the map is usable; follow walks to the place where a person went out
+   of view and turns to the side they went to.
 4. **Wander** (optional demo): pauses while anything above is active or the
    agent is busy.
 

@@ -49,6 +49,18 @@ class PersonRooms(Rooms):
         self.stand[i] = (2.0, 8.0) if kind == "calm" else (8.0, 25.0)
         self.goal[i], self.wait[i] = person, rng.uniform(1.0, 5.0)
 
+    def _flat(self, i, layout):
+        rng = self.rng
+        self._enter(i, layout)
+        r, lost, calm = rng.uniform(0.09, 0.15), rng.random() < 0.2, rng.random() < 0.6
+        self._place(i, r, rng.uniform(1.2, 1.8), lambda start, goal: 0.7 + r < np.hypot(*(goal - start)) < 2.2
+                    and layout.sees(start, goal))
+        to = np.arctan2(*(self.target[i] - self.pose[i, :2])[::-1])
+        self.pose[i, 2] = to + (rng.uniform(1.2, 2 * np.pi - 1.2) if lost else rng.uniform(-0.6, 0.6))
+        self.pace[i] = (0.03, 0.12) if calm else (0.3, 0.8)
+        self.stand[i] = (2.0, 8.0) if calm else (8.0, 25.0)
+        self.goal[i], self.wait[i] = self.target[i], rng.uniform(1.0, 5.0)
+
     def advance(self, dt):
         way = self.goal - self.target
         far = np.hypot(*way.T)
@@ -71,8 +83,11 @@ class PersonRooms(Rooms):
         self.goal[i] = a
         for _ in range(10):
             b = rng.uniform(-1, 1, 2) * (self.half[i] - 0.1 - r)
+            if self.flat[i]:
+                layout = self.layouts[i]
+                b = np.array(layout.at(*layout.stand[rng.integers(len(layout.stand))]))
             length = np.hypot(*(b - a))
-            if not 0.5 < length < 2.5:
+            if not 0.5 < length < 2.5 or self.flat[i] and not self.layouts[i].sees(a, b, r + 0.03):
                 continue
             u = (b - a) / length
             rel = self.obst[i] - a

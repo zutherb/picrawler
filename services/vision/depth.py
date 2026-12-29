@@ -360,7 +360,11 @@ class DepthEstimator:
         ahead = forward_cm(z, y, geometry)
         cells = grid(ahead, floor_ahead, self.rows, self.cols, max_cm=self.max_cm, height=height_cm(z, y, geometry))
         cols = columns(cells, geometry, self.clearance_cm)
-        by_floor = forward_cm(metric_depth(pred, *self._floor_fit), y, geometry)
+        z_floor_fit = metric_depth(pred, *self._floor_fit)
+        by_floor = forward_cm(z_floor_fit, y, geometry)
+        # the same without the echo's help: who checks the camera against the echo needs this one
+        unanchored = columns(grid(by_floor, floor_ahead, self.rows, self.cols, max_cm=self.max_cm,
+                                  height=height_cm(z_floor_fit, y, geometry)), geometry, self.clearance_cm)
         edge = drops(by_floor, floor_ahead, self.rows, self.cols, max_cm=self.max_cm)
         if with_points:
             payload["points"] = points(ahead, floor_ahead, height_cm(z, y, geometry), geometry,
@@ -369,7 +373,7 @@ class DepthEstimator:
                     cm=[[c["cm"] for c in row] for row in cells],
                     obstacle=[[c["obstacle"] for c in row] for row in cells],
                     height_cm=[[c["height_cm"] for c in row] for row in cells],
-                    columns=cols, drop=edge, drop_cm=nearest_drop(edge, cols), echo_anchor=anchored,
+                    columns=cols, columns_unanchored=unanchored, drop=edge, drop_cm=nearest_drop(edge, cols), echo_anchor=anchored,
                     fit_rms=round(rms, 3), fit_age_s=round(now - at, 2))
 
 

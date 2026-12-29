@@ -7,7 +7,7 @@ robot's idea of where it is (localize()).
 """
 import numpy as np
 
-from learned_locomotion.goto import contract as C
+from learned_locomotion.goto import contract as C, flats
 from learned_locomotion.goto.world import FAR, ROBOT_R, START_GAP, Rooms
 
 KINDS = ("open", "door", "new")     # goal in the same room; in the other one; there with something new in the way
@@ -49,6 +49,10 @@ class Homes(Rooms):
                 break
         else:
             raise RuntimeError("no home found")
+        self._unsure(i)
+
+    def _unsure(self, i):
+        rng = self.rng
         self.err[i] = (*rng.normal(0, 0.05, 2), np.radians(rng.normal(0, 2.0)))
         self.err_scale[i] = rng.normal(0, 0.08, 2)
         self.err_turn[i] = np.radians(rng.normal(0, 0.05))
@@ -56,6 +60,21 @@ class Homes(Rooms):
         self.last[i] = self.pose[i]
         self.count[i] = REPORT_EVERY - 1                    # the first look brings a report
         self.look[i] = rng.uniform(0.35, 0.6)
+
+    def _flat(self, i, layout):
+        """The map knows the flat; up to two things in it are new."""
+        rng = self.rng
+        self._enter(i, layout)
+        self._place(i, 0.0, 0.0, lambda start, goal: 1.2 < np.hypot(*(goal - start)))
+        start = self.pose[i, :2]
+        for k in range(rng.integers(0, 3)):
+            c, r = np.array(layout.at(*layout.stand[rng.integers(len(layout.stand))])), rng.uniform(0.04, 0.12)
+            roomy = layout.clear(*c[:, None])[0] > 2 * ROBOT_R + r + 0.12       # there is a way around it
+            if roomy and min(np.hypot(*(c - start)), np.hypot(*(c - self.target[i]))) > r + START_GAP:
+                self.obst[i, WALL_SLOTS + FURNITURE + k], self.obst_r[i, WALL_SLOTS + FURNITURE + k] = c, r
+        self.mapped[i] = np.arange(self.k) < WALL_SLOTS + FURNITURE
+        self.nodes[i], self.leg[i] = self.target[i], 2
+        self._unsure(i)
 
     def _try(self, i, kind):
         rng = self.rng
@@ -137,6 +156,12 @@ class Homes(Rooms):
         self.count = (self.count + 1) % REPORT_EVERY
         x, y, yaw = self.believed().T
         node = self.nodes[np.arange(self.n), self.leg]
+        f = np.flatnonzero(self.flat & (self.count == 0))
+        if len(f):
+            node = node.copy()
+            node[f] = np.stack(flats.way_point(self.fields[f], x[f], y[f], self.look[f]), axis=1)
+            close = np.hypot(*(self.target[f] - node[f]).T) < 0.15
+            node[f] = np.where(close[:, None], self.target[f], node[f])
         dx, dy = node[:, 0] - x, node[:, 1] - y
         bearing = np.arctan2(dy, dx) - yaw + self.rng.normal(0, 0.05, self.n)
         dist = np.minimum(np.hypot(dx, dy), self.look)
@@ -149,10 +174,13 @@ class Homes(Rooms):
 
     def way_left(self):
         """Along the nodes to the goal, m."""
+        if self.flat.all():
+            return self.flat_way()
         node = self.nodes[np.arange(self.n), self.leg]
         a, b, goal = self.nodes.transpose(1, 0, 2)
         rest = np.where(self.leg == 0, np.hypot(*(b - a).T), 0.0) + np.where(self.leg < 2, np.hypot(*(goal - b).T), 0.0)
-        return np.hypot(*(node - self.pose[:, :2]).T) + rest
+        left = np.hypot(*(node - self.pose[:, :2]).T) + rest
+        return np.where(self.flat, self.flat_way(), left) if self.flat.any() else left
 
 
 def passable(half, centres, radii, start, goal, margin=0.04):

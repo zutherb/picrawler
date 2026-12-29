@@ -51,10 +51,11 @@ class MissionResult:
     action: typing.Optional[dict] = None      # {"name": "turn left", "steps": 2}
     reason: str = ""                           # spoken when the mission ends
     drive: typing.Optional[tuple] = None       # (vx, wz) in -1..1 instead of an action, until the next tick
+    room: typing.Optional[str] = None          # the room the mapper shall show the way to meanwhile (map/route)
 
 
-def running(action=None, drive=None):
-    return MissionResult(MissionStatus.RUNNING, action, drive=drive)
+def running(action=None, drive=None, room=None):
+    return MissionResult(MissionStatus.RUNNING, action, drive=drive, room=room)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -77,6 +78,7 @@ class WorldSnapshot:
     frontier_at: typing.Optional[float] = None
     route: typing.Optional[dict] = None          # fresh map/route from the mapper (go_to_room)
     route_at: typing.Optional[float] = None
+    rooms: typing.Optional[dict] = None          # map/rooms: the named rooms, the current one, usable or not
     gait: typing.Optional[str] = None            # classic | policy (state/gait)
     gyro_z: typing.Optional[float] = None        # fresh IMU turn rate, rad/s, left positive
     floor: typing.Optional[list] = None          # bands of the last sensor/vision/floor
@@ -827,6 +829,13 @@ class ExploreHomeMission(ExploreRoomMission):
         super().__init__(language, None, patience=12, **kw)
 
 
+def way_left(route):
+    """cm still to walk by map/route: around the walls (path_cm). The straight line gets longer
+    where the way first leads away from the goal, and that is no reason to give up."""
+    path = route.get("path_cm")
+    return path if isinstance(path, (int, float)) and not isinstance(path, bool) else route.get("remaining_cm")
+
+
 class GoToRoomMission:
     """Walk to a named room: the mapper plans the way over known free floor
     (map/route, explore.route); this turns toward each waypoint and walks,
@@ -890,8 +899,9 @@ class GoToRoomMission:
         remaining, bearing, distance = r.get("remaining_cm"), r.get("bearing_deg"), r.get("distance_cm")
         if not all(isinstance(v, (int, float)) for v in (remaining, bearing, distance)):
             return running()
-        if self.best is None or remaining < self.best - 5.0:
-            self.best, self.no_gain = remaining, 0
+        left = way_left(r)
+        if self.best is None or left < self.best - 5.0:
+            self.best, self.no_gain = left, 0
         else:
             self.no_gain += 1
             if self.no_gain > self.patience:
@@ -982,7 +992,8 @@ class MissionRunner:
       announce(text)            speak (agent/reply)
       on_change()               a mission started or ended (agent/status)
       on_event(dict)            the same as a record for the event log (agent/mission):
-                                {"event": "started", "mission", "label"} or
+                                {"event": "started", "mission", "label"},
+                                {"event": "leg", "mission", "room"}: on the way to this room, None: there, or
                                 {"event": "ended", "mission", "status", "reason", "steps", "seconds"}
     """
 
@@ -1030,6 +1041,7 @@ class MissionRunner:
         self.pending = None                    # (command id, sent at)
         self.driving = None                    # (drive id, since) while the mission drives
         self.last_outcome = None
+        self.room = None                       # the room the mapper was asked the way to
         self.wait_until = 0.0
 
     @property
@@ -1129,6 +1141,9 @@ class MissionRunner:
         self.last_outcome = None
         if result.status is not MissionStatus.RUNNING:
             return self._end(result.status, result.reason, stop=False)
+        if result.room != self.room:
+            self.room = result.room
+            self.on_event({"event": "leg", "mission": mission.name, "room": result.room})
         if result.drive is not None and self.send_drive is not None:
             drive_id = self.send_drive(self.driving and self.driving[0], *result.drive)
             if drive_id is None:

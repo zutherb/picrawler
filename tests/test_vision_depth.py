@@ -174,6 +174,7 @@ class DropAndEchoTest(unittest.TestCase):
         self.assertFalse(off["echo_anchor"])
         self.assertFalse(none["echo_anchor"])
         self.assertAlmostEqual(good["cm"][3][4], 80.0, delta=3.0)
+        self.assertEqual(good["columns_unanchored"], none["columns"])           # the camera alone, whatever the echo said
         self.assertIsNone(good["drop_cm"])
 
     def test_an_echo_that_bends_the_fit_makes_no_cliff(self):

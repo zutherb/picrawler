@@ -224,6 +224,73 @@ class PilotTest(unittest.TestCase):
         self.assertNotEqual(results[-1].drive, (0.0, 0.0))          # drives on
         self.assertEqual(eyes.look_for.call_count, 1)               # and does not ask about the same cup at once
 
+    def test_follow_goes_after_somebody_who_went_around_the_corner(self):
+        for side in (1.0, -1.0):
+            robot = Robot(None, missing=("imu",))                   # a gyro that says 0 while it turns means: stuck
+            robot.start(FollowMission("person", "en", stay=True))
+            for k in range(20):                                     # walks off to the side, then the wall hides them
+                robot.world.on_message("sensor/ultrasonic/distance", {"cm": 200.0 + k % 3})
+                robot.world.on_message("sensor/vision/detections", {"objects": [
+                    {"label": "person", "score": 0.8, "box": [0.4, 0.0, 0.6, 0.9], "bearing_deg": side * k, "floor_cm": 120.0}]})
+                robot.step(k, "person")
+            drives = []
+            for k in range(int((P.CHASE_AFTER_S + P.CHASE_S + 5.0) / C.DT)):
+                robot.world.on_message("sensor/ultrasonic/distance", {"cm": 200.0 + k % 3})
+                robot.world.on_message("sensor/vision/detections", {"objects": []})
+                robot.step(k, "person")
+                drives.append(robot.cmd)
+            chase = drives[int(3 / C.DT):int(10 / C.DT)]
+            self.assertGreater(np.mean([vx for vx, _ in chase]), 0.3)               # to where they were
+            turns = [wz for vx, wz in drives if vx == 0.0]                          # there: to the side they went to
+            self.assertGreater(len(turns), 0.5 * P.CHASE_TURN_S / C.DT)
+            self.assertTrue(all(side * wz > 0.3 for wz in turns))
+
+    def test_follow_does_not_get_the_columns_the_others_do(self):
+        bands = [{"bearing_deg": 45.0 - 13.0 * k, "cm": 40.0} for k in range(8)]
+        for stay, seen in ((True, False), (False, True)):
+            robot = Robot(None)
+            robot.start(FollowMission("person", "en", stay=stay))
+            robot.world.on_message("sensor/vision/floor", {"bands": bands})
+            robot.step(0, "person")
+            self.assertEqual(bool(robot.runner.mission.pilot.floor_ok[0]), seen)
+
+    def test_search_goes_through_the_rooms_of_the_map(self):
+        robot = Robot(None)
+        rooms = [{"name": n, "x_cm": x, "y_cm": 0.0, "radius_cm": 100.0} for n, x in (("a", 0.0), ("c", 500.0), ("b", 200.0))]
+        robot.world.on_message("map/rooms", {"rooms": rooms, "current": "a", "usable": True})
+        events = []
+        robot.runner.on_event = events.append
+        robot.start(SearchObjectMission("cup", "en"))
+        for k in range(int(100 / C.DT)):
+            legs = [e["room"] for e in events if e["event"] == "leg"]
+            on_leg = bool(legs) and legs[-1] is not None
+            robot.world.on_message("sensor/vision/detections", {"objects": []})
+            robot.world.on_message("sensor/ultrasonic/distance", {"cm": 150.0 + k % 7})
+            if k % 5 == 0 and on_leg:
+                there = sum(1 for e in events if e["event"] == "leg") == 1 and k * C.DT > P.HERE_S + 10
+                robot.world.on_message("map/route", {"room": legs[-1], "status": "arrived" if there else "target",
+                                                     "bearing_deg": 10.0, "distance_cm": 60.0, "remaining_cm": 400.0 - k * 0.5})
+            robot.step(k, "cup")
+        legs = [e["room"] for e in events if e["event"] == "leg"]
+        self.assertEqual(legs[:3], ["b", None, "c"])                # the nearest first, a look around, the next
+        self.assertTrue(robot.runner.active)
+        robot.world.on_message("sensor/vision/detections", {"objects": []})
+        for k in range(30):                                          # it stands there on the way
+            robot.world.on_message("sensor/vision/detections", {"objects": [{"label": "cup", "score": 0.8, "bearing_deg": 5.0}]})
+            robot.step(k, "cup")
+        self.assertIs(robot.runner.last_result[1], MissionStatus.DONE)
+
+    def test_search_without_a_usable_map_stays_with_the_policy(self):
+        robot = Robot(None)
+        robot.world.on_message("map/rooms", {"rooms": [{"name": n, "x_cm": 0.0, "y_cm": 0.0} for n in "ab"], "usable": False})
+        events = []
+        robot.runner.on_event = events.append
+        robot.start(SearchObjectMission("cup", "en"))
+        for k in range(int(60 / C.DT)):
+            robot.world.on_message("sensor/vision/detections", {"objects": []})
+            robot.step(k, "cup")
+        self.assertEqual([e["event"] for e in events], ["started"])
+
     def test_not_stuck_behind_a_person_walking_as_fast(self):
         pilot = P.Pilot(lambda obs: np.array([[0.8, 0.0]]), lambda obs: self.fail("unstick"))
         robot = Robot(None)

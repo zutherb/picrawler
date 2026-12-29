@@ -176,6 +176,7 @@ class MapperExploreTest(unittest.TestCase):
             "columns": [{"bearing_deg": 0.0, "cm": None}, {"bearing_deg": -10.0, "cm": None}]})
 
     def test_depth_points_become_the_rooms_voxels(self):
+        self.m.depth_check.trusted = lambda now: True     # confirmed by the echo: tested on its own
         self.depth(60.0, 35.0)                      # not exploring: no voxels
         self.assertEqual(self.m.voxels, {})
         self.m.on_message("agent/mission", {"event": "started", "mission": "explore_room"})
@@ -194,7 +195,14 @@ class MapperExploreTest(unittest.TestCase):
         self.assertEqual(room["voxels"], [[n // 2, n // 2 - 13, 7, 3]])   # 60-65 cm ahead of the start
         self.assertEqual(self.m.voxels, {})
 
+    def test_point_cloud_without_the_echo_is_not_drawn(self):
+        self.m.on_message("agent/mission", {"event": "started", "mission": "explore_room"})
+        self.yaw()
+        self.m.on_message("sensor/vision/points", {"points": [[0.0, 60, 35]]})
+        self.assertEqual(self.m.voxels, {})
+
     def test_point_cloud_replaces_the_grid_cells(self):
+        self.m.depth_check.trusted = lambda now: True     # confirmed by the echo: tested on its own
         self.m.on_message("agent/mission", {"event": "started", "mission": "explore_room"})
         cloud = {"points": [[0.0, 60, 35], [0.0, 60, 36], [-30.0, 52, 8], [0.0, 40, 1], [90.0, 50, 20],
                             [0.0, 400, 20], "junk", [None, 50, 20]]}
@@ -249,6 +257,18 @@ class RoomsTest(unittest.TestCase):
         self.assertEqual(self.last("map/route")["status"], "arrived")
         self.assertEqual(self.m.payload()["room"], "Küche")
         self.m.on_message("agent/mission", {"event": "ended", "mission": "go_to_room"})
+        self.assertIsNone(self.m.going)
+
+    def test_a_door_drawn_too_narrow_is_planned_tighter(self):
+        """Only the way through a gap of 15 cm is left: no way at 15 cm distance, one at 5 cm."""
+        self.m.grid.cells = {(i, j): -3.0 for i in range(40) for j in range(20)}
+        self.m.grid.cells.update({(20, j): 3.0 for j in range(20) if j not in (9, 10, 11)})
+        self.m._put_room("Küche", 160.0, 50.0, 50.0, 1.0)
+        self.assertEqual(route(self.m.grid.cells, 5.0, (50.0, 50.0, 0.0), (160.0, 50.0))["status"], "no_path")
+        self.m.on_message("agent/mission", {"event": "leg", "mission": "search_object", "room": "Küche"})
+        self.at(50.0, 50.0)
+        self.assertEqual(self.last("map/route")["status"], "target")
+        self.m.on_message("agent/mission", {"event": "leg", "mission": "search_object", "room": None})
         self.assertIsNone(self.m.going)
 
     def test_unnamed_room_gets_a_number_and_naming_it_there_renames_it(self):
@@ -444,6 +464,16 @@ class GoToRoomMissionTest(unittest.TestCase):
         self.assertEqual(sim.sent[0], ("turn left", 2))
         self.assertIn(("forward", 4), sim.sent)
         self.assertEqual(sim.runner.last_result[1:], (MissionStatus.DONE, "Ich bin da: Küche."))
+
+    def test_a_way_that_first_leads_away_from_the_room_is_no_reason_to_give_up(self):
+        """Around the walls it gets shorter, the straight line longer."""
+        def routes(sim):
+            walked = 5.0 * sum(n for a, n in sim.sent if a == "forward")
+            return {"status": "target", "room": "Küche", "bearing_deg": 0.0, "distance_cm": 60.0, "step_cm": 5.0,
+                    "remaining_cm": 100.0 + walked, "path_cm": 2000.0 - walked}
+        sim = self.run_with(routes, patience=3, limit=100)
+        self.assertTrue(sim.runner.active)
+        self.assertGreater(len(sim.sent), 6)
 
     def test_unknown_no_path_and_lost(self):
         sim = self.run_with(lambda sim: {"status": "unknown_room", "room": "Keller"}, room="Keller")

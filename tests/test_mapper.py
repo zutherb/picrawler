@@ -127,7 +127,21 @@ class WorldMapperTest(unittest.TestCase):
         self.assertEqual(m["grid"][25][30], "#")
         self.assertEqual(self.sent[-1][2:], (0, True))                # retained
 
+    def test_depth_is_drawn_only_while_the_echo_confirms_it(self):
+        for echo, drawn in ((50.0, True), (180.0, False), ("no sensor", False)):
+            self.setUp()
+            for _ in range(8):                          # the camera says: walls at 52 cm, ahead and at the side
+                self.mono.t += 0.5
+                self.yaw(0.0)
+                if echo != "no sensor":
+                    self.mapper.on_message("sensor/ultrasonic/distance", {"cm": echo})
+                self.mapper.on_message("sensor/vision/depth", {
+                    "status": "ok", "columns": [{"bearing_deg": b, "cm": 52.0} for b in (-6.0, 6.0, 45.0)]})
+            side = [k for k, v in self.mapper.grid.cells.items() if v > 0 and k[0] < -5]
+            self.assertEqual(bool(side), drawn, echo)
+
     def test_depth_obstacles_are_drawn_free_columns_are_not(self):
+        self.mapper.depth_check.trusted = lambda now: True     # confirmed by the echo: tested on its own
         self.yaw(0.0)
         self.mapper.on_message("sensor/vision/depth", {
             "status": "ok", "columns": [{"bearing_deg": 0.0, "cm": 52.0}, {"bearing_deg": 20.0, "cm": None}]})
@@ -307,6 +321,7 @@ class CorrectionTest(unittest.TestCase):
 
     def test_scan_fitted_with_depth_columns(self):
         m = self.mapper
+        m.depth_check.trusted = lambda now: True     # confirmed by the echo: tested on its own
         for i in range(-12, 12):              # the same wall from before, 102.5 cm ahead
             m.grid.cells[(i, 20)] = 2.0
         m.on_message("map/local", {"status": "scanning", "samples": []})

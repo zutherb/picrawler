@@ -32,6 +32,15 @@ class SearchRooms(RoamRooms):
             self.pose[i, 2] = to + rng.uniform(1.2, 2 * np.pi - 1.2)
         self.err[i] = self.err_scale[i] = 0.0
 
+    def _flat(self, i, layout):
+        rng = self.rng
+        self._enter(i, layout)
+        self.visited[i], self.streak[i], self.mapped[i] = False, 0, True
+        near = rng.random() < 0.25                  # else not to be seen from the start by turning
+        self._place(i, rng.uniform(0.05, 0.3), rng.uniform(0.15, 1.6),
+                    lambda start, goal: layout.sees(start, goal) == near)
+        self.err[i] = self.err_scale[i] = 0.0
+
     def _in_sight(self, i):
         """Could any part of the target be seen from the start by turning?"""
         rel = self.target[i] - self.pose[i, :2]

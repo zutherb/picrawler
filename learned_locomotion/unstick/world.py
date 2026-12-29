@@ -5,6 +5,7 @@ from. It is not seen but remembered, so it is always reported, a little wrong.
 """
 import numpy as np
 
+from learned_locomotion.goto import flats
 from learned_locomotion.goto.world import FAR, ROBOT_R, Rooms
 from learned_locomotion.route.world import passable
 
@@ -27,6 +28,25 @@ class StuckRooms(Rooms):
             if self._try(i, kind):
                 return
         raise RuntimeError("no room found")
+
+    def _flat(self, i, layout):
+        rng = self.rng
+        self._enter(i, layout)
+        self.hidden[i] = False
+        px, py = layout.at(*(rng.uniform(0, k, 400) for k in flats.GRID))
+        clear = np.minimum(layout.clear(px, py), (layout.half - np.abs(np.stack([px, py], axis=1))).min(axis=1)) - ROBOT_R
+        inside = (np.abs(px) < layout.half[0]) & (np.abs(py) < layout.half[1])
+        stand = np.array(layout.at(*layout.stand.T)).T
+        open_ = np.hypot(px[:, None] - stand[:, 0], py[:, None] - stand[:, 1]).min(axis=1) < 0.15     # not walled in
+        spots = np.flatnonzero(inside & open_ & (clear > 0.0) & (clear < 0.04))
+        if not len(spots):
+            self.flat[i], self.boxes[i] = False, FAR
+            return self._room(i)
+        x, y = px[spots[0]], py[spots[0]]
+        a = np.linspace(-np.pi, np.pi, 48)
+        wx, wy = x + 0.12 * np.cos(a), y + 0.12 * np.sin(a)
+        ahead = a[np.argmin(np.minimum(layout.clear(wx, wy), np.minimum(layout.half[0] - np.abs(wx), layout.half[1] - np.abs(wy))))]
+        self._stuck(i, np.array([x, y]), ahead + rng.uniform(-0.7, 0.7))
 
     def _try(self, i, kind):
         rng = self.rng
@@ -68,11 +88,14 @@ class StuckRooms(Rooms):
         self.half[i], self.obst[i], self.obst_r[i] = half, every, every_r
         self.hidden[i] = np.arange(self.k) < 0
         self.hidden[i, :len(hidden)] = hidden
+        self._stuck(i, xy, yaw)
+        return True
+
+    def _stuck(self, i, xy, yaw):
         self.pose[i] = (*xy, yaw)
         self.target[i] = xy + ROBOT_R * np.array([np.cos(yaw), np.sin(yaw)])
         self.target_r[i] = self.target_h[i] = 0.0
-        self.err[i] = rng.normal(0, 0.03, 2)
-        return True
+        self.err[i] = self.rng.normal(0, 0.03, 2)
 
     def cast(self, bearings, with_target=True, everything=False):
         if everything:
