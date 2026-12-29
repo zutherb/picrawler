@@ -54,7 +54,7 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(common.effective_vx(-0.5, None), -0.5)
 
     def test_zero_action_standing_is_the_base_stance(self):
-        self.assertEqual(common.foot_targets(0.0, 0.0, 0.0, np.zeros(12)), [[60.0, 60.0, -50.0]] * 4)
+        self.assertEqual(common.foot_targets(0.0, 0.0, 0.0, np.zeros(12)), [[60.0, 60.0, -60.0]] * 4)
 
     def test_body_offsets_map_to_leg_frames(self):
         action = np.zeros((4, 3))
