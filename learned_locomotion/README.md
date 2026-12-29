@@ -29,6 +29,7 @@ run_picrawler_dual_tpu.py, 50 Hz: observation (40) ─> int8 policy on pci:1 ─
 | `mujoco_sim.py` | desktop | The crawler in a MuJoCo window, driven with the keyboard: learned gait, plain trot or the classic code; `--check` prints speeds without a window. Not used for training |
 | `mujoco_home.py` | desktop | The crawler explores a furnished 4-room flat in MuJoCo with the real services; writes walk and map |
 | `mujoco_policies.py` | desktop | All policies in that flat, or with `--flats` in random ones, through the real agent, arbiter and body; also without depth grid and with a wrong one |
+| `describe_networks.py` | desktop | Size of the networks in `policies/` as Markdown, German and English |
 | `sim_env.py` | desktop | `PiCrawlerVisionEnv`: 50 Hz, 4 substeps, domain randomization, vision delay |
 | `evaluate_gait.py` | desktop | Compares gait policies on flat, rough and sill floors: falls, way, heading, modelled servo power |
 | `train_and_export_int8.py` | desktop | PPO → Keras → int8 TFLite → `edgetpu_compiler` |

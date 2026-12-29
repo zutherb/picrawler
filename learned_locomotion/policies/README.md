@@ -121,7 +121,20 @@ follow 64 -> 57 % (96 runs, within chance). The policies above the gait were not
 
 A 14 mm edge is still too high for it: that is what the gait "climb" is for.
 
-On the robot, 2026-12-29 (filmed, speed 60, no IMU): turning works both ways and it no longer stops between
-steps since manual control sends one drive (`cmd/drive`). Forward it curves about 40 degrees to the right
-in 3 s, and backward it hardly moves. In simulation it goes straight; a weak or wrongly calibrated right rear
-leg gave at most 18 degrees. The right rear leg had never been calibrated then. To be measured again after that.
+On the robot, 2026-12-29 (filmed, speed 60, no IMU, measured on the parquet, about 10 % uncertain): turning
+works both ways and it no longer stops between steps since manual control sends one drive (`cmd/drive`).
+
+| forward | classic | v8, single steps | v8, one drive |
+|---|---|---|---|
+| way | 7.7 cm in 3.6 s | 7.7 cm in 3.3 s | 17.9 cm in 2.9 s |
+| standing still meanwhile | 65 % | 20 % | 0 % |
+| turned to the right | 9 deg | 2 deg | 21 deg |
+
+It also slides 9 cm to the right, and backward it hardly moves. In simulation it goes straight; a dead hip
+or a knee 30 degrees off at the right rear leg gave 16-18 degrees to the right. That leg had never been calibrated then.
+
+Later the same day, after the hip horn of the right rear leg was put back in place (it sat about 35-50 degrees off
+in between) and the hip offset of the left rear leg was corrected, v8 walked forward three times for 3 s:
+12, 14 and 14 cm by the ultrasonic sensor, about 10 degrees to the left over all three runs together (uneven,
++-3 degrees each) and 1-4 cm to the left in each. So the strong curve to the right is gone; it is also
+shorter than the 17.9 cm above (measured differently, and the battery was low: down to 6.75 V).
