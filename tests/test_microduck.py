@@ -30,6 +30,7 @@ from services.sensor_ultrasonic.__main__ import TOPIC as DISTANCE_TOPIC
 from services.sensor_ultrasonic.distance import NOTHING, ahead_cm, grid, level_from_gravity
 from services.sensor_ultrasonic.microduck import DuckDepth
 from spikes.microduck import units, voice
+from spikes.microduck.mirror import INPUTS, Eyes, Relay, vision_config
 from spikes.microduck.vm import window
 from tests.fake_duck import FakeDuck
 
@@ -273,6 +274,53 @@ class ShadowTest(DuckCase):
     def test_other_output_is_skipped(self):
         for line in ("", "picrawler: MQTT broker not reachable", "12:00:00 cmd/action {\"id\": \"cut o"):
             self.assertIsNone(parse(line))
+
+
+class MirrorTest(unittest.TestCase):
+    """spikes/microduck/mirror.py: the duck gets what people tell the crawler, and decides for itself."""
+
+    def setUp(self):
+        self.sent = []
+        self.relay = Relay(lambda *a: self.sent.append(a), out=lambda text: None, wall=lambda: 50.0)
+
+    def test_words_and_sticks_go_over_with_our_clock(self):
+        self.relay.on_message("sensor/speech/text", {"text": "such die flasche", "wake": True, "ts": 1.0})
+        self.relay.on_message("remote/state", {"x": 0, "y": -1, "ts": 1.0})
+        self.relay.on_message("config/language", {"language": "de", "ts": 1.0}, True)
+        self.assertEqual(self.sent, [("sensor/speech/text", {"text": "such die flasche", "wake": True, "ts": 50.0}, 1, False),
+                                     ("remote/state", {"x": 0, "y": -1, "ts": 50.0}, 0, False),
+                                     ("config/language", {"language": "de", "ts": 1.0}, 0, True)])
+
+    def test_not_what_the_crawler_makes_of_it(self):
+        for topic in ("cmd/action", "cmd/drive", "agent/goal", "agent/reply", "state/motion", "sensor/vision/detections"):
+            self.assertNotIn(topic, INPUTS)
+            self.relay.on_message(topic, {"name": "forward"})
+        self.relay.on_message("cmd/stop", {"reason": "obstacle"})
+        self.relay.on_message("sensor/speech/text", {"text": "old"}, True)
+        self.assertEqual(self.sent, [])
+        self.relay.on_message("cmd/stop", {"reason": "web:admin"})
+        self.assertEqual(len(self.sent), 1)
+
+    def test_the_duck_sees_the_crawlers_picture(self):
+        try:
+            from services.vision.mediad import read_frame
+            from spikes.microduck.vm import webcam
+        except ImportError:
+            self.skipTest("numpy missing")
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(Eyes, "watch"):
+            path = pathlib.Path(folder) / "media.sock"
+            eyes = Eyes(path, "http://127.0.0.1:1/")
+            self.addCleanup(eyes.stop)
+            with self.assertRaisesRegex(OSError, "no picture"):
+                read_frame(str(path))
+            eyes.newest, eyes.at = bytes(webcam.BYTES), time.monotonic()
+            header, pairs = read_frame(str(path))
+            self.assertEqual((header["rotate"], pairs.shape), (90, (360, 320, 4)))
+            eyes.at -= 10                       # the crawler is gone: no old picture
+            with self.assertRaisesRegex(OSError, "no picture"):
+                read_frame(str(path))
+        geometry = vision_config(path.parent, path.parent, {})["geometry"]
+        self.assertAlmostEqual(geometry["hfov_deg"], 42.7, delta=0.5)
 
 
 class SimVoiceTest(unittest.TestCase):

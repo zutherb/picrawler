@@ -179,6 +179,13 @@ class KeywordBrainTest(unittest.TestCase):
         self.body, self.world, _ = make_world()
         self.brain = KeywordBrain(build_tools(self.world))
 
+    def test_a_search_that_failed_is_not_okay(self):
+        self.assertEqual(self.brain._said("Did wave."), "Okay.")
+        self.assertEqual(self.brain._said("Did not find duck after a full turn."), "Ich habe eine Ente nicht gefunden.")
+        self.assertEqual(self.brain._said("My camera cannot recognize bottle."), "Ich kann eine Flasche nicht erkennen.")
+        english = KeywordBrain(build_tools(self.world), "en")
+        self.assertEqual(english._said("Did not find duck after a full turn."), "Did not find duck after a full turn.")
+
     def test_commands(self):
         cases = [("geh zwei Schritte vorwärts", ("forward", 2)), ("dreh dich nach links", ("turn left", 1)),
                  ("3 Schritte zurück", ("backward", 3)), ("setz dich", ("sit", 1)), ("wink mal", ("wave", 1)),
@@ -859,6 +866,17 @@ class MissionAgentTest(unittest.TestCase):
             self.say(text)
             self.assertFalse(self.runner.active, text)
         self.assertEqual(self.asked, ["lauf den Flur entlang", "geh den Ball suchen", compound])
+
+    def test_a_detector_for_a_few_things_says_so(self):
+        self.world.on_message("sensor/vision/status", {"status": "online", "labels": ["person", "duck"]})
+        self.say("such die Flasche")
+        self.assertFalse(self.runner.active)
+        self.assertEqual(self.replies()[-1]["text"], "Ich kann eine Flasche nicht erkennen.")
+        self.say("such die Ente")
+        self.assertEqual((self.runner.name, self.runner.mission.label), ("search_object", "duck"))
+        self.world.on_message("sensor/vision/status", {"status": "online", "labels": None})      # COCO
+        self.say("such die Flasche")
+        self.assertEqual(self.runner.mission.label, "bottle")
 
     def test_room_phrases(self):
         self.say("erkunde die Küche")

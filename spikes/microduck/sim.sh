@@ -7,6 +7,8 @@
 #   sim.sh setup --voice         Vosk model and packages of "voice", without the microphone's
 #   sim.sh start [--headless]    the duck, in a window
 #   sim.sh shadow [user@host]    start it, and let it copy the PiCrawler (default picrawler@picrawler.local)
+#   sim.sh shadow --web [user@host]   one window with its web UI; the duck hears and sees what the crawler
+#                                does and decides for itself (mirror.py; needs vm/vm.sh setup for its networks, and ffmpeg)
 #   sim.sh voice [--say TEXT..]  start it, and drive it by voice (German); without --say from the microphone
 #   sim.sh stop
 set -euo pipefail
@@ -16,7 +18,8 @@ REPO=$(cd "$(dirname "$0")/../.." && pwd)
 DAEMON_COMMIT=40f02ee9a4d21d5dd97a4194ff83a688341cf137
 SIM_COMMIT=5cb94acc14fdaeca0e0e2b20e076b18761db0aaf
 POLICIES=https://huggingface.co/pollen-robotics/microduck-policies/resolve/v12
-PORT=7801
+PORT=7801 STATE_PORT=7915
+SCENE=src/mjlab_microduck/robot/microduck/scene_backlash.xml
 BIN=$HOME_DIR/microduck/target/debug
 SIM=$HOME_DIR/microduck_rl
 
@@ -65,8 +68,9 @@ start() {
     if running body && running robotd; then return; fi
     stop
     mkdir -p "$RUN" && chmod 700 "$RUN"
-    local python=$SIM/.venv/bin/python window= ort p=$HOME_DIR/policies
-    if [ "${1:-}" = --headless ]; then window=--headless
+    local python=$SIM/.venv/bin/python window= ort p=$HOME_DIR/policies body=(-m mjlab_microduck.sim.body_server)
+    if [ "${1:-}" = --serve ]; then body=("$REPO/spikes/microduck/vm/window.py" --serve $STATE_PORT)      # cockpit.py draws it
+    elif [ "${1:-}" = --headless ]; then window=--headless
     elif [ "$(uname)" = Darwin ]; then python=$SIM/.venv/bin/mjpython; fi     # a window needs the main thread there
     ort=$(find "$SIM/.venv/lib" -type f \( -name 'libonnxruntime*.dylib' -o -name 'libonnxruntime.so*' \) | head -1)
     cat > "$RUN/robotd.toml" <<T
@@ -83,8 +87,8 @@ roulade = "none"
 dir = "$HOME_DIR/microduck/robotd/emotions"
 T
     export DUCK_IDENTITY=duck-a DUCK_RUNTIME_DIR=$RUN
-    (cd "$SIM" && PYTHONPATH=src exec nohup "$python" -m mjlab_microduck.sim.body_server --port $PORT --keyframe SIT $window \
-        --scene src/mjlab_microduck/robot/microduck/scene_backlash.xml) > "$RUN/body.log" 2>&1 < /dev/null &
+    (cd "$SIM" && PYTHONPATH=src exec nohup "$python" "${body[@]}" --port $PORT --keyframe SIT $window \
+        --scene $SCENE) > "$RUN/body.log" 2>&1 < /dev/null &
     echo $! > "$RUN/body.pid"
     for _ in $(seq 100); do nc -z 127.0.0.1 $PORT 2>/dev/null && break; sleep 0.2; done
     nohup "$BIN/tofd" --sim 127.0.0.1:$PORT --socket "$RUN/tof.sock" > "$RUN/tof.log" 2>&1 < /dev/null &
@@ -109,7 +113,25 @@ stop() {
     rm -f "$RUN"/*.sock "$RUN"/*.lock
 }
 
+shadow_web() {
+    [ -f "$HOME_DIR/vm/models/person_detect.onnx" ] || { echo "first, for the duck's networks: $REPO/spikes/microduck/vm/vm.sh setup" >&2; exit 1; }
+    command -v ffmpeg > /dev/null || { echo "ffmpeg is missing (brew install ffmpeg)" >&2; exit 1; }
+    voice_setup
+    uv pip install -q --python "$HOME_DIR/venv/bin/python" pillow==13.0.0      # the video in the web UI
+    mkdir -p "$HOME_DIR/npu"
+    cc -O2 -shared -fPIC -fvisibility=hidden -DNPU_HOST='"127.0.0.1"' -DNPU_PORT=7950 -o "$HOME_DIR/npu/librknnrt.so" "$REPO/spikes/microduck/vm/npu.c"
+    stop                        # a duck in a window of its own does not tell its state
+    "$SIM/.venv/bin/python" -c 'import paho.mqtt, Quartz, WebKit' 2> /dev/null ||
+        uv pip install -q --python "$SIM/.venv/bin/python" pyobjc-framework-WebKit==13.1 pyobjc-framework-Quartz==13.1 paho-mqtt==2.1.0
+    start --serve
+    trap stop EXIT
+    cd "$REPO"
+    "$HOME_DIR/venv/bin/python" -m spikes.microduck.mirror --run "$RUN" --crawler "${1:-picrawler@picrawler.local}" \
+        --models "$HOME_DIR/vm/models" --npu "$HOME_DIR/npu" --cockpit "$SIM/.venv/bin/python" $STATE_PORT "$SIM/$SCENE"
+}
+
 shadow() {
+    if [ "${1:-}" = --web ]; then shadow_web "${2:-}"; return; fi
     start
     cd "$REPO"
     # no password and no open broker port here: the crawler's own command line tool prints the messages
@@ -148,6 +170,6 @@ case ${1:-} in
     start) start "${2:-}" ;;
     stop) stop ;;
     voice) shift; voice "$@" ;;
-    shadow) shadow "${2:-}" ;;
-    *) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    shadow) shift; shadow "$@" ;;
+    *) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

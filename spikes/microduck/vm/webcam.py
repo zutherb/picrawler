@@ -57,7 +57,7 @@ def send_command(camera):
 def command(camera, depth_fd=None):
     portrait = "fps=%d,crop=404:720,scale=%d:%d,transpose=2" % (FPS, HEIGHT, WIDTH)
     source = camera_input(camera)
-    if camera.startswith("tcp://"):       # the clock on arrival: after a gap in the network the pictures are not late for good
+    if camera.startswith(("tcp://", "http://")):       # the clock on arrival: after a gap in the network the pictures are not late for good
         source = ["-fflags", "nobuffer", "-use_wallclock_as_timestamps", "1", "-f", "mjpeg", "-i", camera]
     start = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", *source]
     frames = ["-pix_fmt", "uyvy422", "-f", "rawvideo", "pipe:1"]

@@ -158,6 +158,11 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         cm = world.fresh_distance()
         return note("No distance reading." if cm is None else "Obstacle %.0f cm ahead." % cm)
 
+    def cannot_see(label):
+        """A detector for a few things (a duck's), and nothing else that could find this one."""
+        detects = getattr(world, "detects", None)
+        return detects is not None and eyes is None and label not in detects and label not in getattr(world, "learned", [])
+
     def search(label: str) -> str:
         """Turn step by step until an object is in view, then stop.
 
@@ -168,6 +173,8 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         if runner is not None and label in ROOM_WORDS:      # "such die Küche": not a thing the camera knows
             return note(english["rooms_none"] if not room_names() else
                         english["rooms_known"] % {"rooms": ", ".join(room_names())})
+        if cannot_see(label):
+            return note(texts("en")["search_cannot"] % {"label": label})
         if runner is not None and getattr(world, "gait", None) in DRIVING_GAITS:
             # walks to other places too (pilot.py) instead of turning once around
             return start(search_mission(label), "search_object_started", label=label)
@@ -253,6 +260,8 @@ def build_tools(world, speed=60, log=None, runner=None, language="de", snapshot_
         label = label_of(label)
         if not label:
             return note("label must not be empty")
+        if cannot_see(label):
+            return note(english["search_cannot"] % {"label": label})
         return start(search_mission(label), "search_object_started", label=label)
 
     def patrol() -> str:

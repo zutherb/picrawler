@@ -17,6 +17,12 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0                 /* macOS (mirror.py); Python ignores the signal itself */
+#endif
+#ifndef SOCK_CLOEXEC
+#define SOCK_CLOEXEC 0
+#endif
 #define EXPORT __attribute__((visibility("default")))
 #define RKNN_ERR_FAIL (-1)
 #define RKNN_ERR_DEVICE_UNAVAILABLE (-3)

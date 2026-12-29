@@ -55,6 +55,7 @@ class World:
         self._waiters = {}                # command id -> [Event, result]
         self.detections = []
         self.detections_at = None
+        self.detects = None               # what a detector for a few things knows, None: COCO (missions.DETECTABLE)
         self.learned = []                 # names of objects shown to the robot (vision/imprint.py)
         self.distance_cm = None
         self.distance_at = None
@@ -108,6 +109,10 @@ class World:
             objects = payload.get("objects")
             self.detections = objects if isinstance(objects, list) else []
             self.detections_at = self._mono()
+        elif suffix == "sensor/vision/status":
+            if payload.get("status") == "online":
+                labels = payload.get("labels")
+                self.detects = frozenset(v for v in labels if isinstance(v, str)) if isinstance(labels, list) else None
         elif suffix == "sensor/vision/imprint":
             objects = payload.get("objects")
             self.learned = [o["name"] for o in objects if isinstance(o, dict) and isinstance(o.get("name"), str)] \

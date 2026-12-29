@@ -124,6 +124,26 @@ crawler  done after 5.2 s
   readings: the two stand in different places. The other way round, nothing the duck does reaches
   the crawler.
 
+### A duck beside the crawler that decides for itself
+
+`spikes/microduck/sim.sh shadow --web` opens one window: the duck on the left, its own web UI on the right,
+logged in (`mirror.py`). Here the duck does not copy movements. It gets what people tell the crawler (sentences,
+typed requests, gamepad, remote control, the stop button) and the crawler's camera, and has its own agent,
+arbiter, body and vision service. Told to find a bottle, the crawler searches, and the duck says that it cannot
+recognize one. Needs `vm/vm.sh setup` once (for the duck's networks) and ffmpeg.
+
+- The crawler's stream comes over without anything the crawler recognized in it. Its upright middle becomes the
+  picture of the duck's sensor (360x640, 43 x 67 degrees; the duck's lens has 45 x 73), and the duck's own
+  vision service looks at it, with its two networks (person, duck) on the simulated NPU.
+- Heads are blurred on the crawler, before the picture leaves it. On a real duck they are not when its networks look.
+- **The camera stays on the crawler's head.** When the duck turns, its picture does not, so a search only finds what
+  is in front of the crawler.
+- The crawler's speech sensor keeps both microphones open, so no sound comes over, only the recognized
+  sentences. The duck's answers stand in its web UI and the terminal, they are not spoken.
+- Distance and attitude are the simulated duck's own. The crawler's stops for obstacles do not stop the duck.
+- What is typed or clicked in the duck's web UI reaches only the duck. Its STOP does not stop the crawler.
+- Closing the window or `sim.sh stop` ends all of it. Broker and web UI listen on 127.0.0.1.
+
 ## Voice control in the simulator
 
 ```bash

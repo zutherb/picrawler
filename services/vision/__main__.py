@@ -60,6 +60,7 @@ OBJECTS_EVERY_S = 0.25
 # The detector failing this long does not recover by itself (the Hailo's
 # connection is gone after another process of its group died): start over.
 GIVE_UP_S = 10.0
+FEW_LABELS = 10
 
 
 def small_frame(rgb):
@@ -474,8 +475,13 @@ class Vision:
             pose=self.pose is not None or self.pose_factory is not None, face_network=self.face_factory is not None,
             depth=self.depth is not None, depth_ms=self.depth_ms,
             pose_ms=self.pose_ms if self.mode == "pose" or self.person_near(now) else None,
-            **self.accelerator(),
+            labels=self.few_labels(), **self.accelerator(),
         )
+
+    def few_labels(self):
+        """What a detector for a few things knows (a duck's: person, duck); None for COCO's long list."""
+        labels = list(getattr(self.detector, "labels", None) or [])
+        return labels if 0 < len(labels) <= FEW_LABELS else None
 
     # --- inference loop ---
 

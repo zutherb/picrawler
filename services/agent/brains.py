@@ -298,7 +298,7 @@ def roomish(word):
 
 
 # results whose label is a detected object, not a room name
-OBJECT_KEYS = {"search_object_started", "follow_started"}
+OBJECT_KEYS = {"search_object_started", "follow_started", "search_cannot"}
 
 
 SEEN = re.compile(r"([a-z ]+) on the (left|center|right), ")
@@ -440,6 +440,12 @@ class KeywordBrain:
         known = getattr(self._tools.get("go_to_room"), "known_rooms", None)
         return {n.lower() for n in known()} if known else set()
 
+    def _said(self, result):
+        """A finished movement is "Okay.", but "Did not find duck ..." is none."""
+        if result.startswith(DONE_PREFIXES) and not result.startswith("Did not "):
+            return self.confirm
+        return say_sensed(result, self.language) or translate(result, self.language) or result
+
     def _room_reply(self, result):
         return translate(result, self.language) or self._mission_reply(None, result)
 
@@ -476,7 +482,7 @@ class KeywordBrain:
         if m:
             word = m.group(1)
             result = self._tools["search"](GERMAN_LABELS.get(word, word))
-            return say_sensed(result, self.language) or result
+            return self._said(result)
         for pattern, tool, kwargs in PATTERNS:
             if re.search(pattern, lowered):
                 if tool in ("walk", "turn"):
@@ -484,7 +490,7 @@ class KeywordBrain:
                 result = self._tools[tool](**kwargs)
                 # Tool texts are English for the model; a plain movement only
                 # needs a short confirmation the voice can say.
-                return self.confirm if result.startswith(DONE_PREFIXES) else say_sensed(result, self.language) or result
+                return self._said(result)
         return self.not_understood
 
     @staticmethod
