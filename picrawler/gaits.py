@@ -17,7 +17,7 @@ class MoveList(dict):
     Y_TURN = 130
     Y_WAVE =120
     Y_START = 0 
-    Z_DEFAULT = -50
+    Z_DEFAULT = -60     # SunFounder: -50. Lifted feet go to Z_UP, so a higher body also steps higher (30 mm)
     Z_UP = -30
     Z_WAVE = 60
     Z_TURN = -40

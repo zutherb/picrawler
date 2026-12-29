@@ -85,6 +85,17 @@ class RuleTest(ArbiterTestBase):
     def setUp(self):
         self.make({"rule": [OBSTACLE_RULE]})
 
+    def test_climb_gait_leaves_the_near_stop_to_the_body(self):
+        from services.arbiter.__main__ import SUBSCRIPTIONS
+        self.assertIn("state/gait", SUBSCRIPTIONS)
+        self.make({"rule": [dict(OBSTACLE_RULE, except_gaits=["climb"])]})
+        self.arbiter.on_message("state/motion", {"status": "running", "name": "forward"})
+        for gait, stops in (("climb", 0), ("classic", 1)):
+            self.arbiter.on_message("state/gait", {"gait": gait}, retain=True)
+            for _ in range(3):
+                self.arbiter.on_message("sensor/ultrasonic/distance", {"cm": 11, "ts": NOW})
+            self.assertEqual(len(self.topics("cmd/stop")), stops, gait)
+
     def test_parse_condition(self):
         field, compare, value = parse_condition("cm <= 12.5")
         self.assertEqual((field, value), ("cm", 12.5))

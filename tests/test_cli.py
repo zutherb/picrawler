@@ -1,10 +1,11 @@
+import importlib.util
 import io
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 from services.cli import logic
-from services.cli.__main__ import main, parser
+from services.cli.__main__ import GAITS, main, parser
 
 
 def facts(**topics):
@@ -135,6 +136,18 @@ class CommandTest(unittest.TestCase):
         self.assertIn("stop sent (sit down)", self.run_cli("stop", "--sit"))
         with self.assertRaises(SystemExit):
             self.run_cli("do", "fly")
+
+    def test_gait_shows_switches_and_refuses_unknown_ones(self):
+        self.assertIn("gait: classic", self.run_cli("gait"))
+        for gait in GAITS:
+            self.assertIn("gait: %s" % gait, self.run_cli("gait", gait))
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            self.run_cli("gait", "gallop")
+
+    @unittest.skipIf(importlib.util.find_spec("numpy") is None, "numpy missing")
+    def test_the_body_knows_the_same_gaits(self):
+        from services.body.walker import GAITS as BODY
+        self.assertEqual(GAITS, BODY)
 
     def test_status_is_the_default(self):
         args = parser().parse_args([])

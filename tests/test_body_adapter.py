@@ -170,6 +170,20 @@ class InterlockTest(unittest.TestCase):
         off = BodyAdapter(self.ex, lambda *m: None, {"interlock": {"enabled": False}})
         self.assertNotIn("sensor/ultrasonic/distance", off.topics)
 
+    def test_climbing_goes_closer_but_still_stops(self):
+        self.body.interlock.climb(True)
+        self.distance(11, 11, 11)                    # the sill, as heard on the robot
+        self.body.on_message("cmd/action", {"id": "c1", "name": "forward", "speed": 90, "ts": NOW})
+        self.assertEqual(self.rejected(), [])
+        self.assertEqual(self.ex.submitted[-1].speed, 60)
+        self.distance(7, 7, 7)
+        self.forward("c2")
+        self.assertEqual(self.rejected(), ["obstacle 7 cm ahead"])
+        self.body.interlock.climb(False)
+        self.distance(11, 11, 11)
+        self.forward("c3")
+        self.assertEqual(self.rejected()[-1], "obstacle 11 cm ahead")
+
     def test_refuses_forward_but_not_turning_near_an_obstacle(self):
         self.distance(10, 11, 40)                     # median 11
         self.forward("a1")

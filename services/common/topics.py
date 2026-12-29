@@ -106,6 +106,7 @@ ACL = {
         (WRITE, "cmd/stop"),
         (WRITE, "remote/state"),
         (WRITE, "agent/ask"),
+        (WRITE, "config/gait"),          # picrawler gait, like the web UI's switch
         (WRITE, "cli/status"),
     ],
     "voice": [

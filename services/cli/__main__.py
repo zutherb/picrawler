@@ -7,6 +7,7 @@
     picrawler stop [--sit]      emergency stop
     picrawler do wave           one action (stand, sit, wave, dance, look left, ...)
     picrawler drive             drive with the keyboard (WASD/arrows, space = stop)
+    picrawler gait [policy]     walking gait: show it, or switch to classic, policy, trot or climb
     picrawler chat              talk to the robot's agent (LLM)
     picrawler ask "text"        one question, prints the answer
     picrawler mqtt [topic ...]  live MQTT messages (all, or matching filters)
@@ -38,6 +39,9 @@ from . import logic
 DEFAULT_CONFIG = "/etc/picrawler/cli.toml"
 STATUS_TOPIC = "cli/status"
 STOP_TOPIC = "cmd/stop"
+GAIT_TOPIC, GAIT_STATE_TOPIC = "config/gait", "state/gait"
+GAITS = ("classic", "policy", "trot", "climb")      # services/body/walker.py, which needs numpy
+GAIT_WAIT_S = 5.0                          # loading the policy takes a moment
 REMOTE_TOPIC = "remote/state"
 ASK_TOPIC = "agent/ask"
 MISSION_TOPIC = "agent/mission"
@@ -80,8 +84,8 @@ class Session:
         if self.fake:
             demo(self.bus)
 
-    def publish(self, suffix, payload, qos=1):
-        self.bus.publish(suffix, payload, qos, False)
+    def publish(self, suffix, payload, qos=1, retain=False):
+        self.bus.publish(suffix, payload, qos, retain)
 
     def close(self):
         try:
@@ -220,6 +224,34 @@ def cmd_stop(args, cfg):
     time.sleep(0.3)
     session.close()
     print("stop sent%s" % (" (sit down)" if args.sit else ""))
+
+
+def cmd_gait(args, cfg):
+    """Show the gait, or switch it like the web UI (retained) and wait for the body's answer."""
+    session = Session(cfg, args.fake)
+    answered, state = threading.Event(), {}
+
+    def on_message(suffix, payload, retain):
+        if suffix == GAIT_STATE_TOPIC and (args.gait is None or not retain):     # retained: from before the switch
+            state.update(payload)
+            answered.set()
+
+    session.handlers.append(on_message)
+    session.start(subscribe=(GAIT_STATE_TOPIC,))
+    if args.gait:
+        time.sleep(0.3)                    # subscribed before the body answers
+        session.publish(GAIT_TOPIC, {"gait": args.gait, "user": logic.cli_user(), "ts": time.time()}, 1, True)
+    if args.fake:
+        session.bus.inject(GAIT_STATE_TOPIC, {"gait": args.gait or "classic", "error": None})
+    ok = answered.wait(GAIT_WAIT_S)
+    session.close()
+    if not ok:
+        raise SystemExit("picrawler: no answer from the body (picrawler logs body)")
+    print("gait: %s" % state.get("gait"))
+    if state.get("error"):
+        print("error: %s" % state["error"])
+    if args.gait and state.get("gait") != args.gait:
+        raise SystemExit(1)
 
 
 def cmd_do(args, cfg):
@@ -448,6 +480,8 @@ def parser():
     s = sub.add_parser("do", help="one action: %s" % ", ".join(logic.ACTIONS))
     s.add_argument("action", nargs="+")
     s.add_argument("--speed", type=int, default=70)
+    s = sub.add_parser("gait", help="walking gait: show it, or switch it")
+    s.add_argument("gait", nargs="?", choices=GAITS)
     s = sub.add_parser("drive", help="drive with the keyboard")
     s.add_argument("--speed", type=int, default=70)
     s = sub.add_parser("chat", help="talk to the agent")
@@ -484,7 +518,7 @@ def parser():
 
 
 COMMANDS = {"status": cmd_status, "watch": cmd_watch, "logs": cmd_logs, "restart": cmd_restart, "stop": cmd_stop,
-            "do": cmd_do, "drive": cmd_drive, "chat": cmd_chat, "ask": cmd_ask, "calibrate": cmd_calibrate,
+            "do": cmd_do, "gait": cmd_gait, "drive": cmd_drive, "chat": cmd_chat, "ask": cmd_ask, "calibrate": cmd_calibrate,
             "mqtt": cmd_mqtt, "battery-log": cmd_battery_log, "memory": cmd_memory,
             "test": cmd_test}
 

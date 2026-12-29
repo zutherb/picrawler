@@ -77,6 +77,7 @@ mosquitto_acl:
     - {access: write, topic: "cmd/stop"}
     - {access: write, topic: "remote/state"}
     - {access: write, topic: "agent/ask"}
+    - {access: write, topic: "config/gait"}
     - {access: write, topic: "cli/status"}
   voice:
     - {access: read, topic: "agent/reply"}

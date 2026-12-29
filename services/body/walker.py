@@ -1,15 +1,16 @@
 """Policy gait: walking actions from the trained RL policy instead of SunFounder's frames.
 
 The gait is chosen at run time by the retained config/gait topic
-({"gait": "classic"}, "policy" or "trot"). With "policy", the actions in
+({"gait": "classic"}, "policy", "trot" or "climb"). With "policy", the actions in
 ACTIONS are played by PolicyWalker: CPG trot plus the policy's foot offsets
 (learned_locomotion/common.py), 50 Hz, one gait cycle (0.5 s) per step; "trot"
-is the same CPG without the network. Everything
+is the same CPG without the network; "climb" walks the classic frames, slower and
+closer to obstacles, over a low edge (adapter.py). Everything
 else (stand, sit, wave, ...) stays classic. The MotionExecutor runs the
 frames like any other action, so stop, priorities, the watchdog and the
 obstacle interlock work unchanged.
 
-"drive" is the open-ended walk of a policy above the gait (cmd/drive): speed
+"drive" is the open-ended walk of manual control or a policy above the gait (cmd/drive): speed
 and turn rate come from Drive and may change at every control step; it ends
 by itself when no update came for DRIVE_STALE_S.
 
@@ -27,22 +28,16 @@ import numpy as np
 
 from learned_locomotion import common
 
-from .drive import DRIVE, DRIVE_STALE_S, Drive  # noqa: F401 (DRIVE_STALE_S: part of this module's contract)
+from .drive import DRIVE, DRIVE_STALE_S, Drive, magnitude  # noqa: F401 (DRIVE_STALE_S: part of this module's contract)
+from .drive import MOVES as ACTIONS
 
-GAITS = ("classic", "policy", "trot")
-# action name -> (vx_cmd, wz_cmd) at full speed
-ACTIONS = {"forward": (1.0, 0.0), "backward": (-0.5, 0.0), "turn left": (0.0, 1.0), "turn right": (0.0, -1.0)}
+GAITS = ("classic", "policy", "trot", "climb")
 CYCLE_TICKS = int(round(1.0 / (common.GAIT_HZ * common.DT)))     # 25 control steps per step
 SERVO_SPEED = 100           # robot_hat servo_move: one interpolation step, the loop sets the pace
 SETTLE_SPEED = 60           # into and out of the stance
 IMU_STALE_S = 0.3
 DEFAULT_MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                              "learned_locomotion", "policies", "gait_policy_int8.tflite")
-
-
-def magnitude(speed):
-    """cmd/action speed (0-100) -> command scale: 50 walks at 0.75, 75 and up at full speed."""
-    return float(np.clip(0.25 + speed / 100.0, 0.3, 1.0))
 
 
 def summary(name, walked):
@@ -170,6 +165,11 @@ class PolicyWalker:
             phase = common.phase_at(step)
             imu, yaw = self.sensors.imu()
             obstacle = self.sensors.obstacle()
+            if cmd.name == DRIVE:                         # manual control goes straight, then turns, in one drive
+                if vx_cmd == 0.0 or wz_cmd != 0.0:
+                    target = None
+                elif target is None:
+                    target = yaw
             vx = common.effective_vx(vx_cmd, obstacle)
             wz = common.heading_hold(wz_cmd, target, yaw)
             self.drive.walked = (vx, wz)
@@ -179,7 +179,7 @@ class PolicyWalker:
                 action = np.clip(policy(obs), -1.0, 1.0)
                 filtered = 0.7 * action + 0.3 * filtered      # as in sim_env.step
                 prev, last = last, action
-            yield common.foot_targets(phase, vx, wz, filtered), SERVO_SPEED
+            yield common.foot_targets(phase, vx, wz, filtered, common.TROT_LIFT_MM if policy is None else None), SERVO_SPEED
             next_tick += common.DT
             pause = next_tick - self._clock()
             if pause > 0:

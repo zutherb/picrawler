@@ -5,7 +5,7 @@
 the data contract in `learned_locomotion/common.py` (40 inputs, 12 outputs); the body
 refuses a model with other shapes and stays classic.
 
-Current model: v7, see the end. Before it v6, 2026-12-24, trained on servos that give way under load
+Current model: v8, see the end. Before it v7 (2026-12-25). Before it v6, 2026-12-24, trained on servos that give way under load
 (`sim_env.STIFFNESS_NM_RAD`), with the feet lifted 25 instead of 18 mm
 (`common.LIFT_MM`: model and constant belong together) and servo power taken
 off the reward (`--energy-cost 0.15`). 10 M steps from scratch, then 12 M more.
@@ -95,3 +95,33 @@ flat ground, 60 walks each, no sensors, the ES08MA II in its place:
 | 0.13 Nm | 58 % | 45 % | 40-50 % |
 | 0.16 Nm | 13 % | 3 % | 2-5 % |
 | 0.22 Nm | 3 % | 0 % | 0 % |
+
+## Gait v8 (2026-12-28)
+
+On the robot v7's body hung low and looked worse than the classic gait. v8 stands
+at 60 instead of 50 mm, lifts its feet 35 instead of 25 mm (`common.py`: v7 does not fit
+these values any more) and pays for a sagging body (`SAG_COST`) and for creeping
+sideways (`DRIFT_COST`). 8 million steps from scratch with the first cost, then 5
+million with both (`--reset-std 0.2`), energy cost 0.05, sills up to 16 mm. Going on from v7
+without exploring again changed nothing.
+
+60 walks each, sensors as on the robot now (ultrasonic, no IMU):
+
+| | v7 | v8 |
+|---|---|---|
+| body below the stance, forward / backward / turning, mm | 12.6 / 15.0 / 14.5 | 5.8 / 5.2 / 7.1 |
+| more than 15 mm below, forward | 26 % | 5 % |
+| way made, flat / rough / sills | 87 / 87 / 68 % | 87 / 83 / 67 % |
+| falls, flat / rough / sills | 3 / 3 / 5 % | 0 / 2 / 0 % |
+| servo power forward / turning, W | 3.1 / 3.0 | 3.3 / 3.8 |
+
+Missions in random flats (`mujoco_policies.py --flats --ways robot`), done, v7 -> v8: goto 92 -> 92 %,
+search 75 -> 75 %, search_home 93 -> 93 %, route 71 -> 71 %, unstick 92 -> 92 %, roam 2.3 -> 2.5 m2,
+follow 64 -> 57 % (96 runs, within chance). The policies above the gait were not trained again.
+
+A 14 mm edge is still too high for it: that is what the gait "climb" is for.
+
+On the robot, 2026-12-29 (filmed, speed 60, no IMU): turning works both ways and it no longer stops between
+steps since manual control sends one drive (`cmd/drive`). Forward it curves about 40 degrees to the right
+in 3 s, and backward it hardly moves. In simulation it goes straight; a weak or wrongly calibrated right rear
+leg gave at most 18 degrees. The right rear leg had never been calibrated then. To be measured again after that.

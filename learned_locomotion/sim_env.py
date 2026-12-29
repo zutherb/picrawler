@@ -55,6 +55,13 @@ BAD_LEG_P, BAD_LEG_DEG = 0.15, 12.0  # share of robots with one badly calibrated
 # 0.7 Nm/rad gives 1.5 and 12.5, with the classic gait still walking.
 TURN_TARGET = 0.9                     # rad/s wanted at |wz_cmd| = 1; more than it reaches, so it keeps trying
 DRAG_COST = 0.2                       # gait v6 had learned to shuffle: feet that should be up or that slide cost
+# The body must stay up: gait v7 walked with it 13 mm below the stance. Costs per step, rising from
+# SAG_FREE_MM below the stance to 1 at SAG_FULL_MM (at most 1.5); a touch still ends the episode.
+SAG_COST = 1.0
+SAG_FREE_MM, SAG_FULL_MM = 8.0, 20.0
+# Creeping sideways, averaged over DRIFT_TAU_S (the body sways with every step): full cost from DRIFT_FULL_M_S
+# on. Without it the first gaits that kept the body up crept up to 5 cm/s sideways, and the missions lost their way.
+DRIFT_COST, DRIFT_TAU_S, DRIFT_FULL_M_S = 1.0, 0.5, 0.02
 STIFFNESS_NM_RAD = 0.7
 STIFFNESS_RANGE = (0.6, 1.6)         # drawn per episode, evenly on a log scale
 # The robot's servos are SunFounder SF006FM: at least 0.13 Nm at 4.8 V, 0.18 s/60 deg = 5.8 rad/s. Up to
@@ -72,7 +79,7 @@ TERRAINS = ("flat", "rough", "sills")
 TERRAIN_P = (0.35, 0.35, 0.30)
 ROUGH_MM = (2.0, 4.0, 6.0)           # lowest to highest point of the uneven grounds
 FIELD_CELLS, FIELD_CELL_M = 256, 0.02
-SILL_MM = (4.0, 6.0, 9.0, 12.0)      # the gait lifts its feet 18 mm
+SILL_MM = (4.0, 8.0, 12.0, 14.0, 16.0)
 PARKED = [0, 0, -10]
 
 
@@ -209,6 +216,7 @@ class PiCrawlerVisionEnv(gym.Env):
             p.changeDynamics(self.robot, foot, lateralFriction=friction, physicsClientId=self.client)
 
         self.step_count = 0
+        self.drift = 0.0
         self.phase = 0.0
         self.last_action = np.zeros(common.ACT_DIM, np.float32)
         self.prev_action = np.zeros(common.ACT_DIM, np.float32)
@@ -218,7 +226,7 @@ class PiCrawlerVisionEnv(gym.Env):
         stance = common.joint_angles(common.servo_angles(common.foot_targets(0.0, 0.0, 0.0, self.filtered)))
         self.servo_target = stance.copy()
         self.servo_queue = collections.deque([stance] * (self.servo_delay + 1), maxlen=self.servo_delay + 1)
-        p.resetBasePositionAndOrientation(self.robot, [0, 0, 0.058 + ground + self.com[2]], p.getQuaternionFromEuler([0, 0, yaw]),
+        p.resetBasePositionAndOrientation(self.robot, [0, 0, 0.008 + common.STANCE_MM / 1000 + ground + self.com[2]], p.getQuaternionFromEuler([0, 0, yaw]),
                                           physicsClientId=self.client)
         p.resetBaseVelocity(self.robot, [0, 0, 0], [0, 0, 0], physicsClientId=self.client)
         for joint, angle in zip(self.joints.ravel(), stance.ravel()):
@@ -253,7 +261,11 @@ class PiCrawlerVisionEnv(gym.Env):
 
         state = self._state()
         reward, terminated = self._reward(state, raw, vx_used, wz)
+        self.drift += (state["v_side"] - self.drift) * common.DT / DRIFT_TAU_S
+        self.sag = self._sag(state)
+        reward -= DRIFT_COST * min(1.0, abs(self.drift) / DRIFT_FULL_M_S)
         reward -= self.energy_cost * self.watts + DRAG_COST * self._drag()
+        reward -= SAG_COST * float(np.clip((self.sag - SAG_FREE_MM) / (SAG_FULL_MM - SAG_FREE_MM), 0.0, 1.5))
         self.sensors.update(state, self.step_count)
         obs = self._observe()
         truncated = self.step_count >= EPISODE_STEPS
@@ -358,6 +370,12 @@ class PiCrawlerVisionEnv(gym.Env):
                 v = p.getLinkState(self.robot, foot, computeLinkVelocity=1, physicsClientId=self.client)[6]
                 cost += float(up[leg]) + min(1.0, math.hypot(v[0], v[1]) / 0.1)
         return cost
+
+    def _sag(self, state):
+        """How far the hips are below the stance (mm), over the two lowest feet: right on uneven ground too."""
+        hips = state["pos"] - state["rot"] @ self.com
+        feet = sorted(p.getLinkState(self.robot, foot, physicsClientId=self.client)[4][2] for foot in self.feet)
+        return max(0.0, common.STANCE_MM - (hips[2] - (feet[0] + feet[1]) / 2) * 1000)
 
     def _obstacle_distance(self, state):
         start = state["pos"] + state["rot"] @ (np.array(ULTRASONIC_OFFSET) - self.com)

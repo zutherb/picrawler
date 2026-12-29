@@ -3,6 +3,7 @@
     python -m unittest learned_locomotion.test_sim_env
 """
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -28,7 +29,8 @@ class GroundTest(unittest.TestCase):
 
     def test_plain_trot_stands_on_every_ground(self):
         for terrain, least in (("flat", 1), ("rough", 2), ("sills", 2)):
-            _, _, fell, grounds = self.walk(terrain)
+            with mock.patch.object(common, "LIFT_MM", common.TROT_LIFT_MM):      # as walker.py runs it
+                _, _, fell, grounds = self.walk(terrain)
             self.assertFalse(fell, terrain)
             self.assertGreaterEqual(grounds, least, terrain)
 

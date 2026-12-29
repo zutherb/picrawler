@@ -1,8 +1,15 @@
-"""The open-ended walk of a policy above the gait (cmd/drive): its latest speed and turn rate."""
+"""The open-ended walk (cmd/drive) of manual control or a policy above the gait: its latest speed and turn rate."""
 import time
 
 DRIVE = "drive"                           # cmd/drive as an executor action
 DRIVE_STALE_S = 0.5         # updates come every 0.2 s; two may get lost
+# action name -> (vx, wz) at full speed
+MOVES = {"forward": (1.0, 0.0), "backward": (-0.5, 0.0), "turn left": (0.0, 1.0), "turn right": (0.0, -1.0)}
+
+
+def magnitude(speed):
+    """cmd/action speed (0-100) -> command scale: 50 walks at 0.75, 75 and up at full speed."""
+    return min(1.0, max(0.3, 0.25 + speed / 100.0))
 
 
 class Drive:
@@ -15,6 +22,10 @@ class Drive:
 
     def set(self, vx, wz):
         self._now = (vx, wz, self._mono())
+
+    def finish(self):
+        """The sender is done: into the stance now, not after DRIVE_STALE_S."""
+        self._now = (0.0, 0.0, None)
 
     @property
     def command(self):

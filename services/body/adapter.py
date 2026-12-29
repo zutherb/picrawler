@@ -18,7 +18,8 @@ from services.common import schema
 
 PRIORITY = {"goal": Priority.GOAL, "reflex": Priority.REFLEX}
 COMMAND_TOPICS = ("cmd/action", "cmd/frame", "cmd/drive", "cmd/stop", "cmd/heartbeat")
-GAIT_TOPIC = "config/gait"                # retained {"gait": "classic" | "policy" | "trot"} (services/body/walker.py)
+GAIT_TOPIC = "config/gait"                # retained {"gait": "classic" | "policy" | "trot" | "climb"} (services/body/walker.py)
+CLIMB = "climb"                           # classic frames for a low edge: slow, obstacle stop only close by
 IMU_TOPIC = "sensor/imu/attitude"
 DRIVE_TURNS = 0.3                         # share of the full turn rate that counts as turning away
 LOW_BLOCKED_ACTIONS = ("dance", "push up", "excited")
@@ -37,6 +38,11 @@ class Interlock:
     and 13 cm became 36 cm (on the robot, 2026-12-24). So once something was
     near, a reading up to CLEAR_CM does not clear the way; a farther one or
     a turn or a step back does.
+
+    climbing: the ultrasonic also hears a door sill (14 mm high, 9-13 cm away,
+    on the robot 2026-12-28), which stopped the robot in front of it. Then
+    climb_cm counts instead of min_cm: closer than that the sill is below the
+    sensor's cone, a wall is not.
     """
 
     CLEAR_CM = 60.0
@@ -47,6 +53,8 @@ class Interlock:
         self.topic = cfg.get("topic", "sensor/ultrasonic/distance")
         self.field = cfg.get("field", "cm")
         self.min_cm = cfg.get("min_cm", 15.0)
+        self.climb_cm = min(self.min_cm, cfg.get("climb_cm", 8.0))
+        self.climbing = False
         self.clear_cm = cfg.get("clear_cm", self.CLEAR_CM)      # for a sensor without the ultrasonic's detours
         self.stale_s = cfg.get("stale_s", 1.0)
         self.actions = tuple(cfg.get("actions", ("forward",)))
@@ -54,6 +62,13 @@ class Interlock:
         self._mono = mono
         self._last = None
         self._near = None                        # last distance below min_cm, until the way is clear
+
+    def climb(self, on):
+        if on != self.climbing:
+            self.climbing, self._near = on, None
+
+    def limit(self):
+        return self.climb_cm if self.climbing else self.min_cm
 
     def feed(self, payload):
         value = payload.get(self.field) if isinstance(payload, dict) else None
@@ -64,7 +79,7 @@ class Interlock:
         self.window.append(value)
         self._last = self._mono()
         cm = self.distance()
-        if cm is not None and cm < self.min_cm:
+        if cm is not None and cm < self.limit():
             self._near = cm
         elif cm is not None and self._near is not None and cm > self.clear_cm:
             self._near = None
@@ -88,7 +103,7 @@ class Interlock:
         if not self.enabled or name not in self.actions:
             return None
         cm = self.distance()
-        if cm is None or cm < self.min_cm:
+        if cm is None or cm < self.limit():
             return cm
         return self._near
 
@@ -128,6 +143,7 @@ class BodyAdapter:
         if self.runtime_store is not None:
             self.runtime.from_dict(self.runtime_store.load())
         self.low_speed_max = battery.get("low_speed_max", 60)
+        self.climb_speed_max = cfg.get("gait", {}).get("climb_speed_max", 60)
         self.low_blocked = set(battery.get("low_blocked_actions", LOW_BLOCKED_ACTIONS))
         self.power = PowerWatch(cfg.get("power", {}).get("repeat_s", 60.0))
         self.interlock = Interlock(cfg.get("interlock", {}), mono)
@@ -154,6 +170,7 @@ class BodyAdapter:
         if self.walker is not None:
             if self.default_gait != self.walker.gait:
                 self.walker.select(self.default_gait)
+            self.interlock.climb(self.walker.gait == CLIMB)
             self._gait_state()
 
     def on_disconnect(self):
@@ -173,6 +190,7 @@ class BodyAdapter:
             error = self.walker.select(gait if gait is not None else self.default_gait)
             if error is not None:
                 self._event("gait", "gait %s not available: %s" % (gait, error))
+            self.interlock.climb(self.walker.gait == CLIMB)
             print("body: gait %s%s" % (self.walker.gait, " (%s)" % error if error else ""), flush=True)
             self._gait_state()
             return
@@ -224,6 +242,8 @@ class BodyAdapter:
                 return
             if cmd.speed > self.low_speed_max:
                 cmd = dataclasses.replace(cmd, speed=self.low_speed_max)
+        if self.interlock.climbing and cmd.speed > self.climb_speed_max:
+            cmd = dataclasses.replace(cmd, speed=self.climb_speed_max)
         if cmd.kind == "action":
             cm = self.interlock.blocks(cmd.name)
             if cm is not None:

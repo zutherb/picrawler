@@ -13,6 +13,9 @@ cooldown_s = 1.0
 # Not for a drive (agent/drive): there the body takes away the forward speed
 # and the policy turns away by itself.
 when_motion = ["forward"]
+# "climb" goes over low edges, which the ultrasonic hears too; the body stops
+# it at picrawler_interlock_climb_cm.
+except_gaits = ["climb"]
 {% if picrawler_imu_enabled | bool %}
 
 # Tipped over (services.sensor_imu): stop whatever runs. Fires again every

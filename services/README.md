@@ -283,6 +283,7 @@ picrawler restart speech  # restart a service (sudo)
 picrawler stop --sit      # emergency stop, then sit down
 picrawler do wave         # one action (stand, sit, wave, dance, nod, look left, ...)
 picrawler drive           # WASD/arrows walk (latched), x stand still, space STOP, 1-0 actions, q quit
+picrawler gait policy     # switch the walking gait (classic, policy, trot; climb = classic over low edges, at most speed 60, obstacle stop at 8 instead of 15 cm); without a name: show it
 picrawler chat            # talk to the agent; --all also shows voice commands
 picrawler ask "was siehst du?"
 picrawler mqtt 'sensor/#' # live messages

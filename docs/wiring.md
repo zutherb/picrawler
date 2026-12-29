@@ -33,6 +33,26 @@ right. Go by the numbers printed on the board, not by up and down.
 Both boards map -90..90 degrees to 500..2500 us, so the calibration
 (`~/.config/.picrawler.config`) carries over.
 
+## Servos fitted
+
+The leg's channels in order are joint 1 (knee), joint 2 (femur) and joint 3 (hip).
+SunFounder's kit has SF006FM. Replacements on our robot:
+
+| Channel | Joint | Servo | Since |
+|---|---|---|---|
+| 4 | left front, joint 2 | EMAX ES08MA II (12 g) | before 2026-12-25, repaired 2026-12-28 |
+| 2 | left rear, joint 3 (hip) | EMAX ES08MA II (12 g) | 2026-12-28, after a fall |
+
+| | SF006FM | ES08MA II |
+|---|---|---|
+| Torque at 4.8 V | at least 0.13 Nm | 0.157 Nm |
+| Speed at 4.8 V | 0.18 s/60 deg | 0.12 s/60 deg |
+
+The gait is trained with one servo of the other make in some of the simulated robots
+(`OTHER_SERVO_*` in `learned_locomotion/sim_env.py`). After a replacement the horn
+sits differently on the shaft: test the channel with the legs hanging free
+(`picrawler test servos --channel N`), then calibrate.
+
 ## Ultrasonic sensor (HC-SR04 style, 4 wires)
 
 The Fusion HAT+ labels its `DIGITAL` header with the Pi's GPIO numbers

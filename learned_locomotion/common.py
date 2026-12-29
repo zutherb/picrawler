@@ -25,7 +25,8 @@ OBS_DIM = 40
 ACT_DIM = 12
 OFFSET_MM = 15.0            # policy output 1.0 -> 15 mm
 
-STANCE_BODY = np.array([[60, 60, -50], [-60, 60, -50], [-60, -60, -50], [60, -60, -50]], np.float32)
+STANCE_MM = 60.0            # hips above the feet; 50 up to gait v7. A policy only fits the stance and lift it was trained with
+STANCE_BODY = np.array([[60, 60, -STANCE_MM], [-60, 60, -STANCE_MM], [-60, -60, -STANCE_MM], [60, -60, -STANCE_MM]], np.float32)
 LEG_SIGNS = np.array([[1, 1], [-1, 1], [-1, -1], [1, -1]], np.float32)     # (sx, sy) per leg
 HIP_SIDE_MM = 77.0          # MoveList.LENGTH_SIDE: the hips form a square
 HIP_POS_MM = LEG_SIGNS * HIP_SIDE_MM / 2.0
@@ -34,7 +35,8 @@ HIP_POS_MM = LEG_SIGNS * HIP_SIDE_MM / 2.0
 PAIR_PHASE = np.array([0.0, math.pi, 0.0, math.pi])
 STRIDE_MM = 30.0            # fore-aft stroke at |vx_cmd| = 1
 TURN_MM = 30.0              # tangential stroke at |wz_cmd| = 1
-LIFT_MM = 25.0              # swing height when walking; soft servos let the body sag by 10 mm
+LIFT_MM = 35.0              # swing height under the policy; soft servos let the body sag
+TROT_LIFT_MM = 25.0         # without the policy (gait "trot"): at 35, 7 of 40 simulated robots fell, at 25 one
 
 # Command scale: one stroke per stance half-cycle (0.25 s at 2 Hz).
 MAX_VX = STRIDE_MM / 1000.0 * 2 * GAIT_HZ                 # 0.12 m/s
@@ -82,7 +84,7 @@ def effective_vx(vx_cmd, obstacle_dist):
     return float(vx_cmd * min(1.0, max(0.0, free)))
 
 
-def cpg_body(phase, vx_cmd, wz_cmd):
+def cpg_body(phase, vx_cmd, wz_cmd, lift_mm=None):
     """Trot offsets (4, 3) in mm, body frame, added to STANCE_BODY.
 
     A leg swings while sin(phase_i) > 0: it lifts and moves along the
@@ -98,7 +100,7 @@ def cpg_body(phase, vx_cmd, wz_cmd):
     tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
     out[:, :2] += stroke * tangent * TURN_MM / 2.0 * wz
     activity = min(1.0, 4.0 * max(abs(vx), abs(wz)))
-    out[:, 2] = np.maximum(np.sin(phases), 0.0) * LIFT_MM * activity
+    out[:, 2] = np.maximum(np.sin(phases), 0.0) * (LIFT_MM if lift_mm is None else lift_mm) * activity
     return out
 
 
@@ -112,19 +114,19 @@ def body_to_leg(coords_body):
     return [[round(float(v), 2) for v in row] for row in leg]
 
 
-def body_coords(phase, vx_cmd, wz_cmd, action):
+def body_coords(phase, vx_cmd, wz_cmd, action, lift_mm=None):
     """(4, 3) foot positions in the body frame relative to each hip, mm.
 
     action: 12 values in [-1, 1] from the policy, (dx, dy, dz) per leg in
     the body frame, scaled by OFFSET_MM.
     """
     offsets = np.clip(np.asarray(action, np.float32).reshape(4, 3), -1.0, 1.0) * OFFSET_MM
-    return STANCE_BODY + cpg_body(phase, vx_cmd, wz_cmd) + offsets
+    return STANCE_BODY + cpg_body(phase, vx_cmd, wz_cmd, lift_mm) + offsets
 
 
-def foot_targets(phase, vx_cmd, wz_cmd, action):
+def foot_targets(phase, vx_cmd, wz_cmd, action, lift_mm=None):
     """Leg-frame foot targets for one control step (see body_coords)."""
-    return body_to_leg(body_coords(phase, vx_cmd, wz_cmd, action))
+    return body_to_leg(body_coords(phase, vx_cmd, wz_cmd, action, lift_mm))
 
 
 def stance_mask(phase, vx_cmd, wz_cmd):

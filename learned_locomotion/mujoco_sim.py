@@ -40,7 +40,7 @@ ULTRASONIC_M = (0.0, 0.067, 0.002)
 LEGS = ("rf", "lf", "lr", "rr")
 GAITS = ("policy", "trot", "classic")
 CLASSIC_SPEED = 80
-START_Z = 0.062
+START_Z = common.STANCE_MM / 1000 + 0.012
 # name, middle, half size (m), colour; the crawler starts at 0, 0 and looks along y
 WORLD = (("sill", (0.0, 0.45, 0.003), (0.35, 0.02, 0.003), (0.55, 0.40, 0.25, 1)),
          ("box", (0.0, 1.30, 0.08), (0.18, 0.05, 0.08), (0.80, 0.35, 0.25, 1)))
@@ -166,7 +166,7 @@ class Policy:
         self.filtered = 0.7 * action + 0.3 * self.filtered
         self.before, self.last = self.last, action
         self.count += 1
-        return common.joint_angles(common.servo_angles(common.foot_targets(phase, vx, wz, self.filtered)))
+        return common.joint_angles(common.servo_angles(common.foot_targets(phase, vx, wz, self.filtered, None if learned else common.TROT_LIFT_MM)))
 
 
 class Memory:

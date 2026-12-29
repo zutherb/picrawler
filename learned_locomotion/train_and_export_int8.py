@@ -55,6 +55,14 @@ def train(args, zip_path):
         gamma=0.99, gae_lambda=0.95, clip_range=0.2, ent_coef=0.0, seed=args.seed,
         device="cpu", verbose=1,
     )
+    if args.start_from and args.reset_std:
+        with torch.no_grad():
+            model.policy.log_std.fill_(float(np.log(args.reset_std)))
+        for part in (model.policy.mlp_extractor.value_net, model.policy.value_net):      # what a step was worth is wrong now
+            for m in part.modules():
+                if hasattr(m, "reset_parameters"):
+                    m.reset_parameters()
+        model.learning_rate, model.lr_schedule, model.target_kl = 2e-4, (lambda _: 2e-4), 0.03
     checkpoints = CheckpointCallback(save_freq=max(1, 200_000 // args.envs), save_path=os.path.join(args.out, "checkpoints"),
                                      name_prefix="gait_policy")
     model.learn(total_timesteps=args.timesteps, callback=checkpoints, progress_bar=False)
@@ -181,6 +189,8 @@ def main(argv=None):
     parser.add_argument("--batch-size", type=int, default=2048)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--start-from", help="continue from this gait_policy_ppo.zip instead of from scratch")
+    parser.add_argument("--reset-std", type=float,
+                        help="with --start-from after a change of the reward: explore again (0.3); a finished policy hardly does")
     parser.add_argument("--energy-cost", type=float, default=0.0, help="reward lost per watt of the servos")
     parser.add_argument("--samples", type=int, default=1000, help="representative observations")
     parser.add_argument("--out", default=DEFAULT_OUT)

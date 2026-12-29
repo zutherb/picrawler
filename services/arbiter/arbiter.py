@@ -67,6 +67,8 @@ class Rule:
         # Only fire while one of these actions is running, e.g. ["forward"]
         # for the obstacle stop, so the crawler can still turn or back away.
         self.when_motion = tuple(spec.get("when_motion", ()))
+        # Not in these walking gaits (state/gait): "climb" goes closer, the body's interlock still stops it.
+        self.except_gaits = tuple(spec.get("except_gaits", ()))
         self.window = collections.deque(maxlen=spec.get("median_of", 3))
         # What an explicit null means: normally no reading (an ultrasonic
         # without an echo), skipped; for the cliff "no edge in this frame",
@@ -110,6 +112,7 @@ class Arbiter:
         self.agent_busy = False           # the language model agent is acting
         self.mcp_busy = False             # an MCP client's movement is running
         self.motion = {}                  # last state/motion payload
+        self.gait = None                  # walking gait of the body
         # Order is precedence: manual control, a requested scan, the agent, gestures, wander.
         self.manual = Manual(self, cfg.get("manual", {}))
         self.scan = Scan(self, cfg.get("scan", {}))
@@ -129,6 +132,9 @@ class Arbiter:
                 self.motion = payload
                 for behavior in self.behaviors:
                     behavior.on_motion(payload)
+            return
+        if suffix == "state/gait":
+            self.gait = payload.get("gait") if isinstance(payload, dict) else None
             return
         if suffix == "event/rejected":
             if isinstance(payload, dict):
@@ -194,7 +200,7 @@ class Arbiter:
 
     def _fire(self, rule):
         now = self._mono()
-        if not rule.motion_matches(self.agent.named(self.motion)):
+        if self.gait in rule.except_gaits or not rule.motion_matches(self.agent.named(self.motion)):
             return
         if rule.last_fired is not None and now - rule.last_fired < rule.cooldown_s:
             return
