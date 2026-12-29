@@ -13,6 +13,8 @@ driver that runs on the CPU. That fallback is 25-35x slower than plain
 XNNPACK on the CPU. Keep detection on the Coral and other models on the
 CPU; re-test when Mesa or LiteRT changes (one command, see below).
 
+Blog post that covers this result: [Part 5: What the Robot Sees – the Vision Service, the Edge Accelerator, and the Local Map](https://bernd-zuther.de/en/blog/2026/12/28/picrawler-part-5-vision-edge-accelerator-local-map/).
+
 ## What was tested
 
 - Pi 5 8 GB, Debian 13 (trixie), kernel 6.18.65+rpt-rpi-v8,

@@ -25,6 +25,8 @@ The project is written up step by step on bernd-zuther.de:
   (`services/agent`: wake word, the order of the brains, tools, the stop fast path, missions)
 - [LiteRT-LM and Gemma 4 E2B: How a Language Model Runs Offline on a Raspberry Pi](https://bernd-zuther.de/en/blog/2026/12/27/litert-lm-gemma-4-e2b-language-model-raspberry-pi/)
   (the offline language model behind `services/agent`: LiteRT, LiteRT-LM, tool calls, measurements on the Pi 5 and the Hailo-10H)
+- [Part 5: What the Robot Sees – the Vision Service, the Edge Accelerator, and the Local Map](https://bernd-zuther.de/en/blog/2026/12/28/picrawler-part-5-vision-edge-accelerator-local-map/)
+  (`services/vision`, `services/mapper`: two camera streams, Coral or Hailo-10H, depth from one image, privacy, the occupancy map)
 
 ## Layout
 
