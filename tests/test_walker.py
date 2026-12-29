@@ -133,6 +133,33 @@ class PolicyWalkerTest(unittest.TestCase):
         self.assertAlmostEqual(self.clock() - start, W.DRIVE_STALE_S, delta=0.05)
         self.assertEqual(rest[-1][1], W.SETTLE_SPEED)                   # back into the stance
 
+    def test_drive_stands_as_soon_as_it_is_finished(self):
+        walker = self.make()
+        walker.drive.set(1.0, 0.0)
+        frames = walker.frames(Command("action", name="drive"))
+        for _ in range(5):
+            next(frames)
+        walker.drive.finish()
+        rest = list(frames)
+        self.assertEqual((len(rest), rest[0][1]), (1, W.SETTLE_SPEED))
+
+    def test_drive_straight_holds_the_heading_until_it_turns(self):
+        walker = self.make()
+        def yaw(deg):
+            self.sensors.feed_imu({"roll": 0.0, "pitch": 0.0, "yaw": deg, "gyro": [0.0, 0.0, 0.0]})
+        def walked(vx, wz, deg):
+            yaw(deg)
+            walker.drive.set(vx, wz)
+            next(frames)
+            return walker.drive.walked[1]
+        frames = walker.frames(Command("action", name="drive"))
+        walker.drive.set(1.0, 0.0)
+        next(frames)
+        self.assertEqual(walked(1.0, 0.0, 0), 0.0)
+        self.assertNotEqual(walked(1.0, 0.0, 10), 0.0)
+        self.assertEqual(walked(0.0, 1.0, 10), 1.0)
+        self.assertEqual(walked(1.0, 0.0, 40), 0.0)              # the new heading
+
     def test_drive_without_forward_speed(self):
         drive = W.Drive(Clock())
         drive.set(0.8, 0.3)

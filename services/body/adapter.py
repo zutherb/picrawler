@@ -272,6 +272,11 @@ class BodyAdapter:
             self._reject_drive(payload, str(e))
             return
         ours = v["id"] == self._drive_id
+        if v["end"]:
+            if ours and not self._drive_over:
+                self._drive_over = True
+                self.walker.drive.finish()
+            return
         reason = None
         if ours and self._drive_over:
             reason = "this drive has ended"
@@ -285,6 +290,9 @@ class BodyAdapter:
             reason = "busy"
         else:
             reason = self.not_ready()
+        if reason is None and not ours and v["vx"] > 0 and v["wz"] == 0:       # nothing would be left of it
+            cm = self.interlock.blocks("forward")
+            reason = None if cm is None else "obstacle %.0f cm ahead" % cm
         if reason is not None:
             self._reject_drive(payload, reason)
             return

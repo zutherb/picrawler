@@ -137,10 +137,11 @@ def frame(payload, now, limits, dedupe=None):
 
 
 def drive(payload, now, limits):
-    """cmd/drive: a speed and turn rate, repeated under the same id while driving (so no dedupe)."""
+    """cmd/drive: a speed and turn rate, repeated under the same id while driving (so no dedupe);
+    "end": true with the last one."""
     cmd_id = common(payload, now, limits)
     vx, wz = (max(-1.0, min(1.0, float(_number(payload.get(k), k)))) for k in ("vx", "wz"))
-    return {"id": cmd_id, "vx": vx, "wz": wz}
+    return {"id": cmd_id, "vx": vx, "wz": wz, "end": payload.get("end") is True}
 
 
 def stop(payload):

@@ -254,6 +254,9 @@ class FakeDrive:
     def set(self, vx, wz):
         self.command = (vx, wz)
 
+    def finish(self):
+        self.command = None
+
     def no_forward(self):
         self.command = (min(self.command[0], 0.0), self.command[1])
 
@@ -393,6 +396,24 @@ class DriveTest(unittest.TestCase):
         self.distance(80, 80, 80)
         self.drive(vx=1.0, wz=0.8)
         self.assertEqual(self.walker.drive.command, (1.0, 0.8))
+
+    def test_the_sender_ends_it(self):
+        self.drive(vx=0.5, end=True)                     # one that never started
+        self.assertEqual(self.ex.submitted, [])
+        self.drive()
+        self.state("running")
+        self.drive(vx=0.0, end=True)
+        self.assertIsNone(self.walker.drive.command)
+        self.assertEqual((self.ex.stops, self.rejected()), ([], []))
+        self.drive()                                     # an update that was still on its way
+        self.assertEqual((len(self.ex.submitted), self.rejected()), (1, ["this drive has ended"]))
+
+    def test_does_not_start_straight_into_an_obstacle(self):
+        self.distance(12, 12, 12)
+        self.drive()
+        self.assertEqual((self.ex.submitted, self.rejected()), ([], ["obstacle 12 cm ahead"]))
+        self.drive("d2", vx=1.0, wz=0.8)                 # it may turn away
+        self.assertEqual(len(self.ex.submitted), 1)
 
     def test_refused(self):
         self.drive(vx="fast")

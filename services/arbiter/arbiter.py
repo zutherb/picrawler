@@ -10,6 +10,8 @@ import statistics
 import time
 import uuid
 
+from services.body.drive import MOVES, magnitude
+
 from . import scan as localmap
 from .gestures import LEFT_UP, RIGHT_UP, WAVE, Gestures
 
@@ -19,6 +21,8 @@ PENDING_TIMEOUT_S = 5.0
 RETRY_AFTER_REJECT_S = 0.5
 DRIVE_FORWARD = "drive forward"   # in a rule's when_motion: a drive (agent/drive) while its speed is forward
 DRIVE_FRESH_S = 1.0
+DRIVE_EVERY_S = 0.1
+DRIVE_GAITS = ("policy", "trot")     # they walk on without a break (cmd/drive); classic goes step by step
 GOAL_WAIT_S = 5.0                 # an agent goal not started by then is rejected
 
 OPERATORS = {
@@ -291,6 +295,10 @@ class Manual(Behavior):
     counts as centered (dead man: a closed browser tab stops the robot after
     the current step). Active while used within hold_s; wander pauses
     meanwhile. Commands are plain goals, so the safety stop still wins.
+
+    With a gait in DRIVE_GAITS the stick is one drive (cmd/drive) from the
+    first push until it is let go, also when the direction changes. As single
+    steps the robot went back into its stance and stood after each of them.
     """
 
     DEFAULT_BUTTONS = {"BTN_SOUTH": "stand", "BTN_EAST": "sit", "BTN_NORTH": "wave"}
@@ -312,6 +320,9 @@ class Manual(Behavior):
         self.pressed = set()
         self.queued_button = None
         self.last_input = None
+        self.drive_id = None              # the drive under way
+        self.drive_name = None            # (action, speed) it does now
+        self.drive = None                 # (vx, mono time) sent last
 
     def _fresh_input(self):
         now = self.arbiter._mono()
@@ -368,15 +379,49 @@ class Manual(Behavior):
             return "forward" if y < 0 else "backward"   # evdev: up is negative
         return "turn right" if x > 0 else "turn left"
 
+    def on_motion(self, payload):
+        super().on_motion(payload)
+        if payload.get("command_id") == self.drive_id and payload.get("status") in ("idle", "error"):
+            self.drive_id = None
+
+    def on_rejected(self, payload):
+        super().on_rejected(payload)
+        if self.drive_id is not None and payload.get("id") == self.drive_id:
+            self.drive_id = None
+            self.next_send = self.arbiter._mono() + RETRY_AFTER_REJECT_S
+
+    def _send_drive(self, vx, wz, **extra):
+        a = self.arbiter
+        self.drive = (vx, a._mono())
+        a.publish("cmd/drive", dict({"id": self.drive_id, "vx": round(vx, 3), "wz": round(wz, 3), "ts": a._wall()}, **extra), 0, False)
+
+    def _drive(self, name, speed):
+        """True while the stick is a drive."""
+        moves = name in MOVES and self.arbiter.gait in DRIVE_GAITS
+        if self.drive_id is None:
+            if not moves or not self.ready():
+                return moves
+            self.drive_id = new_id()
+            print("arbiter: drive (%s)" % name, flush=True)
+        elif not moves:
+            self._send_drive(0.0, 0.0, end=True)
+            self.pending = (self.drive_id, self.arbiter._mono())      # the next command waits until it stands
+            self.drive_id = None
+            return True
+        elif self.arbiter._mono() - self.drive[1] < DRIVE_EVERY_S and self.drive_name == (name, speed):
+            return True
+        self.drive_name = (name, speed)
+        self._send_drive(*(v * magnitude(speed) for v in MOVES[name]))
+        return True
+
     def tick(self):
-        if not self.active() or not self.ready():
-            return
-        name = self.queued_button or self.stick_action()
-        if name is None:
+        name = (self.queued_button or self.stick_action()) if self.active() else None
+        current = self._fresh_input()
+        speed = current[2] if current and current[2] else self.speed
+        if self._drive(name, speed) or name is None or not self.ready():
             return
         self.queued_button = None
-        current = self._fresh_input()
-        self.send(name, current[2] if current and current[2] else self.speed)
+        self.send(name, speed)
 
 
 class Scan(Behavior):
@@ -661,7 +706,9 @@ class AgentGoals(Behavior):
 
     def named(self, motion):
         """state/motion for the rules: a drive that goes forward by its own name."""
-        if motion.get("name") == "drive" and self.drive is not None and self.drive[0] > 0:
+        manual = self.arbiter.manual
+        drive = manual.drive if manual.drive_id is not None else self.drive
+        if motion.get("name") == "drive" and drive is not None and drive[0] > 0:
             return dict(motion, name=DRIVE_FORWARD)
         return motion
 

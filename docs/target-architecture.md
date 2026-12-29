@@ -244,7 +244,7 @@ JSON in UTF-8 and contain `ts` (Unix time in seconds, float).
 | `mcp/event` | MCP → web | 1 | no (`{"kind": "call", "client", "tool", "args", "result", "error"}`, `{"kind": "denied", …, "scope"}` or `{"kind": "lockout", "address"}`, for the event log) |
 | `agent/goal` | agent → arbiter | 1 | no (`{"id", "name", "steps", "speed"}`; started as `cmd/action` with the same id) |
 | `agent/drive` | agent → arbiter | 0 | no (`{"id", "vx", "wz", "ts"}`, −1..1 of full speed and turn rate, every 0.2 s with one id per drive; for the policies above the gait) |
-| `cmd/drive` | arbiter → body | 0 | no (the same; needs the policy gait. Ends 0.5 s after the last update; after any stop that id is refused) |
+| `cmd/drive` | arbiter → body | 0 | no (the same, also from manual control while the gait is `policy` or `trot`, every 0.1 s; needs one of these gaits. Ends with `"end": true` or 0.5 s after the last update; after any stop that id is refused) |
 | `state/drive` | body → mapper | 0 | no (`{"id", "vx", "wz"}`: the speed really walked, slower near an obstacle; the mapper counts the way with it) |
 | `arbiter/rejected` | arbiter → agent | 1 | no (`{"id", "reason"}`: manual control active, scan in progress, body busy) |
 | `map/scan` | web → arbiter | 1 | no (`{"id", "user"}`: look around, section 6a) |

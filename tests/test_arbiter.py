@@ -296,6 +296,85 @@ class AgentGoalTest(ArbiterTestBase):
         self.assertEqual(len(self.topics("cmd/action")), 2)   # wander resumes
 
 
+class ManualDriveTest(ArbiterTestBase):
+    """With the policy gait and the trot the stick is one drive, not a row of single steps."""
+
+    def setUp(self):
+        self.make({"manual": {"speed": 75}, "rule": [CLIFF_RULE | {"when_motion": ["drive forward"]}]})
+        self.arbiter.on_message("status", {"status": "online"})
+        self.arbiter.on_message("state/gait", {"gait": "policy"})
+
+    def stick(self, x=0, y=0, seconds=0.1, **more):
+        self.mono.t += seconds
+        self.arbiter.on_message("remote/state", {"x": x, "y": y, **more})
+        self.arbiter.tick()
+
+    def drives(self):
+        return [m[1] for m in self.topics("cmd/drive")]
+
+    def motion(self, status):
+        self.arbiter.on_message("state/motion", {"status": status, "name": "drive", "command_id": self.drives()[-1]["id"]})
+
+    def test_one_drive_until_the_stick_is_let_go(self):
+        self.stick(y=-1)
+        self.motion("running")
+        for _ in range(5):
+            self.stick(y=-1)
+        self.stick(x=1)                                        # another direction without stopping
+        self.stick()
+        sent = self.drives()
+        self.assertEqual({(d["vx"], d["wz"]) for d in sent[:-2]}, {(1.0, 0.0)})
+        self.assertGreaterEqual(len(sent), 5)
+        self.assertEqual(len({d["id"] for d in sent}), 1)
+        self.assertEqual((sent[-2]["wz"], sent[-1].get("end")), (-1.0, True))
+        self.assertEqual(self.topics("cmd/action"), [])
+        self.stick()
+        self.assertEqual(len(self.drives()), len(sent))         # ended once
+
+    def test_speed_and_dead_man(self):
+        self.stick(y=1, speed=50)
+        self.motion("running")
+        self.assertEqual((self.drives()[-1]["vx"], self.drives()[-1]["wz"]), (-0.375, 0.0))
+        self.mono.t += 1.1                                     # the browser tab is gone
+        self.arbiter.tick()
+        self.assertTrue(self.drives()[-1]["end"])
+
+    def test_a_button_waits_until_it_stands(self):
+        self.stick(y=-1)
+        self.motion("running")
+        self.stick(y=-1, action="sit")
+        self.assertTrue(self.drives()[-1]["end"])
+        self.assertEqual(self.topics("cmd/action"), [])
+        self.motion("idle")
+        self.arbiter.tick()
+        self.assertEqual([m[1]["name"] for m in self.topics("cmd/action")], ["sit"])
+
+    def test_refused_waits_and_takes_a_new_id(self):
+        self.stick(y=-1)
+        first = self.drives()[-1]["id"]
+        self.arbiter.on_message("event/rejected", {"topic": "cmd/drive", "id": first, "reason": "obstacle 12 cm ahead"})
+        self.stick(y=-1)
+        self.assertEqual(len(self.drives()), 1)
+        self.stick(y=-1, seconds=0.6)
+        self.assertNotEqual(self.drives()[-1]["id"], first)
+
+    def test_cliff_stops_it_only_forward(self):
+        self.stick(x=1)
+        self.motion("running")
+        for _ in range(2):
+            self.arbiter.on_message("sensor/vision/depth", {"drop_cm": 20})
+        self.assertEqual(self.topics("cmd/stop"), [])
+        self.stick(y=-1)
+        for _ in range(2):
+            self.arbiter.on_message("sensor/vision/depth", {"drop_cm": 20})
+        self.assertEqual([m[1]["reason"] for m in self.topics("cmd/stop")], ["cliff"])
+
+    def test_classic_goes_step_by_step(self):
+        self.arbiter.on_message("state/gait", {"gait": "classic"})
+        self.stick(y=-1)
+        self.assertEqual(([m[1]["name"] for m in self.topics("cmd/action")], self.drives()), (["forward"], []))
+
+
 class AgentDriveTest(ArbiterTestBase):
 
     def setUp(self):
