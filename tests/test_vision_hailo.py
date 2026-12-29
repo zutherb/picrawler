@@ -33,6 +33,7 @@ class HailoTest(unittest.TestCase):
             net = Net((640, 640, 3), classes)
             detector = HailoDetector("x.hef", path, 0.4, model=net)
             objects, _ = detector.detect(np.zeros((300, 300, 3), np.uint8))
+        self.assertTrue(detector.true_shape)
         self.assertEqual(net.frame.shape, (640, 640, 3))
         self.assertEqual(objects, [{"label": "stop sign", "score": 0.9, "box": [0.0, 0.0, 0.5, 1.0]},
                                    {"label": "person", "score": 0.7, "box": [0.2, 0.1, 0.6, 0.5]}])

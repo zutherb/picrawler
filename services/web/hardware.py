@@ -156,8 +156,12 @@ def assess(local, facts, now):
         out.append(component("Camera", "warn", "%s found, vision service offline" % name))
     else:
         fps = vision.get("fps")
-        out.append(component("Camera", "ok", "%s · streaming%s" % (", ".join(cameras or ["camera"]),
-                                                                    " %.0f fps" % fps if fps else "")))
+        if fps == 0 and not duck:               # the sensor answers on I2C, the pictures come over other wires
+            out.append(component("Camera", "bad", "%s found, but no pictures (ribbon cable, both ends)"
+                                 % ", ".join(cameras or ["camera"])))
+        else:
+            out.append(component("Camera", "ok", "%s · streaming%s" % (", ".join(cameras or ["camera"]),
+                                                                        " %.0f fps" % fps if fps else "")))
 
     pci, nodes = local.get("tpu_pci"), local.get("tpu_devices") or []
     tpu_used = bool(vision and vision.get("tpu"))

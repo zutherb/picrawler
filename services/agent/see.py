@@ -3,7 +3,9 @@
 The model (services/llm on the Hailo-10H, the same one that does the small
 talk) looks at one still picture from the vision service. Two users:
 
-- SeeBrain answers "was siehst du?" or "welche Farbe hat die Tasse?".
+- SeeBrain answers "was siehst du?" or "welche Farbe hat die Tasse?". The
+  object detector leads: asked in general, the robot first says what it
+  recognized; the model only adds to that, and its part is said as a guess.
 - Eyes.look_for() answers yes or no for the search missions: is that really
   a bottle, is there a key anywhere (missions.SearchObjectMission).
 
@@ -19,8 +21,9 @@ import re
 import threading
 import time
 
-from .brains import BrainUnavailable
+from .brains import SEEN, BrainUnavailable
 from .chat import ChatBrain, Stream, chat_body
+from .missions import join_words, spoken_label, texts
 
 STAND_WAIT_S = 4.0           # a gait's last steps
 SYSTEM = {
@@ -43,6 +46,19 @@ ABOUT_PICTURE = re.compile(
     r"wie sieht (?!es |.*wetter).+ aus|"
     r"what do you see|what can you see|do you see|can you see|describe .*\b(?:see|picture|room|front)|"
     r"what(?: is|'s) (?:that(?= ?(?:there)?\W*$)|in front of you|in the picture)|what colou?r)\b", re.I)
+# Not about one thing: what the detector found answers it, the model adds to it
+IN_GENERAL = re.compile(r"\b(was siehst du|was kannst du (?:da |hier |alles )?sehen|beschreib\w*|"
+                        r"what do you see|what can you see|describe)\b", re.I)
+RECOGNIZED = {"de": "Ich sehe %s.", "en": "I see %s."}
+NOTHING = {"de": "Sicher erkenne ich gerade nichts.", "en": "I recognize nothing for sure right now."}
+GUESS = {"de": "Ich glaube, da ist noch mehr:", "en": "I think there is more:"}
+ADD = {
+    "de": ("Die Objekterkennung hat sicher erkannt: %s. Das ist schon gesagt, wiederhole es nicht und widersprich nicht. "
+           "Nenne in einem kurzen Satz, was außerdem deutlich zu sehen ist."),
+    "en": ("The object detector recognized for sure: %s. That has been said already, do not repeat or contradict it. "
+           "Name in one short sentence what else is clearly visible."),
+}
+FACTS = {"de": "%s (Von der Objekterkennung sicher erkannt: %s.)", "en": "%s (Recognized for sure by the object detector: %s.)"}
 # "geh vor und sag, was du siehst": a sequence is the command model's business
 THEN = re.compile(r"\b(und dann|danach|and then|afterwards)\b", re.I)
 YES = re.compile(r"^\W*(ja|yes)\b", re.I)
@@ -105,8 +121,10 @@ class SeeBrain:
     name = "see"
     streams = True
 
-    def __init__(self, eyes, language, moving=lambda: False, sleep=time.sleep):
+    def __init__(self, eyes, language, moving=lambda: False, sleep=time.sleep, describe=None):
+        """describe: fn() -> World.describe(), what the detector sees."""
         self.eyes = eyes
+        self._describe = describe or (lambda: "")
         self.language = language if callable(language) else (lambda: language)
         self._moving, self._sleep = moving, sleep
 
@@ -121,4 +139,27 @@ class SeeBrain:
                 raise BrainUnavailable("the robot is moving")
             self._sleep(0.2)
             waited += 0.2
-        return self.eyes.ask(text, self.language(), on_sentence)
+        language = self.language() if self.language() in RECOGNIZED else "en"
+        seen = self._describe()
+        where = texts(language)["where"]
+        things = join_words(list(dict.fromkeys("%s %s" % (spoken_label(label.strip(), language), where[side])
+                                               for label, side in SEEN.findall(seen.removeprefix("I see: ")))), language)
+        if not IN_GENERAL.search(text):
+            return self.eyes.ask(FACTS[language] % (text, things) if things else text, self.language(), on_sentence)
+        if not things and not seen.startswith("Nothing"):          # no detector to lead
+            return self.eyes.ask(text, self.language(), on_sentence)
+        first = RECOGNIZED[language] % things if things else NOTHING[language]
+        if on_sentence is not None:
+            on_sentence(first)
+        guess, begun = GUESS[language], []
+
+        def add(sentence):
+            on_sentence(sentence if begun else "%s %s" % (guess, sentence))
+            begun.append(sentence)
+
+        try:
+            more = self.eyes.ask(ADD[language] % things if things else text, self.language(), on_sentence and add)
+        except BrainUnavailable as e:
+            print("agent: only the detector's answer: %s" % e, flush=True)
+            return " ".join([first] + ([guess] + begun if begun else []))
+        return "%s %s %s" % (first, guess, more)

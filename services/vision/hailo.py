@@ -164,12 +164,17 @@ class _Detector:
 
 
 class HailoDetector(_Detector):
-    """YOLOv8 or SSD with HailoRT's built-in postprocessing."""
+    """YOLOv8 or SSD with HailoRT's built-in postprocessing.
+
+    true_shape: YOLO is trained on undistorted pictures with bars, SSD on squeezed ones. With the
+    squeezed lores frame YOLO took two office chairs for a refrigerator; undistorted it finds 50 instead
+    of 41 % of the things in 128 COCO pictures in a 16:9 frame, with fewer wrong ones (2026-12-29)."""
 
     def __init__(self, model_path, labels_path=None, threshold=0.4, max_objects=10, model=None):
         super().__init__(model_path, threshold, max_objects, model)
         labels = load_labels(labels_path) if labels_path else {}
         self.labels = coco80(labels)
+        self.true_shape = min(self.input_size) >= 512
         # SSD from the TF zoo counts COCO's 90 ids, gaps included, like the Coral's label file
         self.labels90 = [labels.get(i, str(i)) for i in range(max(labels, default=-1) + 1)]
 

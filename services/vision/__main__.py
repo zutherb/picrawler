@@ -187,6 +187,7 @@ class Vision:
         self.face_error = None
         self.aspect = aspect
         self._letterbox = None
+        self._object_letterbox = None
         self.blur = FaceBlur(enabled=privacy_cfg.get("blur_faces", True),
                              margin=privacy_cfg.get("margin", 0.3), hold_s=privacy_cfg.get("hold_s", 0.5),
                              stale_s=privacy_cfg.get("stale_s", 1.0), block=privacy_cfg.get("block", 16),
@@ -589,7 +590,14 @@ class Vision:
     def detect_objects(self, detector, rgb):
         """One run of the object detector, published. Returns the boxes of the people."""
         frame_ts = time.time()
-        objects, ms = detector.detect(rgb)
+        if rgb is not None and getattr(detector, "true_shape", False):
+            if self._object_letterbox is None or self._object_letterbox.size != tuple(detector.input_size):
+                self._object_letterbox = Letterbox(self.aspect, detector.input_size)
+            objects, ms = detector.detect(self._object_letterbox(rgb))
+            for o in objects:
+                o["box"] = [round(v, 4) for v in self._object_letterbox.unmap(o["box"])]
+        else:
+            objects, ms = detector.detect(rgb)
         self.inference_ms = round(ms, 1)
         self.count_inference(ms)
         people = [o["box"] for o in objects if o.get("label") == "person"]

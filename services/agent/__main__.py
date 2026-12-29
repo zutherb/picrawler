@@ -241,7 +241,8 @@ def main():
     brains, fast_path = languages(language)
     agent = Agent(bus.publish, brains, agent_cfg, world=world, runner=runner, fast_path=fast_path, switch=switch,
                   see=look and SeeBrain(look, lambda: current["language"],
-                                        moving=lambda: world.motion.get("status") == "running"))
+                                        moving=lambda: world.motion.get("status") == "running",
+                                        describe=world.describe))
     for topic in SUBSCRIPTIONS:
         bus.subscribe(topic, qos=0 if topic.startswith("sensor/vision") else 1)
     bus.on_message = agent.on_message

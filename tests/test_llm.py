@@ -199,6 +199,34 @@ class SeeBrainTest(unittest.TestCase):
         with self.assertRaises(BrainUnavailable):
             brain.ask("Was siehst du?")
 
+    def test_the_detector_leads_and_the_model_adds(self):
+        asked, said, fail = [], [], []
+
+        class More:
+            def ask(self, text, language, on_sentence=None):
+                asked.append(text)
+                if fail:
+                    raise BrainUnavailable("not loaded")
+                if on_sentence:
+                    on_sentence("Eine offene Tür.")
+                return "Eine offene Tür."
+        seen = ["I see: cat on the left, close (score 0.90)."]
+        brain = SeeBrain(More(), "de", describe=lambda: seen[0])
+        lead = "Ich sehe eine Katze links."
+        self.assertEqual(brain.ask("Was siehst du?", on_sentence=said.append),
+                         lead + " Ich glaube, da ist noch mehr: Eine offene Tür.")
+        self.assertEqual(said, [lead, "Ich glaube, da ist noch mehr: Eine offene Tür."])
+        self.assertIn("eine Katze links", asked[0])
+        brain.ask("Welche Farbe hat die Tasse?")                 # one thing: the model answers, knowing the facts
+        self.assertTrue(asked[-1].startswith("Welche Farbe hat die Tasse? (Von der Objekterkennung"))
+        fail.append(True)
+        self.assertEqual(brain.ask("Was siehst du?"), lead)
+        fail.clear()
+        seen[0] = "Nothing recognized in view."
+        self.assertTrue(brain.ask("Was siehst du?").startswith("Sicher erkenne ich gerade nichts. Ich glaube,"))
+        seen[0] = "The camera reports nothing (vision service offline or detection off)."
+        self.assertEqual(brain.ask("Was siehst du?"), "Eine offene Tür.")
+
     def test_agent_asks_it_first_and_falls_back(self):
         class See:
             name, wants, fail = "see", staticmethod(SeeBrain.wants), False

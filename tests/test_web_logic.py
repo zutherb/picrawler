@@ -370,6 +370,10 @@ class HardwareTest(unittest.TestCase):
         self.assertEqual(set(result.values()), {"ok"}, result)
         self.assertEqual(len(result), 10)
 
+    def test_camera_found_but_no_pictures(self):
+        facts = self.facts(**{"sensor/vision/status": {"status": "online", "tpu": True, "fps": 0.0}})
+        self.assertEqual(self.status(self.LOCAL, facts)["Camera"], "bad")
+
     def test_imu_states(self):
         self.assertNotIn("IMU (BNO085)", self.status(self.LOCAL, self.facts()))     # not deployed
         cases = [({"status": "online"}, {"tilt": 1.2, "ts": 999.0}, "ok"),

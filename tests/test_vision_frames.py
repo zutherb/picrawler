@@ -56,6 +56,36 @@ class SmallFrameTest(unittest.TestCase):
 
 
 @unittest.skipIf(np is None, "numpy not installed")
+class TrueShapeTest(unittest.TestCase):
+    """YOLO gets the 16:9 picture undistorted, with bars; the boxes come back in the camera frame."""
+
+    def published(self, true_shape):
+        seen, sent = [], []
+        bus = StubBus()
+        bus.publish = lambda *a, **k: sent.append(a)
+        detector = Detector()
+        detector.true_shape = true_shape
+        # the middle half of the 640 x 360 picture between the bars of 140 rows
+        box = [0.25, (140 + 90) / 640, 0.75, (140 + 270) / 640]
+        detector.detect = lambda rgb: (seen.append(rgb), ([{"label": "person", "score": 0.9, "box": list(box)}], 1.0))[1]
+        vision = service.Vision(bus, None, FrameBuffer(), lambda: detector, {"mode": "off"}, {"enabled": False},
+                                privacy_cfg={"blur_faces": False}, aspect=16 / 9)
+        people = vision.detect_objects(detector, np.full((540, 640, 3), 200, np.uint8))
+        return seen[0], people, [a[1]["objects"][0]["box"] for a in sent if a[0] == "sensor/vision/detections"][-1], box
+
+    def test_bars_and_the_way_back(self):
+        frame, people, box, _ = self.published(True)
+        self.assertEqual(frame.shape, (640, 640, 3))
+        self.assertEqual((int(frame[139].max()), int(frame[140].min()), int(frame[499].min()), int(frame[500].max())), (0, 200, 200, 0))
+        self.assertEqual(box, [0.25, 0.25, 0.75, 0.75])
+        self.assertEqual(people, [box])                  # the blur takes the same boxes
+
+    def test_other_detectors_get_the_frame_as_it_is(self):
+        frame, _, box, given = self.published(False)
+        self.assertEqual((frame.shape, box), ((540, 640, 3), given))
+
+
+@unittest.skipIf(np is None, "numpy not installed")
 class LostDetectorTest(unittest.TestCase):
 
     def test_gives_up_only_after_lasting_failure(self):
