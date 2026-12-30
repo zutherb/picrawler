@@ -20,7 +20,7 @@ from services.agent.missions import FollowMission, MissionRunner, MissionStatus,
 from services.agent.functiongemma import confirmation
 from services.agent.tools import build_tools
 from services.agent.world import World
-from services.mapper.logic import DeadReckoning
+from services.mapper.logic import DRIVE_CM_S, DeadReckoning
 
 
 class Robot:
@@ -317,13 +317,13 @@ class DriveInTheMapTest(unittest.TestCase):
         pose.on_yaw(0.0)
         for k in range(11):
             pose.on_drive(1.0, k * 0.2)
-        self.assertAlmostEqual(pose.y, 15.4, places=3)
+        self.assertAlmostEqual(pose.y, 2 * DRIVE_CM_S, places=3)
         pose.advance(10.0)
-        self.assertAlmostEqual(pose.y, 15.4 + 0.6 * 7.7, places=3)
+        self.assertAlmostEqual(pose.y, 2.6 * DRIVE_CM_S, places=3)
         pose.on_drive(-0.5, 10.0)
         pose.on_motion({"status": "idle", "command_id": "d"}, 10.2)
         pose.advance(20.0)
-        self.assertAlmostEqual(pose.y, 15.4 + 0.6 * 7.7 - 0.77, places=3)
+        self.assertAlmostEqual(pose.y, 2.5 * DRIVE_CM_S, places=3)
 
 
 if __name__ == "__main__":

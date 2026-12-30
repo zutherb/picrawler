@@ -5,7 +5,7 @@
 the data contract in `learned_locomotion/common.py` (40 inputs, 12 outputs); the body
 refuses a model with other shapes and stays classic.
 
-Current model: v8, see the end. Before it v7 (2026-12-25). Before it v6, 2026-12-24, trained on servos that give way under load
+Current model: v9, see the end. Before it v8 (2026-12-28) and v7 (2026-12-25). Before it v6, 2026-12-24, trained on servos that give way under load
 (`sim_env.STIFFNESS_NM_RAD`), with the feet lifted 25 instead of 18 mm
 (`common.LIFT_MM`: model and constant belong together) and servo power taken
 off the reward (`--energy-cost 0.15`). 10 M steps from scratch, then 12 M more.
@@ -138,3 +138,51 @@ in between) and the hip offset of the left rear leg was corrected, v8 walked for
 12, 14 and 14 cm by the ultrasonic sensor, about 10 degrees to the left over all three runs together (uneven,
 +-3 degrees each) and 1-4 cm to the left in each. So the strong curve to the right is gone; it is also
 shorter than the 17.9 cm above (measured differently, and the battery was low: down to 6.75 V).
+
+## Gait v9 (2026-12-29)
+
+Made for the servos and the battery. The user suspects that v8's jerky movement wore out servos that had walked
+three years with the classic gait; that is not proven. v9 steps at 0.8 instead of 2 Hz with strides of
+40 mm and 25 mm lift, the foot offsets are low-passed much more (`common.SMOOTH` 0.2 instead of 0.7) and the command
+changes by at most 0.04 per control step (`common.ramp`): with v8 one false ultrasonic echo shortened the stride
+at once, which made the highest speed peaks. Servo wear costs reward (`sim_env.WEAR_COST`: speed, acceleration, peaks).
+
+8 million steps from scratch (`trot08`: `--energy-cost 0.10 --seed 9`, sag cost 1 from 8 mm on, command not ramped yet), then 6 million
+with the ramp and `SAG_COST` 4 from 4 mm on (`--start-from ... --reset-std 0.15`). Simulation, sensors as on
+the robot (ultrasonic, no IMU), flat ground forward unless noted. v8 without the ramp, 14 walks; classic at speed 60, 10 walks; v9 60 walks:
+
+| | classic | v8 | v9 |
+|---|---|---|---|
+| speed, cm/s | 1.5 | 9.3 | 5.9 |
+| turning, deg/s | 11 | 39 | 22 |
+| servo power, W | 2.0 | 3.5 | 2.2 |
+| energy per metre with 8 W (assumed) for the Pi, J | 654 | 124 | 171 |
+| thigh / knee, mean deg/s | 21 / 19 | 178 / - | 49 / 49 |
+| fastest servo command, deg/s | 159 | 1223 | 205 |
+| servo acceleration, rms deg/s2 | 530 | 5900 | 860 |
+| body below the stance, mm | 5.9 | - | 4.2 |
+| falls, flat / rough / sills | 0 / 0 / 0 % | 7 % / - / - | 0 / 2 / 0 % |
+
+The same step without the network (gait "trot") goes 6.8 cm/s, but takes 2.9 W, sags 10 mm and falls in 5 / 5 / 8 %.
+Tried and not taken: lifting one leg after the other (0.5-0.8 Hz, three feet always down) needs the least power (1.7 W) and sags 2 mm,
+but goes 4.2 cm/s, 2.6 backward and turns 13 deg/s; trots at 1.0 and 1.2 Hz need more power.
+
+One "step" of cmd/action is now half a gait cycle (0.62 s, about 4 cm), so that it stays as long as a classic one.
+
+Missions in random flats (`mujoco_policies.py --flats --ways robot`, 72 runs each), v8 -> v9:
+
+| | done | touched things |
+|---|---|---|
+| goto | 93 -> 85 % (14 -> 24 s) | 1 -> 7 % |
+| search | 82 -> 76 % | 6 -> 17 % |
+| search_home | 92 -> 86 % | 4 -> 22 % |
+| route | 78 -> 76 % (34 -> 46 s) | 8 -> 12 % |
+| unstick | 93 -> 94 % | 12 -> 14 % |
+| follow | 64 -> 51 % | 43 -> 51 % |
+| roam | 2.8 -> 2.2 m2 | 15 -> 8 % |
+
+In MuJoCo v9 is slower than in PyBullet: 5.0 cm/s, 16 deg/s. First unstick fell to 28 % and route to 38 %: at half speed backward
+the feet only dragged (now `services/body/drive.py` `BACKWARD`), and the map counted on 6.9 cm/s (now 5.0, `DRIVE_CM_S`, `VX_GAIN`; to be
+measured on the robot). The policies above the gait were not trained again; that is the next step if v9 stays.
+
+Not yet tried on the robot.

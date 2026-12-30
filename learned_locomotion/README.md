@@ -7,7 +7,7 @@ and [unstick](unstick/README.md) (get free). `services/body/walker.py` runs the 
 policy on the CPU. The Coral Edge TPU is optional: only the standalone loop
 (`run_picrawler_dual_tpu.py`, `vision_proprioception_tpu0.py`) uses it.
 
-A residual gait policy for the PiCrawler. A CPG trot (2 Hz) does the walking.
+A residual gait policy for the PiCrawler. A CPG trot (0.8 Hz) does the walking.
 On top of it, a small MLP adds up to ±15 mm per foot axis, based on the
 command, visual proprioception and the last two actions. The policy is trained
 with PPO in PyBullet, exported as a full-int8 TFLite model and run at 50 Hz on
@@ -59,8 +59,8 @@ model covers every subset, no sensors at all included.
 
 | Index | Content |
 |---|---|
-| 0:2 | `sin(phase)`, `cos(phase)`, 2 Hz |
-| 2:4 | `vx_cmd`, `wz_cmd` in [-1, 1] (1 = 0.08 m/s, 0.6 rad/s), after the obstacle slow-down |
+| 0:2 | `sin(phase)`, `cos(phase)`, 0.8 Hz |
+| 2:4 | `vx_cmd`, `wz_cmd` in [-1, 1] (1 = 0.064 m/s, 0.38 rad/s), after the obstacle slow-down and `common.ramp` (0 to full in half a second) |
 | 4:6 | IMU roll, pitch / 0.5 rad (right side down, nose up positive) |
 | 6:9 | IMU gyro x, y, z / 4 rad/s (body axes: x right, y forward, z up) |
 | 9 | IMU ok |
@@ -72,8 +72,8 @@ model covers every subset, no sensors at all included.
 | 28:40 | action a(t-2) |
 
 Action `(1, 12)` in [-1, 1]. It holds (dx, dy, dz) per leg in the body frame
-(x right, y forward, z up), scaled by 15 mm. The offsets are added to the stance
-`[[60,60,-50], [-60,60,-50], [-60,-60,-50], [60,-60,-50]]` (leg order RF, LF,
+(x right, y forward, z up), scaled by 15 mm and low-passed (`common.smooth`). The offsets are added to the stance
+`[[60,60,-60], [-60,60,-60], [-60,-60,-60], [60,-60,-60]]` (leg order RF, LF,
 LR, RR) plus the CPG. Each leg's signs are then flipped into its SunFounder leg
 frame. Below 15 cm to an obstacle no forward command gets through, in simulation
 and on the robot alike.

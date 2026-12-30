@@ -53,12 +53,15 @@ BAD_LEG_P, BAD_LEG_DEG = 0.15, 12.0  # share of robots with one badly calibrated
 # Measured on parquet (2026-12-24): the gait v4 hardly moved (0.3 cm/s, turning 12 deg/s) while the
 # classic gait walked. Position control as stiff as Bullet's gives 6.4 cm/s and 25 deg/s,
 # 0.7 Nm/rad gives 1.5 and 12.5, with the classic gait still walking.
-TURN_TARGET = 0.9                     # rad/s wanted at |wz_cmd| = 1; more than it reaches, so it keeps trying
+TURN_TARGET = 0.48                    # rad/s wanted at |wz_cmd| = 1; more than it reaches, so it keeps trying
+# Servo wear, from the angles the servos are told: mean speed (1 = 100 deg/s) + rms acceleration (1 = 5000 deg/s2)
+# + what goes beyond WEAR_PEAK deg/s. Forward the classic gait has about 0.2 + 0.1, gait v8 1.6 + 1.2.
+WEAR_COST, WEAR_PEAK = 0.5, 250.0
 DRAG_COST = 0.2                       # gait v6 had learned to shuffle: feet that should be up or that slide cost
 # The body must stay up: gait v7 walked with it 13 mm below the stance. Costs per step, rising from
 # SAG_FREE_MM below the stance to 1 at SAG_FULL_MM (at most 1.5); a touch still ends the episode.
-SAG_COST = 1.0
-SAG_FREE_MM, SAG_FULL_MM = 8.0, 20.0
+SAG_COST = 4.0
+SAG_FREE_MM, SAG_FULL_MM = 4.0, 20.0
 # Creeping sideways, averaged over DRIFT_TAU_S (the body sways with every step): full cost from DRIFT_FULL_M_S
 # on. Without it the first gaits that kept the body up crept up to 5 cm/s sideways, and the missions lost their way.
 DRIFT_COST, DRIFT_TAU_S, DRIFT_FULL_M_S = 1.0, 0.5, 0.02
@@ -93,7 +96,8 @@ class PiCrawlerVisionEnv(gym.Env):
         self.obstacles = obstacles
         self.terrain = terrain               # one of TERRAINS, or "mixed": drawn per episode
         self.energy_cost = energy_cost       # reward lost per watt of the servos
-        self.watts = 0.0
+        self.watts = self.wear = 0.0
+        self.told = None                     # the angles of the last control step, deg
         self.hard = terrain != "flat"        # more than parquet and a full battery
         # Wide bounds plus tanh inside: SB3 clips samples to the box, the
         # tanh keeps the offsets in [-1, 1] and matches the exported model.
@@ -216,6 +220,7 @@ class PiCrawlerVisionEnv(gym.Env):
             p.changeDynamics(self.robot, foot, lateralFriction=friction, physicsClientId=self.client)
 
         self.step_count = 0
+        self.cmd_used = (0.0, 0.0)
         self.drift = 0.0
         self.phase = 0.0
         self.last_action = np.zeros(common.ACT_DIM, np.float32)
@@ -243,10 +248,12 @@ class PiCrawlerVisionEnv(gym.Env):
 
     def step(self, action):
         raw = np.tanh(np.asarray(action, np.float32))
-        self.filtered = 0.7 * raw + 0.3 * self.filtered
+        self.filtered = common.smooth(raw, self.filtered)
         vx_used, wz = self.cmd_used
         targets = common.foot_targets(self.phase, vx_used, wz, self.filtered)
-        joints = self._servo(common.joint_angles(common.servo_angles(targets))) + self.calibration
+        told = common.joint_angles(common.servo_angles(targets))
+        self._wear(np.degrees(told).ravel())
+        joints = self._servo(told) + self.calibration
         self.watts = 0.0
         for _ in range(SUBSTEPS):
             self._drive(joints)
@@ -266,6 +273,7 @@ class PiCrawlerVisionEnv(gym.Env):
         reward -= DRIFT_COST * min(1.0, abs(self.drift) / DRIFT_FULL_M_S)
         reward -= self.energy_cost * self.watts + DRAG_COST * self._drag()
         reward -= SAG_COST * float(np.clip((self.sag - SAG_FREE_MM) / (SAG_FULL_MM - SAG_FREE_MM), 0.0, 1.5))
+        reward -= WEAR_COST * self.wear
         self.sensors.update(state, self.step_count)
         obs = self._observe()
         truncated = self.step_count >= EPISODE_STEPS
@@ -306,6 +314,15 @@ class PiCrawlerVisionEnv(gym.Env):
         move = np.abs(late - self.servo_target) > DEADBAND_RAD
         self.servo_target = np.where(move, late, self.servo_target)
         return self.servo_target
+
+    def _wear(self, told):
+        if self.step_count == 0 or self.told is None:
+            self.told, self.told_speed = told, np.zeros(12)
+        speed = (told - self.told) / common.DT
+        acc = (speed - self.told_speed) / common.DT
+        self.told, self.told_speed = told, speed
+        self.wear = (np.abs(speed).mean() / 100 + np.sqrt((acc ** 2).mean()) / 5000
+                     + np.maximum(np.abs(speed) - WEAR_PEAK, 0).mean() / 100)
 
     def _power(self):
         return float(np.sum(STALL_W * (self.torque / STALL_NM) ** 2 + np.maximum(self.torque * self.speed, 0.0)))
@@ -389,12 +406,12 @@ class PiCrawlerVisionEnv(gym.Env):
     def _observe(self):
         imu, vision, obstacle = self.sensors.read()
         vx, wz = self.cmd
-        self.cmd_used = (common.effective_vx(vx, obstacle), wz)
+        self.cmd_used = common.ramp(self.cmd_used, (common.effective_vx(vx, obstacle), wz))
         return common.build_observation(self.phase, self.cmd_used[0], self.cmd_used[1], imu, vision, obstacle,
                                         self.last_action, self.prev_action)
 
     def _reward(self, state, action, vx_used, wz):
-        vx_err = (state["v_forward"] - vx_used * common.MAX_VX) / 0.03
+        vx_err = (state["v_forward"] - vx_used * common.MAX_VX) / 0.016
         # tight: a 0.06 rad/s drift (35 deg in 10 s) must cost, not only a wrong turn
         wz_err = (state["yaw_rate"] - wz * TURN_TARGET) / 0.1
         reward = (1.0 * math.exp(-vx_err ** 2)

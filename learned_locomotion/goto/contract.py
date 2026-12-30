@@ -28,8 +28,8 @@ ECHO_TRUST_M = 0.7          # floor distance up to which a near echo can be the 
 VX_MIN = -0.5               # backward at most half speed, as the gait policy was trained
 
 # How the walking robot answers a command (mean over the PyBullet runs of calibrate.py)
-VX_GAIN = 0.077             # m/s at vx = 1
-WZ_LIN, WZ_QUAD = 0.36, 0.12    # rad/s: wz * (0.36 + 0.12 |wz|)
+VX_GAIN = 0.05              # m/s at vx = 1: gait v9 in MuJoCo; PyBullet 0.06-0.07. With 0.069 go_to_room lost its position
+WZ_LIN, WZ_QUAD = 0.39, 0.0     # rad/s: wz * (WZ_LIN + WZ_QUAD |wz|)
 
 
 def yaw_rate(wz):

@@ -2,9 +2,17 @@
 import time
 
 DRIVE = "drive"                           # cmd/drive as an executor action
+# Senders ask for at most -0.5 backward, what gait v8 was trained for. With v9 that is a stroke so short that the feet
+# only drag (0.9 cm/s in MuJoCo, unstick failed); at -1 it walks 3.4.
+BACKWARD = 2.0
 DRIVE_STALE_S = 0.5         # updates come every 0.2 s; two may get lost
 # action name -> (vx, wz) at full speed
 MOVES = {"forward": (1.0, 0.0), "backward": (-0.5, 0.0), "turn left": (0.0, 1.0), "turn right": (0.0, -1.0)}
+
+
+def gait_vx(vx):
+    """What a sender asks for -> the gait's command."""
+    return max(-1.0, vx * BACKWARD) if vx < 0 else vx
 
 
 def magnitude(speed):
@@ -21,7 +29,7 @@ class Drive:
         self.walked = (0.0, 0.0)                    # after the slowdown before an obstacle
 
     def set(self, vx, wz):
-        self._now = (vx, wz, self._mono())
+        self._now = (gait_vx(vx), wz, self._mono())
 
     def finish(self):
         """The sender is done: into the stance now, not after DRIVE_STALE_S."""

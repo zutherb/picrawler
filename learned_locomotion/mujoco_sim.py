@@ -153,20 +153,21 @@ class Policy:
 
     def reset(self):
         self.count, self.last, self.before, self.filtered = 0, np.zeros(12, np.float32), np.zeros(12, np.float32), np.zeros(12)
+        self.used = (0.0, 0.0)
 
     def targets(self, crawler, command, learned=True):
         phase, distance = common.phase_at(self.count), crawler.distance()
-        vx, wz = common.effective_vx(command[0], distance), command[1]
+        vx, wz = self.used = common.ramp(self.used, (common.effective_vx(command[0], distance), command[1]))
         action = np.zeros(12, np.float32)
         if learned:
             obs = common.build_observation(phase, vx, wz, crawler.imu(), None, distance, self.last, self.before)
             self.net.set_tensor(self.inp["index"], common.quantize(obs.reshape(1, -1), *self.inp["quantization"]))
             self.net.invoke()
             action = common.dequantize(self.net.get_tensor(self.out["index"]), *self.out["quantization"]).reshape(-1)
-        self.filtered = 0.7 * action + 0.3 * self.filtered
+        self.filtered = common.smooth(action, self.filtered)
         self.before, self.last = self.last, action
         self.count += 1
-        return common.joint_angles(common.servo_angles(common.foot_targets(phase, vx, wz, self.filtered, None if learned else common.TROT_LIFT_MM)))
+        return common.joint_angles(common.servo_angles(common.foot_targets(phase, vx, wz, self.filtered)))
 
 
 class Memory:

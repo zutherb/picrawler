@@ -109,7 +109,7 @@ from ..common.depth_check import DepthCheck
 from . import explore
 from .places import LoopCloser, Places, Recognizer, rigid_transform, valid_descriptor
 
-DRIVE_CM_S = 7.7               # policy gait at vx = 1 (learned_locomotion/goto/contract.py VX_GAIN)
+DRIVE_CM_S = 5.0               # policy gait at vx = 1 (learned_locomotion/goto/contract.py VX_GAIN)
 DRIVE_STALE_S = 0.6
 WALKS = {"forward": 1.0, "backward": -1.0}
 LIMIT = 3.0

@@ -20,9 +20,11 @@ import numpy as np
 from picrawler import kinematics
 
 DT = 0.02                   # control period, 50 Hz
-GAIT_HZ = 2.0
+GAIT_HZ = 0.8               # 2 up to gait v8: seven times the servo movement of the classic gait, and jerky
 OBS_DIM = 40
 ACT_DIM = 12
+SMOOTH = 0.2                # share of the new action per control step, 0.7 up to gait v8: no jerks for the servos
+COMMAND_STEP = 0.04         # most the command changes per control step: 0 to full in half a second
 OFFSET_MM = 15.0            # policy output 1.0 -> 15 mm
 
 STANCE_MM = 60.0            # hips above the feet; 50 up to gait v7. A policy only fits the stance and lift it was trained with
@@ -33,14 +35,13 @@ HIP_POS_MM = LEG_SIGNS * HIP_SIDE_MM / 2.0
 
 # CPG trot: diagonal pairs (RF+LR, LF+RR) half a cycle apart.
 PAIR_PHASE = np.array([0.0, math.pi, 0.0, math.pi])
-STRIDE_MM = 30.0            # fore-aft stroke at |vx_cmd| = 1
-TURN_MM = 30.0              # tangential stroke at |wz_cmd| = 1
-LIFT_MM = 35.0              # swing height under the policy; soft servos let the body sag
-TROT_LIFT_MM = 25.0         # without the policy (gait "trot"): at 35, 7 of 40 simulated robots fell, at 25 one
+STRIDE_MM = 40.0            # fore-aft stroke at |vx_cmd| = 1
+TURN_MM = 40.0              # tangential stroke at |wz_cmd| = 1
+LIFT_MM = 25.0              # swing height; soft servos let the body sag
 
-# Command scale: one stroke per stance half-cycle (0.25 s at 2 Hz).
-MAX_VX = STRIDE_MM / 1000.0 * 2 * GAIT_HZ                 # 0.12 m/s
-MAX_WZ = 0.6                                               # rad/s, what gait v7 reaches in simulation
+# Command scale: one stroke per stance half-cycle (0.625 s at 0.8 Hz).
+MAX_VX = STRIDE_MM / 1000.0 * 2 * GAIT_HZ                 # 0.064 m/s
+MAX_WZ = 0.38                                              # rad/s, what gait v9 reaches in simulation
 
 # Sensors. Each one can be missing: the robot loop passes None for a sensor
 # that is not fitted, offline or stale, and the observation then holds zeros
@@ -84,7 +85,18 @@ def effective_vx(vx_cmd, obstacle_dist):
     return float(vx_cmd * min(1.0, max(0.0, free)))
 
 
-def cpg_body(phase, vx_cmd, wz_cmd, lift_mm=None):
+def ramp(used, wanted):
+    """The command moves by at most COMMAND_STEP per control step: a false ultrasonic echo or a new
+    command must not make the legs jump. used, wanted: (vx, wz)."""
+    return tuple(float(u + min(COMMAND_STEP, max(-COMMAND_STEP, w - u))) for u, w in zip(used, wanted))
+
+
+def smooth(action, filtered):
+    """The foot offsets the servos get: the policy's action, low-passed."""
+    return SMOOTH * action + (1.0 - SMOOTH) * filtered
+
+
+def cpg_body(phase, vx_cmd, wz_cmd):
     """Trot offsets (4, 3) in mm, body frame, added to STANCE_BODY.
 
     A leg swings while sin(phase_i) > 0: it lifts and moves along the
@@ -100,7 +112,7 @@ def cpg_body(phase, vx_cmd, wz_cmd, lift_mm=None):
     tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
     out[:, :2] += stroke * tangent * TURN_MM / 2.0 * wz
     activity = min(1.0, 4.0 * max(abs(vx), abs(wz)))
-    out[:, 2] = np.maximum(np.sin(phases), 0.0) * (LIFT_MM if lift_mm is None else lift_mm) * activity
+    out[:, 2] = np.maximum(np.sin(phases), 0.0) * LIFT_MM * activity
     return out
 
 
@@ -114,19 +126,19 @@ def body_to_leg(coords_body):
     return [[round(float(v), 2) for v in row] for row in leg]
 
 
-def body_coords(phase, vx_cmd, wz_cmd, action, lift_mm=None):
+def body_coords(phase, vx_cmd, wz_cmd, action):
     """(4, 3) foot positions in the body frame relative to each hip, mm.
 
     action: 12 values in [-1, 1] from the policy, (dx, dy, dz) per leg in
     the body frame, scaled by OFFSET_MM.
     """
     offsets = np.clip(np.asarray(action, np.float32).reshape(4, 3), -1.0, 1.0) * OFFSET_MM
-    return STANCE_BODY + cpg_body(phase, vx_cmd, wz_cmd, lift_mm) + offsets
+    return STANCE_BODY + cpg_body(phase, vx_cmd, wz_cmd) + offsets
 
 
-def foot_targets(phase, vx_cmd, wz_cmd, action, lift_mm=None):
+def foot_targets(phase, vx_cmd, wz_cmd, action):
     """Leg-frame foot targets for one control step (see body_coords)."""
-    return body_to_leg(body_coords(phase, vx_cmd, wz_cmd, action, lift_mm))
+    return body_to_leg(body_coords(phase, vx_cmd, wz_cmd, action))
 
 
 def stance_mask(phase, vx_cmd, wz_cmd):

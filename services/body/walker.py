@@ -3,7 +3,8 @@
 The gait is chosen at run time by the retained config/gait topic
 ({"gait": "classic"}, "policy", "trot" or "climb"). With "policy", the actions in
 ACTIONS are played by PolicyWalker: CPG trot plus the policy's foot offsets
-(learned_locomotion/common.py), 50 Hz, one gait cycle (0.5 s) per step; "trot"
+(learned_locomotion/common.py), 50 Hz, half a gait cycle (0.6 s, each pair of legs
+swings or pushes once) per step; the speed rises and falls gently at both ends; "trot"
 is the same CPG without the network; "climb" walks the classic frames, slower and
 closer to obstacles, over a low edge (adapter.py). Everything
 else (stand, sit, wave, ...) stays classic. The MotionExecutor runs the
@@ -28,12 +29,13 @@ import numpy as np
 
 from learned_locomotion import common
 
-from .drive import DRIVE, DRIVE_STALE_S, Drive, magnitude  # noqa: F401 (DRIVE_STALE_S: part of this module's contract)
+from .drive import DRIVE, DRIVE_STALE_S, Drive, gait_vx, magnitude  # noqa: F401 (DRIVE_STALE_S: part of this module's contract)
 from .drive import MOVES as ACTIONS
 
 GAITS = ("classic", "policy", "trot", "climb")
-CYCLE_TICKS = int(round(1.0 / (common.GAIT_HZ * common.DT)))     # 25 control steps per step
+STEP_TICKS = int(round(0.5 / (common.GAIT_HZ * common.DT)))      # 31 control steps per step, about 4 cm like a classic one
 SERVO_SPEED = 100           # robot_hat servo_move: one interpolation step, the loop sets the pace
+REST = (0.0, 0.0)           # (vx, wz)
 SETTLE_SPEED = 60           # into and out of the stance
 IMU_STALE_S = 0.3
 DEFAULT_MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
@@ -143,7 +145,7 @@ class PolicyWalker:
         try:
             yield from self._frames(cmd, walked)
         finally:                    # also when stopped: the executor drops the generator
-            if len(walked) > CYCLE_TICKS:
+            if len(walked) > STEP_TICKS:
                 self.log("body: %s gait " % self.gait + summary(cmd.name, walked))
 
     def _frames(self, cmd, walked):
@@ -153,7 +155,7 @@ class PolicyWalker:
         else:
             vx_full, wz_full = ACTIONS[cmd.name]
             scale = magnitude(cmd.speed)
-            commands = itertools.repeat((vx_full * scale, wz_full * scale), cmd.steps * CYCLE_TICKS)
+            commands = itertools.repeat((gait_vx(vx_full * scale), wz_full * scale), cmd.steps * STEP_TICKS)
             straight = wz_full == 0.0
         stance = common.foot_targets(0.0, 0.0, 0.0, np.zeros(common.ACT_DIM))
         _, target = self.sensors.imu() if straight else (None, None)           # heading at the command
@@ -161,7 +163,9 @@ class PolicyWalker:
         last = prev = np.zeros(common.ACT_DIM, np.float32)
         filtered = np.zeros(common.ACT_DIM, np.float32)
         next_tick = self._clock()
-        for step, (vx_cmd, wz_cmd) in enumerate(commands):
+        used = REST
+        slowing = itertools.takewhile(lambda _: used != REST, itertools.repeat(REST))
+        for step, (vx_cmd, wz_cmd) in enumerate(itertools.chain(commands, slowing)):
             phase = common.phase_at(step)
             imu, yaw = self.sensors.imu()
             obstacle = self.sensors.obstacle()
@@ -170,16 +174,18 @@ class PolicyWalker:
                     target = None
                 elif target is None:
                     target = yaw
-            vx = common.effective_vx(vx_cmd, obstacle)
-            wz = common.heading_hold(wz_cmd, target, yaw)
+            if (vx_cmd, wz_cmd) == REST:
+                target = None                                 # coming to rest, not steering
+            wanted = common.effective_vx(vx_cmd, obstacle), common.heading_hold(wz_cmd, target, yaw)
+            vx, wz = used = common.ramp(used, wanted)
             self.drive.walked = (vx, wz)
             walked.append((self._clock(), vx, wz))
             if policy is not None:
                 obs = common.build_observation(phase, vx, wz, imu, None, obstacle, last, prev)
                 action = np.clip(policy(obs), -1.0, 1.0)
-                filtered = 0.7 * action + 0.3 * filtered      # as in sim_env.step
+                filtered = common.smooth(action, filtered)
                 prev, last = last, action
-            yield common.foot_targets(phase, vx, wz, filtered, common.TROT_LIFT_MM if policy is None else None), SERVO_SPEED
+            yield common.foot_targets(phase, vx, wz, filtered), SERVO_SPEED
             next_tick += common.DT
             pause = next_tick - self._clock()
             if pause > 0:

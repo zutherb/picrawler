@@ -55,7 +55,7 @@ class PolicyWalkerTest(unittest.TestCase):
 
     def test_trot_needs_no_model(self):
         def reach(walker):
-            y = [frame[0][1] for frame, _ in walker.frames(Command("action", name="forward", steps=2, speed=80))]
+            y = [frame[0][1] for frame, _ in walker.frames(Command("action", name="forward", steps=6, speed=80))]
             return max(y) - min(y)
         self.make()
         trot = W.PolicyWalker(W.Sensors(lambda: 100.0), load=lambda path: self.fail("model loaded"),
@@ -73,23 +73,24 @@ class PolicyWalkerTest(unittest.TestCase):
         self.assertEqual(walker.state()["error"], walker.error)
         self.assertIsNotNone(walker.select("fast"))
 
-    def test_one_cycle_per_step_at_50_hz_between_two_stances(self):
+    def test_half_a_cycle_per_step_at_50_hz_between_two_stances(self):
         walker = self.make()
         start = self.clock()
         frames = list(walker.frames(Command("action", name="forward", steps=2, speed=80)))
-        self.assertEqual(len(frames), 2 * W.CYCLE_TICKS + 2)
+        slowing = math.ceil(common.BLIND_VX / common.COMMAND_STEP)      # no ultrasonic here
+        self.assertEqual(len(frames), 2 * W.STEP_TICKS + slowing + 2)
         self.assertEqual(frames[0][1], W.SETTLE_SPEED)
         self.assertEqual(frames[-1][0], frames[0][0])
         self.assertTrue(all(speed == W.SERVO_SPEED for _, speed in frames[1:-1]))
-        self.assertAlmostEqual(self.clock() - start, 2 * W.CYCLE_TICKS * common.DT, places=6)
+        self.assertAlmostEqual(self.clock() - start, (len(frames) - 2) * common.DT, places=6)
         lifted = [max(leg[2] for leg in frame) > frames[0][0][0][2] + 5 for frame, _ in frames[1:-1]]
         self.assertTrue(any(lifted))                    # the trot lifts feet
 
     def test_without_ultrasonic_forward_is_capped_and_flags_are_off(self):
         walker = self.make()
         list(walker.frames(Command("action", name="forward", steps=1, speed=100)))
-        obs = self.policy.obs[0]
-        self.assertAlmostEqual(obs[2], common.BLIND_VX)
+        obs = self.policy.obs[W.STEP_TICKS - 1]
+        self.assertAlmostEqual(obs[2], common.BLIND_VX, places=5)
         self.assertEqual((obs[9], obs[13], obs[15]), (0.0, 0.0, 0.0))
 
     def test_ultrasonic_and_imu_enter_the_observation(self):
@@ -123,17 +124,37 @@ class PolicyWalkerTest(unittest.TestCase):
         walker.drive.set(0.5, 0.0)
         frames = walker.frames(Command("action", name="drive"))
         next(frames)
-        next(frames)
-        self.assertAlmostEqual(self.policy.obs[-1][2], 0.5)
+        for _ in range(20):
+            next(frames)
+        self.assertAlmostEqual(self.policy.obs[-1][2], 0.5, places=5)
         walker.drive.set(0.0, -0.7)
-        next(frames)
+        for _ in range(20):
+            next(frames)
         self.assertAlmostEqual(self.policy.obs[-1][3], -0.7, places=5)
         start = self.clock()
         rest = list(frames)
-        self.assertAlmostEqual(self.clock() - start, W.DRIVE_STALE_S, delta=0.05)
+        self.assertAlmostEqual(self.clock() - start, W.DRIVE_STALE_S - 20 * common.DT + 0.7 / common.COMMAND_STEP * common.DT, delta=0.06)
         self.assertEqual(rest[-1][1], W.SETTLE_SPEED)                   # back into the stance
 
-    def test_drive_stands_as_soon_as_it_is_finished(self):
+    def test_the_command_never_jumps(self):
+        echo = [100.0]
+        walker = self.make(ultrasonic=lambda: echo[0])
+        frames = walker.frames(Command("action", name="forward", steps=6, speed=100))
+        for i, _ in enumerate(frames):
+            echo[0] = 12.0 if 60 <= i < 63 else 100.0          # a false echo for three control steps
+        vx = np.array([obs[2] for obs in self.policy.obs])
+        self.assertLessEqual(np.abs(np.diff(vx, prepend=0.0, append=0.0)).max(), common.COMMAND_STEP + 1e-6)
+        self.assertGreater(vx[55:80].min(), 0.8)
+
+    def test_with_a_heading_to_hold_it_still_comes_to_rest(self):
+        walker = self.make(ultrasonic=lambda: 100.0)
+        self.sensors.feed_imu({"roll": 0.0, "pitch": 0.0, "yaw": 0.0})
+        frames = walker.frames(Command("action", name="forward", steps=1, speed=100))
+        for i, _ in enumerate(frames):
+            self.sensors.feed_imu({"roll": 0.0, "pitch": 0.0, "yaw": 20.0})
+            self.assertLess(i, 100)
+
+    def test_drive_slows_down_as_soon_as_it_is_finished(self):
         walker = self.make()
         walker.drive.set(1.0, 0.0)
         frames = walker.frames(Command("action", name="drive"))
@@ -141,7 +162,8 @@ class PolicyWalkerTest(unittest.TestCase):
             next(frames)
         walker.drive.finish()
         rest = list(frames)
-        self.assertEqual((len(rest), rest[0][1]), (1, W.SETTLE_SPEED))
+        self.assertLess(len(rest), 7)                          # as long as it took to get that fast
+        self.assertEqual(rest[-1][1], W.SETTLE_SPEED)
 
     def test_drive_straight_holds_the_heading_until_it_turns(self):
         walker = self.make()
@@ -156,9 +178,21 @@ class PolicyWalkerTest(unittest.TestCase):
         walker.drive.set(1.0, 0.0)
         next(frames)
         self.assertEqual(walked(1.0, 0.0, 0), 0.0)
-        self.assertNotEqual(walked(1.0, 0.0, 10), 0.0)
-        self.assertEqual(walked(0.0, 1.0, 10), 1.0)
-        self.assertEqual(walked(1.0, 0.0, 40), 0.0)              # the new heading
+        self.assertLess(walked(1.0, 0.0, 10), 0.0)
+        walked(0.0, 1.0, 10)
+        self.assertGreater(walked(0.0, 1.0, 10), 0.0)
+        for _ in range(30):
+            turning = walked(1.0, 0.0, 40)
+        self.assertEqual(turning, 0.0)                           # the new heading
+
+    def test_half_speed_backward_is_the_full_stroke(self):
+        drive = W.Drive(Clock())
+        for asked, walked in ((-0.25, -0.5), (-0.5, -1.0), (-1.0, -1.0), (0.4, 0.4)):
+            drive.set(asked, 0.0)
+            self.assertEqual(drive.command[0], walked)
+        walker = self.make()
+        list(walker.frames(Command("action", name="backward", steps=2, speed=80)))
+        self.assertAlmostEqual(min(obs[2] for obs in self.policy.obs), -1.0, places=5)
 
     def test_drive_without_forward_speed(self):
         drive = W.Drive(Clock())

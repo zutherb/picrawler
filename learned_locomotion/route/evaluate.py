@@ -83,7 +83,7 @@ def run_rules(speed, gait, seed, kind, watch=None, missing="none"):
     w = Walk(gait, seed, kind, watch, Homes, missing)
     known, body = Map(w.rooms), RuleBody()
     runner = MissionRunner(body.send, body.take_outcome, body.stop, speed=speed, max_duration_s=LIMIT_S)
-    step_cm = 100 * C.VX_GAIN * body.scale(speed) * 0.5             # the mapper learns it from the walks
+    step_cm = 100 * C.VX_GAIN * body.scale(speed) * 0.62            # the mapper learns it from the walks
     route, route_at, k = None, None, 0
 
     def world():

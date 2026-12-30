@@ -124,6 +124,7 @@ class ControlLoop:
 
     def run(self, max_seconds=None):
         last_action = np.zeros(common.ACT_DIM, np.float32)
+        filtered, used = np.zeros(common.ACT_DIM, np.float32), (0.0, 0.0)
         prev_action = np.zeros(common.ACT_DIM, np.float32)
         tilted_since = None
         step = 0
@@ -155,14 +156,14 @@ class ControlLoop:
 
             phase = common.phase_at(step)
             # no IMU in this loop yet; the camera's obstacle estimate stands in for the ultrasonic
-            vx = common.effective_vx(cmd[0], float(vision[3]))
-            wz = cmd[1]
+            vx, wz = used = common.ramp(used, (common.effective_vx(cmd[0], float(vision[3])), cmd[1]))
             obs = common.build_observation(phase, vx, wz, None, vision[:3], float(vision[3]),
                                            last_action, prev_action)
             t0 = time.perf_counter()
             action = self.policy(obs)
+            filtered = common.smooth(action, filtered)
             t1 = time.perf_counter()
-            self.crawler.do_step(common.foot_targets(phase, vx, wz, action), speed=SERVO_SPEED)
+            self.crawler.do_step(common.foot_targets(phase, vx, wz, filtered), speed=SERVO_SPEED)
             t2 = time.perf_counter()
             if self.mapper is not None:
                 self.mapper.update_odometry(phase, vx, wz, action, float(vision[2]), not snap["stale"])

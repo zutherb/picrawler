@@ -34,7 +34,7 @@ NO_CAMERA_S = 5.0
 LOST_S = 45.0               # target not seen for this long
 # Somebody went around a corner: the route policy walks to where they were seen last, then the
 # robot turns to the side they went to. The follow policy only turned on the spot.
-CHASE_AFTER_S, CHASE_S = 1.5, 25.0
+CHASE_AFTER_S, CHASE_S = 1.5, 35.0
 CHASE_NEAR_M = 0.25         # there
 CHASE_TURN_S = 12.0
 STEADY = 3                  # search: seen in this many pictures running
