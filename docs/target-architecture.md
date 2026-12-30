@@ -174,7 +174,7 @@ class MotionExecutor:
     def start(self) -> None: ...
     def submit(self, cmd: Command) -> bool: ...   # False = rejected
     def stop(self, priority=Priority.SAFETY) -> None: ...
-    def shutdown(self, sit=True) -> None: ...
+    def shutdown(self, sit=True, fold=False) -> None: ...
     @property
     def state(self) -> ExecutorState: ...
 ```
@@ -315,7 +315,7 @@ with a reason via `event/rejected`. Nothing is executed in that case.
 | Retained command received | ignore and report |
 | Invalid message | ignore and report, movement continues. Exception `cmd/stop`: always executed, even with a stale `ts` or broken content |
 | Exception in the executor | report `error`, then stop |
-| Process end (SIGINT/SIGTERM) | `shutdown(sit=True)`, `status` = `offline` |
+| Process end (SIGINT/SIGTERM) | `shutdown(sit=True, fold=True)` (sits down, then draws the legs in to the calibration pose, about 4 s), `status` = `offline` |
 | Start | `status` = `online`, state `idle`, **no** automatic movement |
 | Obstacle ahead (body interlock) | below `[interlock] min_cm` (default 15 cm, median of 3 fresh readings) a running `forward` is stopped (`event/stop`, reason "body interlock") and new ones are refused. After that a reading up to 60 cm does not clear the way (detour echo at an angle); a farther one, a turn or a step back does. Works without the arbiter; stale or missing readings block nothing |
 
@@ -666,7 +666,7 @@ latest log lines from the journal.
 **System**: CPU usage, load, memory, disk, CPU temperature, throttling
 (`vcgencmd get_throttled`), memory per service (systemd `MemoryCurrent`),
 refreshed every 2 s; shutdown and reboot (with confirmation dialog).
-Shutdown makes the crawler sit down first. The battery is shown in the
+Shutdown makes the crawler sit down and draw its legs in first. The battery is shown in the
 header of every page and as a tile on the live page.
 
 **Metrics history**: no Prometheus on the Pi (RAM and SD card writes for a

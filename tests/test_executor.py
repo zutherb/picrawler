@@ -162,6 +162,15 @@ class ExecutorTest(unittest.TestCase):
         self.assertEqual(self.ex.state.status, "offline")
         self.assertFalse(self.ex.submit(Command("action", "forward")))
 
+    def test_shutdown_folds_after_sitting(self):
+        self.ex.submit(Command("action", "forward", steps=5))
+        self.crawler.wait_frame()
+        self.crawler.run_frames(100)
+        self.ex.shutdown(sit=True, fold=True, timeout=2)
+        steps = self.crawler.step_list["sit"] + self.crawler.step_list["fold"]
+        self.assertEqual([f for f, _ in self.crawler.frames[-len(steps):]], steps)
+        self.assertEqual(self.ex.state.status, "offline")
+
     def test_legs_and_finished_command_reported(self):
         self.ex.submit(Command("frame", frame=[[50, 50, -50]] * 4, id="f"))
         self.finish()

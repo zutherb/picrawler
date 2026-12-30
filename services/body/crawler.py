@@ -71,7 +71,7 @@ class CrawlerRobot:
         self.executor.start()
 
     def stop(self):
-        print("body: shutting down, sitting down")
-        self.executor.shutdown(sit=True)
+        print("body: shutting down, sitting down and drawing the legs in")
+        self.executor.shutdown(sit=True, fold=True)
         pose.save(self._pose_cfg.get("path"), self._crawler.servo_positions, self._crawler.stand_position,
                   self._pose_cfg.get("require_mount"))

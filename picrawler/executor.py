@@ -19,7 +19,7 @@ class Priority(enum.IntEnum):
 
 @dataclasses.dataclass(frozen=True)
 class Command:
-    kind: str                     # "action", "frame", "sit"
+    kind: str                     # "action", "frame", "sit"; "fold" only from shutdown()
     name: str = None
     steps: int = 1
     speed: int = 50
@@ -109,10 +109,12 @@ class MotionExecutor:
             self._wakeup.notify()
         self._emit()
 
-    def shutdown(self, sit=True, timeout=10.0):
-        """Stop, optionally sit down, and end the worker thread."""
+    def shutdown(self, sit=True, timeout=10.0, fold=False):
+        """Stop, optionally sit down (and then draw the legs in), and end the worker thread."""
         self.stop(sit=sit)
         with self._lock:
+            if sit and fold:
+                self._queue.append(Command("fold", speed=40, priority=Priority.SAFETY))
             self._closing = True
             self._wakeup.notify()
         if self._thread is not None:
@@ -180,8 +182,8 @@ class MotionExecutor:
             self._emit(cmd=cmd, legs=legs)
 
     def _execute(self, cmd, epoch):
-        if cmd.kind == "sit":
-            frames = self._crawler.step_list["sit"]
+        if cmd.kind in ("sit", "fold"):
+            frames = self._crawler.step_list[cmd.kind]
         elif cmd.kind == "frame":
             frames = [cmd.frame]
         elif self._walker is not None and self._walker.handles(cmd.name):

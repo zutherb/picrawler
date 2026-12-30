@@ -52,6 +52,7 @@ class Picrawler:
         self.step_list = {
             "stand": self.move_list['stand'],
             "sit": self.move_list['sit'],
+            "fold": self.move_list['fold'],
         }
 
         self.stand_position = 0

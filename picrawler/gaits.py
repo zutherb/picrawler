@@ -22,6 +22,7 @@ class MoveList(dict):
     Z_WAVE = 60
     Z_TURN = -40
     Z_PUSH = -76
+    FOLDED = (60, 0, -30)       # every leg in the calibration pose (examples/0_calibration.py)
      
     # temp length
     TEMP_A = math.sqrt(pow(2 * X_DEFAULT + LENGTH_SIDE, 2) + pow(Y_DEFAULT, 2))
@@ -111,7 +112,26 @@ class MoveList(dict):
             [self.X_TURN,self.Y_START,self.z_current],
             [self.X_DEFAULT,self.Y_DEFAULT,self.z_current],
         ]]
-        
+
+    @property
+    def fold(self):
+        """From sit (stand_position 0) to the calibration pose, all legs drawn in: for switching off.
+
+        The belly carries the robot. The right legs turn by 45 degrees, one after the other and
+        with the foot lifted, so that no hip drags its foot over the floor.
+        """
+        up = [73, self.Y_START, -14]
+        out = [52, 52, -14]            # straight out and up: the knee opens instead of folding further
+        lf = lr = [self.X_TURN, self.Y_START, self.Z_UP]
+        rr = [self.X_DEFAULT, self.Y_DEFAULT, self.Z_UP]
+        done = list(self.FOLDED)
+        return [
+            [out, lf, lr, rr],
+            [up, lf, lr, rr],
+            [done, lf, lr, out],
+            [done, lf, lr, up],
+            [done, done, done, done],
+        ]
 
     @property
     @normal_action(0)

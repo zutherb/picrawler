@@ -27,6 +27,23 @@ class GaitsTest(unittest.TestCase):
         self.assertTrue(moves.is_stand())
         self.assertGreater(with_stand, len(moves["forward"]))
 
+    def test_fold_ends_in_the_calibration_pose_without_dragging_a_hip(self):
+        moves = MoveList()
+        before = moves["sit"][-1]
+        self.assertFalse(moves.ready_state)
+        frames = moves["fold"]
+        self.assertEqual(frames[-1], [[60, 0, -30]] * 4)
+        self.assertTrue(moves.is_sit())
+        for frame in frames:
+            for old, new in zip(before, frame):
+                a, b = leg_servo_angles(old), leg_servo_angles(new)
+                self.assertFalse(limit_angle(b)[0], new)
+                self.assertGreater(b[0], -70)                    # the knee never folds further than when calibrating
+                if abs(a[2] - b[2]) > 1:
+                    self.assertGreater(min(old[2], new[2]), -20)  # a hip only turns with its foot up
+            self.assertLessEqual(sum(leg[2] > -20 for leg in frame), 1)
+            before = frame
+
     def test_stand_position_swaps_legs(self):
         moves = MoveList()
         moves["stand"]
