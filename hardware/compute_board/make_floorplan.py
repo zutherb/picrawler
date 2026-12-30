@@ -17,9 +17,18 @@ STEP = 0.5
 HEIGHT_OK = ("R_", "C_0", "C_1", "SOT", "QFN", "VQFN", "TQFN", "TI_R", "Diodes", "LGA", "USON", "L_Abracon", "L_Changjiang", "Crystal", "Texas", "D_SOD", "Fuse")      # low enough to go under a card or the module
 EDGE = ("J1", "J2", "J51", "J55", "J52", "J43")                                       # a cable goes in from the side
 TOP_ONLY = ("SW2", "SW3", "J44", "MK1", "J46", "J49", "J50", "J45")
-# printed above the plug, which gets that much more room; servo plugs have their own rule in pack()
-LABEL = {"J4": "CELL TAP", "J3": "NTC", "J31": "SWD", "J32": "D22", "J33": "D27", "J34": "D4", "J35": "D17", "J36": "A0", "J37": "A1", "J38": "A2", "J39": "A3", "J40": "SPI",
-         "J41": "UART", "J42": "I2C", "J44": "OLED", "J45": "WS2812", "J46": "SPEAKER", "J47": "RTC", "J49": "FAN", "J50": "CAMERA", "SW2": "POWER", "SW3": "USR"}
+# printed above the plug, which gets that much more room; the servo plugs and GROUPS have their own
+LABEL = {"J4": "CELL TAP", "J3": "NTC", "J31": "SWD", "J41": "UART", "J42": "I2C", "J44": "OLED", "J45": "WS2812", "J46": "SPEAKER", "J47": "RTC", "J49": "FAN", "J50": "CAMERA",
+         "SW2": "POWER", "SW3": "USR"}
+# one name at every pin, and on which side of the plug; pin 1 first (Raspberry Pi's view: TX is what it sends)
+PIN_NAMES = {"J40": ("below", ("IO6", "CE0", "SCK", "MISO", "MOSI", "3V3", "GND")), "J41": ("right", ("TX", "RX", "3V3", "GND")),
+             "J42": ("left", ("SCL", "SDA", "3V3", "GND")), "J44": ("left", ("GND", "3V3", "SCL", "SDA")), "J47": ("left", ("+", "-"))}
+# four plugs lying below each other: title, columns, names of the rows
+GROUPS = {"DIGITAL": {"J35": "D17", "J34": "D4", "J33": "D27", "J32": "D22"}, "ANALOG": {"J36": "A0", "J37": "A1", "J38": "A2", "J39": "A3"}}
+COLUMNS = ("S", "3V3", "GND")
+# lights: a list beside the charging plug, and one at the name of each leg (its 5 V is on)
+LIGHTS = {"CHARGE orange": "CHG", "BAT1 green": "BAT1", "BAT2 green": "BAT2", "PWR red": "PWR", "USR blue": "USR", "CM5 PWR green": "CM5", "CM5 ACT green": "ACT"}
+LIGHT_REF = {p["value"]: p["ref"] for p in design.PARTS if p["symbol"] == "Device:LED"}
 LABEL_ROOM = 1.5
 SERVO = ["J%d" % (10 + n) for n in range(12)]
 
@@ -84,7 +93,7 @@ def pack(w, h, room, table):
 
     # the big ones by hand: module, cards, servo pins along the lower edge in channel order
     d = h - 70.0                                                                 # what the board is deeper at the rear
-    mx, my = 36.0, 19.5 + d                                                        # the module fits between the four holes
+    mx, my = 33.0, 19.5 + d                                                        # beside the NVMe, between the front and the rear holes
     top.fill(mx, my, 55, 40, 1)
     drawn.append(("CM5", "top", mx, my, 55, 40, "none"))
     for y in (my + 0.75, my + 34.75):                                              # its two connectors
@@ -102,9 +111,13 @@ def pack(w, h, room, table):
     screw("H%d" % (len(design.HOLES) + 2), "bottom", 7.25 + design.CARD_SCREW["J53"], 39.75 + d)
     for s, x, y in ((bottom, 9.75, 16.75 + d), (bottom, 29.75, 16.75 + d), (top, 7.25, 29.75 + d), (top, 7.25, 49.75 + d)):      # the sockets' pegs go through
         s.fill(x - 1, y - 1, 2, 2, 2)
-    for leg, x, y in (("RR", 21.5, 0.5), ("LR", 78.0, 0.5), ("RF", 14.0, h - 9.2), ("LF", 78.0, h - 9.2)):      # each leg's plugs at its own corner
+    for leg, x, y in (("RR", 21.5, 0.5), ("LR", 80.2, 0.5), ("RF", 14.0, h - 9.2), ("LF", 79.0, h - 9.2)):      # each leg's plugs at its own corner
         for i, channel in enumerate(design.CHANNELS[leg]):
             put("%s P%d" % (leg, channel), "top", x + 2.54 * i, y, 2.54, 8.7, True, "#ffb020")
+        lx, ly = {"RF": (x - 2.3, y - 4.7), "LF": (x - 6.1, y + 4.7)}.get(leg, (x + 5.3, y + 10.8))      # LF's name and light beside the plug: in front of it is the module
+        put(LIGHT_REF[leg + " green"], "top", lx, ly, 3.2, 1.8)
+        if leg == "LF":
+            top.fill(x - 6.1, y, 3.6, 5, 2)
         top.fill(x - 2.5, y - 4.3 if y > h / 2 else y, 10.5, 13.0, 2)            # room for leg, channel numbers and S + -
     put("J50", "top", 0.0, 30.0 + d, 8.0, 17.2 + LABEL_ROOM)                      # the camera's flat cable leaves to the left and goes down there
     top.fill(50, h - 2.5, 12, 2.5, 2)                                            # the word FRONT
@@ -112,9 +125,37 @@ def pack(w, h, room, table):
     top.fill(62.0 - a / 2, 67.8 - b / 2 + d - 5, a + 8, b + 2, 2)
     put("U13", "top", 63.0 - a / 2 - room, 68.8 - b / 2 + d - 5 - room, a + 2 * room, b + 2 * room)
     a, b = table["SW3"][:2]
-    for ref, x, y in (("SW2", 22.5, 49.3 + d), ("SW3", 38.0, h - b - LABEL_ROOM - 2 * room - 1.5)):
-        put(ref, "top", x, y, a + 2 * room, b + LABEL_ROOM + 2 * room)
-    done = {"M1", "U13", "SW2", "SW3", "J50", "J53", "J54", *SERVO}
+    put("SW3", "top", 38.0, h - b - LABEL_ROOM - 2 * room - 1.5, a + 2 * room, b + LABEL_ROOM + 2 * room)
+    put("SW2", "top", 0.0, h - a - LABEL_ROOM - 2 * room - 3.0, b + 2 * room, a + LABEL_ROOM + 2 * room)      # at the edge, a finger gets there past the servo cables
+    def plug(ref, x, y, turned=False, side="top"):
+        a, b, through, _ = table[ref]
+        a, b = (b, a) if turned else (a, b)
+        put(ref, side, x, y, a + 2 * room, b + 2 * room + (LABEL_ROOM if ref in LABEL else 0), through)
+
+    # the rear edge from the robot's right to its left, each with room for its name in front of it
+    for ref, x in (("J2", 0.0), ("J51", 37.5), ("J1", 55.0), ("J55", 88.2)):
+        plug(ref, x, 0.0)
+        top.fill(x, table[ref][1] + 2 * room, table[ref][0], LABEL_ROOM, 2)
+    plug("J41", 29.5, 0.0)
+    top.fill(33.7, 0, 3.6, 13.5, 2)
+    plug("J4", 70.3, 0.0, turned=True)
+    plug("J49", 55.5, 12.0 + d)                                                  # behind the module: its cooler carries the fan
+    top.fill(64, 12 + d, 3.4, 7.5, 2)
+    top.fill(67.5, 10.3 + d, 19.5, 9.2, 2)                                       # title above, names below
+    plug("J40", 67.5, 12.0 + d, turned=True)
+    # left of the module: the two I2C plugs, then the digital pins
+    for ref, y in (("J44", 19.2 + d), ("J42", 32.2 + d)):
+        plug(ref, w - table[ref][0] - 2 * room, y)
+        top.fill(92.6, y, 3.4, 13.0, 2)
+    for title, x, y in (("DIGITAL", 88.4, 45.4 + d), ("ANALOG", 21.4, 48.1 + d)):
+        top.fill(x, y, 11.3, 13.0, 2)
+        for i, ref in enumerate(GROUPS[title]):
+            put(ref, "top", x + 2.6, y + 2.7 + 2.54 * i, 8.7, 2.54, True)
+    plug("J47", w - table["J47"][0] - 2 * room, 61.5 + d)
+    for i, value in enumerate(LIGHTS):
+        put(LIGHT_REF[value], "top", 11.7, 0.3 + 2.05 * i, 3.2, 1.8)
+    top.fill(11.7, 0, 7.3, 14.6, 2)
+    done = {*LIGHT_REF.values(), "M1", "U13", "SW2", "SW3", "J50", "J53", "J54", "J1", "J2", "J4", "J40", "J41", "J42", "J44", "J47", "J49", "J51", "J55", *SERVO, *GROUPS["DIGITAL"], *GROUPS["ANALOG"]}
 
     def search(ref, a, b, through, low, sides, edge):
         for side in sides:

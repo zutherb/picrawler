@@ -45,12 +45,19 @@ cable leaves at the front either. It lies above the legs on longer standoffs.
 | Extra room around each part | Result |
 |---|---|
 | 0.3 mm | fits, 28 % free |
-| 0.45 mm | 10 parts left over, all of them headers |
+| 0.45 mm | 2 parts left over: the plugs for SWD and the battery's temperature sensor |
 
 On 92 x 61 mm 7 parts were left over. `floorplan.svg` shows the result: each leg's
 servo plugs at its own corner, module between the holes, NVMe beside it, Hailo
 below. The program knows sizes, not which parts belong together; a real layout
 needs more room than this. Room for the printed labels is included.
+
+Printed on the board: every servo channel with its leg, S + -, and a name at
+every pin of UART, I2C, SPI, OLED and the clock battery. The digital and the
+analog pins are one block each (rows D17 D4 D27 D22 and A0 to A3, columns S,
+3V3, GND). TX is what the Raspberry Pi sends. Every light has its name; the one
+beside a leg's name shows that this leg has its 5 V. Only the SWD plug has no
+pin names, from pin 1 (square pad): SWCLK, GND, SWDIO.
 
 `preview-top.png` and `preview-bottom.png` show this plan with 3D models, without the
 module and the two cards. No traces yet, and the small parts lie in packing order.
