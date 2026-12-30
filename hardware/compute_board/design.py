@@ -12,6 +12,10 @@ import pathlib
 BOARD = (100.0, 75.0)
 FRONT = 6.0
 HOLES = [(34.0, 20.0), (92.0, 20.0), (34.0, 69.0), (92.0, 69.0)]                      # Raspberry Pi HAT pattern
+# M.2 cards: length from the socket's locating pegs to the screw, as on Raspberry Pi's CM5 IO board. The screw (M2 x 3) goes into a
+# threaded spacer soldered to the card's side; 2.5 mm belongs to a 4.2 mm high socket.
+CARD_SCREW = {"J54": 28.25, "J53": 78.25}
+SPACER = ("Mounting_Wuerth:Mounting_Wuerth_WA-SMSI-M2_H2.5mm_9774025243", "9774025243R")
 assert BOARD[1] - max(y for _, y in HOLES) <= FRONT, "the board sticks out towards the camera"
 LEGS = ("LR", "LF", "RR", "RF")                                                       # in the order of the channels
 CHANNELS = {"RF": (9, 10, 11), "LF": (3, 4, 5), "LR": (0, 1, 2), "RR": (6, 7, 8)}     # Picrawler.PIN_LIST
@@ -71,6 +75,7 @@ SYMBOLS["M2_KEY_M"] = [(str(n), _m2.get(n, "NC"), "passive") for n in range(1, 7
 SYMBOLS["74LVC1G3157"] = [("1", "B2", "passive"), ("3", "B1", "passive"), ("6", "S", "input"), ("4", "A", "passive"), ("5", "VCC", "power_in"), ("2", "GND", "power_in")]
 SYMBOLS["CM5"] = [tuple(line.split()) for line in (pathlib.Path(__file__).parent / "cm5_pins.txt").read_text().splitlines()[1:]]
 CM5 = {}          # pin -> net, filled below
+PADS = "Jumper:SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm"                                # two bare pads to solder wires to, for debugging
 PARTS = []
 _count = {}
 
@@ -116,7 +121,9 @@ def plug(ref, value, nets, g, footprint=None, shield=False):
 
 def battery():
     g = "Battery, fuse, reverse protection, charger"
-    plug("J1", "BATTERY", ("GND", "CELL_TAP", "BAT"), g, "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical")          # which end is plus: check on the pack
+    plug("J1", "BATTERY XT30", ("GND", "BAT"), g, "Connector_AMASS:AMASS_XT30PW-M_1x02_P2.50mm_Horizontal")
+    # the usual balance plug of a 2S pack. Only the middle is connected: the servos' current must not take this thin way
+    plug("J4", "CELL TAP", (None, "CELL_TAP", None), g, "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical")
     part("F1", "Device:Fuse", "Fuse:Fuse_Littelfuse-NANO2-451_453", "10 A", {1: "BAT", 2: "BAT_F"}, g, "0451010.MRL")
     part("Q1", "own:AO4407A", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "AO4407A", {**{n: "VIN" for n in (1, 2, 3)}, 4: "Q_GATE", **{n: "BAT_F" for n in (5, 6, 7, 8)}}, g, "AO4407A")
     r("100k", "Q_GATE", "GND", g)
@@ -221,7 +228,7 @@ def controller():
     small("+1V1", 3, g), small(v, 9, g)
     r("10k", v, "MCU_RUN", g), r("1k", "QSPI_CS", "BOOTSEL", g)
     part("SW1", "Switch:SW_Push", BUTTON, "MCU BOOTSEL", {1: "BOOTSEL", 2: "GND"}, g, "B3U-1000P")
-    plug("J30", "MCU USB D- D+", ("MCU_DM", "MCU_DP"), g), plug("J31", "MCU SWD", ("SWCLK", "GND", "SWDIO"), g)
+    plug("J30", "MCU USB D- D+", ("MCU_DM", "MCU_DP"), g, PADS), plug("J31", "MCU SWD", ("SWCLK", "GND", "SWDIO"), g)
     # force the computer off: its converter is held by its own 3.3 V, and this takes that away
     part("Q2", "Transistor_FET:2N7002", SOT23, "2N7002", {1: "PI_KILL", 2: "GND", 3: "PMIC_EN"}, g, "2N7002")
     r("100k", "PI_KILL", "GND", g), r("10k", "CM5_3V3", "PI_ON", g), r("100k", "PI_ON", "GND", g)
@@ -302,7 +309,7 @@ def computer():
     for net in ("PWR", "ACT"):                                                          # the module's own lights
         r("1k", "NLED_" + net, "CM5LED_" + net, g)
         part("D", "Device:LED", LED, "CM5 %s green" % net, {1: "CM5LED_" + net, 2: "CM5_3V3"}, g)
-    plug("J47", "RTC BATTERY 3 V", ("RTC_BAT", "GND"), g), plug("J48", "CM5 BUTTON", ("CM5_BTN", "GND"), g)
+    plug("J47", "RTC BATTERY 3 V", ("RTC_BAT", "GND"), g), plug("J48", "CM5 BUTTON", ("CM5_BTN", "GND"), g, PADS)
     plug("J49", "FAN", ("+5V_PI", "FAN_PWM", "GND", "FAN_TACHO"), g, "Connector_JST:JST_SH_BM04B-SRSS-TB_1x04-1MP_P1.00mm_Vertical", True)
     r("10k", "FAN_PWM", "CM5_3V3", g)
     for a, b in (("SWDIO_PI", "SWDIO"), ("SWCLK_PI", "SWCLK"), ("MCU_RUN_PI", "MCU_RUN")):      # the computer programs the controller

@@ -14,6 +14,7 @@ Values marked (e) are estimates.
 | `design.py` | the circuit; the only file to edit |
 | `cm5_pins.txt` | pin names of the Compute Module 5 |
 | `make_library.py`, `make_schematic.py` | write `own.*` and `main_board.*` (argument: KiCad's share folder) |
+| `simulate_power.py` | battery, converter, leg fuses and servos under load |
 | `make_floorplan.py` | packs all parts at their real size, writes `floorplan.svg` |
 | `layout.py`, `layout.svg` | first sketch with the old size and holes, replaced by the floor plan |
 
@@ -43,8 +44,8 @@ cable leaves at the front either. It lies above the legs on longer standoffs.
 
 | Extra room around each part | Result |
 |---|---|
-| 0.3 mm | fits, 31 % free |
-| 0.45 mm | 4 parts left over (3 analog headers, 1 button) |
+| 0.3 mm | fits, 28 % free |
+| 0.45 mm | 10 parts left over, all of them headers |
 
 On 92 x 61 mm 7 parts were left over. `floorplan.svg` shows the result: each leg's
 servo plugs at its own corner, module between the holes, NVMe beside it, Hailo
@@ -102,6 +103,7 @@ Candidates, to be checked against their full datasheets before a schematic.
 | Topic | Choice | Reason |
 |---|---|---|
 | Computer | CM5, 8 GB, 55 x 40 mm | same processor as now; the software stays |
+| Screws | CM5: 4 x M2.5 through its own holes, 4 mm spacers (needs the 4 mm connector Amphenol 10164227-1004A1RLF, so that parts fit below). NVMe and Hailo: one M2 x 3 each into a soldered 2.5 mm spacer, Würth 9774025243R | distance from socket to screw measured on Raspberry Pi's CM5 IO board; check the spacer's height against the socket's drawing |
 | PCIe switch | Diodes PI7C9X2G304EL (1 up, 2 down) | public datasheet; none was found for today's ASM1182e |
 | 5 V, twice | 8 A buck, e.g. TI TPS56837H (4.5-28 V in) | computer 5.3 A worst case, see below; the same part for the servos |
 | Leg fuses | 4 x TI TPS25947 | limit adjustable 0.5-6 A, tells the current on a pin |
@@ -125,6 +127,31 @@ Candidates, to be checked against their full datasheets before a schematic.
 
 From a pack sagging to 6.5 V that is about 4.5 A. The servos add about 4.2 A
 at 5 A of servo current: 9 A in all. Cells, plug and wires have to stand that.
+
+## Simulated: servos at full load
+
+`python3 simulate_power.py` (the servos' stall current and the pack's resistance are guesses until measured):
+
+- **Good pack (4.0 V per cell), computer at 12 W, 0.7 A per jammed servo:** 5 V stays at 4.9 V or more in every
+  case, also with all twelve jammed. The battery gives 8 A in peaks, 4 to 6 A on average while moving.
+- **Pack nearly empty (3.4 V per cell) and the computer at 27 W:** the input falls to 5.8 V, 12.5 A in peaks. The
+  computer keeps its 5 V, but not by much, and the 10 A fuse is at its limit. With today's pack and plug (0.12 Ohm,
+  estimated) it would go off. The controller should stop the legs by input voltage before that.
+- **1.2 A per servo:** more than the converter gives, 5 V falls to 3.6 V for a moment. Starting the legs 40 ms
+  apart keeps it at 4.8 V: the controller has to do that.
+- **One jammed servo is not noticed by the leg fuse** (three servos stay below 2.56 A). The controller has to
+  watch the leg currents.
+
+## Battery
+
+XT30 (15 A) and the usual 3-pin balance plug (JST XH), of which only the middle pin is connected. Today's pack has
+one JST XH plug for everything, rated for 3 A: enough for the Fusion HAT+ (5 V / 5 A for Raspberry Pi and servos
+together, about 3.6 A from the pack), not for this board.
+
+Pack: 2 x Molicel INR18650-P28A in series (2800 mAh, 35 A, 46 g each), welded, with a 2S protection board of
+20 A (one connection for charging and discharging), side by side about 38 x 70 mm and below 20 mm high if the
+protection board sits at the end. A temperature sensor (103AT, 10 k) on the cells for J3, or it does not charge.
+A bare LiPo has no protection against deep discharge: the board does not add one.
 
 ## Rules for the design
 

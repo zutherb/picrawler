@@ -1,5 +1,11 @@
 {
 "J1": [
+14.39,
+15.94,
+true,
+"AMASS_XT30PW-M_1x02_P2.50mm_Horizontal"
+],
+"J4": [
 10.99,
 6.84,
 true,
@@ -1194,10 +1200,10 @@ false,
 "SW_SPST_B3U-1000P"
 ],
 "J30": [
-3.63,
-6.18,
-true,
-"PinHeader_1x02_P2.54mm_Vertical"
+3.39,
+2.59,
+false,
+"SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm"
 ],
 "J31": [
 3.63,
@@ -1668,10 +1674,10 @@ true,
 "PinHeader_1x02_P2.54mm_Vertical"
 ],
 "J48": [
-3.63,
-6.18,
-true,
-"PinHeader_1x02_P2.54mm_Vertical"
+3.39,
+2.59,
+false,
+"SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm"
 ],
 "J49": [
 7.89,

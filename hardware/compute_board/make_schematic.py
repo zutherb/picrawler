@@ -131,13 +131,14 @@ def main(share):
                    ' (property "Value" "PWR_FLAG" (at %.2f %.2f 0) %s) (instances (project "main_board" (path "/%s" (reference "#FLG%d") (unit 1)))))'
                    % (x, y, uid("flag", net), i + 1, x, y, FONT % "", x, y - 5.08, FONT % "", ROOT, i + 1))
         out.append('(global_label "%s" (shape passive) (at %.2f %.2f 270) %s (uuid "%s"))' % (net, x, y, FONT % " (justify right)", uid("flag", net, "label")))
-    for i in range(len(design.HOLES)):
+    screws = [("M2.5", "MountingHole:MountingHole_2.7mm_M2.5", "")] * len(design.HOLES) + [("M2 spacer, " + card, *design.SPACER) for card in ("NVMe", "Hailo")]
+    for i, (value, footprint, mpn) in enumerate(screws):
         lib.pins("Mechanical:MountingHole")
         x, y = 508.0 + 25.4 * i, 1080.77
-        out.append('(symbol (lib_id "Mechanical:MountingHole") (at %.2f %.2f 0) (unit 1) (in_bom no) (on_board yes) (uuid "%s") (property "Reference" "H%d" (at %.2f %.2f 0) %s)'
-                   ' (property "Value" "M2.5" (at %.2f %.2f 0) %s) (property "Footprint" "MountingHole:MountingHole_2.7mm_M2.5" (at %.2f %.2f 0) (hide yes) %s)'
+        out.append('(symbol (lib_id "Mechanical:MountingHole") (at %.2f %.2f 0) (unit 1) (in_bom %s) (on_board yes) (uuid "%s") (property "Reference" "H%d" (at %.2f %.2f 0) %s)'
+                   ' (property "Value" "%s" (at %.2f %.2f 0) %s) (property "Footprint" "%s" (at %.2f %.2f 0) (hide yes) %s) (property "MPN" "%s" (at %.2f %.2f 0) (hide yes) %s)'
                    ' (instances (project "main_board" (path "/%s" (reference "H%d") (unit 1)))))'
-                   % (x, y, uid("hole", i), i + 1, x, y - 5.08, FONT % "", x, y + 5.08, FONT % "", x, y, FONT % "", ROOT, i + 1))
+                   % (x, y, "yes" if mpn else "no", uid("hole", i), i + 1, x, y - 5.08, FONT % "", value, x, y + 5.08, FONT % "", footprint, x, y, FONT % "", mpn, x, y, FONT % "", ROOT, i + 1))
     text = '(kicad_sch (version 20250114) (generator "picrawler") (uuid "%s") (paper "User" 1580 1100)\n(title_block (title "PiCrawler main board") (rev "A, untested"))\n(lib_symbols\n%s)\n%s\n(sheet_instances (path "/" (page "1"))))\n' % (
         ROOT, "\n".join(dump(s) for s in lib.used.values()), "\n".join(out))
     (HERE / "main_board.kicad_sch").write_text(text, encoding="utf-8")

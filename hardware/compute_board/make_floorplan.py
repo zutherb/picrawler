@@ -15,11 +15,11 @@ import design
 HERE = pathlib.Path(__file__).parent
 STEP = 0.5
 HEIGHT_OK = ("R_", "C_0", "C_1", "SOT", "QFN", "VQFN", "TQFN", "TI_R", "Diodes", "LGA", "USON", "L_Abracon", "L_Changjiang", "Crystal", "Texas", "D_SOD", "Fuse")      # low enough to go under a card or the module
-EDGE = ("J2", "J51", "J55", "J52", "J43")                                       # a cable goes in from the side
+EDGE = ("J1", "J2", "J51", "J55", "J52", "J43")                                       # a cable goes in from the side
 TOP_ONLY = ("SW2", "SW3", "J44", "MK1", "J46", "J49", "J50", "J45")
 # printed above the plug, which gets that much more room; servo plugs have their own rule in pack()
-LABEL = {"J1": "BATTERY", "J3": "NTC", "J30": "MCU", "J31": "SWD", "J32": "D22", "J33": "D27", "J34": "D4", "J35": "D17", "J36": "A0", "J37": "A1", "J38": "A2", "J39": "A3", "J40": "SPI",
-         "J41": "UART", "J42": "I2C", "J44": "OLED", "J45": "WS2812", "J46": "SPEAKER", "J47": "RTC", "J48": "BTN", "J49": "FAN", "J50": "CAMERA", "SW2": "POWER", "SW3": "USR"}
+LABEL = {"J4": "CELL TAP", "J3": "NTC", "J31": "SWD", "J32": "D22", "J33": "D27", "J34": "D4", "J35": "D17", "J36": "A0", "J37": "A1", "J38": "A2", "J39": "A3", "J40": "SPI",
+         "J41": "UART", "J42": "I2C", "J44": "OLED", "J45": "WS2812", "J46": "SPEAKER", "J47": "RTC", "J49": "FAN", "J50": "CAMERA", "SW2": "POWER", "SW3": "USR"}
 LABEL_ROOM = 1.5
 SERVO = ["J%d" % (10 + n) for n in range(12)]
 
@@ -78,6 +78,10 @@ def pack(w, h, room, table):
             (bottom if side == "top" else top).fill(x, y, a, b, 2)
         drawn.append((ref, side, x, y, a, b, colour))
 
+    def screw(ref, side, x, y):
+        put(ref, side, x - 3, y - 3, 6, 6)
+        (bottom if side == "top" else top).fill(x - 2, y - 2, 4, 4, 2)                # its hole goes through
+
     # the big ones by hand: module, cards, servo pins along the lower edge in channel order
     d = h - 70.0                                                                 # what the board is deeper at the rear
     mx, my = 36.0, 19.5 + d                                                        # the module fits between the four holes
@@ -91,18 +95,26 @@ def pack(w, h, room, table):
     put("J54 NVMe socket", "top", 8.0, 10.0 + d, 23.5, 10.5)
     top.fill(8.5, 20 + d, 23, 29, 1)
     drawn.append(("NVMe 2230", "top", 9.0, 18.0 + d, 22, 30, "none"))
-    put("screw", "top", 17, 46.5 + d, 6, 5, True)
+    screw("H%d" % (len(design.HOLES) + 1), "top", 19.75, 16.75 + d + design.CARD_SCREW["J54"])       # socket's pegs: 1.5 mm from its middle
     put("J53 Hailo socket", "bottom", 0.5, 28.0 + d, 10.5, 23.5)                      # runs across below NVMe and module, clear of the holes
     bottom.fill(9, 28.5 + d, 80, 23, 1)
     drawn.append(("Hailo-10H 2280", "bottom", 8.5, 28.75 + d, 80, 22, "none"))
-    put("screw", "bottom", 86, 37 + d, 5, 6, True)
+    screw("H%d" % (len(design.HOLES) + 2), "bottom", 7.25 + design.CARD_SCREW["J53"], 39.75 + d)
+    for s, x, y in ((bottom, 9.75, 16.75 + d), (bottom, 29.75, 16.75 + d), (top, 7.25, 29.75 + d), (top, 7.25, 49.75 + d)):      # the sockets' pegs go through
+        s.fill(x - 1, y - 1, 2, 2, 2)
     for leg, x, y in (("RR", 21.5, 0.5), ("LR", 78.0, 0.5), ("RF", 14.0, h - 9.2), ("LF", 78.0, h - 9.2)):      # each leg's plugs at its own corner
         for i, channel in enumerate(design.CHANNELS[leg]):
             put("%s P%d" % (leg, channel), "top", x + 2.54 * i, y, 2.54, 8.7, True, "#ffb020")
         top.fill(x - 2.5, y - 4.3 if y > h / 2 else y, 10.5, 13.0, 2)            # room for leg, channel numbers and S + -
     put("J50", "top", 0.0, 30.0 + d, 8.0, 17.2 + LABEL_ROOM)                      # the camera's flat cable leaves to the left and goes down there
     top.fill(50, h - 2.5, 12, 2.5, 2)                                            # the word FRONT
-    done = {"M1", "J50", "J53", "J54", *SERVO}
+    a, b = table["U13"][:2]                                                      # the IMU: on the centre line in front of the module, 4 cm from every coil
+    top.fill(62.0 - a / 2, 67.8 - b / 2 + d - 5, a + 8, b + 2, 2)
+    put("U13", "top", 63.0 - a / 2 - room, 68.8 - b / 2 + d - 5 - room, a + 2 * room, b + 2 * room)
+    a, b = table["SW3"][:2]
+    for ref, x, y in (("SW2", 22.5, 49.3 + d), ("SW3", 38.0, h - b - LABEL_ROOM - 2 * room - 1.5)):
+        put(ref, "top", x, y, a + 2 * room, b + LABEL_ROOM + 2 * room)
+    done = {"M1", "U13", "SW2", "SW3", "J50", "J53", "J54", *SERVO}
 
     def search(ref, a, b, through, low, sides, edge):
         for side in sides:
