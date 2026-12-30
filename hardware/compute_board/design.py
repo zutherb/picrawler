@@ -166,7 +166,7 @@ def buck(ref, coil, name, out, low, enable, good, g, n_out=6):
 def supplies():
     g = "5 V for the computer"                                                          # the two 5 V meet nowhere but at the battery
     buck("U3", "L2", "PI", "+5V_PI", "4.02k 1%", "PI_EN", "PG_PI", g)                   # 5.09 V
-    part("D", "Diode:BAT54C", SOT23, "BAT54C", {1: "EN_PI", 2: "CM5_3V3", 3: "PI_EN"}, g, "BAT54C")      # the button starts, the running computer holds
+    part("D", "Diode:BAT54C", SOT23, "BAT54C", {1: "EN_PI", 2: "PI_HOLD", 3: "PI_EN"}, g, "BAT54C")      # the button starts, the running computer holds
     r("100k 1%", "PI_EN", "GND", g), r("100k 1%", "EN_PI", "GND", g), r("10k", "PG_PI", "+3V3_MCU", g)
     g = "5 V for the servos"
     buck("U4", "L3", "SRV", "+5V_SERVO", "4.02k 1%", "EN_SERVO", "PG_SERVO", g)
@@ -232,6 +232,10 @@ def controller():
     # force the computer off: its converter is held by its own 3.3 V, and this takes that away
     part("Q2", "Transistor_FET:2N7002", SOT23, "2N7002", {1: "PI_KILL", 2: "GND", 3: "PMIC_EN"}, g, "2N7002")
     r("100k 1%", "PI_KILL", "GND", g), r("10k", "CM5_3V3", "PI_ON", g), r("100k 1%", "PI_ON", "GND", g)
+    # ... and stops both converters itself: whatever else is still powered may leak into the module's 3.3 V and hold them (simulate_board.py)
+    part("Q4", "Transistor_FET:2N7002", SOT23, "2N7002", {1: "PI_KILL", 2: "GND", 3: "ALL_OFF"}, g, "2N7002")
+    part("D", "Diode:BAT54C", SOT23, "BAT54C", {1: "PI_EN", 2: "V33_EN", 3: "ALL_OFF"}, g, "BAT54C")
+    r("1k", "CM5_3V3", "PI_HOLD", g), r("330", "CM5_3V3", "GND", g)                      # the 330 empties that rail
     # A3 and the battery share the last analog pin
     part("U10", "own:74LVC1G3157", SOT236, "74LVC1G3157", {1: "A3", 3: "BAT_SENSE", 4: "A3_BAT", 6: "ADC_SEL", 2: "GND", 5: v}, g, "SN74LVC1G3157DBVR")
     r("200k 1%", "VIN", "BAT_SENSE", g), r("100k 1%", "BAT_SENSE", "GND", g), small("BAT_SENSE", 1, g), small(v, 1, g)
@@ -279,9 +283,9 @@ def imu():
     part("U13", "own:BNO086", "Package_LGA:LGA-28_5.2x3.8mm_P0.5mm", "BNO086",
          {3: "+3V3", 28: "+3V3", 2: "GND", 25: "GND", 4: "IMU_BOOTN", 5: "GND", 6: "GND", 9: "IMU_CAP", 10: "IMU_CLKSEL", 26: None, 27: None, 11: "GPIO23", 18: "IMU_CSN", 17: "GND",
           19: "GPIO13", 20: "GPIO12", 14: "GPIO5", 15: "ENV_SCL", 16: "ENV_SDA", **{n: None for n in (1, 7, 8, 12, 13, 21, 22, 23, 24)}}, g, "BNO086")
-    r("10k", "IMU_BOOTN", "+3V3", g), r("10k", "IMU_CLKSEL", "+3V3", g), r("10k", "IMU_CSN", "+3V3", g), r("10k", "GPIO23", "+3V3", g)      # CLKSEL high: internal clock
+    r("10k", "IMU_BOOTN", "+3V3", g), r("10k", "IMU_CLKSEL", "+3V3", g), r("10k", "IMU_CSN", "+3V3", g), r("10k", "GPIO23", "CM5_3V3", g)      # CLKSEL high: internal clock
     for net in ("GPIO12", "GPIO13", "ENV_SCL", "ENV_SDA"):
-        r("2.2k" if net[0] == "G" else "5.1k", net, "+3V3", g)
+        r("2.2k" if net[0] == "G" else "5.1k", net, "CM5_3V3" if net[0] == "G" else "+3V3", g)      # pins of the module: from its own 3.3 V, or it never goes off
     small("IMU_CAP", 1, g), small("+3V3", 2, g)
 
 
@@ -313,8 +317,11 @@ def computer():
     plug("J47", "RTC BATTERY 3 V", ("RTC_BAT", "GND"), g), plug("J48", "CM5 BUTTON", ("CM5_BTN", "GND"), g, PADS)
     plug("J49", "FAN", ("+5V_PI", "FAN_PWM", "GND", "FAN_TACHO"), g, "Connector_JST:JST_SH_BM04B-SRSS-TB_1x04-1MP_P1.00mm_Vertical", True)
     r("10k", "FAN_PWM", "CM5_3V3", g)
-    for a, b in (("SWDIO_PI", "SWDIO"), ("SWCLK_PI", "SWCLK"), ("MCU_RUN_PI", "MCU_RUN")):      # the computer programs the controller
+    for a, b in (("SWDIO_PI", "SWDIO"), ("SWCLK_PI", "SWCLK")):                         # the computer programs the controller
         r("330", a, b, g)
+    # GPIO16 high = reset. Not a resistor: the switched-off module would hold the always-on controller in reset (simulate_board.py)
+    part("Q3", "Transistor_FET:2N7002", SOT23, "2N7002", {1: "MCU_RUN_PI", 2: "GND", 3: "MCU_RUN"}, g, "2N7002")
+    r("100k 1%", "MCU_RUN_PI", "GND", g)
     g = "Camera, USB, HDMI"
     cam = ["GND", "CAM_D0_N", "CAM_D0_P", "GND", "CAM_D1_N", "CAM_D1_P", "GND", "CAM_C_N", "CAM_C_P", "GND", "CAM_D2_N", "CAM_D2_P", "GND", "CAM_D3_N", "CAM_D3_P", "GND",
            "CAM_GPIO0", "CAM_GPIO1", "GND", "CAM_SCL", "CAM_SDA", "+3V3"]

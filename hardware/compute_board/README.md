@@ -5,7 +5,7 @@ servos, charger, sound, IMU and the connectors of the Fusion HAT+ except its
 motor drivers. It replaces the Raspberry Pi 5, the SunFounder Dual NVMe Raft
 and the Fusion HAT+.
 
-Status 2026-12-30: circuit drawn (`main_board.kicad_sch`, 368 parts, KiCad's
+Status 2026-12-30: circuit drawn (`main_board.kicad_sch`, 373 parts, KiCad's
 electrical check without errors). **No layout, nothing built or measured.**
 Values marked (e) are estimates.
 
@@ -15,6 +15,7 @@ Values marked (e) are estimates.
 | `cm5_pins.txt` | pin names of the Compute Module 5 |
 | `make_library.py`, `make_schematic.py` | write `own.*` and `main_board.*` (argument: KiCad's share folder) |
 | `simulate_power.py` | battery, converter, leg fuses and servos under load |
+| `simulate_board.py` | the whole circuit in SPICE, made from `design.py` (argument: KiCad's Contents folder) |
 | `make_floorplan.py` | packs all parts at their real size, writes `floorplan.svg` |
 | `layout.py`, `layout.svg` | first sketch with the old size and holes, replaced by the floor plan |
 
@@ -61,6 +62,12 @@ pin names, from pin 1 (square pad): SWCLK, GND, SWDIO.
 
 `preview-top.png` and `preview-bottom.png` show this plan with 3D models, without the
 module and the two cards. No traces yet, and the small parts lie in packing order.
+
+**PICRAWLER on the lower side** is written with 71 resistors the circuit needs anyway (`strokes()` in
+`make_floorplan.py`), in front of the Hailo card, so the card does not hide it. Thin printed lines beside them make it
+readable. Only resistors that may lie anywhere are used (pull-ups, straps, lights, servo signals); which of them
+makes which stroke is open, the layout picks the shortest traces. Feedback, current limits, clocks and crystal stay at their
+chips. Above the word is the module's connector with the slow signals; its vias have to fit between the letters.
 
 ## To check before a layout
 
@@ -151,9 +158,39 @@ at 5 A of servo current: 9 A in all. Cells, plug and wires have to stand that.
 - **One jammed servo is not noticed by the leg fuse** (about 1 A, it cuts at 2.56 A). The controller has to
   watch the leg currents.
 
+## Simulated: the whole circuit
+
+`python3 simulate_board.py ~/Applications/KiCad/KiCad.app/Contents` builds the netlist from `design.py` and runs it in
+KiCad's ngspice, ten cases in a few seconds. The chips are models from their data sheets, the converters are averaged
+(no switching ripple), servos at 1.0 A stall current. It found two faults in the circuit, both repaired:
+
+- **The controller never started.** The module programs it through 330 ohm at its reset pin; a switched-off module can
+  hold that pin at 0.8 V. Now a transistor (Q3) resets it, GPIO16 high = reset.
+- **The robot never went off.** The IMU's pull-ups fed the switched-off module through its pins; the 1.9 to 2.4 V there
+  kept both converters running. Now the pull-ups hang on the module's own 3.3 V, 330 ohm empty that rail and PI_KILL
+  stops both converters directly (Q4).
+
+Both assume that the module's pins conduct to its 3.3 V while it is off. Its data sheet does not say so, it only forbids
+voltage at the pins before the 5 V; the circuit now works either way.
+
+| Case | Result |
+|---|---|
+| switching on | 5 V after 2 ms, module's 3.3 V 8 ms, 3.3 V 9 ms, 1.0 V 10 ms, in this order |
+| standing up, legs 40 ms apart | servos' 5 V at least 4.99 V, battery 10.5 A in peaks |
+| standing up, all at once | servos' 5 V down to 4.1 V, computer's 5 V steady |
+| cells at 3.4 V, computer, Hailo and NVMe at full load | input 5.4 V, battery 14 A in peaks, all supplies hold |
+| short circuit at one leg | that leg off after 7 ms (e), the others keep 4.9 V, the computer notices nothing |
+| one servo jammed | no fuse trips; the controller has to see it in the leg current |
+| forced off, and shutdown | everything below 0.5 V within 70 ms and stays off |
+
+Fixed values (voltages, limits, measuring ranges, charger's temperature window, I2C, crystal, lights) are checked too.
+
+Not simulated: the charger's regulation (only its set values), PCIe, USB, HDMI and camera signals, voltage lost in the
+copper, heat. Those need the layout. The controller's firmware does not exist yet, a script plays its part.
+
 ## Cost
 
-`python3 make_bom.py` writes `bom.csv` for quotes: 74 part types (334 parts) by machine, 32 through-hole parts by
+`python3 make_bom.py` writes `bom.csv` for quotes: 74 part types (339 parts) by machine, 32 through-hole parts by
 hand. Fewer types and cheaper parts, without losing a function:
 
 - One 100 nF (50 V), one 10 uF (25 V), one 22 uF, one 30.1 k, one 100 k, 330 Ohm also in the servo signals.

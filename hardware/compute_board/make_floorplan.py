@@ -9,6 +9,7 @@ fit, no layout will; if it fits, a layout is only possible, not certain.
 import json
 import math
 import pathlib
+import re
 import sys
 
 import design
@@ -35,6 +36,13 @@ QUIET = 38.0
 LIGHTS = {"CHARGE orange": "CHG", "BAT1 green": "BAT1", "BAT2 green": "BAT2", "PWR red": "PWR", "USR blue": "USR", "CM5 PWR green": "CM5", "CM5 ACT green": "ACT"}
 LIGHT_REF = {p["value"]: p["ref"] for p in design.PARTS if p["symbol"] == "Device:LED"}
 LABEL_ROOM = 1.5
+# PICRAWLER on the lower side, every stroke a resistor that is needed anyway. Only those that may lie anywhere: pull-ups, straps,
+# lights, servo signals. Never feedback, current limits, clocks, crystal: they stay at their chips.
+WORD = "PICRAWLER"
+WORD_AT, WORD_GAP = (81.3, 56.6), 1.25                                             # its upper right corner seen from above = upper left seen from below
+FREE_NETS = re.compile(r"Q_GATE|CC[12]|CHG_(PG|STAT|INT|SDA|SCL|OFF)|PI_EN|EN_\w+|PG_\w+|FLT|V33_EN|LEGLED_\w+|SERVO\d+|MCU_RUN|PI_KILL|PI_ON|PI_HOLD|BTN_\w+|LED_\w+_A|WS2812|AMP_SD|AMP_ON|GPIO\d+"
+                       r"|CM5LED_\w+|FAN_PWM|SWDIO|SWCLK|MCU_RUN_PI|VBUS_EN|SW_(SLOTCLK|SMBCLK|SMBDATA|PWRSAV|TMS|TRST|TEST\d)")
+TURN = {}                                                                         # resistor -> degrees, for the slanted strokes
 SERVO = ["J%d" % (10 + n) for n in range(12)]
 
 
@@ -77,6 +85,42 @@ class Side:
 
 def cells(v):
     return max(1, int(v / STEP + 0.999))
+
+
+def strokes(a, b):
+    """The word as (x, y of the middle, degrees), seen from below; a resistor is A long and B wide, letters are four of them high."""
+    column = lambda x, rows: [(x + b / 2, (n + 0.5) * a, 90) for n in rows]      # noqa: E731
+    bar = lambda y: [(b + a / 2, y, 0)]                                          # noqa: E731
+    left, right, top, foot, middle = column(0, range(4)), b + a, b / 2, 4 * a - b / 2, 2 * a - b / 2
+    bowl = [*left, *bar(top), *bar(middle), *column(right, (0, 1))]
+    s, c = math.sin(math.radians(30)), math.cos(math.radians(30))
+    x, y = b + 1.0, 2 * a + 0.05 + (a * c + b * s) / 2                          # the R's leg
+    v = b + 1.69                                                                 # the W's middle
+    letters = {"P": (bowl, right + b), "I": (left, b), "C": ([*left, *bar(top), *bar(foot)], b + a), "L": ([*left, *bar(foot)], b + a), "E": ([*left, *bar(top), *bar(middle + b / 2), *bar(foot)], b + a),
+               "R": ([*bowl, (x, y, -60), (x + a * s, y + a * c, -60)], right + b), "A": ([*left, *bar(top), *bar(middle + b / 2), *column(right, range(4))], right + b),
+               "W": ([*left, *column(2 * v - b, range(4)), (v, 2.35 * a, 90), (v - 0.845, 3.42 * a, 68), (v + 0.845, 3.42 * a, -68)], 2 * v)}
+    out, at = [], 0.0
+    for letter in WORD:
+        marks, width = letters[letter]
+        out += [(at + x, y, turn) for x, y, turn in marks]
+        at += width + WORD_GAP
+    return out
+
+
+def corners(x, y, turn, a, b):
+    s, c = math.sin(math.radians(turn)), math.cos(math.radians(turn))
+    return [(x + u * a / 2 * c - v * b / 2 * s, y + u * a / 2 * s + v * b / 2 * c) for u, v in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+
+
+def overlap(p, q):
+    """Two turned rectangles: no line separates them. 0.02 mm of touching is allowed."""
+    for shape in (p, q):
+        for (x1, y1), (x2, y2) in (shape[:2], shape[1:3]):
+            n = math.hypot(x2 - x1, y2 - y1)
+            u, v = [[(x * (x2 - x1) + y * (y2 - y1)) / n for x, y in s] for s in (p, q)]
+            if min(max(u), max(v)) - max(min(u), min(v)) < 0.02:
+                return False
+    return True
 
 
 def pack(w, h, room, table):
@@ -167,6 +211,24 @@ def pack(w, h, room, table):
         put(LIGHT_REF[value], "top", 11.7, 0.3 + 2.05 * i, 3.2, 1.8)
     top.fill(11.7, 0, 7.3, 14.6, 2)
     done = {*LIGHT_REF.values(), "M1", "U13", "SW2", "SW3", "J50", "J53", "J54", "J1", "J2", "J4", "J31", "J40", "J41", "J42", "J44", "J45", "J47", "J49", "J51", "J55", *SERVO, *GROUPS["DIGITAL"], *ANALOG}
+
+    free = [p["ref"] for p in design.PARTS if p["ref"][0] == "R" and p["fit"] and table[p["ref"]][3].startswith("R_0402") and any(FREE_NETS.fullmatch(n) for n in p["nets"].values())]
+    a, b = table["R1"][:2]
+    marks = [(WORD_AT[0] - x, WORD_AT[1] + y, 180 - turn) for x, y, turn in strokes(a, b)]
+    shapes = [corners(*m, a, b) for m in marks]
+    assert len(marks) <= len(free), "not enough resistors for the word"
+    assert not [1 for i, s in enumerate(shapes) for t in shapes[:i] if overlap(s, t)], "strokes overlap"
+    boxes = [(min(x for x, _ in s), min(y for _, y in s), max(x for x, _ in s), max(y for _, y in s)) for s in shapes]
+    for x1, y1, x2, y2 in boxes:
+        i1, j1, i2, j2 = bottom.cells(x1 + 0.02, y1 + 0.02, x2 - x1 - 0.04, y2 - y1 - 0.04)
+        assert bottom.free(i1, j1, i2 - i1, j2 - j1, 1), "something lies where the word goes: %.1f %.1f" % (x1, y1)
+    for k, ((x, y, turn), (x1, y1, x2, y2)) in enumerate(zip(marks, boxes)):      # noqa: B905  (KiCad's Python 3.9 knows no strict)
+        ref = free[k]
+        put(ref, "bottom", x1, y1, x2 - x1, y2 - y1, False, "#ffb020")
+        TURN[ref] = (x, y, turn)
+        done.add(ref)
+    x1, x2 = min(q[0] for q in boxes), max(q[2] for q in boxes)
+    bottom.fill(x1 - 0.6, WORD_AT[1] - 0.6, x2 - x1 + 1.2, 4 * a + 1.2, 2)                      # nothing else between the letters
 
     def to_imu(x, y):
         return math.hypot(x - 63.0, y - (63.8 + d))
