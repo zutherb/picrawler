@@ -12,9 +12,9 @@ import pathlib
 BOARD = (100.0, 75.0)
 FRONT = 6.0
 HOLES = [(34.0, 20.0), (92.0, 20.0), (34.0, 69.0), (92.0, 69.0)]                      # Raspberry Pi HAT pattern
-# M.2 cards: length from the socket's locating pegs to the screw, as on Raspberry Pi's CM5 IO board. The screw (M2 x 3) goes into a
+# M.2 cards: length from the socket's locating pegs to the screw, as on Raspberry Pi's CM5 IO board (NVMe: 28.25 there for a 2230 card, 12 mm more for a 2242). The screw (M2 x 3) goes into a
 # threaded spacer soldered to the card's side; 2.5 mm belongs to a 4.2 mm high socket.
-CARD_SCREW = {"J54": 28.25, "J53": 78.25}
+CARD_SCREW = {"J54": 40.25, "J53": 78.25}
 SPACER = ("Mounting_Wuerth:Mounting_Wuerth_WA-SMSI-M2_H2.5mm_9774025243", "9774025243R")
 assert BOARD[1] - max(y for _, y in HOLES) <= FRONT, "the board sticks out towards the camera"
 LEGS = ("LR", "LF", "RR", "RF")                                                       # in the order of the channels
@@ -98,12 +98,12 @@ def c(value, a, b, g, footprint=C0402, mpn=""):
 
 def big(net, n, g):
     for _ in range(n):
-        c("22u 25V", net, "GND", g, C1206, "GRM31CR61E226KE15L")
+        c("22u 25V", net, "GND", g, C1206, "CL31A226KAHNNNE")
 
 
 def small(net, n, g):
     for _ in range(n):
-        c("100n", net, "GND", g)
+        c("100n 50V", net, "GND", g)
 
 
 def light(name, colour, g):
@@ -126,7 +126,7 @@ def battery():
     plug("J4", "CELL TAP", (None, "CELL_TAP", None), g, "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical")
     part("F1", "Device:Fuse", "Fuse:Fuse_Littelfuse-NANO2-451_453", "10 A", {1: "BAT", 2: "BAT_F"}, g, "0451010.MRL")
     part("Q1", "own:AO4407A", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "AO4407A", {**{n: "VIN" for n in (1, 2, 3)}, 4: "Q_GATE", **{n: "BAT_F" for n in (5, 6, 7, 8)}}, g, "AO4407A")
-    r("100k", "Q_GATE", "GND", g)
+    r("100k 1%", "Q_GATE", "GND", g)
     part("J2", "Connector:USB_C_Receptacle_USB2.0_16P", "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal", "CHARGE + USB",
          {**{n: "GND" for n in ("A1", "A12", "B1", "B12", "SH")}, **{n: "VBUS" for n in ("A4", "A9", "B4", "B9")}, "A5": "CC1", "B5": "CC2",
           "A6": "USB_P", "B6": "USB_P", "A7": "USB_N", "B7": "USB_N", "A8": None, "B8": None}, g, "USB4105-GF-A")
@@ -147,40 +147,40 @@ def battery():
     plug("J3", "NTC (103AT)", ("CHG_TS", "GND"), g)                                     # without the sensor on the pack it does not charge
     for net in ("CHG_PG", "CHG_STAT", "CHG_INT", "CHG_SDA", "CHG_SCL"):
         r("10k", net, "+3V3_MCU", g)
-    r("100k", "CHG_OFF", "GND", g)
+    r("100k 1%", "CHG_OFF", "GND", g)
     part("U2", "Power_Protection:USBLC6-2SC6", SOT236, "USBLC6-2SC6", {1: "USB_P", 6: "USB_P", 3: "USB_N", 4: "USB_N", 2: "GND", 5: "VBUS"}, g, "USBLC6-2SC6")
 
 
 def buck(ref, coil, name, out, low, enable, good, g, n_out=6):
-    """TPS56837H as in table 7-2 of its data sheet: 0.6 V x (1 + 30k / low)."""
+    """TPS56837H as in table 7-2 of its data sheet: 0.6 V x (1 + 30.1k / low)."""
     p = name + "_"
     part(ref, "own:TPS56837H", "own:TI_RPA0010A", "TPS56837H",
          {1: enable, 2: p + "FB", 3: "GND", 4: good, 5: p + "SS", 6: p + "SW", 7: p + "BOOT", 8: "VIN", 9: "GND", 10: p + "MODE"}, g, "TPS56837HRPAR")
     big("VIN", 3, g), c("100n 50V", "VIN", "GND", g)
-    c("100n", p + "BOOT", p + "SW", g), c("22n", p + "SS", "GND", g), r("30.1k", p + "MODE", "GND", g)
-    r("30k 1%", out, p + "FB", g), c("150p", out, p + "FB", g), r(low, p + "FB", "GND", g)
-    part(coil, "Device:L", "Inductor_SMD:L_Coilcraft_XAL7070-XXX", "4.7u", {1: p + "SW", 2: out}, g, "XAL7070-472MEC")
+    c("100n 50V", p + "BOOT", p + "SW", g), c("22n", p + "SS", "GND", g), r("30.1k 1%", p + "MODE", "GND", g)
+    r("30.1k 1%", out, p + "FB", g), c("150p", out, p + "FB", g), r(low, p + "FB", "GND", g)
+    part(coil, "Device:L", "own:TDK_SPM7054VT", "4.7u", {1: p + "SW", 2: out}, g, "SPM7054VT-4R7M-D")      # 11.2 A before it saturates, the converter cuts at 9.6 A
     big(out, n_out, g)
 
 
 def supplies():
     g = "5 V for the computer"                                                          # the two 5 V meet nowhere but at the battery
-    buck("U3", "L2", "PI", "+5V_PI", "4.02k 1%", "PI_EN", "PG_PI", g)                   # 5.08 V
+    buck("U3", "L2", "PI", "+5V_PI", "4.02k 1%", "PI_EN", "PG_PI", g)                   # 5.09 V
     part("D", "Diode:BAT54C", SOT23, "BAT54C", {1: "EN_PI", 2: "CM5_3V3", 3: "PI_EN"}, g, "BAT54C")      # the button starts, the running computer holds
-    r("100k", "PI_EN", "GND", g), r("100k", "EN_PI", "GND", g), r("10k", "PG_PI", "+3V3_MCU", g)
+    r("100k 1%", "PI_EN", "GND", g), r("100k 1%", "EN_PI", "GND", g), r("10k", "PG_PI", "+3V3_MCU", g)
     g = "5 V for the servos"
-    buck("U4", "L3", "SRV", "+5V_SERVO", "4.12k 1%", "EN_SERVO", "PG_SERVO", g)
+    buck("U4", "L3", "SRV", "+5V_SERVO", "4.02k 1%", "EN_SERVO", "PG_SERVO", g)
     r("10k", "EN_SERVO", "GND", g), r("10k", "PG_SERVO", "+3V3_MCU", g), r("10k", "FLT", "+3V3_MCU", g)
     g = "3.3 V for Hailo, NVMe and everything small; 1.0 V for the PCIe switch"
-    buck("U5", "L4", "V33", "+3V3", "6.65k 1%", "V33_EN", "PG_3V3", g)                  # 3.31 V, follows the computer's own 3.3 V
+    buck("U5", "L4", "V33", "+3V3", "6.65k 1%", "V33_EN", "PG_3V3", g)                  # 3.32 V, follows the computer's own 3.3 V
     r("1k", "CM5_3V3", "V33_EN", g), r("10k", "V33_EN", "GND", g), r("10k", "PG_3V3", "+3V3", g)
     part("U6", "Regulator_Switching:TLV62568DBV", SOT235, "TLV62568", {1: "PG_3V3", 2: "GND", 3: "V10_SW", 4: "+3V3", 5: "V10_FB"}, g, "TLV62568DBVR")      # 3.3 V first, then 1.0 V
     part("L5", "Device:L", "Inductor_SMD:L_Taiyo-Yuden_NR-30xx", "2.2u", {1: "V10_SW", 2: "+1V0"}, g, "NR3015T2R2M")
     r("100k 1%", "+1V0", "V10_FB", g), r("150k 1%", "V10_FB", "GND", g)
-    c("10u", "+3V3", "GND", g, C0805), c("22u", "+1V0", "GND", g, C0805)
+    c("10u 25V", "+3V3", "GND", g, C0805), big("+1V0", 1, g)
     g = "Always on: 3.3 V for the controller"
     part("U7", "Regulator_Linear:AP2204K-3.3", SOT235, "AP2204K-3.3", {1: "VIN", 2: "GND", 3: "VIN", 4: None, 5: "+3V3_MCU"}, g, "AP2204K-3.3TRG1")
-    c("1u 25V", "VIN", "GND", g, C0603), c("10u", "+3V3_MCU", "GND", g, C0805)
+    c("1u 25V", "VIN", "GND", g, C0603), c("10u 25V", "+3V3_MCU", "GND", g, C0805)
 
 
 def leg(ref, name, g):
@@ -189,14 +189,14 @@ def leg(ref, name, g):
     part(ref, "own:TPS259470L", "own:TI_RPW0010A", "TPS259470L",
          {1: "EN_" + name, 2: "GND", 3: None, 4: "FLT", 5: "+5V_SERVO", 6: out, 7: "DVDT_" + name, 8: "GND", 9: "ILM_" + name, 10: "ITIMER_" + name}, g, "TPS259470LRPWR")
     r("1.3k 1%", "ILM_" + name, "GND", g)                                               # 3334 / 1300 = 2.56 A, a guess until a leg is measured
-    r("10k", "ILM_" + name, "ADC_" + name, g), c("100n", "ADC_" + name, "GND", g)
-    c("100n", "ITIMER_" + name, "GND", g), c("10n", "DVDT_" + name, "GND", g), r("100k", "EN_" + name, "GND", g)
+    r("10k", "ILM_" + name, "ADC_" + name, g), c("100n 50V", "ADC_" + name, "GND", g)
+    c("100n 50V", "ITIMER_" + name, "GND", g), c("10n", "DVDT_" + name, "GND", g), r("100k 1%", "EN_" + name, "GND", g)
     c("1u 25V", "+5V_SERVO", "GND", g, C0603)
     part("C", "Device:C_Polarized", "Capacitor_SMD:CP_Elec_6.3x5.8", "100u 16V", {1: out, 2: "GND"}, g)
     r("1k", out, "LEGLED_" + name, g)
     part("D", "Device:LED", LED, name + " green", {1: "GND", 2: "LEGLED_" + name}, g)
     for ch in CHANNELS[name]:
-        r("220", "PWM%d" % ch, "SERVO%d" % ch, g)
+        r("330", "PWM%d" % ch, "SERVO%d" % ch, g)
         plug("J%d" % (10 + ch), "P%d" % ch, ("SERVO%d" % ch, out, "GND"), g)            # signal, 5 V, ground as on the Fusion HAT+
 
 
@@ -224,14 +224,14 @@ def controller():
     part("Y1", "Device:Crystal_GND24", "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm", "12 MHz", {1: "XIN", 2: "GND", 3: "XTAL", 4: "GND"}, g, "ABM8-272-T3")
     r("1k", "XOUT", "XTAL", g), c("15p", "XIN", "GND", g), c("15p", "XTAL", "GND", g)
     part("L6", "Device:L", "Inductor_SMD:L_Abracon_AOTA-B201610S", "3.3u", {1: "VREG_LX", 2: "+1V1"}, g, "AOTA-B201610S3R3-101-T")      # polarity matters: dot as in RP's layout
-    r("33", v, "VREG_AVDD", g), c("4.7u", "VREG_AVDD", "GND", g), c("4.7u", v, "GND", g), c("4.7u", "+1V1", "GND", g)
+    r("33.2 1%", v, "VREG_AVDD", g), c("4.7u", "VREG_AVDD", "GND", g), c("4.7u", v, "GND", g), c("4.7u", "+1V1", "GND", g)
     small("+1V1", 3, g), small(v, 9, g)
     r("10k", v, "MCU_RUN", g), r("1k", "QSPI_CS", "BOOTSEL", g)
     part("SW1", "Switch:SW_Push", BUTTON, "MCU BOOTSEL", {1: "BOOTSEL", 2: "GND"}, g, "B3U-1000P")
     plug("J30", "MCU USB D- D+", ("MCU_DM", "MCU_DP"), g, PADS), plug("J31", "MCU SWD", ("SWCLK", "GND", "SWDIO"), g)
     # force the computer off: its converter is held by its own 3.3 V, and this takes that away
     part("Q2", "Transistor_FET:2N7002", SOT23, "2N7002", {1: "PI_KILL", 2: "GND", 3: "PMIC_EN"}, g, "2N7002")
-    r("100k", "PI_KILL", "GND", g), r("10k", "CM5_3V3", "PI_ON", g), r("100k", "PI_ON", "GND", g)
+    r("100k 1%", "PI_KILL", "GND", g), r("10k", "CM5_3V3", "PI_ON", g), r("100k 1%", "PI_ON", "GND", g)
     # A3 and the battery share the last analog pin
     part("U10", "own:74LVC1G3157", SOT236, "74LVC1G3157", {1: "A3", 3: "BAT_SENSE", 4: "A3_BAT", 6: "ADC_SEL", 2: "GND", 5: v}, g, "SN74LVC1G3157DBVR")
     r("200k 1%", "VIN", "BAT_SENSE", g), r("100k 1%", "BAT_SENSE", "GND", g), small("BAT_SENSE", 1, g), small(v, 1, g)
@@ -240,7 +240,8 @@ def controller():
 def panel():
     g = "Buttons and lights, as on the Fusion HAT+"
     for ref, value, net in (("SW2", "POWER", "BTN_PWR"), ("SW3", "USR", "BTN_USR")):
-        part(ref, "Switch:SW_Push", "Button_Switch_SMD:SW_Push_1P1T_NO_E-Switch_TL3301NxxxxxG", value, {1: net, 2: "GND"}, g, "TL3301NF160QG")
+        big_one = value == "POWER"
+        part(ref, "Switch:SW_Push", "Button_Switch_SMD:SW_Push_1P1T_NO_E-Switch_TL3301NxxxxxG" if big_one else BUTTON, value, {1: net, 2: "GND"}, g, "TL3301NF160QG" if big_one else "B3U-1000P")
         r("10k", net, "+3V3_MCU", g)
     for name, colour in (("PWR", "red"), ("USR", "blue"), ("BAT1", "green"), ("BAT2", "green"), ("CHARGE", "orange")):
         light(name, colour, g)
@@ -266,11 +267,11 @@ def sound():
     g = "Speaker and microphone (I2S, same pins as the Fusion HAT+)"
     part("U12", "Audio:MAX98357A", "Package_DFN_QFN:TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm_ThermalVias", "MAX98357A",
          {1: "GPIO21", 2: None, 3: "GND", 4: "AMP_SD", 5: None, 6: None, 7: "+5V_PI", 8: "+5V_PI", 9: "SPK_P", 10: "SPK_N", 11: "GND", 12: None, 13: None, 14: "GPIO19", 15: "GND", 16: "GPIO18", 17: "GND"}, g, "MAX98357AETE+")
-    r("634k 1%", "AMP_ON", "AMP_SD", g), r("100k", "AMP_ON", "GND", g)                  # with the chip's own 100k: left and right mixed
-    c("10u", "+5V_PI", "GND", g, C0805), small("+5V_PI", 1, g)
+    r("634k 1%", "AMP_ON", "AMP_SD", g), r("100k 1%", "AMP_ON", "GND", g)                  # with the chip's own 100k: left and right mixed
+    c("10u 25V", "+5V_PI", "GND", g, C0805), small("+5V_PI", 1, g)
     plug("J46", "SPEAKER", ("SPK_P", "SPK_N"), g, "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical")
     part("MK1", "Sensor_Audio:ICS-43434", "Sensor_Audio:InvenSense_ICS-43434-6_3.5x2.65mm", "ICS-43434", {1: "GPIO19", 2: "GND", 3: "GND", 4: "GPIO18", 5: "+3V3", 6: "GPIO20"}, g, "ICS-43434")
-    small("+3V3", 1, g), r("100k", "GPIO20", "GND", g)
+    small("+3V3", 1, g), r("100k 1%", "GPIO20", "GND", g)
 
 
 def imu():
@@ -280,7 +281,7 @@ def imu():
           19: "GPIO13", 20: "GPIO12", 14: "GPIO5", 15: "ENV_SCL", 16: "ENV_SDA", **{n: None for n in (1, 7, 8, 12, 13, 21, 22, 23, 24)}}, g, "BNO086")
     r("10k", "IMU_BOOTN", "+3V3", g), r("10k", "IMU_CLKSEL", "+3V3", g), r("10k", "IMU_CSN", "+3V3", g), r("10k", "GPIO23", "+3V3", g)      # CLKSEL high: internal clock
     for net in ("GPIO12", "GPIO13", "ENV_SCL", "ENV_SDA"):
-        r("2.2k" if net[0] == "G" else "4.7k", net, "+3V3", g)
+        r("2.2k" if net[0] == "G" else "5.1k", net, "+3V3", g)
     small("IMU_CAP", 1, g), small("+3V3", 2, g)
 
 
@@ -320,7 +321,7 @@ def computer():
     plug("J50", "CAMERA", cam, g, "Connector_FFC-FPC:Hirose_FH12-22S-0.5SH_1x22-1MP_P0.50mm_Horizontal", True)
     small("+3V3", 1, g)
     part("U14", "own:AP2553W6", SOT236, "AP2553W6", {1: "+5V_PI", 2: "GND", 3: "VBUS_EN", 4: None, 5: "USB_ILIM", 6: "VBUS_OUT"}, g, "AP2553W6-7")
-    r("15k 1%", "USB_ILIM", "GND", g), r("100k", "VBUS_EN", "GND", g), big("VBUS_OUT", 2, g)
+    r("15k 1%", "USB_ILIM", "GND", g), r("100k 1%", "VBUS_EN", "GND", g), big("VBUS_OUT", 2, g)
     part("J51", "Connector:USB3_A", "Connector_USB:USB3_A_Receptacle_Wuerth_692122030100", "USB 3",
          {1: "VBUS_OUT", 2: "USBA_N", 3: "USBA_P", 4: "GND", 5: "SSRX_N", 6: "SSRX_P", 7: "GND", 8: "SSTX_N", 9: "SSTX_P", "SH": "GND"}, g, "692122030100")
     plug("J52", "USB 2", ("VBUS_OUT", "USBB_N", "USBB_P", "GND"), g, "Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal", True)
@@ -337,7 +338,7 @@ def computer():
         a = {1: x + "_P", 2: x + "_N", 4: y + "_P", 5: y + "_N"}
         part("U%d" % (19 if x == "D2" else 24), "Power_Protection:TPD4E02B04DQA", "Package_SON:USON-10_2.5x1.0mm_P0.5mm", "TPD4E02B04",
              {**{n: "HDMI_" + net for n, net in a.items()}, **{10: "HDMI_" + a[1], 9: "HDMI_" + a[2], 7: "HDMI_" + a[4], 6: "HDMI_" + a[5]}, 3: "GND", 8: "GND"}, g, "TPD4E02B04DQAR")
-    r("100k 1%", "HDMI_ILIM", "GND", g), c("10u", "HDMI_5V", "GND", g, C0805)
+    r("100k 1%", "HDMI_ILIM", "GND", g), c("10u 25V", "HDMI_5V", "GND", g, C0805)
 
 
 def pcie():
@@ -357,14 +358,14 @@ def pcie():
         for p in "PN":
             r("33.2 1%", "SW_CLK%d_%s" % (n, p), "%s_%s" % (target, p), g), r("49.9 1%", "%s_%s" % (target, p), "GND", g)
     for p in "PN":
-        c("100n", "CLK_SW0_" + p, "CLK_SW_" + p, g)
+        c("100n 50V", "CLK_SW0_" + p, "CLK_SW_" + p, g)
     r("475 1%", "SW_IREF", "GND", g), r("1.43k 1%", "SW_REXT", "SW_REXT_GND", g)
     for net in ("SW_SLOTCLK", "SW_SMBCLK", "SW_SMBDATA", "SW_TEST1", "SW_TEST2"):
         r("5.1k", net, v, g)
     for net in ("SW_PWRSAV", "SW_TMS", "SW_TRST", "SW_TEST3", "SW_TEST4", "SW_TEST5", "SW_TEST6"):
         r("330", net, "GND", g)
-    small(w, 10, g), small(v, 10, g), c("10u", w, "GND", g, C0805), c("10u", v, "GND", g, C0805)
-    for ref, value, p in (("J53", "HAILO-10H (M.2 key M 2280)", "HA"), ("J54", "NVMe (M.2 key M 2230)", "NV")):
+    small(w, 10, g), small(v, 10, g), c("10u 25V", w, "GND", g, C0805), c("10u 25V", v, "GND", g, C0805)
+    for ref, value, p in (("J53", "HAILO-10H (M.2 key M 2280)", "HA"), ("J54", "NVMe (M.2 key M 2242)", "NV")):
         nets = {n: "GND" for n in ("MP", 1, 3, 9, 15, 21, 27, 33, 39, 45, 51, 57, 71, 73, 75)}
         nets.update({n: v for n in (2, 4, 12, 14, 16, 18, 70, 72, 74)})
         nets.update({41: p + "_RX_N", 43: p + "_RX_P", 47: p + "_TX_N", 49: p + "_TX_P", 50: p + "_PERST", 53: p + "_CLK_N", 55: p + "_CLK_P"})

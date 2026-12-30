@@ -13,9 +13,9 @@ DT = 2e-6
 # battery to VIN: 2 x Molicel P28A at 20 mOhm (a shop's figure), protection board, wires and XT30 (e) + 10 A fuse + AO4407A
 R_IN = 0.04 + 0.022 + 0.0056 + 0.013
 # servo converter as in design.supplies()
-V_SET, L, FSW = 0.6 * (1 + 30 / 4.12), 4.7e-6, 500e3
+V_SET, L, FSW = 0.6 * (1 + 30.1 / 4.02), 4.7e-6, 500e3
 VALLEY, RATED = 9.6, 8.0                                # typical limit with MODE = 30.1k; the converter's rating
-R_HIGH, R_LOW, R_COIL = 0.0204, 0.0095, 0.014           # coil (e)
+R_HIGH, R_LOW, R_COIL = 0.0204, 0.0095, 0.0166          # coil: SPM7054VT-4R7M-D
 C_OUT = 6 * 15e-6                                       # 22 uF each, less at 5 V (e)
 SOFT_START = 22e-9 * 0.6 / 6e-6
 # leg fuse as in design.leg()
@@ -90,7 +90,7 @@ def run(cell, computer_w, stall, loads, t_end=0.25, starts=(0.0,) * 4, curve=Non
         charge += DT * i_bat
         if curve is not None and n % 1000 == 0:
             curve.append((1000 * t, vin, v_out, min(v_leg), total, i_bat))
-    out["pi_ok"] = out["vin"] > 5.08 + computer_w / 5.08 * (R_HIGH + R_COIL)       # its converter only steps down
+    out["pi_ok"] = out["vin"] > 5.09 + computer_w / 5.09 * (R_HIGH + R_COIL)       # its converter only steps down
     out.update(limited=sum(limiting), dead=sum(dead), heat=heat / t_end, i_mean=charge / t_end)
     return out
 
@@ -102,7 +102,7 @@ CASES = [("walking, two legs carry", (0.45, 0.10, 0.10, 0.45), (0.0,) * 4), ("st
 def main(path=None):
     print("limits: converter %.0f A (cuts at about %.1f), leg %.2f A after %.0f ms, plug %.0f A, fuse %.0f A" % (RATED, VALLEY, I_LEG, 1000 * BLANK, PLUG_RATED, FUSE_RATED))
     print("%-26s %-6s %-5s %-5s| %6s %6s %6s | %7s %7s %7s | %6s %5s %5s | %5s  %s" % ("case", "stall", "cell", "Pi W", "VIN", "5 V", "leg", "servo A", "bat A", "mean A", "limit", "off", "hicc", "U4 W", "computer"))
-    for stall in (0.7, 1.2):                                                      # A per servo (e)
+    for stall in (0.9, 1.1):                                                      # A per servo: servodatabase.com has 0.85-1.0 for the SF006FM, 0.9-1.1 for the ES08MA II
         for cell, watts in ((4.0, 12.0), (3.4, 27.0)):                            # typical, and nearly empty with everything at full load
             for name, loads, starts in CASES:
                 o = run(cell, watts, stall, loads, starts=starts)

@@ -264,10 +264,10 @@ false,
 "R_0402_1005Metric"
 ],
 "L2": [
-8.29,
-8.59,
+9.19,
+9.19,
 false,
-"L_Coilcraft_XAL7070-XXX"
+"TDK_SPM7054VT"
 ],
 "C17": [
 4.69,
@@ -396,10 +396,10 @@ false,
 "R_0402_1005Metric"
 ],
 "L3": [
-8.29,
-8.59,
+9.19,
+9.19,
 false,
-"L_Coilcraft_XAL7070-XXX"
+"TDK_SPM7054VT"
 ],
 "C30": [
 4.69,
@@ -522,10 +522,10 @@ false,
 "R_0402_1005Metric"
 ],
 "L4": [
-8.29,
-8.59,
+9.19,
+9.19,
 false,
-"L_Coilcraft_XAL7070-XXX"
+"TDK_SPM7054VT"
 ],
 "C43": [
 4.69,
@@ -612,10 +612,10 @@ false,
 "C_0805_2012Metric"
 ],
 "C50": [
-3.49,
-2.05,
+4.69,
+2.39,
 false,
-"C_0805_2012Metric"
+"C_1206_3216Metric"
 ],
 "U7": [
 4.19,
@@ -1278,10 +1278,10 @@ false,
 "R_0402_1005Metric"
 ],
 "SW3": [
-11.79,
-6.59,
+4.89,
+3.39,
 false,
-"SW_Push_1P1T_NO_E-Switch_TL3301NxxxxxG"
+"SW_SPST_B3U-1000P"
 ],
 "R73": [
 1.95,

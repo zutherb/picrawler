@@ -7,6 +7,7 @@ Not a layout: it knows sizes, heights, board edges and holes, not which part bel
 fit, no layout will; if it fits, a layout is only possible, not certain.
 """
 import json
+import math
 import pathlib
 import sys
 
@@ -23,9 +24,13 @@ LABEL = {"J4": "CELL TAP", "J3": "NTC", "J31": "SWD", "J41": "UART", "J42": "I2C
 # one name at every pin, and on which side of the plug; pin 1 first (Raspberry Pi's view: TX is what it sends)
 PIN_NAMES = {"J40": ("below", ("IO6", "CE0", "SCK", "MISO", "MOSI", "3V3", "GND")), "J41": ("right", ("TX", "RX", "3V3", "GND")),
              "J42": ("left", ("SCL", "SDA", "3V3", "GND")), "J44": ("left", ("GND", "3V3", "SCL", "SDA")), "J47": ("left", ("+", "-"))}
-# four plugs lying below each other: title, columns, names of the rows
-GROUPS = {"DIGITAL": {"J35": "D17", "J34": "D4", "J33": "D27", "J32": "D22"}, "ANALOG": {"J36": "A0", "J37": "A1", "J38": "A2", "J39": "A3"}}
+# plugs lying below each other: title, columns, names of the rows
+GROUPS = {"DIGITAL": {"J35": "D17", "J34": "D4", "J33": "D27", "J32": "D22"}}
+ANALOG = {"J36": "A0", "J37": "A1", "J38": "A2", "J39": "A3"}                             # side by side in front of the module
 COLUMNS = ("S", "3V3", "GND")
+# coils and what carries the battery's current disturb the IMU's compass: at least this far from it (mm), on both sides
+NOISY = [p["ref"] for p in design.PARTS if p["ref"][0] == "L" or p["ref"] in ("Q1", "F1", "J1", "U1", "U3", "U4", "U5", "U6")]
+QUIET = 38.0
 # lights: a list beside the charging plug, and one at the name of each leg (its 5 V is on)
 LIGHTS = {"CHARGE orange": "CHG", "BAT1 green": "BAT1", "BAT2 green": "BAT2", "PWR red": "PWR", "USR blue": "USR", "CM5 PWR green": "CM5", "CM5 ACT green": "ACT"}
 LIGHT_REF = {p["value"]: p["ref"] for p in design.PARTS if p["symbol"] == "Device:LED"}
@@ -102,8 +107,8 @@ def pack(w, h, room, table):
         for s in (top, bottom):
             s.fill(mx + hx - 3, my + hy - 3, 6, 6, 2)
     put("J54 NVMe socket", "top", 8.0, 10.0 + d, 23.5, 10.5)
-    top.fill(8.5, 20 + d, 23, 29, 1)
-    drawn.append(("NVMe 2230", "top", 9.0, 18.0 + d, 22, 30, "none"))
+    top.fill(8.5, 20 + d, 23, 41, 1)
+    drawn.append(("NVMe 2242", "top", 9.0, 18.0 + d, 22, 42, "none"))
     screw("H%d" % (len(design.HOLES) + 1), "top", 19.75, 16.75 + d + design.CARD_SCREW["J54"])       # socket's pegs: 1.5 mm from its middle
     put("J53 Hailo socket", "bottom", 0.5, 28.0 + d, 10.5, 23.5)                      # runs across below NVMe and module, clear of the holes
     bottom.fill(9, 28.5 + d, 80, 23, 1)
@@ -111,13 +116,13 @@ def pack(w, h, room, table):
     screw("H%d" % (len(design.HOLES) + 2), "bottom", 7.25 + design.CARD_SCREW["J53"], 39.75 + d)
     for s, x, y in ((bottom, 9.75, 16.75 + d), (bottom, 29.75, 16.75 + d), (top, 7.25, 29.75 + d), (top, 7.25, 49.75 + d)):      # the sockets' pegs go through
         s.fill(x - 1, y - 1, 2, 2, 2)
-    for leg, x, y in (("RR", 21.5, 0.5), ("LR", 80.2, 0.5), ("RF", 14.0, h - 9.2), ("LF", 79.0, h - 9.2)):      # each leg's plugs at its own corner
+    for leg, x, y in (("RR", 21.5, 0.5), ("LR", 80.2, 0.5), ("RF", 10.0, h - 9.2), ("LF", 79.0, h - 9.2)):      # each leg's plugs at its own corner
         for i, channel in enumerate(design.CHANNELS[leg]):
             put("%s P%d" % (leg, channel), "top", x + 2.54 * i, y, 2.54, 8.7, True, "#ffb020")
-        lx, ly = {"RF": (x - 2.3, y - 4.7), "LF": (x - 6.1, y + 4.7)}.get(leg, (x + 5.3, y + 10.8))      # LF's name and light beside the plug: in front of it is the module
+        lx, ly = {"RF": (x + 9.1, y + 4.7), "LF": (x - 6.1, y + 4.7)}.get(leg, (x + 5.3, y + 10.8))      # in front: name and light beside the plug, behind it lie card and module
         put(LIGHT_REF[leg + " green"], "top", lx, ly, 3.2, 1.8)
-        if leg == "LF":
-            top.fill(x - 6.1, y, 3.6, 5, 2)
+        if y > h / 2:
+            top.fill(lx, y, 3.6, 5, 2)
         top.fill(x - 2.5, y - 4.3 if y > h / 2 else y, 10.5, 13.0, 2)            # room for leg, channel numbers and S + -
     put("J50", "top", 0.0, 30.0 + d, 8.0, 17.2 + LABEL_ROOM)                      # the camera's flat cable leaves to the left and goes down there
     top.fill(50, h - 2.5, 12, 2.5, 2)                                            # the word FRONT
@@ -125,7 +130,8 @@ def pack(w, h, room, table):
     top.fill(62.0 - a / 2, 67.8 - b / 2 + d - 5, a + 8, b + 2, 2)
     put("U13", "top", 63.0 - a / 2 - room, 68.8 - b / 2 + d - 5 - room, a + 2 * room, b + 2 * room)
     a, b = table["SW3"][:2]
-    put("SW3", "top", 38.0, h - b - LABEL_ROOM - 2 * room - 1.5, a + 2 * room, b + LABEL_ROOM + 2 * room)
+    put("SW3", "top", 23.9, 66.5 - 5 + d, a + 2 * room, b + LABEL_ROOM + 2 * room)
+    a, b = table["SW2"][:2]
     put("SW2", "top", 0.0, h - a - LABEL_ROOM - 2 * room - 3.0, b + 2 * room, a + LABEL_ROOM + 2 * room)      # at the edge, a finger gets there past the servo cables
     def plug(ref, x, y, turned=False, side="top"):
         a, b, through, _ = table[ref]
@@ -147,15 +153,23 @@ def pack(w, h, room, table):
     for ref, y in (("J44", 19.2 + d), ("J42", 32.2 + d)):
         plug(ref, w - table[ref][0] - 2 * room, y)
         top.fill(92.6, y, 3.4, 13.0, 2)
-    for title, x, y in (("DIGITAL", 88.4, 45.4 + d), ("ANALOG", 21.4, 48.1 + d)):
+    for title, x, y in (("DIGITAL", 88.4, 45.4 + d),):
         top.fill(x, y, 11.3, 13.0, 2)
         for i, ref in enumerate(GROUPS[title]):
             put(ref, "top", x + 2.6, y + 2.7 + 2.54 * i, 8.7, 2.54, True)
+    top.fill(38.0, h - 11, 14.2, 11, 2)
+    for i, ref in enumerate(ANALOG):
+        put(ref, "top", 40.2 + 2.54 * i, h - 9.2, 2.54, 8.7, True)
+    plug("J45", 51.95, 59.9 + d)
+    plug("J31", w - table["J31"][0] - 2 * room, 11.3)
     plug("J47", w - table["J47"][0] - 2 * room, 61.5 + d)
     for i, value in enumerate(LIGHTS):
         put(LIGHT_REF[value], "top", 11.7, 0.3 + 2.05 * i, 3.2, 1.8)
     top.fill(11.7, 0, 7.3, 14.6, 2)
-    done = {*LIGHT_REF.values(), "M1", "U13", "SW2", "SW3", "J50", "J53", "J54", "J1", "J2", "J4", "J40", "J41", "J42", "J44", "J47", "J49", "J51", "J55", *SERVO, *GROUPS["DIGITAL"], *GROUPS["ANALOG"]}
+    done = {*LIGHT_REF.values(), "M1", "U13", "SW2", "SW3", "J50", "J53", "J54", "J1", "J2", "J4", "J31", "J40", "J41", "J42", "J44", "J45", "J47", "J49", "J51", "J55", *SERVO, *GROUPS["DIGITAL"], *ANALOG}
+
+    def to_imu(x, y):
+        return math.hypot(x - 63.0, y - (63.8 + d))
 
     def search(ref, a, b, through, low, sides, edge):
         for side in sides:
@@ -174,12 +188,14 @@ def pack(w, h, room, table):
                             return True
                     continue
                 for i, j in spots:
+                    if ref in NOISY and to_imu(i * STEP + i2 * STEP / 2, j * STEP + j2 * STEP / 2) < QUIET:
+                        continue
                     if s.free(i, j, i2, j2, 1 if low else 0) and (not through or other.free(i, j, i2, j2, 0)):
                         put(ref, side, i * STEP, j * STEP, p + 2 * room, q + 2 * room, through, "#7fb685" if low else "#e58f8f")
                         return True
         return False
 
-    order = sorted((r for r in table if r not in done), key=lambda r: (r not in EDGE, not table[r][2], -table[r][0] * table[r][1]))
+    order = sorted((r for r in table if r not in done), key=lambda r: (r not in EDGE, r not in NOISY, not table[r][2], -table[r][0] * table[r][1]))
     for ref in order:
         a, b, through, name = table[ref]
         b += LABEL_ROOM if ref in LABEL else 0
@@ -188,6 +204,8 @@ def pack(w, h, room, table):
         sides = ("top",) if ref in TOP_ONLY or light or through else ("bottom", "top")
         if not search(ref, a, b, through, low, sides, ref in EDGE):
             left.append(ref)
+    for ref, _, x, y, a, b, _ in drawn:
+        assert ref not in NOISY or to_imu(x + a / 2, y + b / 2) >= QUIET, ref + " is too close to the IMU"
     spare = sum(row.count(0) + row.count(1) for s in (top, bottom) for row in s.used) * STEP * STEP
     return drawn, left, spare / (2 * w * h)
 

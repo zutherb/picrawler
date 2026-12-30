@@ -44,8 +44,8 @@ cable leaves at the front either. It lies above the legs on longer standoffs.
 
 | Extra room around each part | Result |
 |---|---|
-| 0.3 mm | fits, 28 % free |
-| 0.45 mm | 2 parts left over: the plugs for SWD and the battery's temperature sensor |
+| 0.3 mm | fits, 29 % free |
+| 0.45 mm | 2 parts left over: the plugs for the speaker and the battery's temperature sensor |
 
 On 92 x 61 mm 7 parts were left over. `floorplan.svg` shows the result: each leg's
 servo plugs at its own corner, module between the holes, NVMe beside it, Hailo
@@ -54,7 +54,7 @@ needs more room than this. Room for the printed labels is included.
 
 Printed on the board: every servo channel with its leg, S + -, and a name at
 every pin of UART, I2C, SPI, OLED and the clock battery. The digital and the
-analog pins are one block each (rows D17 D4 D27 D22 and A0 to A3, columns S,
+analog pins are one block each (D17 D4 D27 D22 and A0 to A3, each with S,
 3V3, GND). TX is what the Raspberry Pi sends. Every light has its name; the one
 beside a leg's name shows that this leg has its 5 V. Only the SWD plug has no
 pin names, from pin 1 (square pad): SWCLK, GND, SWDIO.
@@ -95,7 +95,7 @@ Not faster: the CM5 has one PCIe Gen 2 lane, as the Pi 5 has today.
                                        +-- fuse 4 -- leg RR (6, 7, 8)
 
  CM5 --+-- PCIe Gen 2 x1 -- switch --+-- M.2 key M 2280, lower side: Hailo-10H
-       |                             +-- M.2 key M 2230, upper side: NVMe
+       |                             +-- M.2 key M 2242, upper side: NVMe
        +-- I2C -- servo microcontroller -- 12 servo signals, 4 leg currents, fuses on/off
        +-- I2C -- IMU BNO086 (interrupt, reset), charger, ID EEPROM, plug for OLED and more
        +-- I2S -- amplifier -- speaker
@@ -137,17 +137,34 @@ at 5 A of servo current: 9 A in all. Cells, plug and wires have to stand that.
 
 ## Simulated: servos at full load
 
-`python3 simulate_power.py` (the servos' stall current and the pack's resistance are guesses until measured):
+`python3 simulate_power.py` (stall current per servo from servodatabase.com: 0.85 to 1.0 A for the SF006FM, 0.9 to
+1.1 A for the ES08MA II; the pack's resistance is a guess; measure both):
 
-- **Good pack (4.0 V per cell), computer at 12 W, 0.7 A per jammed servo:** 5 V stays at 4.9 V or more in every
-  case, also with all twelve jammed. The battery gives 8 A in peaks, 4 to 6 A on average while moving.
-- **Pack nearly empty (3.4 V per cell) and the computer at 27 W:** the input falls to 5.8 V, 12.5 A in peaks. The
-  computer keeps its 5 V, but not by much, and the 10 A fuse is at its limit. With today's pack and plug (0.12 Ohm,
-  estimated) it would go off. The controller should stop the legs by input voltage before that.
-- **1.2 A per servo:** more than the converter gives, 5 V falls to 3.6 V for a moment. Starting the legs 40 ms
-  apart keeps it at 4.8 V: the controller has to do that.
-- **One jammed servo is not noticed by the leg fuse** (three servos stay below 2.56 A). The controller has to
+- **Good pack (4.0 V per cell), computer at 12 W:** all twelve starting at once ask for more than the converter gives.
+  The servos' 5 V falls to 4.7 V for a moment at 0.9 A per servo, to 3.9 V at 1.1 A. Starting the legs 40 ms apart
+  while standing up keeps it at 5.0 V: the controller has to do that. The computer has its own 5 V and does not notice.
+- **Walking:** the same short dips, 4.8 V at 0.9 A and 3.9 V at 1.1 A per servo. The battery gives 9 A in peaks, about
+  5 A on average.
+- **Pack nearly empty (3.4 V per cell) and the computer at 27 W:** the input falls to 5.6 V, 15 A in peaks, 8 to 13 A on
+  average. The computer keeps its 5 V, but not by much, and this is too much for the 10 A fuse in the long run. The
+  controller should stop the legs by input voltage before that.
+- **One jammed servo is not noticed by the leg fuse** (about 1 A, it cuts at 2.56 A). The controller has to
   watch the leg currents.
+
+## Cost
+
+`python3 make_bom.py` writes `bom.csv` for quotes: 74 part types (334 parts) by machine, 32 through-hole parts by
+hand. Fewer types and cheaper parts, without losing a function:
+
+- One 100 nF (50 V), one 10 uF (25 V), one 22 uF, one 30.1 k, one 100 k, 330 Ohm also in the servo signals.
+- Coils of the three converters: TDK SPM7054VT-4R7M-D instead of Coilcraft XAL7070, about 0.6 instead of 6.9 USD
+  (LCSC, one piece, 2026-12-30). It saturates at 11.2 A (-20 %), the converter cuts at about 9.6 A; 7.8 A for
+  40 K warmer. Coils for 0.2 USD saturate at 8 to 9 A: too little for the servos.
+- 22 uF: Samsung CL31A226KAHNNNE instead of Murata, same size and voltage.
+
+Not found at LCSC on that day, so they come from DigiKey or Mouser: PCIe switch, IMU, L6, USB 3 socket. TPS259470L
+was nearly sold out there; the A version has the same pins but switches on again by itself. The M.2 sockets were
+listed with another ending than -6: compare the drawings before taking one. Not saved on: 6 layers, and the review.
 
 ## Battery
 
@@ -169,7 +186,8 @@ A bare LiPo has no protection against deep discharge: the board does not add one
 - The power button starts the computer's converter; the computer holds it and
   lets go after shutting down. A long press cuts it.
 - IMU: near the centre line, flat, no screws or hot parts next to it, far from
-  inductors and battery wires (compass). It stretches the I2C clock: its own
+  inductors and battery wires (compass): `make_floorplan.py` keeps every coil,
+  converter and the battery switch at least 38 mm away, on both sides (now 45). It stretches the I2C clock: its own
   bus, away from the servo controller.
 - A plug for an external BNO085 board stays as a fallback.
 
