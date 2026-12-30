@@ -143,8 +143,10 @@ video.addEventListener("error", () => {
 const overlay = document.getElementById("overlay");
 let detections = { objects: [], at: 0 };
 PC.on("detections", (d) => { detections = { objects: d.objects || [], at: performance.now() }; });
+const drawTunnel = PC.bindTunnel(overlay, document.getElementById("tunnel"), document.getElementById("tunnel-label"));
 (function drawBoxes() {
   PC.drawBoxes(overlay, performance.now() - detections.at < 600 ? detections.objects : []);
+  drawTunnel();
   requestAnimationFrame(drawBoxes);
 })();
 

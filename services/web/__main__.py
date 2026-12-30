@@ -229,7 +229,9 @@ class FakeFeed:
     def vision_status(self, error=None):
         self.inject("sensor/vision/status", {"status": "online", "mode": self.mode, "tpu": True, "fps": 10.0, "accelerator": "Hailo-10H",
                                              "inference_ms": 9.1, "error": error,
-                                             "blur_faces": self.blur_faces, "faces": 1 if self.blur_faces else None})
+                                             "blur_faces": self.blur_faces, "faces": 1 if self.blur_faces else None,
+                                             "camera": {"hfov_deg": 102.0, "vfov_deg": 67.0, "height_cm": 9.0, "tilt_deg": -1.0,
+                                                        "body_width_cm": 25.0, "body_height_cm": 16.0}})
 
     def fake_depth(self):
         """The vision service's fake depth grid (needs numpy, skipped without)."""

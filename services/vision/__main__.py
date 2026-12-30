@@ -30,6 +30,7 @@ them at once: it may be somebody whose pose is wanted.
 """
 import os
 import signal
+import math
 import threading
 import time
 
@@ -515,8 +516,19 @@ class Vision:
             pose=self.pose is not None or self.pose_factory is not None, face_network=self.face_factory is not None,
             depth=self.depth is not None, depth_ms=self.depth_ms,
             pose_ms=self.pose_ms if self.mode == "pose" or self.person_near(now) else None,
-            labels=self.few_labels(), **self.accelerator(),
+            labels=self.few_labels(), camera=self.camera_view(), **self.accelerator(),
         )
+
+    def camera_view(self):
+        """Where the camera looks and how much room the robot needs: the web UI draws the driving
+        tunnel from it. None without body_width_cm in [geometry]."""
+        c = self._geometry_cfg
+        if not c.get("body_width_cm"):
+            return None
+        g = CameraGeometry.from_config(c, 1, 1)
+        return {"hfov_deg": round(math.degrees(2 * math.atan(0.5 / g.fx)), 1), "vfov_deg": round(math.degrees(2 * math.atan(0.5 / g.fy)), 1),
+                "height_cm": g.height_cm, "tilt_deg": round(math.degrees(g.tilt), 1),
+                "body_width_cm": c["body_width_cm"], "body_height_cm": c.get("body_height_cm", 16.0)}
 
     def few_labels(self):
         """What a detector for a few things knows (a duck's: person, duck); None for COCO's long list."""

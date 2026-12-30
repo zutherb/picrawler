@@ -204,6 +204,102 @@ const PC = {
     }
   },
 
+  // The driving tunnel, like the lines of a car's rear camera: the room the walking robot needs
+  // straight ahead (it turns on the spot, so there is no curve). Everything inside it is in the way.
+  // cam: sensor/vision/status "camera"; block: PC.tunnelBlock(). Pixel maths as services/vision/geometry.py.
+  TUNNEL_CM: [20, 30, 45, 60, 90, 130],
+  tunnelPixel(cam, right, up, ahead, w, h) {
+    const tilt = cam.tilt_deg * Math.PI / 180, down = cam.height_cm - up;
+    const z = down * Math.sin(tilt) + ahead * Math.cos(tilt);
+    const y = down * Math.cos(tilt) - ahead * Math.sin(tilt);
+    return [w / 2 * (1 + right / z / Math.tan(cam.hfov_deg * Math.PI / 360)),
+            h / 2 * (1 + y / z / Math.tan(cam.vfov_deg * Math.PI / 360))];
+  },
+  // Nearest thing in the tunnel in cm, or null: from the echo (straight ahead, a narrow cone) and
+  // from the columns of the depth grid. Things beside the tunnel do not count.
+  tunnelBlock(cam, echoCm, depth) {
+    const half = cam.body_width_cm / 2, far = PC.TUNNEL_CM[PC.TUNNEL_CM.length - 1], found = [];
+    if (echoCm != null && echoCm > 0) found.push(echoCm);
+    const cols = (depth && depth.status === "ok" && depth.columns) || [];
+    for (const c of cols) {
+      if (c.cm == null) continue;
+      const reach = c.cm * Math.tan(cam.hfov_deg / cols.length / 4 * Math.PI / 180);      // half of the column's own width
+      if (Math.abs(c.cm * Math.tan(c.bearing_deg * Math.PI / 180)) - reach < half) found.push(c.cm);
+    }
+    const near = Math.min(...found, Infinity);
+    return near <= far ? near : null;
+  },
+  drawTunnel(canvas, cam, block) {
+    if (!cam || !cam.body_width_cm) return;
+    const ctx = canvas.getContext("2d"), css = getComputedStyle(document.documentElement);
+    const w = canvas.width, h = canvas.height, half = cam.body_width_cm / 2, top = cam.body_height_cm;
+    const color = (cm) => css.getPropertyValue(cm <= 30 ? "--bad" : cm <= 60 ? "--warn" : "--ok").trim();
+    const far = PC.TUNNEL_CM[PC.TUNNEL_CM.length - 1], end = block == null ? far : Math.max(block, 12);
+    const at = (x, up, cm) => PC.tunnelPixel(cam, x, up, cm, w, h);
+    const line = (points, stroke, width) => {
+      const path = new Path2D();
+      points.forEach((p, i) => (i ? path.lineTo(...p) : path.moveTo(...p)));
+      ctx.strokeStyle = "rgba(20, 22, 29, 0.6)";          // dark edge: readable on a bright floor too
+      ctx.lineWidth = width + 2;
+      ctx.stroke(path);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.stroke(path);
+    };
+    const frame = (cm) => [at(-half, 0, cm), at(-half, top, cm), at(half, top, cm), at(half, 0, cm), at(-half, 0, cm)];
+    ctx.save();
+    ctx.lineJoin = "round";
+    const stops = [12, ...PC.TUNNEL_CM.filter((cm) => cm > 12 && cm < end), end];
+    for (let i = stops.length - 1; i > 0; i--) {           // far to near
+      const a = stops[i - 1], b = stops[i];
+      for (const x of [-half, half]) {
+        line([at(x, 0, a), at(x, 0, b)], color(b), 3);
+        ctx.globalAlpha = 0.5;
+        line([at(x, top, a), at(x, top, b)], color(b), 1);
+        ctx.globalAlpha = 1;
+      }
+    }
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    let labelY = Infinity;
+    for (const cm of stops.slice(1)) {
+      const blocked = cm === end && block != null;
+      if (blocked) {
+        const p = frame(cm);
+        ctx.fillStyle = color(0);
+        ctx.globalAlpha = 0.25;
+        ctx.fill(new Path2D(`M${p.map((q) => q.join(" ")).join("L")}Z`));
+        ctx.globalAlpha = 1;
+      }
+      line(frame(cm), blocked ? color(0) : color(cm), blocked ? 3 : 1.5);
+      const [x, y] = at(half, 0, cm);
+      if (!blocked && labelY - y < 14) continue;            // far frames lie close together
+      labelY = y;
+      const text = blocked ? `in the way: ${Math.round(cm)} cm` : `${cm}`;
+      const tw = ctx.measureText(text).width + 8, lx = Math.min(w - tw, x + 5), ly = Math.min(h - 9, y);
+      ctx.fillStyle = blocked ? color(0) : "rgba(20, 22, 29, 0.75)";
+      ctx.fillRect(lx, ly - 8, tw, 16);
+      ctx.fillStyle = blocked ? "#14161D" : color(cm);
+      ctx.fillText(text, lx + 4, ly + 0.5);
+    }
+    ctx.restore();
+  },
+  // Remote page: checkbox, latest camera values, echo and depth grid. Returns draw(), to call after drawBoxes.
+  bindTunnel(canvas, box, label) {
+    let cam = null, echo = null, depth = null, depthAt = 0;
+    try { box.checked = localStorage.getItem("tunnel") !== "off"; } catch (e) { /* no storage: stays on */ }
+    box.addEventListener("change", () => { try { localStorage.setItem("tunnel", box.checked ? "on" : "off"); } catch (e) { /* ignore */ } });
+    PC.on("depth", (d) => { depth = d; depthAt = performance.now(); });
+    PC.on("status", (s) => {
+      cam = s.vision && s.vision.status === "online" ? s.vision.camera : null;
+      echo = s.distance_cm;
+      label.classList.toggle("hidden", !cam);
+    });
+    return () => {
+      if (cam && box.checked) PC.drawTunnel(canvas, cam, PC.tunnelBlock(cam, echo, performance.now() - depthAt < 2000 ? depth : null));
+    };
+  },
+
   // The body the pose network sees (services/vision/pose.py), over the boxes: the person's own
   // right arm amber with an R at the hand, the left one off-white with an L. `gesture` is the
   // caption of the last gesture ("" for none). Call after drawBoxes, which clears the canvas.
