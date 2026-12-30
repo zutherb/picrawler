@@ -56,6 +56,7 @@ class Picrawler:
         }
 
         self.stand_position = 0
+        self.folded = False                   # by the action "fold": the next one has to stand up first
 
         self.current_coord = [[60, 0, -30], [60, 0, -30], [60, 0, -30], [60, 0, -30]]
         self.coord_temp = [[60, 0, -30], [60, 0, -30], [60, 0, -30], [60, 0, -30]]
@@ -107,6 +108,8 @@ class Picrawler:
         alternation advances as each repetition starts, exactly like
         do_action, so a caller may stop between frames.
         """
+        if motion_name == "fold":
+            return self._iter_fold()
         if self._is_builtin_action(motion_name):
             return self._iter_builtin(motion_name, step)
         if self.move_list_add.get(motion_name) is not None:
@@ -114,11 +117,20 @@ class Picrawler:
         raise KeyError(motion_name)
 
     def _iter_builtin(self, motion_name, step):
+        self.folded = False
         for _ in range(step): # times
             self.move_list.stand_position = self.stand_position
             if motion_name in ALTERNATING_GAITS:
                 self.stand_position = self.stand_position + 1 & 1
             yield from self.move_list[motion_name]
+
+    def _iter_fold(self):
+        """Sit down, then draw all legs in. fold only fits after sit with stand_position 0."""
+        self.stand_position = 0
+        yield from self._iter_builtin("sit", 1)
+        self.folded = True
+        self.move_list.ready_state = 0        # stand starts with the lying pose again
+        yield from self.step_list["fold"]
 
     def _iter_custom(self, motion_name, step):
         for _ in range(step):

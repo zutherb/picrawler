@@ -9,7 +9,7 @@ struct RemoteView: View {
     @State private var speed = 70.0
     @State private var pad = PadInput()
 
-    private let actions = ["stand", "sit", "wave", "dance", "push up", "nod", "shake head", "excited",
+    private let actions = ["stand", "sit", "fold", "wave", "dance", "push up", "nod", "shake head", "excited",
                            "look left", "look right", "look up"]
 
     var body: some View {

@@ -133,6 +133,7 @@ class CommandTest(unittest.TestCase):
         self.assertIn("7.62 V", self.run_cli("status", "--no-hardware"))
         self.assertIn("(fake) Okay: wie spät ist es", self.run_cli("ask", "wie", "spät", "ist", "es"))
         self.assertIn("look left sent", self.run_cli("do", "look", "left"))
+        self.assertIn("fold sent", self.run_cli("fold"))
         self.assertIn("stop sent (sit down)", self.run_cli("stop", "--sit"))
         with self.assertRaises(SystemExit):
             self.run_cli("do", "fly")

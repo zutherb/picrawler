@@ -302,7 +302,7 @@ class Manual(Behavior):
     """
 
     DEFAULT_BUTTONS = {"BTN_SOUTH": "stand", "BTN_EAST": "sit", "BTN_NORTH": "wave"}
-    REMOTE_ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
+    REMOTE_ACTIONS = ("stand", "sit", "fold", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
                       "nod", "shake head", "excited")
     INPUT_STALE_S = 1.0
 

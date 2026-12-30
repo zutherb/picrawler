@@ -6,6 +6,7 @@
     picrawler restart speech    restart a service (sudo)
     picrawler stop [--sit]      emergency stop
     picrawler do wave           one action (stand, sit, wave, dance, look left, ...)
+    picrawler fold              sit down and draw all legs in, to put the robot away
     picrawler drive             drive with the keyboard (WASD/arrows, space = stop)
     picrawler gait [policy]     walking gait: show it, or switch to classic, policy, trot or climb
     picrawler chat              talk to the robot's agent (LLM)
@@ -255,7 +256,7 @@ def cmd_gait(args, cfg):
 
 
 def cmd_do(args, cfg):
-    action = " ".join(args.action)
+    action = "fold" if args.command == "fold" else " ".join(args.action)
     if action not in logic.ACTIONS:
         raise SystemExit("picrawler: unknown action %r; one of: %s" % (action, ", ".join(logic.ACTIONS)))
     session = Session(cfg, args.fake)
@@ -480,6 +481,8 @@ def parser():
     s = sub.add_parser("do", help="one action: %s" % ", ".join(logic.ACTIONS))
     s.add_argument("action", nargs="+")
     s.add_argument("--speed", type=int, default=70)
+    s = sub.add_parser("fold", help="sit down and draw all legs in, to put the robot away")
+    s.set_defaults(speed=40)
     s = sub.add_parser("gait", help="walking gait: show it, or switch it")
     s.add_argument("gait", nargs="?", choices=GAITS)
     s = sub.add_parser("drive", help="drive with the keyboard")
@@ -518,7 +521,7 @@ def parser():
 
 
 COMMANDS = {"status": cmd_status, "watch": cmd_watch, "logs": cmd_logs, "restart": cmd_restart, "stop": cmd_stop,
-            "do": cmd_do, "gait": cmd_gait, "drive": cmd_drive, "chat": cmd_chat, "ask": cmd_ask, "calibrate": cmd_calibrate,
+            "do": cmd_do, "fold": cmd_do, "gait": cmd_gait, "drive": cmd_drive, "chat": cmd_chat, "ask": cmd_ask, "calibrate": cmd_calibrate,
             "mqtt": cmd_mqtt, "battery-log": cmd_battery_log, "memory": cmd_memory,
             "test": cmd_test}
 

@@ -6,7 +6,7 @@ from tests import fake_board
 
 fake_board.install()
 
-from picrawler import Picrawler  # noqa: E402
+from picrawler import MoveList, Picrawler  # noqa: E402
 from picrawler.executor import Command, MotionExecutor, Priority  # noqa: E402
 
 
@@ -22,7 +22,11 @@ class GatedCrawler:
         self.release = threading.Semaphore(0)
         self.fail = False
 
-    def iter_action(self, name, steps):
+    @property
+    def folded(self):
+        return self.real.folded
+
+    def iter_action(self, name, steps=1):
         return self.real.iter_action(name, steps)
 
     def do_step(self, frame, speed=50):
@@ -170,6 +174,34 @@ class ExecutorTest(unittest.TestCase):
         steps = self.crawler.step_list["sit"] + self.crawler.step_list["fold"]
         self.assertEqual([f for f, _ in self.crawler.frames[-len(steps):]], steps)
         self.assertEqual(self.ex.state.status, "offline")
+
+    def test_fold_is_slow_whatever_was_asked_for(self):
+        self.ex.submit(Command("action", "fold", speed=90))
+        self.finish()
+        self.assertTrue(self.crawler.frames)
+        self.assertEqual({speed for _, speed in self.crawler.frames}, {40})
+
+    def test_policy_gait_stands_up_first_after_fold(self):
+        stance = [[45, 45, -50]] * 4
+
+        class Walker:
+            def handles(self, name):
+                return name == "forward"
+
+            def frames(self, cmd):
+                yield stance, 70
+
+        self.ex._walker = Walker()
+        self.ex.submit(Command("action", "fold"))
+        self.finish()
+        folded = len(self.crawler.frames)
+        self.ex.submit(Command("action", "forward"))
+        self.finish()
+        after = [f for f, _ in self.crawler.frames[folded:]]
+        self.assertEqual(after, MoveList()["stand"] + [stance])
+        self.ex.submit(Command("action", "forward"))
+        self.finish()
+        self.assertEqual(len(self.crawler.frames), folded + len(after) + 1)      # only once
 
     def test_legs_and_finished_command_reported(self):
         self.ex.submit(Command("frame", frame=[[50, 50, -50]] * 4, id="f"))

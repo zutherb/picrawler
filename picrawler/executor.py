@@ -6,9 +6,12 @@ submits commands. See docs/target-architecture.md, section 3.2.
 import collections
 import dataclasses
 import enum
+import itertools
 import threading
 import time
 import traceback
+
+FOLD_SPEED = 40   # slow, the legs pass close to the body
 
 
 class Priority(enum.IntEnum):
@@ -19,7 +22,7 @@ class Priority(enum.IntEnum):
 
 @dataclasses.dataclass(frozen=True)
 class Command:
-    kind: str                     # "action", "frame", "sit"; "fold" only from shutdown()
+    kind: str                     # "action", "frame", "sit"; "fold" from shutdown(), else it is an action
     name: str = None
     steps: int = 1
     speed: int = 50
@@ -114,7 +117,7 @@ class MotionExecutor:
         self.stop(sit=sit)
         with self._lock:
             if sit and fold:
-                self._queue.append(Command("fold", speed=40, priority=Priority.SAFETY))
+                self._queue.append(Command("fold", speed=FOLD_SPEED, priority=Priority.SAFETY))
             self._closing = True
             self._wakeup.notify()
         if self._thread is not None:
@@ -188,15 +191,18 @@ class MotionExecutor:
             frames = [cmd.frame]
         elif self._walker is not None and self._walker.handles(cmd.name):
             frames = self._walker.frames(cmd)
+            if getattr(self._crawler, "folded", False):      # the policy would jump into its stance
+                frames = itertools.chain(((f, FOLD_SPEED) for f in self._crawler.iter_action("stand")), frames)
         else:
             frames = self._crawler.iter_action(cmd.name, cmd.steps)
+        limit = FOLD_SPEED if cmd.name == "fold" else 100
         for frame in frames:
             if self._epoch != epoch:
                 self._emit(status="stopping", cmd=cmd)
                 return
             frame, speed = frame if isinstance(frame, tuple) else (frame, cmd.speed)
             with self._io_lock:
-                self._crawler.do_step(frame, speed=speed)
+                self._crawler.do_step(frame, speed=min(speed, limit))
 
     def _legs(self):
         try:

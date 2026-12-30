@@ -889,7 +889,7 @@ hold_s = 20.0        # a level must hold this long before it changes
 
 [limits]
 steps_max = 10
-actions = ["stand", "sit", "forward", "backward", "turn left", "turn right", "wave", "push up", "dance",
+actions = ["stand", "sit", "fold", "forward", "backward", "turn left", "turn right", "wave", "push up", "dance",
            "look left", "look right", "look up", "look down", "nod", "shake head", "excited"]
 ```
 

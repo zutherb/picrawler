@@ -367,6 +367,7 @@ picrawler_battery_low_blocked_actions: [dance, push up, excited]
 picrawler_allowed_actions:
   - stand
   - sit
+  - fold
   - forward
   - backward
   - turn left

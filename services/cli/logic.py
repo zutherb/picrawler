@@ -9,7 +9,7 @@ import os
 import time
 
 SENSORS = ("ultrasonic", "gamepad", "speech", "hat", "imu")
-ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
+ACTIONS = ("stand", "sit", "fold", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
            "nod", "shake head", "excited")            # arbiter Manual.REMOTE_ACTIONS
 FRESH_S = 15.0                    # a status older than this counts as stale
 

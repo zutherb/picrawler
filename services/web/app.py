@@ -29,7 +29,7 @@ LANGUAGES = ("de", "en")          # speech languages with a model set (config/la
 BRAINS = ("auto", "functiongemma", "chat", "litert-lm", "claude", "openai-compatible")     # config/brain
 GAITS = ("classic", "policy", "trot", "climb")     # walking gaits of the body (config/gait, services/body/walker.py)
 BT_ACTIONS = ("pair", "connect", "disconnect", "remove")
-REMOTE_ACTIONS = ("stand", "sit", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
+REMOTE_ACTIONS = ("stand", "sit", "fold", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
                   "nod", "shake head", "excited")
 SIT_BEFORE_POWEROFF_S = 3.0
 SSE_KEEPALIVE_S = 15.0

@@ -29,6 +29,19 @@ class PicrawlerTest(unittest.TestCase):
         crawler.do_step("stand", 40)
         self.assertEqual(len(crawler.moves), len(crawler.step_list["stand"]))
 
+    def test_fold_sits_first_and_the_next_walk_stands_up_first(self):
+        for walks in (0, 1, 2):                          # either side in front
+            crawler = make_crawler()
+            for _ in range(walks):
+                crawler.do_action("forward", 1, 70)
+            frames = list(crawler.iter_action("fold", 3))
+            self.assertEqual(frames, crawler.step_list["sit"] + crawler.step_list["fold"])
+            self.assertEqual(crawler.stand_position, 0)
+            self.assertTrue(crawler.folded)
+            stand = crawler.MoveList()["stand"]
+            self.assertEqual(list(crawler.iter_action("forward"))[:len(stand)], stand)
+            self.assertFalse(crawler.folded)
+
     def test_do_action_alternates_stand_position(self):
         crawler = make_crawler()
         crawler.do_action("forward", 1, 70)
