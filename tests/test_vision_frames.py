@@ -199,6 +199,93 @@ class RestTest(unittest.TestCase):
         self.assertFalse(self.rest.resting)
         self.assertEqual(vision.blur.plan(service.time.monotonic())[0], "blank")
 
+    def test_movement_wakes_the_networks_at_once(self):
+        self.rest = service.Rest(rate_hz=0.05, after_s=30.0, clock=lambda: self.now, watch_rate_hz=200.0)
+        vision = self.vision()
+        room = np.random.default_rng(1).integers(0, 255, (320, 320, 3), np.uint8)
+        person = room.copy()
+        person[100:300, 120:180] = 90
+        pictures = [room, room, room, person]
+        vision.camera = mock.Mock(capture_lores=lambda: pictures.pop(0))
+        self.now += 30
+        started = service.time.monotonic()
+        vision.pause()                                    # would wait 20 s
+        self.assertLess(service.time.monotonic() - started, 5.0)
+        self.assertEqual(pictures, [])
+        self.assertFalse(self.rest.resting)
+        self.now += 29
+        vision.pause()                                    # stays awake to find out what it was
+        self.assertFalse(self.rest.resting)
+
+    def test_only_a_false_alarm_is_ignored_the_next_time(self):
+        for people_at, ignored in ((None, True), (float("inf"), False)):
+            vision = self.vision()
+            vision._change = mock.Mock(moved=lambda rgb: False)
+            vision._woken_at, vision._people_at = service.time.monotonic(), people_at
+            vision.camera = mock.Mock(capture_lores=lambda: np.zeros((320, 320, 3), np.uint8))
+            vision.something_moved()
+            vision._change.restart.assert_called_once_with(for_nothing=ignored)
+            vision.something_moved()                      # still resting: keeps its background
+            vision._change.restart.assert_called_once()
+
+    def test_a_lost_camera_is_not_movement(self):
+        vision = self.vision()
+        vision.camera = mock.Mock(capture_lores=mock.Mock(side_effect=OSError("gone")))
+        self.assertFalse(vision.something_moved())
+
+
+@unittest.skipIf(np is None, "numpy not installed")
+class SceneChangeTest(unittest.TestCase):
+    def setUp(self):
+        from services.vision.change import SceneChange
+        self.change, self.rng = SceneChange(), np.random.default_rng(2)
+        coarse = self.rng.integers(40, 200, (20, 20, 3))
+        self.room = np.kron(coarse, np.ones((32, 32, 1))).astype(np.float32)
+
+    def look(self, picture=None, gain=1.0, bands=0.0):
+        picture = self.room if picture is None else picture
+        noise = self.rng.normal(0, 8, picture.shape)
+        stripes = bands * np.sin(np.arange(640) / 30.0 + self.rng.uniform(0, 6))[:, None, None]
+        return self.change.moved(np.clip(picture * gain + noise + stripes, 0, 255).astype(np.uint8))
+
+    def with_person(self, x, width=24, height=90, gray=20):
+        picture = self.room.copy()
+        picture[300:300 + height, x:x + width] = gray
+        return picture
+
+    def test_noise_and_flickering_light_are_not_movement(self):
+        self.assertFalse(any(self.look(bands=8.0) for _ in range(200)))
+
+    def test_a_little_more_light_is_not_movement(self):
+        self.look()
+        self.assertFalse(any(self.look(gain=g) for g in np.linspace(1.0, 1.1, 40)))
+
+    def test_somebody_far_away_is(self):
+        self.look()
+        self.assertTrue(self.look(self.with_person(200)))
+
+    def test_slow_steps_are_too(self):
+        self.look(self.with_person(200))
+        self.assertTrue(any(self.look(self.with_person(200 + 4 * i)) for i in range(1, 11)))
+
+    def test_a_television_stops_waking_but_a_person_beside_it_does(self):
+        def television():
+            picture = self.room.copy()
+            picture[100:200, 400:560] = self.rng.integers(0, 255)
+            return picture
+        alarms = 0
+        for _ in range(12):                               # each time awake for nothing
+            self.look(television())
+            if any(self.look(television()) for _ in range(50)):
+                alarms += 1
+                self.change.restart(for_nothing=True)
+            else:
+                break
+        self.assertLess(alarms, 8)
+        picture = television()
+        picture[300:420, 100:150] = 20
+        self.assertTrue(self.look(picture))
+
 
 if __name__ == "__main__":
     unittest.main()

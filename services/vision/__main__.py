@@ -24,7 +24,9 @@ time. Without a working face detector the stream is blanked instead.
 
 To save the battery the networks look only [vision] rest_rate_hz times a
 second once the robot stood still for rest_after_s with nobody in view and
-nobody watching the stream (Rest).
+nobody watching the stream (Rest). In between the CPU checks watch_rate_hz
+times a second whether anything moves in the picture (change.py) and wakes
+them at once: it may be somebody whose pose is wanted.
 """
 import os
 import signal
@@ -73,10 +75,12 @@ def small_frame(rgb):
 
 
 class Rest:
-    """When may the networks slow down? rate_hz 0: never. Every busy() starts the wait again."""
+    """When may the networks slow down? rate_hz 0: never. Every busy() starts the wait again.
+    watch_rate_hz: how often pause() looks for movement meanwhile, 0 = not at all."""
 
-    def __init__(self, rate_hz=0.0, after_s=30.0, clock=time.monotonic):
+    def __init__(self, rate_hz=0.0, after_s=30.0, clock=time.monotonic, watch_rate_hz=0.0):
         self.every_s = 1.0 / rate_hz if rate_hz > 0 else None
+        self.watch_s = 1.0 / watch_rate_hz if watch_rate_hz > 0 else None
         self.after_s = after_s
         self._clock = clock
         self._still = False               # until the body says so
@@ -93,13 +97,25 @@ class Rest:
         self.resting = False
         self._wake.set()
 
-    def pause(self):
-        """Inference thread, before a frame: wait if resting; busy() ends the wait at once."""
+    def pause(self, moved=None):
+        """Inference thread, before a frame: wait if resting; busy() ends the wait at once,
+        and so does moved() returning True. Returns True in that case."""
         self._wake.clear()
         self.resting = (self.every_s is not None and self._still
                         and self._clock() - self._busy_at >= self.after_s)
-        if self.resting:
+        if not self.resting:
+            return False
+        if moved is None or self.watch_s is None:
             self._wake.wait(self.every_s)
+            return False
+        until = time.monotonic() + self.every_s
+        while not self._wake.wait(max(0.0, min(self.watch_s, until - time.monotonic()))):
+            if moved():
+                self.busy()
+                return True
+            if time.monotonic() >= until:
+                break
+        return False
 
 
 class Vision:
@@ -112,7 +128,12 @@ class Vision:
         self.detector_factory = detector_factory
         self.max_rate_hz = cfg.get("max_rate_hz", 10)
         self.mode = cfg.get("mode", "detect")
-        self.rest = Rest(cfg.get("rest_rate_hz", 0.0), cfg.get("rest_after_s", 30.0))
+        self.rest = Rest(cfg.get("rest_rate_hz", 0.0), cfg.get("rest_after_s", 30.0),
+                         watch_rate_hz=cfg.get("watch_rate_hz", 0.0))
+        self._change = None               # change.py, made at the first rest; needs numpy
+        self._awake = True                # since the last look for movement
+        self._woken_at = None             # by movement
+        self._people_at = None
         self.viewers = lambda: 0          # function: open streams (StreamServer.viewers)
         self._looked = threading.Event()  # the face detection ran since the last viewer came
         self.detector = None
@@ -422,7 +443,26 @@ class Vision:
         learning = self.imprint is not None and self.imprint.status().get("learning")
         if self.mode == "pose" or self.viewers() or learning or self.person_near(time.monotonic()):
             self.rest.busy()
-        self.rest.pause()
+        if self.rest.pause(self.something_moved):
+            self._woken_at = time.monotonic()
+        self._awake = self._awake or not self.rest.resting
+
+    def something_moved(self):
+        """Inference thread, while resting: one look without a network."""
+        try:
+            rgb = self.camera.capture_lores()
+        except OSError:
+            return False                  # run_inference reports it
+        if rgb is None:
+            return False
+        if self._change is None:
+            from .change import SceneChange
+            self._change = SceneChange()
+        if self._awake:
+            self._awake = False
+            woken, self._woken_at = self._woken_at, None
+            self._change.restart(for_nothing=woken is not None and (self._people_at or 0.0) < woken)
+        return self._change.moved(rgb)
 
     def on_message(self, suffix, payload, retain=False):
         if not isinstance(payload, dict):
@@ -607,6 +647,8 @@ class Vision:
         self.inference_ms = round(ms, 1)
         self.count_inference(ms)
         people = [o["box"] for o in objects if o.get("label") == "person"]
+        if people:
+            self._people_at = time.monotonic()
         self.blur.update_people(people, time.monotonic())
         self._things = [o["box"] for o in objects if o.get("label") != "person"]
         if self.imprint is not None:
