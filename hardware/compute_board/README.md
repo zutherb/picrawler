@@ -1,0 +1,163 @@
+# One board for the PiCrawler (concept)
+
+Computer, Hailo-10H, drive, IMU, servos, charger and sound on one board. It
+replaces the Raspberry Pi 5, the SunFounder Dual NVMe Raft and the Fusion HAT+.
+The Raspberry Pi Compute Module 5 (CM5, 8 GB) is plugged on: its processor is
+not sold alone as far as we know.
+
+Status: concept of 2026-12-30. No schematic, nothing built or measured.
+Values marked (e) are estimates.
+
+## Why
+
+- **The computer gets its own 5 V.** Today it shares 5 V / 5 A with twelve
+  servos. On 2026-12-30 the robot went off while walking; a servo was jammed.
+- **Every leg gets its own fuse and current measurement.** A jammed servo then
+  stops one leg and is reported, instead of switching the robot off.
+- One flat board, no ribbon cable, no pogo pins, the IMU always at the same place.
+
+Not faster: the CM5 has one PCIe Gen 2 lane, as the Pi 5 has today.
+
+## Blocks
+
+```
+ USB-C --- charger with power path --- battery 2S (6.0-8.4 V, with cell tap)
+                  |
+                  +-- buck 5 V / 8 A -- CM5, USB, fan --+-- buck 3.3 V -- Hailo
+                  |                                     +-- buck 3.3 V -- NVMe
+                  +-- buck 5 V / 8 A --+-- fuse 1 -- leg RF (9, 10, 11)
+                        (servos)       +-- fuse 2 -- leg LF (3, 4, 5)
+                                       +-- fuse 3 -- leg LR (0, 1, 2)
+                                       +-- fuse 4 -- leg RR (6, 7, 8)
+
+ CM5 --+-- PCIe Gen 2 x1 -- switch --+-- M.2 key M 2280, lower side: Hailo-10H
+       |                             +-- M.2 key M 2230, upper side: NVMe
+       +-- I2C -- servo microcontroller -- 12 servo signals, 4 leg currents, fuses on/off
+       +-- I2C -- IMU BNO086 (interrupt, reset), charger, ID EEPROM, plug for OLED and more
+       +-- I2S -- amplifier -- speaker
+       +-- GPIO -- D0-D3 (ultrasonic), buttons, LED
+       +-- camera (22 pins), USB, fan, USB-C for flashing
+```
+
+## Parts
+
+Candidates, to be checked against their full datasheets before a schematic.
+
+| Topic | Choice | Reason |
+|---|---|---|
+| Computer | CM5, 8 GB, 55 x 40 mm | same processor as now; the software stays |
+| PCIe switch | Diodes PI7C9X2G304EL (1 up, 2 down) | public datasheet; none was found for today's ASM1182e |
+| 5 V, twice | 8 A buck, e.g. TI TPS56837H (4.5-28 V in) | computer 5.3 A worst case, see below; the same part for the servos |
+| Leg fuses | 4 x TI TPS25947 | limit adjustable 0.5-6 A, tells the current on a pin |
+| Charger | TI BQ25792 | 1-4 cells, runs the robot while charging, USB-PD; needs a separate cell balancer and protection |
+| Servo signals | small microcontroller, e.g. RP2040 | exact pulses, 4 analog inputs for the leg currents, relaxes the servos if the computer hangs |
+| IMU | BNO086 | same family as the BNO085 that `services/sensor_imu` is written for; has to be tried |
+| Sound | I2S amplifier, e.g. MAX98357A | what the Fusion HAT+ does today |
+| Display | the present 0.96 in OLED module (I2C 0x3C) on a 4-pin socket and two standoffs above the NVMe | replaces the plate on top; can be swapped; the CM5 keeps its cooler |
+| Left out | motor drivers, spare analog inputs, 40-pin header | nothing here uses them |
+
+## 5 V budget of the computer, worst case
+
+| Load | Power |
+|---|---|
+| CM5 under load | 10 W (e) |
+| Hailo-10H | 8.25 W maximum, 2.5 W typical (datasheet) |
+| NVMe | 4 W (e), depends on the drive |
+| losses of the 3.3 V converters | 1.4 W (e) |
+| USB and fan | 3 W (e) |
+| **Sum** | **about 27 W, 5.3 A at 5 V** |
+
+From a pack sagging to 6.5 V that is about 4.5 A. The servos add about 4.2 A
+at 5 A of servo current: 9 A in all. Cells, plug and wires have to stand that.
+
+## Rules for the design
+
+- Computer and servos meet only at the battery, not at 5 V.
+- Servos start off. The computer switches the legs on one after the other.
+- Limit per leg: above what a leg draws while standing up, below what the
+  5 V converter gives. Measure both first.
+- The power button starts the computer's converter; the computer holds it and
+  lets go after shutting down. A long press cuts it.
+- IMU: near the centre line, flat, no screws or hot parts next to it, far from
+  inductors and battery wires (compass). It stretches the I2C clock: its own
+  bus, away from the servo controller.
+- A plug for an external BNO085 board stays as a fallback.
+
+## Size
+
+![Placement](layout.svg)
+
+**The robot sets the size.** 92 x 61 mm (e) is about today's plate with the
+OLED, which sits on the standoffs above the Fusion HAT+ and clears the legs.
+Scaled from a photo by the hole distance, so measure it before anything else.
+
+The board belongs at that height, not where the Raspberry Pi is now: folded,
+the knees come up to about the Pi, and there is no room beside it. The Hailo
+hangs below into the space that Pi and Raft leave.
+
+`layout.py` draws both sides life-size (print at 100 %) and stops if parts
+overlap; it knows widths and lengths, not heights. It is full: if a converter
+or connector turns out larger, the servo part moves to a second small board.
+The four holes are those of the Raspberry Pi, so today's standoffs fit. With
+4 mm connectors there are 2.5 mm of room under the CM5.
+
+## Software
+
+- `picrawler/board.py`: a third board beside Robot HAT and Fusion HAT+ (12
+  channels, -90..90 degrees to 500..2500 us as now), found by its ID EEPROM.
+- Firmware of the servo microcontroller: small, but new.
+- New: leg currents to MQTT, an alarm for a jammed servo.
+- Battery, buttons and LED: `services/body/battery.py`, `services/sensor_hat`.
+
+## Display
+
+It sits one floor above the NVMe, dashed in the drawing. The gap has to leave
+air for the drive (e: 8 mm). With the Fusion HAT+ on top (step 3) it would be
+covered: then it stays on today's plate, the socket takes its cable.
+
+## Fallback: the Fusion HAT+ stays
+
+The robot must work with the Fusion HAT+ at any time; no step may depend on
+the next one succeeding.
+
+- Today's parts (Raspberry Pi 5, Raft, Fusion HAT+) are kept, not taken apart
+  for the new board. Same holes and standoffs: going back is a matter of screws.
+- `picrawler/board.py` keeps both HATs, the board is still detected at start,
+  servo channels and calibration are the same on all of them.
+- The computer board comes first in a version with the 40-pin header in place
+  of the servo part and the charger. The Fusion HAT+ plugs on as on a Pi.
+  Then its 5 V pins must not be joined with the computer's 5 V.
+
+## Way there
+
+Each step is useful alone, and each one can be the last.
+
+1. Measure the space in the robot and the current of one leg. Fusion HAT+.
+2. Servo board: 5 V for the servos, leg fuses, servo microcontroller, IMU; a
+   plain board beside today's Pi, no fast signals. If it fails, the servos go
+   back to the Fusion HAT+, which keeps charging and sound in any case.
+3. Computer board with 40-pin header: CM5, PCIe switch, Hailo, NVMe, own 5 V.
+   Schematic in KiCad from Raspberry Pi's CM5 IO Board (published as KiCad
+   files), 6 layers (e), PCIe as 90 ohm pairs. If it fails: today's Pi and Raft.
+4. Everything on one board, with the parts of 2 and 3 that have proven
+   themselves, plus charger and sound. Only this step replaces the Fusion HAT+.
+
+PCIe, power and above all the charger get a review by somebody who has built
+such boards. Plan for a second revision of 3 and 4.
+
+## Risks
+
+- **The charger is the dangerous part:** lithium cells can burn. Ready-made
+  protection in the pack, a review, and first tests with a bench supply.
+- PCIe through a switch on an own board is hard; without measuring equipment
+  a fault there is hard to find.
+- A fault in the power part can destroy CM5, Hailo and drive: test it with a
+  dummy load first.
+- Heat: everything sits closer together than now.
+
+## Sources
+
+- [CM5 datasheet](https://pip-assets.raspberrypi.com/categories/944-raspberry-pi-compute-module-5/documents/RP-008180-DS-7-cm5-datasheet.pdf), [CM5 IO Board](https://datasheets.raspberrypi.com/cm5/cm5io-datasheet.pdf)
+- [PI7C9X2G304EL](https://diodes.com/part/view/PI7C9X2G304EL), [TPS56837H](https://ti.com/lit/pdf/SLVSHH7), [TPS25947](https://www.ti.com/lit/pdf/slvsfc9), [BQ25792](https://ti.com/lit/gpn/BQ25792), [BNO086](https://www.digikey.com/en/products/detail/ceva-technologies-inc/BNO086/14114190)
+- [Fusion HAT+ features](https://docs.sunfounder.com/projects/fusion-hat/en/latest/hardware/features.html)
+- Hailo-10H: `docs/hailo-10h.md`
