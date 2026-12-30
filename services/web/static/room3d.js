@@ -65,11 +65,12 @@ const Room3D = (() => {
       x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + m.cell); y1 = Math.max(y1, y + m.cell);
     }
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-    const scale = size * 0.44 / Math.max(50, Math.hypot(x1 - x0, y1 - y0) / 2);
+    const { zoom = 1, x: panX = 0, y: panY = 0 } = view;           // see PC.zoomMap
+    const scale = zoom * size * 0.44 / Math.max(50, Math.hypot(x1 - x0, y1 - y0) / 2);
     const rot = (x, y) => [(x - mx) * cy - (y - my) * sy, (x - mx) * sy + (y - my) * cy];
     const P = (x, y, z) => {
       const [xr, yr] = rot(x, y);
-      return [size / 2 + xr * scale, size / 2 - (yr * sp + z * cp) * scale];
+      return [size * (0.5 + panX) + xr * scale, size * (0.5 + panY) - (yr * sp + z * cp) * scale];
     };
     const quad = (pts, fill) => {
       ctx.beginPath();
@@ -144,23 +145,5 @@ const Room3D = (() => {
     return "# PiCrawler room model (map/room), metres, y up\n" + v.join("\n") + "\n" + f.join("\n") + "\n";
   }
 
-  // Drag to turn (left/right) and tilt (up/down).
-  function bind(canvas, redraw, view) {
-    let drag = null;
-    canvas.addEventListener("pointerdown", (e) => {
-      drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch };
-      canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener("pointermove", (e) => {
-      if (!drag) return;
-      view.yaw = drag.yaw + (e.clientX - drag.x) * 0.01;
-      view.pitch = Math.max(0.25, Math.min(1.5, drag.pitch + (e.clientY - drag.y) * 0.01));
-      redraw();
-    });
-    const end = () => { drag = null; };
-    canvas.addEventListener("pointerup", end);
-    canvas.addEventListener("pointercancel", end);
-  }
-
-  return { model, draw, obj, bind };
+  return { model, draw, obj };
 })();

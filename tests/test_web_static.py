@@ -1,7 +1,12 @@
 """The web UI's static files against each other, no server."""
+import json
 import pathlib
 import re
+import shutil
+import subprocess
 import unittest
+
+from services.vision.geometry import CameraGeometry
 
 STATIC = pathlib.Path(__file__).resolve().parent.parent / "services/web/static"
 
@@ -34,8 +39,6 @@ class AdminOnlyTest(unittest.TestCase):
                 self.assertIn('id="%s"' % name, html, page)
 
 
-if __name__ == "__main__":
-    unittest.main()
 @unittest.skipUnless(shutil.which("node"), "needs node")
 class DrawingTest(unittest.TestCase):
     CAM = {"hfov_deg": 102.0, "vfov_deg": 67.0, "height_cm": 9.0, "tilt_deg": -1.0, "body_width_cm": 25.0, "body_height_cm": 16.0}
@@ -71,3 +74,5 @@ class DrawingTest(unittest.TestCase):
         self.assertIsNone(self.js("PC.tunnelBlock(cam, null, %s)" % depth(31.9, 60)))       # beside it
 
 
+if __name__ == "__main__":
+    unittest.main()

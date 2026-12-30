@@ -9,7 +9,8 @@ const MapPanel = (() => {
   const MODE_KEY = "picrawler-map-3d";
   const NAMES = { live: "live", scan: "scan", room: "room" };
   const maps = { live: null, scan: null, room: null };
-  const view = { yaw: 0.5, pitch: 0.9 };
+  const HOME = { yaw: 0.5, pitch: 0.9, zoom: 1, x: 0, y: 0 };
+  const view = { ...HOME };
   let rooms = null, scanShownUntil = 0, scanRequested = false, chosen = "auto", in3d = false;
   try { in3d = localStorage.getItem(MODE_KEY) === "1"; } catch (err) { /* ignore */ }
 
@@ -21,6 +22,10 @@ const MapPanel = (() => {
   const scanButton = el("button", { title: "The crawler turns once on the spot and measures around itself" }, "Scan");
   const objButton = el("button", { title: "Download the 3D model as a Wavefront OBJ file" }, ".obj");
   const modes = ["2D", "3D"].map((name) => el("button", { title: name === "3D" ? "3D model, drag to turn" : "Map from above" }, name));
+  const zoomOut = el("button", { title: "Zoom out", "aria-label": "Zoom out" }, "−");
+  const zoomIn = el("button", { title: "Zoom in (wheel or two fingers)", "aria-label": "Zoom in" }, "+");
+  const resetButton = el("button", { title: "Show the whole map again" }, "Reset view");
+  const zoomTools = el("span", { class: "segmented", role: "group", "aria-label": "Zoom", hidden: "" }, zoomOut, zoomIn, resetButton);
   const bigButton = el("button", { class: "push-right" });
   const stopButton = el("button", { class: "stop", hidden: "" }, "STOP");
   const swatch = (kind, text) => el("span", {}, el("i", { class: "swatch " + kind }), text);
@@ -28,7 +33,7 @@ const MapPanel = (() => {
   const content = el("div", { class: "map-content" },
     el("div", { class: "row" }, el("h2", {}, "Map"), tag, bigButton, stopButton),
     el("div", { class: "row map-tools" }, el("span", { class: "segmented", role: "group", "aria-label": "View" }, ...modes),
-       source, objButton, scanButton),
+       source, zoomTools, objButton, scanButton),
     canvas, info,
     el("div", { class: "map-legend muted small" }, swatch("free", "free"), swatch("occupied", "obstacle"),
        swatch("unknown", "unknown"), swatch("object", "object"), legend2d));
@@ -106,7 +111,10 @@ const MapPanel = (() => {
     const name = current(), m = maps[name];
     canvas.setAttribute("aria-label", in3d ? "3D model of the surroundings" : "Map around the crawler");
     if (in3d && usable(m)) Room3D.draw(canvas, Room3D.model(m), view);
-    else PC.drawMap(canvas, m);
+    else PC.drawMap(canvas, m, view);
+    zoomOut.disabled = view.zoom <= 1;
+    zoomIn.disabled = view.zoom >= PC.MAP_ZOOM_MAX;
+    resetButton.disabled = Object.keys(HOME).every((k) => view[k] === HOME[k]);
   }
 
   function update() {
@@ -118,7 +126,7 @@ const MapPanel = (() => {
     tag.classList.toggle("warn", name === "scan" && ["aborted", "refused"].includes(m.status));
     info.textContent = text;
     modes.forEach((b, i) => b.setAttribute("aria-pressed", String(in3d === (i === 1))));
-    canvas.classList.toggle("turnable", in3d);
+    canvas.classList.toggle("turnable", in3d || dialog.open);
     legend2d.hidden = in3d;
     objButton.disabled = !usable(m);
     scanButton.disabled = Boolean(maps.scan) && maps.scan.status === "scanning";
@@ -143,7 +151,47 @@ const MapPanel = (() => {
     try { localStorage.setItem(MODE_KEY, in3d ? "1" : "0"); } catch (err) { /* ignore */ }
     update();
   }));
-  Room3D.bind(canvas, () => { if (in3d) draw(); }, view);
+
+  // Dragging turns the 3D model and moves the 2D map once it is zoomed in; Shift moves the model too.
+  // Two fingers zoom and move. Zooming only in the enlarged map: on the page the wheel scrolls.
+  const fingers = new Map();
+  const spot = (e) => {                 // from the middle, in parts of the canvas
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width - 0.5, y: (e.clientY - r.top) / r.height - 0.5 };
+  };
+  const middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(0.01, Math.hypot(a.x - b.x, a.y - b.y)) });
+  canvas.addEventListener("pointerdown", (e) => {
+    fingers.set(e.pointerId, spot(e));
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    const was = fingers.get(e.pointerId);
+    if (!was) return;
+    const now = spot(e), other = [...fingers].find(([id]) => id !== e.pointerId);
+    fingers.set(e.pointerId, now);
+    if (other && dialog.open) {
+      const a = middle(was, other[1]), b = middle(now, other[1]);
+      PC.panMap(view, view.x + b.x - a.x, view.y + b.y - a.y);
+      PC.zoomMap(view, b.d / a.d, b.x, b.y);
+    } else if (!other && in3d && !e.shiftKey) {
+      view.yaw += (now.x - was.x) * canvas.clientWidth * 0.01;
+      view.pitch = Math.max(0.25, Math.min(1.5, view.pitch + (now.y - was.y) * canvas.clientHeight * 0.01));
+    } else if (!other) {
+      PC.panMap(view, view.x + now.x - was.x, view.y + now.y - was.y);
+    }
+    draw();
+  });
+  for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, (e) => fingers.delete(e.pointerId));
+  canvas.addEventListener("wheel", (e) => {
+    if (!dialog.open) return;
+    e.preventDefault();
+    const at = spot(e);
+    PC.zoomMap(view, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.002)), at.x, at.y);
+    draw();
+  }, { passive: false });
+  zoomIn.addEventListener("click", () => { PC.zoomMap(view, 1.5, 0, 0); draw(); });
+  zoomOut.addEventListener("click", () => { PC.zoomMap(view, 1 / 1.5, 0, 0); draw(); });
+  resetButton.addEventListener("click", () => { Object.assign(view, HOME); draw(); });
 
   source.addEventListener("change", () => {
     chosen = source.value;
@@ -153,6 +201,7 @@ const MapPanel = (() => {
 
   function showSize(big) {
     stopButton.hidden = !big;
+    zoomTools.hidden = !big;
     bigButton.textContent = big ? "Close" : "Enlarge";
     bigButton.title = big ? "Back to the page" : "Enlarge the map";
     bigButton.setAttribute("aria-label", bigButton.title);
@@ -163,11 +212,15 @@ const MapPanel = (() => {
     dialog.append(content);
     showSize(true);
     dialog.showModal();
+    update();
   });
   dialog.addEventListener("close", () => {
     home.append(content);
     home.style.minHeight = "";
     showSize(false);
+    fingers.clear();
+    Object.assign(view, { zoom: 1, x: 0, y: 0 });          // the small map shows everything again
+    update();
   });
   dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });   // click on the backdrop
   stopButton.addEventListener("click", () => PC.stop(false));

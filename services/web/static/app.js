@@ -427,7 +427,22 @@ const PC = {
 
   // Map of the surroundings (map/local): grid, range rings, rays, objects; heading 0 is up.
   // canvas.pixelScale: canvas pixels per CSS pixel (map.js), so text keeps its size on sharp screens.
-  drawMap(canvas, m) {
+  // view: see zoomMap; without one the whole map is shown.
+  // Zoom of a map view { zoom, x, y } (x, y: shift of its middle, in parts of the canvas) by a
+  // factor, the point (px, py), also from the middle, stays where it is. Never empty at the edges.
+  MAP_ZOOM_MAX: 8,
+  zoomMap(view, factor, px, py) {
+    const zoom = Math.max(1, Math.min(PC.MAP_ZOOM_MAX, view.zoom * factor)), f = zoom / view.zoom;
+    view.zoom = zoom;
+    PC.panMap(view, px - (px - view.x) * f, py - (py - view.y) * f);
+  },
+  panMap(view, x, y) {
+    const most = (view.zoom - 1) / 2, keep = (v) => Math.max(-most, Math.min(most, v)) || 0;
+    view.x = keep(x);
+    view.y = keep(y);
+  },
+
+  drawMap(canvas, m, view) {
     const ctx = canvas.getContext("2d");
     const k = canvas.pixelScale || 1;
     const size = canvas.width / k;
@@ -437,17 +452,21 @@ const PC = {
     ctx.fillStyle = css.getPropertyValue("--bg-deep-2");
     ctx.fillRect(0, 0, size, size);
     const radius = (m && m.radius_cm) || 150;
-    const scale = size / (2 * radius);              // px per cm
-    const center = size / 2;
+    const { zoom, x: panX, y: panY } = view || { zoom: 1, x: 0, y: 0 };
+    const scale = size * zoom / (2 * radius);       // px per cm
+    const cx = size * (0.5 + panX), cy = size * (0.5 + panY);        // where the middle of the map lies
     if (m && m.grid && m.grid.length) {
       const n = m.grid.length;
-      const cell = size / n;
+      const cell = size * zoom / n;
+      const left = cx - size * zoom / 2, top = cy - size * zoom / 2;
+      const px = (v) => Math.round(v * k) / k;         // whole pixels: no seams between the cells
       m.grid.forEach((row, r) => {
         for (let c = 0; c < row.length; c++) {
           if (row[c] === ".") ctx.fillStyle = "rgba(179, 182, 194, 0.22)";
           else if (row[c] === "#") ctx.fillStyle = css.getPropertyValue("--warn");
           else continue;
-          ctx.fillRect(c * cell, r * cell, Math.ceil(cell), Math.ceil(cell));
+          const x = px(left + c * cell), y = px(top + r * cell);
+          ctx.fillRect(x, y, px(left + (c + 1) * cell) - x, px(top + (r + 1) * cell) - y);
         }
       });
     }
@@ -457,19 +476,19 @@ const PC = {
     ctx.font = "11px " + css.getPropertyValue("--font-mono");
     for (let cm = 50; cm <= radius; cm += 50) {
       ctx.beginPath();
-      ctx.arc(center, center, cm * scale, 0, 2 * Math.PI);
+      ctx.arc(cx, cy, cm * scale, 0, 2 * Math.PI);
       ctx.stroke();
-      ctx.fillText(cm + " cm", center + 4, center - cm * scale + 12);
+      ctx.fillText(cm + " cm", cx + 4, cy - cm * scale + 12);
     }
     // live map (demo replay): rays coloured by sensor, a dot where they hit
     for (const r of (m && m.rays) || []) {
       const a = r.heading_deg * Math.PI / 180;
       const d = Math.min(r.cm, radius) * scale;
-      const x = center - Math.sin(a) * d, y = center - Math.cos(a) * d;
+      const x = cx - Math.sin(a) * d, y = cy - Math.cos(a) * d;
       const color = r.source === "ultrasonic" ? "255, 176, 32" : "244, 241, 234";
       ctx.strokeStyle = `rgba(${color}, ${r.hit ? 0.6 : 0.2})`;
       ctx.beginPath();
-      ctx.moveTo(center, center);
+      ctx.moveTo(cx, cy);
       ctx.lineTo(x, y);
       ctx.stroke();
       if (r.hit) {
@@ -485,8 +504,8 @@ const PC = {
       const d = Math.min(s.cm == null ? radius : s.cm, radius) * scale;
       ctx.strokeStyle = s.cm == null ? "rgba(244, 241, 234, 0.15)" : "rgba(255, 197, 85, 0.55)";
       ctx.beginPath();
-      ctx.moveTo(center, center);
-      ctx.lineTo(center - Math.sin(a) * d, center - Math.cos(a) * d);
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx - Math.sin(a) * d, cy - Math.cos(a) * d);
       ctx.stroke();
     }
     // objects the camera recognized; without a distance they sit at the edge
@@ -494,7 +513,7 @@ const PC = {
     for (const o of (m && m.objects) || []) {
       const a = o.heading_deg * Math.PI / 180;
       const d = Math.min(o.cm == null ? radius * 0.92 : o.cm, radius * 0.92) * scale;
-      const x = center - Math.sin(a) * d, y = center - Math.cos(a) * d;
+      const x = cx - Math.sin(a) * d, y = cy - Math.cos(a) * d;
       ctx.fillStyle = o.cm == null ? "rgba(244, 241, 234, 0.55)" : "#F4F1EA";
       ctx.beginPath();
       ctx.arc(x, y, 5, 0, 2 * Math.PI);
@@ -513,16 +532,16 @@ const PC = {
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
       trail.forEach(([dx, dy], i) => {
-        const x = center + dx * scale, y = center - dy * scale;
+        const x = cx + dx * scale, y = cy - dy * scale;
         if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
       });
-      ctx.lineTo(center, center);
+      ctx.lineTo(cx, cy);
       ctx.stroke();
       ctx.setLineDash([]);
     }
     // the crawler: facing where it faced when the scan started, or its heading on the live map
     ctx.save();
-    ctx.translate(center, center);
+    ctx.translate(cx, cy);
     ctx.rotate(-((m && m.heading_deg) || 0) * Math.PI / 180);
     ctx.fillStyle = css.getPropertyValue("--accent-1");
     ctx.beginPath();
