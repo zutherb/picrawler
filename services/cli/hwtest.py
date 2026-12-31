@@ -16,7 +16,8 @@ from . import logic
 # Picrawler.PIN_LIST in leg order: right front, left front, left rear, right rear
 LEGS = [("RF", "right front"), ("LF", "left front"), ("LR", "left rear"), ("RR", "right rear")]
 LEG_CHANNELS = {leg: Picrawler.PIN_LIST[3 * i:3 * i + 3] for i, (leg, _) in enumerate(LEGS)}
-JOINTS = ("joint 1", "joint 2", "joint 3 (hip, swings the leg sideways)")
+JOINT_NAMES = ("knee", "thigh", "hip")
+JOINTS = ("joint 1 (knee)", "joint 2 (thigh)", "joint 3 (hip, swings the leg sideways)")
 WIGGLE_DEG = 20
 TRIG, ECHO = "D1", "D0"     # services/sensor_ultrasonic defaults (as wired on our robot)
 # Robot HAT D0-D3 -> Pi GPIO -> Pi header pin; the Fusion HAT+ prints the GPIO
@@ -47,12 +48,13 @@ def _mark(text, color):
 
 
 def _channels_text(leg, active, color):
-    parts, width = [], len("Channels ") + 2 * (len(LEG_CHANNELS[leg]) - 1)
-    for ch in LEG_CHANNELS[leg]:
-        text, w = _mark(str(ch), color) if ch == active else (str(ch), len(str(ch)))
+    parts, width = [], 2 * (len(LEG_CHANNELS[leg]) - 1)
+    for ch, joint in zip(LEG_CHANNELS[leg], JOINT_NAMES):
+        label = "%d %s" % (ch, joint)
+        text, w = _mark(label, color) if ch == active else (label, len(label))
         parts.append(text)
         width += w
-    return "Channels " + ", ".join(parts), width
+    return ", ".join(parts), width
 
 
 def _title_text(leg, active, color):
@@ -61,7 +63,7 @@ def _title_text(leg, active, color):
 
 
 def servo_map(active=None, color=False):
-    """The crawler from above with each leg's channels; `active` is marked."""
+    """The crawler from above with each leg's channels and joints; `active` is marked."""
     def pair(render, left, right, gap=37):
         ltext, lwidth = render(left, active, color)
         rtext, _ = render(right, active, color)

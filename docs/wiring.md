@@ -14,10 +14,10 @@ the leg sideways):
 ```
                      FRONT (head, ultrasonic)
    left front (LF)                        right front (RF)
-   channels 3, 4, 5                       channels 9, 10, 11
+   3 knee, 4 thigh, 5 hip                 9 knee, 10 thigh, 11 hip
 
    left rear (LR)                         right rear (RR)
-   channels 0, 1, 2                       channels 6, 7, 8
+   0 knee, 1 thigh, 2 hip                 6 knee, 7 thigh, 8 hip
                           REAR
 ```
 

@@ -175,10 +175,10 @@ class HardwareTestMapsTest(unittest.TestCase):
         from services.cli import hwtest
         plain = hwtest.servo_map().splitlines()
         marked = hwtest.servo_map(4).splitlines()
-        self.assertIn("Channels 3, [4], 5", marked[3])
+        self.assertIn("3 knee, [4 thigh], 5 hip", marked[3])
         self.assertIn("[left front (LF)]", marked[2])
         # the right column starts where it did without a mark
-        self.assertEqual(marked[3].index("Channels 9"), plain[3].index("Channels 9"))
+        self.assertEqual(marked[3].index("9 knee"), plain[3].index("9 knee"))
         self.assertEqual(marked[2].index("right front"), plain[2].index("right front"))
 
     def test_board_map_says_where_the_plugs_go(self):
