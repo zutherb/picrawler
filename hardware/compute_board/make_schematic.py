@@ -142,10 +142,10 @@ def main(share):
     text = '(kicad_sch (version 20250114) (generator "picrawler") (uuid "%s") (paper "User" 1580 1100)\n(title_block (title "PiCrawler main board") (rev "A, untested"))\n(lib_symbols\n%s)\n%s\n(sheet_instances (path "/" (page "1"))))\n' % (
         ROOT, "\n".join(dump(s) for s in lib.used.values()), "\n".join(out))
     (HERE / "main_board.kicad_sch").write_text(text, encoding="utf-8")
-    # what a usual 4-layer order allows; KiCad's checks read it from here
-    rules = {"min_clearance": 0.15, "min_track_width": 0.13, "min_via_diameter": 0.45, "min_through_hole_diameter": 0.2, "min_copper_edge_clearance": 0.4,
-             "min_hole_to_hole": 0.25, "min_hole_clearance": 0.2, "min_text_height": 0.6, "min_text_thickness": 0.08, "min_resolved_spokes": 1}
-    net_class = {"name": "Default", "clearance": 0.15, "track_width": 0.18, "via_diameter": 0.6, "via_drill": 0.3, "priority": 2147483647}
+    # what a usual 6-layer order allows; KiCad's checks read it from here
+    rules = {"min_clearance": 0.1, "min_track_width": 0.1, "min_via_diameter": 0.35, "min_via_annular_width": 0.075, "min_through_hole_diameter": 0.2, "min_copper_edge_clearance": 0.3,
+             "min_hole_to_hole": 0.25, "min_hole_clearance": 0.18, "min_text_height": 0.6, "min_text_thickness": 0.08, "min_resolved_spokes": 1}
+    net_class = {"name": "Default", "clearance": 0.1, "track_width": 0.13, "via_diameter": 0.45, "via_drill": 0.2, "priority": 2147483647}
     project = {"meta": {"filename": "main_board.kicad_pro", "version": 3}, "board": {"design_settings": {"rules": rules}},
                "net_settings": {"classes": [net_class], "meta": {"version": 4}}}
     (HERE / "main_board.kicad_pro").write_text(json.dumps(project, indent=2) + "\n")

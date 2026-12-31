@@ -6,11 +6,13 @@ Every resistor, capacitor, coil, diode and transistor of the circuit is in it wi
 wrong connection shows. The chips are models of what their data sheets say (thresholds, limits, soft start); the
 converters are averaged, without the switching ripple. What the controller and the module do is a script.
 
-Not in it: PCIe, USB, HDMI and camera signals (they depend on the traces), the chips' firmware, copper, heat.
+Not in it: PCIe, USB, HDMI and camera signals (they depend on the traces), the chips' firmware, heat. The copper is in it, from resistance.json.
 Marked (e) = estimated.
 """
 import concurrent.futures
 import ctypes
+import json
+import math
 import pathlib
 import re
 import sys
@@ -21,6 +23,8 @@ LIB = "PlugIns/sim/libngspice.0.dylib"
 STALL = 1.0                                             # A per servo (servodatabase.com: 0.85 to 1.1)
 TAU_MOTOR = 0.03                                        # s until a servo is at speed (e)
 PARTS = {p["ref"]: p for p in design.PARTS}
+FILE = pathlib.Path(__file__).parent / "resistance.json"                         # of the areas and traces, from simulate_layout.py
+COPPER = {(net, ref): ohm for net, loads in (json.loads(FILE.read_text()) if FILE.exists() else {}).items() for ref, ohm in loads.items() if ohm and not math.isnan(ohm) and " " not in net}
 DERATE = {"VIN": 0.6, "PMID": 0.75, "+5V_PI": 0.7, "+5V_SERVO": 0.7, "VBUS_OUT": 0.7, "+3V3": 0.8}      # what is left of a 22 uF at that voltage (e)
 MODULE_PINS = sorted({v for n, v in design.CM5.items() if v and re.fullmatch(r"GPIO\d+|SDA|SCL|MCU_INT|MCU_RUN_PI|SWDIO_PI|SWCLK_PI", v)})
 
@@ -32,6 +36,11 @@ def node(net):
 def value(text):
     m = re.match(r"([\d.]+)([pnumkM]?)", text)
     return float(m[1]) * {"p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "": 1, "k": 1e3, "M": 1e6}[m[2]]
+
+
+def at(net, ref):
+    """The supply as this part sees it: behind the copper that leads to it."""
+    return node(net) + "_" + ref.lower() if (net, ref) in COPPER else node(net)
 
 
 def resistor(a, b="GND"):
@@ -49,7 +58,7 @@ def state(name, x, on, off, width=0.01, r=1000):
 
 def buck(ref, p):
     """TPS56837H, averaged: soft start from its SS pin, voltage from its FB pin, valley limit 9.6 A, 200 Ohm discharge when off."""
-    n = {k: node(v) for k, v in p["nets"].items()}
+    n = {k: at(v, ref) for k, v in p["nets"].items()}
     vin, en, ss, sw, fb, pg = n["8"], n["1"], n["5"], n["6"], n["2"], n["4"]
     k = ref.lower()
     return [*state(k + "on", "V(%s)*%s" % (en, step("V(%s)-4.0" % vin, 0.05)), 1.18, 1.07),
@@ -70,7 +79,7 @@ def buck(ref, p):
 
 def small_buck(ref, p):
     """TLV62568, averaged: 700 us soft start, 1.5 A."""
-    n, k = {i: node(v) for i, v in p["nets"].items()}, ref.lower()
+    n, k = {i: at(v, ref) for i, v in p["nets"].items()}, ref.lower()
     return [*state(k + "on", "V(%s)*%s" % (n["1"], step("V(%s)-2.45" % n["4"], 0.03)), 0.95, 0.85),
             "B%sss 0 %sss I=V(%son)*0.857u*%s-(1-V(%son))*V(%sss)/500" % (k, k, k, step("0.6-V(%sss)" % k, 0.002), k, k), "C%sss %sss 0 1n" % (k, k),
             "B%serr %serr 0 V=V(%son)*(min(V(%sss),0.6)-V(%s))" % (k, k, k, k, n["5"]),
@@ -84,7 +93,7 @@ def small_buck(ref, p):
 
 def fuse(ref, p):
     """TPS259470L: slow rise (DVDT); above the limit for the ITIMER's time or above twice of it at once: held at the limit, off for good when too hot."""
-    n, k = {i: node(v) for i, v in p["nets"].items() if v}, ref.lower()
+    n, k = {i: at(v, ref) for i, v in p["nets"].items() if v}, ref.lower()
     vin, out, limit = n["5"], n["6"], 3334 / resistor(p["nets"]["9"])
     return [*state(k + "on", "V(%s)*%s*(1-V(%sdead))" % (n["1"], step("V(%s)-2.5" % vin, 0.02), k), 1.20, 1.09),
             "B%sdv 0 %s I=V(%son)*3.3u*%s-(1-V(%son))*V(%s)/500" % (k, n["7"], k, step("7-V(%s)" % n["7"], 0.05), k, n["7"]),
@@ -100,7 +109,7 @@ def fuse(ref, p):
 
 
 def usb_switch(ref, p):
-    n, k = {i: node(v) for i, v in p["nets"].items() if v}, ref.lower()
+    n, k = {i: at(v, ref) for i, v in p["nets"].items() if v}, ref.lower()
     limit = 23950 / resistor(p["nets"]["5"]) ** 0.98 * (1.02 if resistor(p["nets"]["5"]) < 5e4 else 1.0)       # 1.63 A at 15k (data sheet)
     return [*state(k + "on", "V(%s)" % n["3"], 2.0, 0.8, 0.05), "R%sslow %son %sup 10k" % (k, k, k), "C%sslow %sup 0 100n" % (k, k),
             "B%spass %s %s I=max(0,min(%g,(V(%s)*V(%sup)-V(%s))/0.085))" % (k, n["1"], n["6"], limit, n["1"], k, n["6"]), "R%silim %s 0 1meg" % (k, n["5"])]
@@ -124,7 +133,7 @@ def module(clamps, watts, off_load, halt):
            "Rmodr modon modr 10k", "Cmodr modr 0 30n",
            "Bmod33 %s 0 I=(V(%s)-3.3*V(modr))*V(modon)*V(mod)/0.05+(1-V(modon)*V(mod))*V(%s)/%g" % (v, v, v, off_load), "Cmod33 %s 0 40u" % v,
            "Rboot modon boot 100k", "Cboot boot 0 200n",
-           "Bmodload p5v_pi 0 I=V(modon)*V(mod)*%g*(0.3+0.7*%s)/max(4,V(p5v_pi))+0.0013*%s" % (watts, step("V(boot)-0.6", 0.05), step("V(p5v_pi)-2", 0.1)), "Cmod5 p5v_pi 0 40u"]
+           "Bmodload %s 0 I=V(modon)*V(mod)*%g*(0.3+0.7*%s)/max(4,V(%s))+0.0013*%s" % (at("+5V_PI", "M1"), watts, step("V(boot)-0.6", 0.05), at("+5V_PI", "M1"), step("V(p5v_pi)-2", 0.1)), "Cmod5 %s 0 40u" % at("+5V_PI", "M1")]
     for i, net in enumerate(MODULE_PINS):
         out.append("D%s%d %s %s DCL" % ("clamp", i, node(net), v if clamps else "far"))
     return out + ["Vfar far 0 5.5"]
@@ -134,8 +143,8 @@ def servos(starts, torque, jammed=()):
     """A motor is a resistor and a capacitor (its speed); the torque discharges it."""
     out = []
     for leg, channels in design.CHANNELS.items():
-        rail = node("+5V_" + leg)
         for ch in channels:
+            rail = at("+5V_" + leg, "J%d" % (10 + ch))
             r, t = 5.0 / STALL, starts.get(leg)
             out += ["R_idle%d %s 0 1k" % (ch, rail), "Rsig%d servo%d 0 20k" % (ch, ch), "Csig%d servo%d 0 60p" % (ch, ch)]
             if t is None:
@@ -152,7 +161,7 @@ def netlist(cell=3.9, watts=12.0, hailo=2.5, nvme=2.0, clamps=True, off_load=330
            "Vbat ocv 0 PWL(0 0 1m %g)" % (2 * cell), "Rbat ocv bat_i 0.062", "Vibat bat_i bat 0", "Rjbat bat 0 1e6"]
     seen = set()
     for ref, p in PARTS.items():
-        n = {k: node(v) for k, v in p["nets"].items() if v}
+        n = {k: at(v, ref) for k, v in p["nets"].items() if v}
         seen |= set(n.values())
         kind = p["symbol"].split(":")[1]
         if not p["fit"] or ref == "M1":
@@ -191,7 +200,9 @@ def netlist(cell=3.9, watts=12.0, hailo=2.5, nvme=2.0, clamps=True, off_load=330
         elif kind == "RP2350B":
             out += controller(p, events or {})
     out += module(clamps, watts, off_load, halt) + servos(starts or {}, torque, jammed)
-    out += ["Bhailo p3v3 0 I=%g/3.3*%s" % (hailo + nvme + 0.5, step("V(p3v3)-2.9", 0.05)), "Bswitch p1v0 0 I=0.6*%s" % step("V(p1v0)-0.85", 0.02), "Bfan p5v_pi 0 I=0.15*%s" % step("V(p5v_pi)-3", 0.1)]
+    out += ["Bhailo %s 0 I=%g/3.3*%s" % (at("+3V3", "J53"), hailo + 0.5, step("V(p3v3)-2.9", 0.05)), "Bnvme %s 0 I=%g/3.3*%s" % (at("+3V3", "J54"), nvme, step("V(p3v3)-2.9", 0.05)),
+            "Bswitch %s 0 I=0.6*%s" % (at("+1V0", "U17"), step("V(p1v0)-0.85", 0.02)), "Bfan p5v_pi 0 I=0.15*%s" % step("V(p5v_pi)-3", 0.1)]
+    out += ["Rcopper_%s_%s %s %s %g" % (node(net), ref, node(net), at(net, ref), ohm) for (net, ref), ohm in COPPER.items()]
     out += ["Rfloat_%d %s 0 100meg" % (i, x) for i, x in enumerate(sorted(seen - {"0"}))]
     save = ["v(%s)" % s for s in save] + ["i(vibat)"]
     return [*out, *extra, ".options method=gear reltol=2e-3 abstol=1e-7 vntol=1e-5 itl4=60 gmin=1e-11", ".save " + " ".join(save), ".tran 20u %g 0 50u uic" % t_end, ".end"]
@@ -229,6 +240,7 @@ class Spice:
 
 RAILS = ("vin", "p3v3_mcu", "p5v_pi", "cm5_3v3", "p3v3", "p1v0", "p5v_servo", "p5v_rf", "p5v_lf", "p5v_lr", "p5v_rr")
 WATCH = (*RAILS, "mcu_run", "pi_en", "pi_on", "v33_en", "adc_rf", "bat_sense", "flt", "hdmi_5v", "gpio12", "u20dead", "u21dead", "u22dead", "u23dead", "en_pi", "pg_3v3")
+LOADS = {"module": at("+5V_PI", "M1"), "Hailo": at("+3V3", "J53"), "NVMe": at("+3V3", "J54"), **{"servo %d" % c: at("+5V_" + leg, "J%d" % (10 + c)) for leg, q in design.CHANNELS.items() for c in q}}
 ON, LEGS_ON = 0.02, 0.09                                # the button; the servos' supply
 
 
@@ -271,7 +283,7 @@ def rise(r, name, level):
 
 
 def simulate(contents, case):
-    return case, Spice(contents).run(netlist(save=WATCH, **CASES[case]), WATCH)
+    return case, Spice(contents).run(netlist(save=(*WATCH, *LOADS.values()), **CASES[case]), (*WATCH, *LOADS.values()))
 
 
 def report(case, r):
@@ -294,6 +306,8 @@ def report(case, r):
         print("   current signal of leg RF, highest: %.2f V" % max(r["adc_rf"]))
     if end > 0.2 and "off" not in case:
         print("   from 0.14 s, lowest: " + ", ".join("%s %.2f" % (n, min(after(r, n, 0.14))) for n in RAILS) + "; tripped legs: %d" % sum(r["u2%ddead" % i][-1] > 0.5 for i in range(4)))
+        if COPPER:
+            print("   at the plugs, lowest: " + ", ".join("%s %.2f" % (n, min(after(r, v, 0.14))) for n, v in LOADS.items()))
 
 
 def fixed_values():

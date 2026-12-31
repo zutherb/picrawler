@@ -11,7 +11,8 @@ import design
 HERE = pathlib.Path(__file__).parent
 
 
-def lines():
+def kinds():
+    """{(by hand?, part, footprint): references}"""
     sizes = json.loads((HERE / "sizes.json").read_text())
     found = {}
     for p in design.PARTS:
@@ -24,7 +25,12 @@ def lines():
         found.setdefault((by_hand, value, name), []).append(p["ref"])
     spacers = ["H%d" % (len(design.HOLES) + 1 + i) for i in range(len(design.CARD_SCREW))]
     found["", design.SPACER[1], design.SPACER[0].split(":")[1]] = spacers
-    return sorted((by_hand, value, name, len(refs), " ".join(refs)) for (by_hand, value, name), refs in found.items())
+    found["", design.MODULE_PLUG[0], "plug of the module"] = ["M1A", "M1B"]
+    return found
+
+
+def lines():
+    return sorted((by_hand, value, name, len(refs), " ".join(refs)) for (by_hand, value, name), refs in kinds().items())
 
 
 if __name__ == "__main__":

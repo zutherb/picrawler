@@ -6,7 +6,9 @@ motor drivers. It replaces the Raspberry Pi 5, the SunFounder Dual NVMe Raft
 and the Fusion HAT+.
 
 Status 2026-12-30: circuit drawn (`main_board.kicad_sch`, 373 parts, KiCad's
-electrical check without errors). **No layout, nothing built or measured.**
+electrical check without errors) and laid out (`main_board.kicad_pcb`, 6 layers, 8000 pieces of trace, 900 vias; KiCad's
+design check: one open connection, no short, no clearance error). **Not ready to be made, see "Open faults". Simulated only,
+nothing built or measured, not reviewed by anybody.**
 Values marked (e) are estimates.
 
 | File | What |
@@ -16,6 +18,11 @@ Values marked (e) are estimates.
 | `make_library.py`, `make_schematic.py` | write `own.*` and `main_board.*` (argument: KiCad's share folder) |
 | `simulate_power.py` | battery, converter, leg fuses and servos under load |
 | `simulate_board.py` | the whole circuit in SPICE, made from `design.py` (argument: KiCad's Contents folder) |
+| `placement.json`, `pairs.json`, `planes.json`, `routes.json` | the layout: parts, fast pairs, wide supply paths, all other traces |
+| `make_board.py` | builds `main_board.kicad_pcb` from them (runs in KiCad's Python) |
+| `make_planes.py`, `make_routes.py`, `router.cpp` | find the supply paths and the traces |
+| `make_production.py`, `production/` | design check, then Gerber files, parts list and positions |
+| `simulate_layout.py`, `solve.c`, `resistance.json` | voltage lost in the copper, heat, fast pairs; the resistances go into `simulate_board.py` |
 | `make_floorplan.py` | packs all parts at their real size, writes `floorplan.svg` |
 | `layout.py`, `layout.svg` | first sketch with the old size and holes, replaced by the floor plan |
 
@@ -50,8 +57,7 @@ cable leaves at the front either. It lies above the legs on longer standoffs.
 
 On 92 x 61 mm 7 parts were left over. `floorplan.svg` shows the result: each leg's
 servo plugs at its own corner, module between the holes, NVMe beside it, Hailo
-below. The program knows sizes, not which parts belong together; a real layout
-needs more room than this. Room for the printed labels is included.
+below. That was the plan before the layout; the parts have moved since (`placement.json`). Room for the printed labels is included.
 
 Printed on the board: every servo channel with its leg, S + -, and a name at
 every pin of UART, I2C, SPI, OLED and the clock battery. The digital and the
@@ -60,16 +66,53 @@ analog pins are one block each (D17 D4 D27 D22 and A0 to A3, each with S,
 beside a leg's name shows that this leg has its 5 V. Only the SWD plug has no
 pin names, from pin 1 (square pad): SWCLK, GND, SWDIO.
 
-`preview-top.png` and `preview-bottom.png` show this plan with 3D models, without the
-module and the two cards. No traces yet, and the small parts lie in packing order.
+`preview-top.png` and `preview-bottom.png` show the finished layout with 3D models, without the
+module and the two cards. The module is shown as its two plugs. KiCad has no model for
+21 of the parts: `make_models.py` draws them as plain bodies (`own.3dshapes/`).
 
 **PICRAWLER on the lower side** is written with 71 resistors the circuit needs anyway (`strokes()` in
 `make_floorplan.py`), in front of the Hailo card, so the card does not hide it. Thin printed lines beside them make it
 readable. Only resistors that may lie anywhere are used (pull-ups, straps, lights, servo signals); which of them
-makes which stroke is open, the layout picks the shortest traces. Feedback, current limits, clocks and crystal stay at their
+makes which stroke was chosen for short traces. Feedback, current limits, clocks and crystal stay at their
 chips. Above the word is the module's connector with the slow signals; its vias have to fit between the letters.
 
-## To check before a layout
+## Open faults
+
+Found on 2026-12-31 by adding the ways between chips and coils to `simulate_layout.py`. KiCad's check does not see them,
+because everything is connected, only much too thin:
+
+- **PI_SW (U3 to L2, about 8 A) and V33_SW (U5 to L4, about 5 A):** a fast pair crosses the copper between chip and coil; what
+  is left are traces of 0.1 mm and single vias. They would burn.
+- **PMID (U1 to L1, 3 A):** cut by a signal, one trace of 0.1 mm, at the moment open.
+- **SRV_SW (U4 to L3, 10 A):** connected, but very narrow at the end of the chip's pin.
+
+Planned: vias at both ends of the chips' SW pins and in the coils' pads, and a wide area on the upper side between them, as for the leg
+switches (`FLANK` in `make_board.py`); then route the signals around it. Until then `make_production.py` writes nothing.
+The heat in "Simulated: the layout" does not contain these narrow places.
+
+## Layout
+
+Six layers, JLC06161H-3313: parts and signals outside, ground on 2 and 5, supplies and some signals on 3 and 4.
+Traces 0.1 mm at least, vias 0.4/0.2 mm, fast pairs 89 and 100 ohm. To build it again:
+
+```
+KP=$K/Frameworks/Python.framework/Versions/Current/bin/python3      # K = KiCad.app/Contents
+$KP make_board.py place $K/SharedSupport && $KP make_board.py power && $KP make_board.py route
+python3 make_production.py $K
+```
+
+After a change of circuit or placement `planes.json` and `routes.json` have to be found anew (`make_planes.py`, `make_routes.py`,
+`router.cpp`; hours on 12 cores from nothing, minutes from saved routes).
+
+- **Many vias lie in pads.** They must be filled and capped (JLCPCB calls it POFV); ask for the price.
+- **The module's plugs:** no part may stand in their 22.6 x 3.8 mm; `make_board.py place` stops if one does. The length is that of
+  Hirose's DF40HC with the same pattern: compare it with Amphenol's drawing 10164227 before ordering.
+- **Accepted by eye:** low parts under the module, plugs side by side, the solder rings of the two card spacers, three pairs
+  of parts closer than the library likes (`HARMLESS` and `NARROW` in `make_production.py`), two pairs of vias with 0.247
+  instead of 0.25 mm between the holes.
+- The controller's crystal is about 12 mm away from its pins. That works as a rule, closer would be better.
+
+## To check before ordering
 
 - Length of the standoffs: the Hailo and the parts below the board must clear the legs in every pose.
 - Heights under the module (4 mm connectors) and under both M.2 cards (e).
@@ -185,12 +228,34 @@ voltage at the pins before the 5 V; the circuit now works either way.
 
 Fixed values (voltages, limits, measuring ranges, charger's temperature window, I2C, crystal, lights) are checked too.
 
-Not simulated: the charger's regulation (only its set values), PCIe, USB, HDMI and camera signals, voltage lost in the
-copper, heat. Those need the layout. The controller's firmware does not exist yet, a script plays its part.
+The resistance of the real traces and areas is in it (`resistance.json`). At a servo plug at least 4.8 V are left with the
+legs 40 ms apart, 4.7 V with a nearly empty battery and everything at full load, 4.0 V when all start at once; the module gets at least 5.07 V.
+
+Not simulated: the charger's regulation (only its set values), and the firmware, which does not exist yet: a script plays its part.
+
+## Simulated: the layout
+
+State before the parts beside the module's plugs were moved (2026-12-30), without the ways between chips and coils:
+
+`python3 simulate_layout.py copper.json resistance.json` (`copper.json` from `make_board.py copper`):
+
+| What | Result |
+|---|---|
+| lost on the way at full load | battery to fuse 32 mV, to the converters 51 mV, servos' 5 V 62 mV and 45 mV more to the plugs, module 44 mV, 3.3 V 8 mV, ground 16 mV |
+| busiest via | 2.8 A (battery voltage, at 59, 25 mm): warm; a second via beside it is worth it in a next revision |
+| fast pairs | 89 or 100 ohm, less than 1 dB lost in the copper, plus and minus at most 0.9 mm apart on PCIe data, USB 3, HDMI and camera |
+| heat while walking (e) | 5 W in the board, hottest spot 77 deg C at 25 deg C still air |
+| **heat, everything at full load for long** | **16 W, more than 200 deg C at Q1, F1 and the converters: not allowed** |
+
+The last line is a limit of the board, not of the traces: full load is for seconds. The controller has to end it (time,
+input voltage, leg current), and the fan should blow over the converters. The heat model is simple (no radiation details, no
+case, no module cooler): good for comparing, not for degrees.
+
+The pairs are checked by formula, not with a field solver: no reflections at vias and plugs, no eye diagram.
 
 ## Cost
 
-`python3 make_bom.py` writes `bom.csv` for quotes: 74 part types (339 parts) by machine, 32 through-hole parts by
+`python3 make_bom.py` writes `bom.csv` for quotes: 75 part types (341 parts, with the module's two plugs) by machine, 32 through-hole parts by
 hand. Fewer types and cheaper parts, without losing a function:
 
 - One 100 nF (50 V), one 10 uF (25 V), one 22 uF, one 30.1 k, one 100 k, 330 Ohm also in the servo signals.

@@ -16,6 +16,8 @@ HOLES = [(34.0, 20.0), (92.0, 20.0), (34.0, 69.0), (92.0, 69.0)]                
 # threaded spacer soldered to the card's side; 2.5 mm belongs to a 4.2 mm high socket.
 CARD_SCREW = {"J54": 40.25, "J53": 78.25}
 SPACER = ("Mounting_Wuerth:Mounting_Wuerth_WA-SMSI-M2_H2.5mm_9774025243", "9774025243R")
+MODULE_PLUG = ("10164227-1004A1RLF", ((2.5, 17.0), (2.5, -17.0)))                          # Amphenol, 4 mm; M1 in the layout is these two plugs (centres seen from M1, y down)
+MODULE_PLUG_SIZE = (22.6, 3.8)                                                           # with its soldered feet; length as Hirose DF40HC, same pattern
 assert BOARD[1] - max(y for _, y in HOLES) <= FRONT, "the board sticks out towards the camera"
 LEGS = ("LR", "LF", "RR", "RF")                                                       # in the order of the channels
 CHANNELS = {"RF": (9, 10, 11), "LF": (3, 4, 5), "LR": (0, 1, 2), "RR": (6, 7, 8)}     # Picrawler.PIN_LIST
@@ -340,10 +342,9 @@ def computer():
          {1: "HDMI_HPD", 2: None, 3: "HDMI_D2_P", 4: "GND", 5: "HDMI_D2_N", 6: "HDMI_D1_P", 7: "GND", 8: "HDMI_D1_N", 9: "HDMI_D0_P", 10: "GND", 11: "HDMI_D0_N", 12: "HDMI_CK_P", 13: "GND", 14: "HDMI_CK_N",
           15: "HDMI_CEC", 16: "GND", 17: "HDMI_SCL", 18: "HDMI_SDA", 19: "HDMI_5V", "SH": "GND"}, g, "46765-1001")
     part("U18", "own:AP2553W6", SOT236, "AP2553W6", {1: "+5V_PI", 2: "GND", 3: "CM5_3V3", 4: None, 5: "HDMI_ILIM", 6: "HDMI_5V"}, g, "AP2553W6-7")
-    for lanes in (("D2", "D1"), ("D0", "CK")):
-        x, y = lanes
-        a = {1: x + "_P", 2: x + "_N", 4: y + "_P", 5: y + "_N"}
-        part("U%d" % (19 if x == "D2" else 24), "Power_Protection:TPD4E02B04DQA", "Package_SON:USON-10_2.5x1.0mm_P0.5mm", "TPD4E02B04",
+    for ref, lanes in (("U19", ("D2_P", "D2_N", "D1_P", "D1_N")), ("U24", ("CK_N", "CK_P", "D0_P", "D0_N"))):      # all four channels are alike: the order that needs no crossing
+        a = {1: lanes[0], 2: lanes[1], 4: lanes[2], 5: lanes[3]}
+        part(ref, "Power_Protection:TPD4E02B04DQA", "Package_SON:USON-10_2.5x1.0mm_P0.5mm", "TPD4E02B04",
              {**{n: "HDMI_" + net for n, net in a.items()}, **{10: "HDMI_" + a[1], 9: "HDMI_" + a[2], 7: "HDMI_" + a[4], 6: "HDMI_" + a[5]}, 3: "GND", 8: "GND"}, g, "TPD4E02B04DQAR")
     r("100k 1%", "HDMI_ILIM", "GND", g), c("10u 25V", "HDMI_5V", "GND", g, C0805)
 
