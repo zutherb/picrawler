@@ -60,7 +60,7 @@ On 92 x 61 mm 7 parts were left over. `floorplan.svg` shows the result: each leg
 servo plugs at its own corner, module between the holes, NVMe beside it, Hailo
 below. That was the plan before the layout; the parts have moved since (`placement.json`). Room for the printed labels is included.
 
-Printed on the board: every servo channel with its leg, S + -, and a name at
+Printed on the board: every servo channel with joint (K knee, T thigh, H hip) and leg, S + -, and a name at
 every pin of UART, I2C, SPI, OLED and the clock battery. The digital and the
 analog pins are one block each (D17 D4 D27 D22 and A0 to A3, each with S,
 3V3, GND). TX is what the Raspberry Pi sends. Every light has its name; the one
@@ -173,6 +173,7 @@ python3 make_routes.py take b.txt r.txt copper.json && python3 make_routes.py wi
 ## To check before ordering
 
 - Length of the standoffs: the Hailo and the parts below the board must clear the legs in every pose.
+- F1's clip: height, breaking capacity at 8.4 V, and its body stands about 0.2 mm from the solder rings of the battery plug and from Q1.
 - Heights under the module (4 mm connectors) and under both M.2 cards (e).
 - Current of one leg while standing up: the 2.56 A limit is a guess.
 - Plug of the battery pack (which end is plus) and whether the pack has its own
@@ -266,7 +267,7 @@ at 5 A of servo current: 9 A in all. Cells, plug and wires have to stand that.
 ## Simulated: the whole circuit
 
 `python3 simulate_board.py ~/Applications/KiCad/KiCad.app/Contents` builds the netlist from `design.py` and runs it in
-KiCad's ngspice, 13 cases in a few seconds. The chips are models from their data sheets, the converters are averaged
+KiCad's ngspice, 15 cases in a few seconds. The chips are models from their data sheets, the converters are averaged
 (no switching ripple), servos at 1.0 A stall current. It found two faults in the circuit, both repaired:
 
 - **The controller never started.** The module programs it through 330 ohm at its reset pin; a switched-off module can
@@ -286,6 +287,8 @@ voltage at the pins before the 5 V; the circuit now works either way.
 | cells at 3.4 V, computer, Hailo and NVMe at full load | input 5.4 V, battery 14 A in peaks, all supplies hold |
 | short circuit at one leg | that leg off after 7 ms (e), the others keep 4.9 V, the computer notices nothing |
 | one servo jammed | no fuse trips; the controller has to see it in the leg current |
+| one leg jammed, all three servos | 2.9 A, the computer notices nothing. After 83 ms the leg's chip holds 2.56 A (about 4.3 V left for the leg, 2 W in the chip): it need not switch off, the controller has to |
+| battery's plug without contact for 0.05 ms | input falls to 4.9 V, the module keeps 4.9 V. Much longer and everything is off |
 | forced off, and shutdown | everything below 0.5 V within 50 ms and stays off |
 | upper transistor of U3 or U5 a short circuit, 8.4 V | module at most 5.5 V, sound, USB and fan 5.6 V, 3.3 V at most 3.6 V, see "Protection" |
 
@@ -332,6 +335,31 @@ hand. Fewer types and cheaper parts, without losing a function:
 Not found at LCSC on that day, so they come from DigiKey or Mouser: PCIe switch, IMU, L4, L6, USB 3 socket. TPS259470L
 was nearly sold out there; the A version has the same pins but switches on again by itself. The M.2 sockets were
 listed with another ending than -6: compare the drawings before taking one. Not saved on: 6 layers, and the review.
+
+## What the failures of 2026-12-31 ask for
+
+With the Fusion HAT+ the robot went off again and again within a week, and it took hours to look for one bad servo or contact.
+
+| Seen on the robot | This board |
+|---|---|
+| a servo pulls the computer's 5 V down with it | cannot happen: two converters, they meet only at the battery |
+| twelve servos to choose from | current of every leg; the controller names the servo (rule 2) |
+| off, and no trace of why | the controller writes it down (rule 3) |
+| channel 9 trembles, better after plugging it in again | test for loose contacts (rule 2). Fix the servos' cables to the standoff beside each group of plugs |
+| knee and hip mixed up | the joint is printed at each plug: 9K 10T 11H = knee, thigh, hip |
+| does a fuse have to be soldered? | no. The legs' and the guards' chips are switched on again (off and on), F2 recovers by itself, F1 (10 A, at the battery) sits in a clip |
+
+Rules for the controller's firmware (not written yet):
+
+1. **Jammed servo:** a leg above its usual current for longer than a movement takes: relax its three servos, then switch the leg off, tell the computer,
+   sit down with the others. The chips do not do that (see above). Thresholds and times have to be measured.
+2. **Test of the servos**, robot lifted: move one after the other by some degrees and watch its leg's current. No rise = no contact or dead,
+   much more than the same joint of the other legs = jammed or stiff. That finds the channel without a sensor per servo.
+3. **Black box:** once a second into the flash U9, in a ring: lowest input voltage, highest current of each leg, commands, which leg was off. The controller runs
+   from the battery, so only a lost battery contact stops it: a gap in the log without a shutdown before it means plug, pack or F1.
+4. **After such a gap** the computer stays off until the button is pressed. Starting it again by itself (EN_PI) is possible, the legs always stay off.
+
+The board cannot bridge a loose battery plug: for 5 ms at 12 W some 3 mF would be needed. Hence the XT30.
 
 ## Battery
 

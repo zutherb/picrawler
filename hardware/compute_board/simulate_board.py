@@ -115,7 +115,7 @@ def fuse(ref, p):
             "B%smax %smax_t 0 V=%g*(3-2*V(%slim))" % (k, k, limit, k), "R%smax %smax_t %smax 1k" % (k, k, k), "C%smax %smax 0 1n" % (k, k),      # within 1 us; without it ngspice stops at a short circuit
             "B%spass %s %sx I=V(%son)*max(0,min(V(%smax),(min(V(%s),V(%s))-V(%sx))/0.0283))" % (k, vin, k, k, k, vin, n["7"], k),
             "B%silm 0 %s I=182u*I(V%ssense)" % (k, n["9"], k),
-            "B%stim %s 0 I=(V(%s)-2.57)/15k*(1-V(%sover))+1.8u*V(%sover)" % (k, n["10"], n["10"], k, k), "B%sovr %sover 0 V=%s*(1-V(%slim))" % (k, k, step("I(V%ssense)-%g" % (k, limit), 0.01), k),
+            "B%stim %s 0 I=(V(%s)-2.57)/15k*%s+1.8u*V(%sover)" % (k, n["10"], n["10"], step("0.5-V(%sover)" % k, 0.05), k), "B%sovr %sover 0 V=%s*(1-V(%slim))" % (k, k, step("I(V%ssense)-%g" % (k, limit), 0.01), k),
             "B%sheat 0 %shot I=max(0,V(%s)-V(%sx))*I(V%ssense)*V(%son)" % (k, k, vin, k, k, k), "R%shot %shot 0 10" % (k, k), "C%shot %shot 0 0.5m" % (k, k),      # 10 K/W within 5 ms (e)
             *state(k + "dead", "V(%shot)" % k, 100, -20, 1),
             *(["B%sflt %s 0 I=V(%s)*V(%sdead)/40" % (k, n["4"], n["4"], k)] if "4" in n else [])]
@@ -168,10 +168,11 @@ def servos(starts, torque, jammed=()):
     return out
 
 
-def netlist(cell=3.9, watts=12.0, hailo=2.5, nvme=2.0, clamps=True, off_load=3300.0, halt=99.0, events=None, starts=None, torque=0.6, jammed=(), t_end=0.3, extra=(), save=(), broken=(), solver=""):
+def netlist(cell=3.9, watts=12.0, hailo=2.5, nvme=2.0, clamps=True, off_load=3300.0, halt=99.0, events=None, starts=None, torque=0.6, jammed=(), t_end=0.3, extra=(), save=(), broken=(), gap=None, solver=""):
     out = ["* PiCrawler main board", ".model DCL D(is=1e-14 rs=5 n=1)", ".model DZ D(is=1e-12 rs=10)", ".model DS D(is=2e-7 rs=2 n=1.05)", ".model DG D(is=1e-20 rs=8 n=2)", ".model DTVS D(is=1e-12 bv=6.4 rs=0.1)",
            ".model PM PMOS(level=1 vto=-2.3 kp=10.8 rd=2m rs=2m)", ".model NM NMOS(level=1 vto=1.05 kp=20 rd=10m)", ".model DB D(is=1e-9 rs=8m)",
-           "Vbat ocv 0 PWL(0 0 1m %g)" % (2 * cell), "Rbat ocv bat_i 0.062", "Vibat bat_i bat 0", "Rjbat bat 0 1e6"]
+           "Vbat ocv 0 PWL(0 0 1m %g)" % (2 * cell), "Vgap gap 0 PWL(%s)" % ("0 1 %g 1 %g 0 %g 0 %g 1" % (gap[0], gap[0] + 1e-6, sum(gap), sum(gap) + 1e-6) if gap else "0 1 1 1"),
+           "Bbat ocv bat_i I=V(gap)*(V(ocv)-V(bat_i))/0.062",  "Vibat bat_i bat 0", "Rjbat bat 0 1e6"]
     seen = set()
     for ref, p in PARTS.items():
         n = {k: at(v, ref) for k, v in p["nets"].items() if v}
@@ -286,6 +287,9 @@ CASES = {
     "nearly empty, everything at full load": dict(events=script(), starts=STAGGER, cell=3.4, watts=13.0, hailo=8.25, nvme=4.0, t_end=0.36),
     "short circuit at one leg": dict(events=script(), starts={k: v for k, v in STAGGER.items() if k != "RF"}, extra=("Vsh sh 0 PWL(0 0 0.2 0 0.2001 1)", "Bsh p5v_rf 0 I=V(sh)*V(p5v_rf)/0.05"), t_end=0.4),
     "one servo jammed": dict(events=script(), starts=STAGGER, torque=0.3, jammed=(10,), t_end=0.5),
+    # as on the robot on 2026-12-31: a whole leg blocked; the battery's plug without contact for a moment (start in s, length in s)
+    "one leg jammed, all three servos": dict(events=script(), starts=STAGGER, torque=0.3, jammed=(9, 10, 11), t_end=0.35),      # 3 ms later U23 begins to hold 2.56 A; ngspice stops there
+    **{"battery's plug loose for %g ms" % ms: dict(events=script(), starts=STAGGER, torque=0.3, gap=(0.32, ms / 1000), t_end=0.4) for ms in (0.05,)},
     "switching off": dict(events=script(legs=False, off_at=0.16), t_end=0.7),
     "switching off, module takes little current": dict(events=script(legs=False, off_at=0.16), off_load=33000.0, t_end=0.7),
     "switching off by itself (shutdown)": dict(events=script(legs=False), off_load=33000.0, halt=0.16, t_end=0.7, extra=LEAKS),

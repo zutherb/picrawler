@@ -91,11 +91,11 @@ class Print:
             x, y = q[0]["1"]
             front = y > H / 2
             self.text(leg, *{"RF": (x + 9.4, y + 1.0), "LF": (x - 5.8, y + 1.0)}.get(leg, (x + 1.3, y + 10.1)), 1.5)
-            for c, p in zip(channels, q):      # noqa: B905  (KiCad's Python 3.9 knows no strict)
-                self.text("P%d" % c, p["1"][0], y + 7.9 if not front else y - 3.98 if leg == "LF" else y - 3.0, 0.85)      # LF: above the capacitors of the module's 5 V
+            for c, joint, p in zip(channels, "KTH", q):      # noqa: B905  (KiCad's Python 3.9 knows no strict)
+                self.text("%d%s" % (c, joint), p["1"][0], y + 7.9 if not front else y - 3.98 if leg == "LF" else y - 3.0, 0.72 if leg == "RF" else 0.85)      # LF: above the capacitors of the module's 5 V
             for i, s in enumerate("S+-"):
                 self.text(s, x - 2.55, y + 2.54 * i, 1.0)
-        self.text("FRONT", 56, 73.4, 1.3)
+        self.text("FRONT", 56, 73.4, 1.3), self.text("KNEE THIGH HIP", 30.3, 73.4, 0.8)
         for words, x, y, size in (("PiCrawler main board  rev A", 63, 45, 1.2), ("CM5", 63, 41, 1.6), ("NVMe 2242", 20, 45, 1.6)):
             self.text(words, x, y, size)
         for ref, word in {**plan.LABEL, "J2": "CHARGE", "J1": "BATTERY", "J55": "HDMI", "J51": "USB", "J43": "I2C", "J52": "USB 2", "J30": "MCU USB", "J48": "CM5 BTN"}.items():

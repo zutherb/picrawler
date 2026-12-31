@@ -188,7 +188,7 @@ def battery():
     plug("J1", "BATTERY XT30", ("GND", "BAT"), g, "Connector_AMASS:AMASS_XT30PW-M_1x02_P2.50mm_Horizontal")
     # the usual balance plug of a 2S pack. Only the middle is connected: the servos' current must not take this thin way
     plug("J4", "CELL TAP", (None, "CELL_TAP", None), g, "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical")
-    part("F1", "Device:Fuse", "Fuse:Fuse_Littelfuse-NANO2-451_453", "10 A", {1: "BAT", 2: "BAT_F"}, g, "0451010.MRL")
+    part("F1", "Device:Fuse", "Fuse:Fuseholder_Littelfuse_Nano2_154x", "10 A", {1: "BAT", 2: "BAT_F"}, g, "0154010.DR")      # in a clip: no soldering after it has blown
     part("Q1", "own:AO4407A", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "AO4407A", {**{n: "VIN" for n in (1, 2, 3)}, 4: "Q_GATE", **{n: "BAT_F" for n in (5, 6, 7, 8)}}, g, "AO4407A")
     r("100k 1%", "Q_GATE", "GND", g)
     part("J2", "Connector:USB_C_Receptacle_USB2.0_16P", "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal", "CHARGE + USB",
