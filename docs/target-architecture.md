@@ -952,8 +952,9 @@ IMU on I2C (M-N1).
     Using both would need the Hat AI! Dual (no NVMe).
   - Coral setup: 4K-page kernel, `dtparam=pciex1`, gasket driver, udev rule
     (group `apex`, the user `picrawler` is in it). See `spikes/coral/`.
-  - **No booting from the NVMe** behind the switch: the system stays on the
-    SD card. The `storage` Ansible role moves everything that writes or is
+  - **Not booting from the NVMe** behind the switch: the system stays on the
+    SD card. (Bootloaders from 2024-10-21 on are said to boot behind some PCIe
+    switches, see `hardware/compute_board/README.md`; not tried here.) The `storage` Ansible role moves everything that writes or is
     large to the NVMe: `/opt/picrawler` (code, venv, whisper.cpp, Piper),
     `/var/lib/picrawler` (models, calibration, agent cache, and the web
     object log in `/var/lib/picrawler/web/log.db`),

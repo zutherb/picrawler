@@ -1,7 +1,8 @@
 ---
 # Put everything that writes or is large on the NVMe; the SD card keeps only
 # the system (/, /boot, /etc, /usr). Booting from the NVMe behind the
-# HatDrive! AI's PCIe switch is not possible, so the SD card stays.
+# HatDrive! AI's PCIe switch was not possible with older bootloaders and has
+# not been tried with one from 2024-10-21 or newer, so the SD card stays.
 # auto: when storage_device exists (after PCIe is on); true: required; false: SD card only
 storage_enabled: auto
 storage_device: /dev/nvme0n1
