@@ -14,6 +14,7 @@ Blog posts on single services:
 - `services.vision` and `services.mapper`: [Part 5: What the Robot Sees – the Vision Service, the Edge Accelerator, and the Local Map](https://bernd-zuther.de/en/blog/2026/12/28/picrawler-part-5-vision-edge-accelerator-local-map/)
 - `services.web`: [Part 6: Command Center – System Tab, Recordings, and Bluetooth Audio](https://bernd-zuther.de/en/blog/2026/12/29/picrawler-part-6-command-center-system-tab-recordings-bluetooth/)
 - the security of `services.web` and the Pi: [Part 7: A Real Pentest of the Command Center](https://bernd-zuther.de/en/blog/2026/12/30/picrawler-part-7-pentest-of-the-command-center/)
+- `services.sensor_speech` and the command model of `services.agent`: [Part 8: Two New Ears and a Faster Brain – Vosk, Whisper, and a Fine-Tuned FunctionGemma](https://bernd-zuther.de/en/blog/2026/12/31/picrawler-part-8-vosk-whisper-functiongemma/)
 
 | Service | Job | MQTT user |
 |---|---|---|

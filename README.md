@@ -31,6 +31,8 @@ The project is written up step by step on bernd-zuther.de:
   (`services/web`: live stream, metrics without Prometheus, video recordings, gamepad and speaker over Bluetooth)
 - [Part 7: A Real Pentest of the Command Center](https://bernd-zuther.de/en/blog/2026/12/30/picrawler-part-7-pentest-of-the-command-center/)
   (a black-box pentest of `services/web` and the Pi: what held, seven findings and what became of them)
+- [Part 8: Two New Ears and a Faster Brain – Vosk, Whisper, and a Fine-Tuned FunctionGemma](https://bernd-zuther.de/en/blog/2026/12/31/picrawler-part-8-vosk-whisper-functiongemma/)
+  (`services/sensor_speech` and `services/agent`: Vosk and whisper, the wake word, two microphones, the fine-tuned command model)
 
 ## Layout
 
