@@ -32,6 +32,8 @@ SERVO_LEG, LEGS = 2.5, ("LF", "RF", "LR", "RR")                                 
 VBAT = 7.0
 # A at full load, everything at once
 PI = {"M1": 5.0, "U14": 0.9, "U18": 0.2, "U12": 0.5, "J49": 0.6, "J45": 0.1}
+EXT = {"F2" if k == "J45" else k: a for k, a in PI.items() if k != "M1"}         # the lights sit behind a fuse
+PI_WAYS = {"U25": PI["M1"], "U27": sum(EXT.values())}                            # the guards
 V33 = {"J53": 2.5, "J54": 1.2, "U17": 0.5, "U6": 0.3, "J40": 0.1, "J36": 0.1, "J32": 0.1}
 SERVO = 4 * SERVO_LEG
 IN = {"U4": 5.09 * SERVO / 0.93 / VBAT, "U3": 5.1 * sum(PI.values()) / 0.93 / VBAT, "U5": 3.3 * sum(V33.values()) / 0.93 / VBAT}
@@ -40,7 +42,7 @@ CASES = {
     "+5V_SERVO": ("L3", {"U20": SERVO_LEG, "U21": SERVO_LEG, "U22": SERVO_LEG, "U23": SERVO_LEG}, 5.09),
     "+5V_LR": ("U20", {"J10": 0.83, "J11": 0.83, "J12": 0.83}, 5.0), "+5V_LF": ("U21", {"J13": 0.83, "J14": 0.83, "J15": 0.83}, 5.0),
     "+5V_RR": ("U22", {"J16": 0.83, "J17": 0.83, "J18": 0.83}, 5.0), "+5V_RF": ("U23", {"J19": 0.83, "J20": 0.83, "J21": 0.83}, 5.0),
-    "+5V_PI": ("L2", PI, 5.1), "+3V3": ("L4", V33, 3.3), "+1V0": ("L5", {"U17": 0.8}, 1.0), "VBUS": ("J2", {"U1": 3.0}, 9.0), "VBUS_OUT": ("U14", {"J51": 0.9}, 5.0),
+    "+5V_PI": ("L2", PI_WAYS, 5.1), "+5V_CM5": ("U25", {"M1": PI["M1"]}, 5.1), "+5V_EXT": ("U27", EXT, 5.1), "+3V3_RAW": ("L4", {"U26": sum(V33.values())}, 3.38), "+3V3": ("U26", V33, 3.35), "+1V0": ("L5", {"U17": 0.8}, 1.0), "VBUS": ("J2", {"U1": 3.0}, 9.0), "VBUS_OUT": ("U14", {"J51": 0.9}, 5.0),
 }
 # charging current flows back through VIN: from U1 to Q1
 CASES["VIN charging"] = ("U1", {"Q1": 2.0}, 8.4)
@@ -66,8 +68,19 @@ def fill(polygon, shape):
 
 
 def line(x1, y1, x2, y2):
+    """Squares under a trace, each one sharing an edge with the next: only such neighbours conduct, a step over a corner would cut the trace."""
     n = max(1, int(math.hypot(x2 - x1, y2 - y1) / G * 2))
-    return {(int((y1 + (y2 - y1) * i / n) / G), int((x1 + (x2 - x1) * i / n) / G)) for i in range(n + 1)}
+    out, last = {}, None
+    for i in range(n + 1):
+        j, k = int((y1 + (y2 - y1) * i / n) / G + 1e-6), int((x1 + (x2 - x1) * i / n) / G + 1e-6)
+        if last:
+            a, b = last
+            while a != j and b != k:
+                a += 1 if j > a else -1
+                out[a, b] = True
+        out[j, k] = True
+        last = j, k
+    return list(out)
 
 
 def library():
@@ -150,12 +163,14 @@ class Net:
                     self.barrel(j, i, 0.5)
         for net, k, width, x1, y1, x2, y2 in c["tracks"]:
             if net == name:
-                for j, i in line(x1, y1, x2, y2):
+                way = line(x1, y1, x2, y2)
+                longer = max(1.0, (len(way) - 1) * G / max(math.hypot(x2 - x1, y2 - y1), G))     # the stairs of a slanting trace are longer than the trace
+                for j, i in way:
                     if not self.cells[k, j, i]:
-                        self.cells[k, j, i], thin[k, j, i] = True, width / G
+                        self.cells[k, j, i], thin[k, j, i] = True, width / G * longer
         for net, x, y, _, drill in c["vias"]:
             if net == name:
-                j, i = int(y / G), int(x / G)
+                j, i = int(y / G + 1e-6), int(x / G + 1e-6)                         # rounded as in line()
                 self.barrel(j, i, drill)
                 self.via_list.append((x, y, j, i))
         self.thin = np.where(self.cells, thin, 1)
@@ -215,6 +230,15 @@ def supply(args):
         c = json.load(f)
     source, sinks, volt = CASES[case]
     return (case, source, sinks, volt, *Net(c, case.split(" ")[0]).run(source, sinks))
+
+
+def alone(args):
+    """Ohm of one way with no other load on: what the copper itself is worth. The values with all loads on are the voltage that part
+    really loses, divided by its own small current: right for simulate_board.py, but no measure for one trace."""
+    path, case, sink = args
+    with open(path, encoding="utf-8") as f:
+        c = json.load(f)
+    return Net(c, case).run(CASES[case][0], {sink: 1.0})[0][sink]
 
 
 def ground(path):
@@ -329,6 +353,13 @@ def main(path, resistance=None):
             if case != "VIN charging" and not case.startswith(("PMID", "CHG")):
                 heat = heat + q
             ohm[case] = {k: v / sinks[k] for k, v in drop.items()}
+        ways = [(path, case, sink) for case, (_, sinks, _) in CASES.items() if " " not in case and len(sinks) > 1 for sink in sinks]
+        print("\nmOhm of one way with no other load on")
+        for (_, case, sink), v in zip(ways, pool.map(alone, ways), strict=True):
+            ohm.setdefault(case + " alone", {})[sink] = v                        # the space keeps it out of simulate_board.py
+        for case in dict.fromkeys(w[1] for w in ways):
+            print("%-13s %s" % (case, " ".join("%s %.1f" % (k, 1000 * v) for k, v in ohm[case + " alone"].items())))
+        print()
         drop, lost, via, dense, q, missing = back.result()
         heat = heat + q
         if missing:
@@ -345,11 +376,12 @@ def main(path, resistance=None):
 
     for title, part in (("everything at full load for long", 1.0), ("walking: legs a third, module and cards half (e)", None)):
         servo, pi, v33 = (SERVO, sum(PI.values()), sum(V33.values())) if part else (SERVO / 3, sum(PI.values()) / 2, sum(V33.values()) / 2)
-        (u4, l3), (u3, l2), (u5, l4) = buck(5.09, servo, 0.0204, 0.0095, 0.0166, 0.5), buck(5.1, pi, 0.0204, 0.0095, 0.0166, 0.5), buck(3.3, v33, 0.0204, 0.0095, 0.0166, 0.4)
+        (u4, l3), (u3, l2), (u5, l4) = buck(5.09, servo, 0.0204, 0.0095, 0.0166, 0.5), buck(5.1, pi, 0.0204, 0.0095, 0.0166, 0.5), buck(3.38, v33, 0.026, 0.012, 0.0074, 0.4)
         share = 1.0 if part else 0.2
         total = (5.09 * servo + 5.1 * pi + 3.3 * v33) / 0.93 / VBAT
         chips = {"U4": u4, "L3": l3, "U3": u3, "L2": l2, "U5": u5, "L4": l4, "Q1": total ** 2 * 0.013, "F1": total ** 2 * 0.0056, "U17": 1.0, "U6": 0.1, "U8": 0.2,
-                 **{u: (servo / 4) ** 2 * 0.0283 for u in ("U20", "U21", "U22", "U23")}}
+                 **{u: (servo / 4) ** 2 * 0.0283 for u in ("U20", "U21", "U22", "U23")},
+                 "U25": (PI["M1"] * (1 if part else 0.5)) ** 2 * 0.0283, "U26": v33 ** 2 * 0.0283, "U27": (sum(EXT.values()) * (1 if part else 0.5)) ** 2 * 0.0283}
         t, at = temperature(c, heat * share, chips)
         print("\n%s: %.1f W in the board (without module and cards), 25 deg C still air" % (title, sum(chips.values()) + share * float(np.sum(heat))))
         print("  hottest spot %.0f deg C at x %.0f y %.0f;" % (t.max(), np.unravel_index(t.argmax(), t.shape)[1] * G * 4, np.unravel_index(t.argmax(), t.shape)[0] * G * 4),

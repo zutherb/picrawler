@@ -1,0 +1,93 @@
+mpn,manufacturer,rating,dielectric,status,source,note
+0451010.MRL,Littelfuse,"10 A, 125 V; breaks 400 A at 32 V DC",,BELEGT,https://jlcpcb.com/partdetail/C44479,"Very fast; 5.6 mohm cold; I2t 26.46 A2s; 100 % for 4 h min., 200 % opens in 5 s max."
+0467651001,Molex,"0.8 A per contact, 30 V",,BELEGT,https://www.digikey.ca/en/products/detail/molex/0467651001/2330695 ; https://jlcpcb.com/partdetail/C563878,"Full Molex number 0467651001; 46765-1001 and 467651001 are the same part. Active, DigiKey stock 10448, JLCPCB 5966 (C563878). Through-hole shell tabs, fits footprint -1xxx (THT). JLCPCB calls it SMD only. Drawing not opened"
+1-2199230-6,TE Connectivity,current per contact not on the drawing,,BELEGT,https://jlcpcb.com/partdetail/C4710843,"Drawing C-2199230 B3: key M, 67 positions, 4.2 mm max. height, 30 u"" gold; UNBELEGT: current per contact (0.5 A only in search results). JLCPCB 2007, DigiKey 0"
+10164227-1004A1RLF,Amphenol,"0.3 A per contact, 30 V",,BELEGT,https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf ; https://farnell.com/datasheets/4435831.pdf ; https://www.digikey.ca/en/products/detail/amphenol-cs-fci/10164227-1004A1RLF/16908914,"100 contacts, 4 mm stack height, named in the CM5 data sheet p.17 (2.5 mm clearance below the module). Amphenol calls it a receptacle; UNBELEGT: overall length, 22.6 mm in design.py is that of Hirose's DF40"
+1206L050YR,Littelfuse,"0.5 A hold, 1 A trip, 6 V, 0.15 to 0.7 ohm, breaks 100 A",,BELEGT,https://jlcpcb.com/partdetail/C163512,"Resettable fuse for the plug of the lights. If U3 breaks, 8.4 V stand behind it: over its 6 V"
+692122030100,Wuerth Elektronik,"1.8 A and 0.25 A (power / signal contacts, split not read from the Wuerth sheet), 30 V AC",,BELEGT,https://www.digikey.com/en/products/detail/w%C3%BCrth-elektronik/692122030100/2627266 ; https://jlcpcb.com/partdetail/C5355286,"Active, DigiKey stock 10292; JLCPCB stock only 2. SMT contacts with through-hole parts. KiCad footprint exists under this number. Wuerth sheet itself refused (403)"
+9774025243R,Wuerth Elektronik,"steel, M2, 0.2 Nm max",,BELEGT,https://jlcpcb.com/partdetail/C22431115,"Wuerth sheet 2025-12-31, status Valid: height 2.5 mm, OD 4.35, hole 3.0 mm NPTH, pad 5.3 mm. KiCad footprint exists. JLCPCB stock 3078"
+ABM8-272-T3,Abracon,"12 MHz, CL 10 pF, ESR 50 ohm max, +-30 ppm, drive 200 uW max",,BELEGT,https://abracon.com/datasheets/ABM8-272-T3.pdf ; https://jlcpcb.com/partdetail/C20625731,3.2x2.5 mm 4 pads (distributor listing). Crystal named in the RP2350 data sheet. JLCPCB stock 11302
+AO3400A,Alpha & Omega Semiconductor,"30 V, 5.7 A, VGS +-12 V, VGS(th) 1.45 V max, 48 mohm max at 2.5 V",,BELEGT,https://www.aosmd.com/pdfs/datasheet/AO3400A.pdf ; https://jlcpcb.com/partdetail/C20917,"Replaces 2N7002, whose on-resistance is not given below 4.5 V drive. Pins 1 G, 2 S, 3 D (KiCad's symbol Q_NMOS_GSD); 8.4 V at most here."
+AO4407A,Alpha & Omega,"Vds -30 V, Vgs +-25 V, Id -12 A",,BELEGT,https://www.aosmd.com/res/datasheets/AO4407A.pdf,"Rds(on) max. 11 mohm at -20 V, 13 at -10 V, 17 at -6 V. Other makers sell parts with the same name and other values (UMW, TECH PUBLIC): order AOS"
+AOTA-B201610S3R3-101-T,Abracon,"3.3 uH +-20 %, DCR 140 mohm max, Isat 2.8 A typ / 2.4 A max, Irms 2.3 / 2.1 A",,BELEGT,https://jlcpcb.com/partdetail/C42411119,"2.0x1.6x1.0 mm, matches. Named in the RP2350 data sheet, polarity mark matters. JLCPCB stock 4518"
+AP2204K-3.3TRG1,Diodes Inc.,"2.6-24 V in, 38 V abs. max.",,BELEGT,https://www.diodes.com/assets/Datasheets/AP2204.pdf,
+AP2553W6-7,Diodes Inc.,"2.7-5.5 V, 2.1 A",,BELEGT,https://www.diodes.com/assets/Datasheets/AP255x.pdf,"Enable active high, limits the current without latching. 15k = 1.632 A typ"
+B2B-PH-K-S(LF)(SN),JST,"2 A per contact (AWG24), 100 V",,BELEGT,https://www.jst-mfg.com/product/pdf/eng/ePH.pdf ; https://jlcpcb.com/partdetail/C131337,
+B3B-XH-A(LF)(SN),JST,"3 A per contact (AWG22), 250 V",,BELEGT,https://www.jst-mfg.com/product/pdf/eng/eXH.pdf ; https://jlcpcb.com/partdetail/C144394,
+B3B-ZR(LF)(SN),JST,"1.0 A per contact (AWG26), 50 V",,BELEGT,https://www.jst-mfg.com/product/pdf/eng/eZH.pdf ; https://jlcpcb.com/partdetail/C158001,+5V_PI goes to this plug without a limiter of its own: keep the LED strip below 1 A
+B3U-1000P,Omron,"3-12 V DC, 1-50 mA",,BELEGT,https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3u.pdf ; https://jlcpcb.com/partdetail/C231329,"No boss, no ground terminal: footprint SW_SPST_B3U-1000P, not the -B one. JLCPCB stock 33262"
+"BAT54C,215",Nexperia,"30 V, 200 mA, 800 mV max at 100 mA",,BELEGT,https://jlcpcb.com/partdetail/C37704,"Proposed for type name BAT54C. SOT23; Nexperia sheet: 1=A1, 2=A2, 3=common cathode, matches. JLCPCB stock 593110. Second source BAT54C-7-F (Diodes), JLCPCB C134405, stock 23121, pinout not read"
+BM04B-SRSS-TB(LF)(SN),JST,"1.0 A per contact (AWG28), 50 V",,BELEGT,https://www.jst-mfg.com/product/pdf/eng/eSH.pdf ; https://jlcpcb.com/partdetail/C160390,Top entry
+BNO086,CEVA,"VDD 2.4-3.6 V, VDDIO 1.65-3.6 V (distributor)",,BELEGT,https://www.digikey.com/en/products/detail/ceva-technologies-inc/BNO086/14114190 ; https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf,"28-LGA 5.2x3.8 mm, matches. Active, DigiKey stock 5195; JLCPCB stock 0 (C5264422): must be consigned or pre-ordered"
+BQ25887RGER,Texas Instruments,"VBUS 3.9-6.2 V operating, 20 V abs. max.; 2 A charge",,BELEGT,https://www.ti.com/lit/ds/symlink/bq25887.pdf ; https://jlcpcb.com/partdetail/C2761614,Stops above 6.2-6.6 V VBUS
+CL05A475MP5NRNC,Samsung Electro-Mechanics,"10 V, +-20 %",X5R,BELEGT,https://product.samsungsem.com/mlcc/CL05A475MP5NRN.do ; https://jlcpcb.com/partdetail/C23733,"-17 % at 1.1 V (3.9 uF), -63 % at 3.3 V (1.7 uF): C75 C76 lose most of their value."
+CL05B103KB5NNNC,Samsung Electro-Mechanics,"50 V, +-10 %",X7R,BELEGT,https://product.samsungsem.com/mlcc/CL05B103KB5NNN.do ; https://jlcpcb.com/partdetail/C15195,-0.5 % at 5 V.
+CL05B104KB5NNNC,Samsung Electro-Mechanics,"50 V, +-10 %",X7R,BELEGT,https://product.samsungsem.com/mlcc/CL05B104KB5NNN.do ; https://jlcpcb.com/partdetail/C960916,"-3 % at 3.3 V, -7 % at 5 V, -16 % at 8.4 V, -58 % at 25 V."
+CL05B223KB5NNNC,Samsung Electro-Mechanics,"50 V, +-10 %",X7R,BELEGT,https://product.samsungsem.com/mlcc/CL05B223KB5NNN.do ; https://jlcpcb.com/partdetail/C337699,-1 % at 5 V.
+CL05B224KO5NNNC,Samsung Electro-Mechanics,"16 V, +-10 %",X7R,BELEGT,https://product.samsungsem.com/mlcc/CL05B224KO5NNN.do ; https://jlcpcb.com/partdetail/C16772,PCIe coupling; +0.6 % at 1 V.
+CL05B332KB5NNNC,Samsung Electro-Mechanics,"50 V, +-10 %",X7R,BELEGT,https://jlcpcb.com/partdetail/C26404,Ramp of the two guards
+CL05B473KO5NNNC,Samsung Electro-Mechanics,"16 V, +-10 %",X7R,BELEGT,https://product.samsungsem.com/mlcc/CL05B473KO5NNN.do ; https://jlcpcb.com/partdetail/C307434,"BTST to SW, 6 V abs. max. in the BQ25887 sheet; -6 % at 5 V."
+CL05C150JB5NNNC,Samsung Electro-Mechanics,"50 V, +-5 %",C0G,BELEGT,https://product.samsungsem.com/mlcc/CL05C150JB5NNN.do ; https://jlcpcb.com/partdetail/C86285,No DC-bias change.
+CL05C151JB5NNNC,Samsung Electro-Mechanics,"50 V, +-5 %",C0G,BELEGT,https://product.samsungsem.com/mlcc/CL05C151JB5NNN.do ; https://jlcpcb.com/partdetail/C86286,No DC-bias change.
+CL10A475KA8NQNC,Samsung Electro-Mechanics,"25 V, +-10 %",X5R,BELEGT,https://product.samsungsem.com/mlcc/CL10A475KA8NQN.do ; https://jlcpcb.com/partdetail/C69335,"-46 % at 5 V (2.5 uF) on REGN; data sheet of the charger asks for a 4.7 uF part without saying ""after derating""."
+CL10B105KA8NNNC,Samsung Electro-Mechanics,"25 V, +-10 %",X7R,BELEGT,https://product.samsungsem.com/mlcc/CL10B105KA8NNN.do ; https://jlcpcb.com/partdetail/C29936,"-18 % at 5 V, -36 % at 8.4 V, -40 % at 9 V."
+CL21A106KAYNNNE,Samsung Electro-Mechanics,"25 V, +-10 %",X5R,BELEGT,https://product.samsungsem.com/mlcc/CL21A106KAYNNN.do ; https://jlcpcb.com/partdetail/C15850,"-31 % at 3.3 V, -50 % at 5 V, -72 % at 8.4 V (2.8 uF)."
+CL31A226KAHNNNE,Samsung Electro-Mechanics,"25 V, +-10 %",X5R,BELEGT,https://product.samsungsem.com/mlcc/CL31A226KAHNNN.do ; https://jlcpcb.com/partdetail/C12891,"Existing MPN, confirmed 22 uF 25 V X5R. +0.3 % at 1 V, -21 % at 3.3 V, -38 % at 5 V, -62 % at 8.4 V."
+EEEFK1C101P,Panasonic,"16 V, +-20 %, ripple 240 mA rms (100 kHz, 105 C)",aluminium electrolytic,BELEGT,https://jlcpcb.com/partdetail/C128532,"FK series, 6.3 x 5.8 mm (size D), impedance 0.36 ohm at 100 kHz 20 C, tan d 0.16 at 120 Hz. ESR as such is not published: UNBELEGT"
+FH12-22S-0.5SH(55),Hirose,"0.5 A per contact (70 % of that if all contacts carry current), 50 V AC",,BELEGT,https://jlcpcb.com/partdetail/C597981,"BOTTOM contact (Hirose catalogue p.4 ""0.5mm Pitch Bottom Contact Type""); FPC 0.3 mm; height 2 mm. The (55) suffix is from the distributor listing; the catalogue only prints (**)"
+ICS-43434,TDK InvenSense,"1.65-3.63 V, I2S",,BELEGT,https://www.digikey.com/en/products/detail/tdk-invensense/ICS-43434/6140298 ; https://jlcpcb.com/partdetail/C5656610,"NOT IN PRODUCTION: DigiKey ""Obsolete ... no longer manufactured"". Remaining stock DigiKey 41621, JLCPCB 9292. Package 3.5x2.65x0.98 mm matches. MMICT5848-00-012 is no drop-in: 8 pins, 1.62-1.98 V only"
+IHLP2525CZER1R0M01,Vishay,"Isat 22 A typ (-20 %), Irms 11 A typ (40 K)",,BELEGT,https://www.vishay.com/docs/34104/ihlp-2525cz-01.pdf ; https://jlcpcb.com/partdetail/C845018,"DCR 9 mohm typ, 10 max.; the BQ25887 sheet uses this family for its curves. (Distributor lists 7.6 mohm)"
+LTST-C191KFKT,Lite-On,20 mA,,BELEGT,https://jlcpcb.com/partdetail/C160478,605 nm; Vf 2.0-2.4 V at 20 mA
+LTST-C191KGKT,Lite-On,20 mA,,BELEGT,https://jlcpcb.com/partdetail/C125098,"574 nm, yellow-green; Vf 1.9-2.4 V at 20 mA"
+LTST-C191KRKT,Lite-On,20 mA,,BELEGT,https://jlcpcb.com/partdetail/C125099,631 nm; Vf 2.0-2.4 V at 20 mA
+LTST-C191TBKT,Lite-On,20 mA,,BELEGT,https://jlcpcb.com/partdetail/C99290,468 nm peak; Vf 2.8-3.8 V at 20 mA: dim from 3.3 V through 1k
+M20-9990245,Harwin,3 A per contact,,BELEGT,https://jlcpcb.com/partdetail/C3338413,"Distributor listing with matching pin count, 6.1 mm mating pin where listed; 3 A also in the Harwin sheet of M20-9990745"
+M20-9990345,Harwin,3 A per contact,,BELEGT,https://jlcpcb.com/partdetail/C3337081,"Distributor listing with matching pin count, 6.1 mm mating pin where listed; 3 A also in the Harwin sheet of M20-9990745"
+M20-9990445,Harwin,3 A per contact,,BELEGT,https://jlcpcb.com/partdetail/C3331449,"Distributor listing with matching pin count, 6.1 mm mating pin where listed; 3 A also in the Harwin sheet of M20-9990745"
+M20-9990745,Harwin,3 A per contact,,BELEGT,https://jlcpcb.com/partdetail/C6897597,"Distributor listing with matching pin count, 6.1 mm mating pin where listed; 3 A also in the Harwin sheet of M20-9990745"
+MAX98357AETE+T,Analog Devices / Maxim,"2.5-5.5 V, 3.2 W into 4 ohm (distributor)",,BELEGT,https://jlcpcb.com/partdetail/C910544,"MAX98357AETE+ is a real order number too (both in the maker table); +T = tape and reel and the one JLCPCB stocks (27136). TQFN-16 3x3 mm, matches"
+NR3015T2R2M,Taiyo Yuden,"Isat 1.48 A max, Itemp 1.5 A max",,BELEGT,https://jlcpcb.com/partdetail/C86423,DCR 60 mohm +-20 %; no stock at LCSC when checked
+PI7C9X2G304ELZXAE,Diodes Incorporated,"PCIe 2.0, 3 ports, 4 lanes, -40..85 C",,BELEGT,https://www.digikey.com/en/products/detail/diodes-incorporated/PI7C9X2G304ELZXAE/5017563 ; https://www.diodes.com/assets/Datasheets/PI7C9X2G304EL.pdf,"136-aQFN 10x10 matches. Tray version at DigiKey, Active. The maker sheet (June 2025) lists only PI7C9X2G304ELZXAEX (tape and reel). SUPPLY: DigiKey 0, 168 expected 22-Feb-2027, lead time 40 weeks; JLCPCB 0"
+PPTC041LFBN-RC,Sullins,"3 A per contact, 250 V",,BELEGT,https://jlcpcb.com/partdetail/C3319639,Distributor listing only; insulator 8.51 mm high
+RC0402FR-07100KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C60491,
+RC0402FR-0710KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C60490,
+RC0402FR-07150KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C93947,
+RC0402FR-0715KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C114761,
+RC0402FR-071K3L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C185455,
+RC0402FR-071K43L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C163483,
+RC0402FR-071KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C106235,
+RC0402FR-07200KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C114763,
+RC0402FR-0728KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C138020,
+RC0402FR-072K2L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C114762,
+RC0402FR-07300RL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C138010,
+RC0402FR-0730K1L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C138009,
+RC0402FR-07330RL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C105875,
+RC0402FR-0733R2L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C276266,
+RC0402FR-07383RL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C276269,
+RC0402FR-07475RL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C137975,
+RC0402FR-0749R9L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C87044,
+RC0402FR-074K02L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C137968,
+RC0402FR-075K1L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C105872,
+RC0402FR-075K23L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C477746,Only 12 pieces in stock when checked
+RC0402FR-07604RL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C273693,
+RC0402FR-07634KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C273705,
+RC0402FR-076K49L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C364360,
+RC0402FR-078K25L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C185389,
+RC1210FR-0747RL,Yageo,"0.5 W, 200 V, 1 %",,BELEGT,https://jlcpcb.com/partdetail/C718247,"4.2 V across it alone = 0.38 W, 75 % of the rating (own calculation)"
+SC1510-A4,Raspberry Pi,"RP2350B, 150 MHz",,BELEGT,https://www.digikey.com/en/products/detail/raspberry-pi/SC1510-A4/26241293 ; https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf,"""RP2350B"" is a type name. 7 inch reel of 500, 80-QFN 10x10 matches, Active, DigiKey stock 8500, lead time 22 weeks. A4 is the newest stepping in the data sheet (App. C.3); E9 GPIO leakage is fixed from A3 on"
+SM04B-SRSS-TB(LF)(SN),JST,"1.0 A per contact (AWG28), 50 V",,BELEGT,https://www.jst-mfg.com/product/pdf/eng/eSH.pdf ; https://jlcpcb.com/partdetail/C160404,"Side entry. J52 pin 1 is VBUS_OUT: AP2553 with 15k limits at 1.632 A typ, above the 1 A contact rating"
+SMF5.0A,Littelfuse,"stand-off 5.0 V, breakdown 6.40-7.00 V, clamps 9.2 V at 21.7 A, 200 W",,BELEGT,https://jlcpcb.com/partdetail/C151296,400 uA leakage at 5 V. Fits a 5 V VBUS only; never 9 V. 5.0-5.5 V is inside USB tolerance but above the stand-off
+SN74LV1T34DBVR,Texas Instruments,"1.6-5.5 V, 8 mA",,BELEGT,https://www.ti.com/lit/ds/symlink/sn74lv1t34.pdf ; https://jlcpcb.com/partdetail/C100024,"SOT-23-5, matches. JLCPCB stock 96973"
+SN74LVC1G3157DBVR,Texas Instruments,1.65-5.5 V,,BELEGT,https://www.ti.com/lit/ds/symlink/sn74lvc1g3157.pdf ; https://jlcpcb.com/partdetail/C10426,"DBV = SOT-23-6, matches. JLCPCB stock 938"
+SPM7054VT-2R2M-D,TDK,"2.2 uH, saturation 14.1 A, 12 A by heat",,BELEGT,https://jlcpcb.com/partdetail/C3222190,JLCPCB stock 0: order ahead or consign
+SPM7054VT-4R7M-D,TDK,"Isat 11.2 A typ (-20 %), 15.2 A typ (-30 %); Itemp 7.8 A typ (40 K)",,BELEGT,https://jlcpcb.com/partdetail/C2047699,"DCR 16.6 mohm typ +-10 %. TPS56837H valley limit 9.6 A typ, 11.1 A max. (30.1k): peak current is that plus the ripple, so above the -20 % point in the worst case"
+TL3301NF160QG,E-Switch,"12 V DC, 50 mA, 160 gf",,BELEGT,https://jlcpcb.com/partdetail/C273526,"Pads of the KiCad footprint match the maker drawing P010515. JLCPCB stock only 1 (TL3301NF160QG/P010515: 288, C273527)"
+TLV62568DBVR,Texas Instruments,"2.5-5.5 V in, 1 A",,BELEGT,https://www.ti.com/lit/ds/symlink/tlv62568.pdf,
+TPD4E02B04DQAR,Texas Instruments,"3.6 V working, 2 A 8/20 us (distributor)",,BELEGT,https://www.ti.com/lit/ds/symlink/tpd4e02b04.pdf ; https://jlcpcb.com/partdetail/C106794,"DQA = USON-10, KiCad footprint cites this sheet. JLCPCB stock 98851"
+TPS259470LRPWR,Texas Instruments,"2.7-23 V, 28.3 mohm (distributor)",,BELEGT,https://www.ti.com/lit/ds/symlink/tps25947.pdf,"L = latches off after a fault, A = retries after 110 ms (tRST). Both: adjustable OVLO, active current limit"
+TPS56637RPAR,Texas Instruments,"4.5-28 V in, 6 A",,BELEGT,https://www.ti.com/lit/ds/symlink/tps56637.pdf ; https://www.ti.com/product/TPS56637/part-details/TPS56637RPAR ; https://jlcpcb.com/partdetail/C841386,"VQFN-HR 10 pins, drawing RPA0010A, reel of 3000, Active. JLCPCB stock 11521; TI shop out of stock"
+TPS56837HRPAR,Texas Instruments,"4.5-28 V in, 4-22 V OUT, 8 A",,BELEGT,https://www.ti.com/lit/ds/symlink/tps56837h.pdf,"Only U3 and U4 (5.09 V), inside the output range that starts at 4 V. U5 is a TPS56637 now"
+USB4105-GF-A,Global Connector Technology (GCT),"5 A total on VBUS pins, 1.25 A on B5, 0.25 A other pins, 20 V DC",,BELEGT,https://jlcpcb.com/partdetail/C3020560,"GCT drawing rev B: suffix blank = 0.95 mm shell stakes, tape and reel; footprint named for this series. JLCPCB stock 2540. JLCPCB lists 48 V, GCT drawing says 20 V DC: use 20 V"
+USBLC6-2SC6,STMicroelectronics,"5.25 V working, 17 V clamp / 5 A (distributor)",,BELEGT,https://www.st.com/resource/en/datasheet/usblc6-2.pdf ; https://jlcpcb.com/partdetail/C7519,"SOT23-6L, matches. JLCPCB stock 41908. Same number is sold by UMW and TECH PUBLIC: state the maker"
+W25Q16JVSSIQ,Winbond,"16 Mbit, 2.7-3.6 V, 133 MHz",,BELEGT,https://jlcpcb.com/partdetail/C131025,"SS = SOIC-8 208 mil, matches 5.3x5.3. JLCPCB stock 28241"
+XT30PW-M30.G.Y,Changzhou Amass,"15 A rated, 30 A momentary, 500 V DC",,BELEGT,https://store.comet.bg/download-file.php?id=30571 ; https://jlcpcb.com/partdetail/C431092 ; https://www.rcscomponents.kiev.ua/datasheets/Amas-cat1.pdf,"Male, gold, yellow, 3 mm solder tail (M20 = 2 mm). 15 A / 30 A are from the Amass sheet ""XT30PW-M"" V1.2 and the distributor; another Amass catalogue page says 20 A max at < 85 K rise: use 15 A"

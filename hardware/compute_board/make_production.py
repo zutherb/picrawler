@@ -25,7 +25,13 @@ LAYERS = "F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu,F.Mask,B.Mask,F.Paste,B.Paste,F.
 HARMLESS = {("hole_clearance", "H5"), ("hole_clearance", "H6")}                  # the solder rings of the two card spacers around their own holes
 
 
-NARROW = ({"C10", "C21"}, {"D5", "J41"}, {"H1", "J54"})                          # closer than the library likes, looked at one by one: the bodies do not touch
+# closer than the library likes, looked at one by one: the bodies do not touch
+NARROW = ({"C10", "C21"}, {"D5", "J41"}, {"H1", "J54"},
+          # around the converters, at least 0.24 mm between pads and largest bodies: the shorter the way from chip to coil, the better
+          {"L2", "C14"}, {"L2", "C18"}, {"L2", "C20"}, {"L2", "C22"}, {"C18", "C19"}, {"U3", "C14"}, {"U4", "C27"}, {"U5", "C40"}, {"U5", "L4"}, {"L4", "C38"},
+          # around the guards and the charger, measured the same way: 0.22 mm and more
+          {"C153", "C43"}, {"C150", "J13"}, {"C152", "R139"}, {"C154", "L1"}, {"C101", "R140"}, {"R142", "U13"}, {"C60", "R42"}, {"C7", "U1"}, {"C7", "U9"}, {"C152", "U26"},
+          {"C155", "C21"}, {"C155", "C10"})
 
 
 def harmless(kind, refs):
@@ -52,7 +58,7 @@ def check(cli):
 
 def main(contents):
     cli = str(pathlib.Path(contents).expanduser() / "MacOS/kicad-cli")
-    bad = check(cli) + ["copper: " + q for q in json.loads((HERE / "resistance.json").read_text()).get("faults", ["not checked, run simulate_layout.py"])]
+    bad = check(cli) + ["copper: " + q for q in json.loads((HERE / "resistance.json").read_text()).get("faults", ["not checked, run simulate_layout.py"])] + make_bom.blockers()
     if bad:
         sys.exit("%d errors, nothing written:\n  %s" % (len(bad), "\n  ".join(bad[:40])))
     out = HERE / "production"
@@ -72,7 +78,7 @@ def main(contents):
     assert turn == 0
     for ref, (dx, dy) in zip(("M1A", "M1B"), design.MODULE_PLUG[1]):
         where[ref] = (x + dx, y - dy, side, turn)
-    kinds = {k[1:]: refs for k, refs in make_bom.kinds().items() if not k[0]}
+    kinds = {k[1:]: refs for k, refs in make_bom.kinds().items() if k[0] == make_bom.MACHINE}
     refs = [ref for group in kinds.values() for ref in group]
     missing = [ref for ref in refs if ref not in where]
     if missing:

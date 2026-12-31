@@ -5,7 +5,7 @@ import uuid
 from design import ROWS, SWITCH_LANDS, SYMBOLS
 
 HERE = pathlib.Path(__file__).parent
-# land patterns from TI's drawings 4224047 (RPA0010A) and 4225183 (RPW0010A) and TDK's data sheet (SPM7054VT-D): pad, x, y, width, height (mm, y down)
+# land patterns from TI's drawings 4224047 (RPA0010A) and 4225183 (RPW0010A) and TDK's data sheet (SPM7054VT-D, body at its largest): pad, x, y, width, height (mm, y down)
 FOOTPRINTS = {
     "TI_RPA0010A": (3.0, [("1", -1.4, -0.75, 0.6, 0.25), ("2", -1.4, -0.25, 0.6, 0.25), ("3", -1.4, 0.25, 0.6, 0.25), ("4", -1.4, 0.75, 0.6, 0.25),
                           ("5", -0.93, 1.4, 0.25, 0.6), ("6", 0.37, 0.85, 0.25, 1.7), ("7", 0.87, 1.4, 0.25, 0.6),
@@ -15,7 +15,7 @@ FOOTPRINTS = {
                           ("4", -0.9, 0.7, 0.6, 0.3), ("4", -0.725, 0.875, 0.25, 0.65), ("5", -0.25, 0, 0.3, 2.4), ("6", 0.25, 0, 0.3, 2.4),
                           ("7", 0.9, 0.7, 0.6, 0.3), ("7", 0.725, 0.875, 0.25, 0.65), ("8", 0.9, 0.225, 0.6, 0.25), ("9", 0.9, -0.225, 0.6, 0.25),
                           ("10", 0.9, -0.7, 0.6, 0.3), ("10", 0.725, -0.875, 0.25, 0.65)]),
-    "TDK_SPM7054VT": (8.0, [("1", -2.975, 0, 2.85, 3.3), ("2", 2.975, 0, 2.85, 3.3)]),
+    "TDK_SPM7054VT": ((7.9, 7.4), [("1", -2.975, 0, 2.85, 3.3), ("2", 2.975, 0, 2.85, 3.3)]),
 }
 
 
@@ -85,7 +85,7 @@ def main():
         if size is None:                                                        # the module: bigger than its pads, four holes
             half = (27.5, 20.0)
         else:
-            half = (size / 2, size / 2)
+            half = tuple(v / 2 for v in size) if isinstance(size, tuple) else (size / 2, size / 2)
         (h, hy), (c, cy) = half, (half[0] + 0.55, half[1] + 0.55)
         text = ['(footprint "%s" (version 20241229) (generator "picrawler") (layer "F.Cu") (attr smd)' % name,
                 '(property "Reference" "REF**" (at 0 %.2f 0) (layer "F.SilkS") (effects (font (size 0.8 0.8) (thickness 0.12))))' % (-cy - 0.6),

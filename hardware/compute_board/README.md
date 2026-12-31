@@ -5,10 +5,10 @@ servos, charger, sound, IMU and the connectors of the Fusion HAT+ except its
 motor drivers. It replaces the Raspberry Pi 5, the SunFounder Dual NVMe Raft
 and the Fusion HAT+.
 
-Status 2026-12-30: circuit drawn (`main_board.kicad_sch`, 373 parts, KiCad's
-electrical check without errors) and laid out (`main_board.kicad_pcb`, 6 layers, 8000 pieces of trace, 900 vias; KiCad's
-design check: one open connection, no short, no clearance error). **Not ready to be made, see "Open faults". Simulated only,
-nothing built or measured, not reviewed by anybody.**
+Status 2026-12-31: circuit drawn (`main_board.kicad_sch`, KiCad's electrical check without errors) and laid out
+(`main_board.kicad_pcb`, 6 layers, 8600 pieces of trace, 1050 vias; KiCad's design check: nothing open, no short, no clearance error
+besides the two accepted spacers). **No fault that the checks can find is open, but nothing is built or measured, and
+nobody has reviewed it, see "Before ordering". No Gerber files yet.**
 Values marked (e) are estimates.
 
 | File | What |
@@ -23,6 +23,7 @@ Values marked (e) are estimates.
 | `make_planes.py`, `make_routes.py`, `router.cpp` | find the supply paths and the traces |
 | `make_production.py`, `production/` | design check, then Gerber files, parts list and positions |
 | `simulate_layout.py`, `solve.c`, `resistance.json` | voltage lost in the copper, heat, fast pairs; the resistances go into `simulate_board.py` |
+| `parts.csv`, `make_bom.py`, `bom.csv` | order numbers with ratings, evidence and status; the list for quotes |
 | `make_floorplan.py` | packs all parts at their real size, writes `floorplan.svg` |
 | `layout.py`, `layout.svg` | first sketch with the old size and holes, replaced by the floor plan |
 
@@ -76,19 +77,69 @@ readable. Only resistors that may lie anywhere are used (pull-ups, straps, light
 makes which stroke was chosen for short traces. Feedback, current limits, clocks and crystal stay at their
 chips. Above the word is the module's connector with the slow signals; its vias have to fit between the letters.
 
-## Open faults
+## Protection of module and cards
 
-Found on 2026-12-31 by adding the ways between chips and coils to `simulate_layout.py`. KiCad's check does not see them,
-because everything is connected, only much too thin:
+A converter can fail so that its upper transistor becomes a short circuit. Then the battery (up to 8.4 V) stands at its output. The CM5 stands 6.0 V at
+its 5 V input and 0.5 V more than its own 3.3 V at its pins; the cards are made for 3.3 V +-5 %, no maker names a limit for a fault (3.8 V is ours, e).
 
-- **PI_SW (U3 to L2, about 8 A) and V33_SW (U5 to L4, about 5 A):** a fast pair crosses the copper between chip and coil; what
-  is left are traces of 0.1 mm and single vias. They would burn.
-- **PMID (U1 to L1, 3 A):** cut by a signal, one trace of 0.1 mm, at the moment open.
-- **SRV_SW (U4 to L3, 10 A):** connected, but very narrow at the end of the chip's pin.
+| Guard (TPS259470L) | Between | Opens at (all tolerances) | Highest behind it, simulated with a full battery |
+|---|---|---|---|
+| U25 | 5 V converter U3 and the module | 5.41 to 5.78 V | about 5.5 V, in front of it 9.7 V |
+| U27 | the same converter and sound, lights, fan, USB, HDMI | 5.41 to 5.78 V | about 5.6 V |
+| U26 | 3.3 V converter U5 and Hailo, NVMe, everything on the board's 3.3 V | 3.51 to 3.73 V | about 3.55 V, in front of it 9.7 V |
 
-Planned: vias at both ends of the chips' SW pins and in the coils' pads, and a wide area on the upper side between them, as for the leg
-switches (`FLANK` in `make_board.py`); then route the signals around it. Until then `make_production.py` writes nothing.
-The heat in "Simulated: the layout" does not contain these narrow places.
+- They open within 1.2 us (data sheet, typical) and also cut at more than 5.5 A, U27 at 3.3 A (its parts take 2.3 A at most). After an overvoltage they may stay open although the voltage is right again
+  (it closes below 1.09 V at its pin, 1.09 to 1.13 V is normal): switch off and on. That is the safe side.
+- U27 is there because every one of its parts has a line to the module (GPIO10, 18, 19, 21, fan, USB, HDMI): broken by 9 V they could pass it on.
+  Behind U25 they would be too much for one chip. In front of the guards are only capacitors for 25 V and the converter's own feedback.
+- Not covered either: static electricity at plugs without a protection chip, a short circuit made by hand, a wrong card.
+- A guard does not empty what is behind it: R140, R141 and R148 do. R142 in the IMU's interrupt line keeps the switched-off module from being fed (below).
+
+## Starting from the NVMe
+
+Possible with this switch according to Raspberry Pi, **not tried on this board**. Release notes of the CM5's bootloader (rpi-eeprom, firmware-2712):
+2024-05-13 "Add preliminary support for booting NVMe devices behind PCIe switches", 2024-10-21 "Fix PCIe BAR setup issue which prevented NVMe boot from
+working with some PCIe switches". The developer's comment names ASMedia and Pericom switches as tested, and the report behind it
+([firmware issue 1833](https://github.com/raspberrypi/firmware/issues/1833)) shows a PI7C9X2G304 EL/SL, our U17.
+
+- Bootloader of 2024-10-21 or newer; in its settings (`rpi-eeprom-config -e`) `BOOT_ORDER=0xf16` (read from the right: NVMe, then the module's eMMC, then again)
+  and `PCIE_PROBE=1` (own board without the HAT's EEPROM). With more than one drive `NVME_CONTROLLER` chooses.
+- Take a CM5 **with eMMC** and keep a small system on it: if the NVMe does not start, the robot still does. nRPIBOOT (SW4) is the last way in.
+- Some drives (Phison E12/E13) hang behind a switch without `dtparam=pciex1_no_l0s=on` in config.txt (same issue).
+- Order at power-up: the module should release PERST long after the 3.3 V (e), which stand 21 ms after the button; the switch passes the reset on to both cards. The switch wants 100 ms of
+  stable supply and clock before that: to be measured. A report about another board with a PI7C9X2G304EV had one failed start in ten.
+
+## Before ordering
+
+- **Review by somebody who has built such a board**, above all PCIe, charger, the three guards.
+- **Numbers without evidence (UNBELEGT):** current per contact of the M.2 sockets (TE's specification 108-115042 was not accessible).
+- **Hard to get (2026-12-31):** PI7C9X2G304ELZXAE: none at DigiKey and JLCPCB, 40 weeks. ICS-43434 (microphone) is out of production, 41,000 left at DigiKey.
+  SPM7054VT-2R2M-D and BNO086 not at JLCPCB. RP2350: only stepping A3 or newer (E9), that is SC1510-A4; JLCPCB's C42415655 does not say which.
+- **Capacitance behind U5:** its data sheet wants 20 to 100 uF, about 84 uF are on the board (e); what the cards add is not known, but it is behind U26.
+- **Full load for long is not allowed** (heat, see below): firmware has to end it.
+- **+5V_RR stays the longest way:** 17 mOhm from U22 to the plugs, 7 to 9 for the other legs. 41 mV at 2.5 A, less than 1 %.
+- **Pairs:** the CM5's data sheet asks for 0.15 mm within a pair; ours differ by up to 0.9 mm on PCIe (about 6 ps of a 200 ps bit).
+
+First start of a built board, before the module and the cards are plugged in: supply with 7.4 V and 0.5 A limit, measure 5 V, 3.3 V and 1.0 V; then raise the voltage at
+R130/R131, R143/R144 and R135/R136 (guards) and see them open; only then module, last the cards.
+
+Repaired on 2026-12-31 in the circuit:
+
+- **U5** was a TPS56837H, whose output range starts at 4 V. Now a TPS56637 (0.6 to 13 V, 6 A) with 2.2 uH.
+- **The robot did not go off after a shutdown:** the IMU's interrupt line, high from the board's 3.3 V, kept the switched-off module at 2 V, and that kept the converters on.
+  The simulation had hidden it: its comparators jumped by themselves. 5.1 k in the line (R142).
+- **The simulation of a short circuit at a leg stopped at the short circuit** and printed the values from before it. Runs that stop early are errors now; the result (leg off after 7 ms) is the same.
+- **Neck at U25's output:** all of the module's current (5 A) left the chip at one 0.3 mm high pin end. The other end now takes a part over layer 3
+  (`BOTH_ENDS` in `make_board.py`).
+- Charger: 2 x 22 uF at its BAT pins (about 17 uF at 8.4 V, 10 wanted). R6 47 instead of 39 ohm. USB ports 0.84 to 0.99 A for plugs of 1 A, a resettable fuse for the lights' plug.
+  2N7002 replaced by AO3400A, which is specified for 2.5 V at its gate.
+
+Repaired on 2026-12-31, all found by adding the ways between chips and coils to `simulate_layout.py` (KiCad's check only sees whether
+something is connected, not how thin):
+
+- PMID was cut by two signals. PI_SW and V33_SW had been cut to rests of 0.1 mm by fast pairs, SRV_SW was very narrow. Now each has a wide area
+  of its own on the lower side in which no other trace or via may lie (`SWITCH` in `make_board.py`), coils and bootstrap capacitors moved for it.
+- `simulate_layout.py` itself cut diagonal traces (1634 of 8945) and called these ways open. Repaired.
 
 ## Layout
 
@@ -102,12 +153,19 @@ python3 make_production.py $K
 ```
 
 After a change of circuit or placement `planes.json` and `routes.json` have to be found anew (`make_planes.py`, `make_routes.py`,
-`router.cpp`; hours on 12 cores from nothing, minutes from saved routes).
+`router.cpp`; hours on 12 cores from nothing). After a small change:
+
+```
+python3 make_routes.py mend copper.json                  # copper.json without routes: takes out what is in the way now
+python3 make_routes.py board copper.json b.txt && python3 make_routes.py start b.txt start.txt
+ROUTES=start.txt ./router b.txt SEED SECONDS > r.txt     # starts from the old traces, a minute; try several seeds
+python3 make_routes.py take b.txt r.txt copper.json && python3 make_routes.py wide copper.json
+```
 
 - **Many vias lie in pads.** They must be filled and capped (JLCPCB calls it POFV); ask for the price.
 - **The module's plugs:** no part may stand in their 22.6 x 3.8 mm; `make_board.py place` stops if one does. The length is that of
   Hirose's DF40HC with the same pattern: compare it with Amphenol's drawing 10164227 before ordering.
-- **Accepted by eye:** low parts under the module, plugs side by side, the solder rings of the two card spacers, three pairs
+- **Accepted by eye:** low parts under the module, plugs side by side, the solder rings of the two card spacers, thirteen pairs
   of parts closer than the library likes (`HARMLESS` and `NARROW` in `make_production.py`), two pairs of vias with 0.247
   instead of 0.25 mm between the holes.
 - The controller's crystal is about 12 mm away from its pins. That works as a rule, closer would be better.
@@ -119,8 +177,7 @@ After a change of circuit or placement `planes.json` and `routes.json` have to b
 - Current of one leg while standing up: the 2.56 A limit is a guess.
 - Plug of the battery pack (which end is plus) and whether the pack has its own
   protection. Without a temperature sensor at J3 the charger does not start.
-- PCIe switch: use of REXT_GND, clock levels from the CM5, starting from the NVMe
-  behind a switch. Review by somebody who has built such a board.
+- PCIe switch: use of REXT_GND, clock levels from the CM5.
 
 ## Why
 
@@ -162,7 +219,9 @@ Candidates, to be checked against their full datasheets before a schematic.
 | Computer | CM5, 8 GB, 55 x 40 mm | same processor as now; the software stays |
 | Screws | CM5: 4 x M2.5 through its own holes, 4 mm spacers (needs the 4 mm connector Amphenol 10164227-1004A1RLF, so that parts fit below). NVMe and Hailo: one M2 x 3 each into a soldered 2.5 mm spacer, Würth 9774025243R | distance from socket to screw measured on Raspberry Pi's CM5 IO board; check the spacer's height against the socket's drawing |
 | PCIe switch | Diodes PI7C9X2G304EL (1 up, 2 down) | public datasheet; none was found for today's ASM1182e |
-| 5 V, twice | 8 A buck, e.g. TI TPS56837H (4.5-28 V in) | computer 5.3 A worst case, see below; the same part for the servos |
+| 5 V, twice | 8 A buck, TI TPS56837H (4.5-28 V in) | computer 5.3 A worst case, see below; the same part for the servos |
+| 3.3 V | 6 A buck, TI TPS56637 | same package, may go below 4 V |
+| Guards | 3 x TI TPS259470L, as in the legs | a broken converter must not reach module and cards |
 | Leg fuses | 4 x TI TPS25947 | limit adjustable 0.5-6 A, tells the current on a pin |
 | Charger | TI BQ25887 | two cells from 5 V USB-C, balances them; protection must be in the pack |
 | Servo signals | RP2350B | exact pulses, 8 analog inputs (leg currents, A0-A3, battery), relaxes the servos if the computer hangs |
@@ -187,15 +246,18 @@ at 5 A of servo current: 9 A in all. Cells, plug and wires have to stand that.
 
 ## Simulated: servos at full load
 
-`python3 simulate_power.py` (stall current per servo from servodatabase.com: 0.85 to 1.0 A for the SF006FM, 0.9 to
-1.1 A for the ES08MA II; the pack's resistance is a guess; measure both):
+`python3 simulate_power.py` prints first where each number comes from. **None is measured yet:** the pack's resistance and the stall current
+(0.85 to 1.1 A per servo) are from shops, wires, a servo's time to speed and the chips' warming are estimated. The copper is from
+`resistance.json`, without the ground's.
 
 - **Good pack (4.0 V per cell), computer at 12 W:** all twelve starting at once ask for more than the converter gives.
-  The servos' 5 V falls to 4.7 V for a moment at 0.9 A per servo, to 3.9 V at 1.1 A. Starting the legs 40 ms apart
-  while standing up keeps it at 5.0 V: the controller has to do that. The computer has its own 5 V and does not notice.
-- **Walking:** the same short dips, 4.8 V at 0.9 A and 3.9 V at 1.1 A per servo. The battery gives 9 A in peaks, about
+  The servos' 5 V falls to 4.8 V for a moment at 0.9 A per servo, to 3.9 V at 1.1 A (3.8 V at the plugs). The computer has its own 5 V and does not notice.
+- **Time between the legs while standing up** (1.1 A): 10 ms 4.6 V, 20 ms 4.9 V, from 30 ms on 5.0 V (4.9 V at the plugs). 40 ms leaves a reserve
+  for a servo that takes twice as long to get to speed (4.9 V, 4.7 V at the plugs): the controller has to do that. Pack, capacitors and
+  their ESR hardly matter, the converter's limit does.
+- **Walking:** the same short dips, 4.8 V at 0.9 A and 4.0 V at 1.1 A per servo. The battery gives 9 A in peaks, about
   5 A on average.
-- **Pack nearly empty (3.4 V per cell) and the computer at 27 W:** the input falls to 5.6 V, 15 A in peaks, 8 to 13 A on
+- **Pack nearly empty (3.4 V per cell) and the computer at 27 W:** the input falls to 5.5 V, 15 A in peaks, 8 to 14 A on
   average. The computer keeps its 5 V, but not by much, and this is too much for the 10 A fuse in the long run. The
   controller should stop the legs by input voltage before that.
 - **One jammed servo is not noticed by the leg fuse** (about 1 A, it cuts at 2.56 A). The controller has to
@@ -204,7 +266,7 @@ at 5 A of servo current: 9 A in all. Cells, plug and wires have to stand that.
 ## Simulated: the whole circuit
 
 `python3 simulate_board.py ~/Applications/KiCad/KiCad.app/Contents` builds the netlist from `design.py` and runs it in
-KiCad's ngspice, ten cases in a few seconds. The chips are models from their data sheets, the converters are averaged
+KiCad's ngspice, 13 cases in a few seconds. The chips are models from their data sheets, the converters are averaged
 (no switching ripple), servos at 1.0 A stall current. It found two faults in the circuit, both repaired:
 
 - **The controller never started.** The module programs it through 330 ohm at its reset pin; a switched-off module can
@@ -218,53 +280,56 @@ voltage at the pins before the 5 V; the circuit now works either way.
 
 | Case | Result |
 |---|---|
-| switching on | 5 V after 2 ms, module's 3.3 V 8 ms, 3.3 V 9 ms, 1.0 V 10 ms, in this order |
+| switching on | 5 V after 2 ms, module's 3.3 V 15 ms, 1.0 V 20 ms, 3.3 V 21 ms |
 | standing up, legs 40 ms apart | servos' 5 V at least 4.99 V, battery 10.5 A in peaks |
 | standing up, all at once | servos' 5 V down to 4.1 V, computer's 5 V steady |
 | cells at 3.4 V, computer, Hailo and NVMe at full load | input 5.4 V, battery 14 A in peaks, all supplies hold |
 | short circuit at one leg | that leg off after 7 ms (e), the others keep 4.9 V, the computer notices nothing |
 | one servo jammed | no fuse trips; the controller has to see it in the leg current |
-| forced off, and shutdown | everything below 0.5 V within 70 ms and stays off |
+| forced off, and shutdown | everything below 0.5 V within 50 ms and stays off |
+| upper transistor of U3 or U5 a short circuit, 8.4 V | module at most 5.5 V, sound, USB and fan 5.6 V, 3.3 V at most 3.6 V, see "Protection" |
 
 Fixed values (voltages, limits, measuring ranges, charger's temperature window, I2C, crystal, lights) are checked too.
 
 The resistance of the real traces and areas is in it (`resistance.json`). At a servo plug at least 4.8 V are left with the
-legs 40 ms apart, 4.7 V with a nearly empty battery and everything at full load, 4.0 V when all start at once; the module gets at least 5.07 V.
+legs 40 ms apart, 4.7 V with a nearly empty battery and everything at full load, 4.0 V when all start at once; the module gets at least 4.97 V (4.75 needed).
 
 Not simulated: the charger's regulation (only its set values), and the firmware, which does not exist yet: a script plays its part.
 
 ## Simulated: the layout
 
-State before the parts beside the module's plugs were moved (2026-12-30), without the ways between chips and coils:
-
 `python3 simulate_layout.py copper.json resistance.json` (`copper.json` from `make_board.py copper`):
 
 | What | Result |
 |---|---|
-| lost on the way at full load | battery to fuse 32 mV, to the converters 51 mV, servos' 5 V 62 mV and 45 mV more to the plugs, module 44 mV, 3.3 V 8 mV, ground 16 mV |
-| busiest via | 2.8 A (battery voltage, at 59, 25 mm): warm; a second via beside it is worth it in a next revision |
-| fast pairs | 89 or 100 ohm, less than 1 dB lost in the copper, plus and minus at most 0.9 mm apart on PCIe data, USB 3, HDMI and camera |
-| heat while walking (e) | 5 W in the board, hottest spot 77 deg C at 25 deg C still air |
+| lost on the way at full load | battery to fuse 32 mV, to the converters 55 mV, servos' 5 V 63 mV and 42 mV more to the plugs, module 43 mV, 3.3 V 12 mV, ground 19 mV |
+| chip to coil | at most 15 mV; 11 A per mm of width at PI_SW, 8 at SRV_SW, 4 at V33_SW, 3 at PMID; 25 is the limit in the program (e) |
+| busiest via | 2.7 A (battery voltage, at 59, 25 mm): warm; a second via beside it is worth it in a next revision |
+| fast pairs | 89 or 100 ohm, less than 1 dB lost in the copper, plus and minus at most 0.9 mm apart on PCIe data, USB 3, HDMI and camera. The CM5's data sheet asks for 0.15 mm within a pair; several miss that |
+| heat while walking (e) | 5 W in the board, hottest spot 78 deg C at 25 deg C still air |
 | **heat, everything at full load for long** | **16 W, more than 200 deg C at Q1, F1 and the converters: not allowed** |
 
 The last line is a limit of the board, not of the traces: full load is for seconds. The controller has to end it (time,
 input voltage, leg current), and the fan should blow over the converters. The heat model is simple (no radiation details, no
 case, no module cooler): good for comparing, not for degrees.
 
+`resistance.json` holds two kinds of values. `+5V_PI` and so on: the voltage a part loses with everything on, divided by its own current; `simulate_board.py`
+needs that, but a part with a small current gets a large number (J45: 0.3 ohm). `+5V_PI alone`: the way itself with no other load, 1 to 27 mOhm. Compare traces with the second.
+
 The pairs are checked by formula, not with a field solver: no reflections at vias and plugs, no eye diagram.
 
 ## Cost
 
-`python3 make_bom.py` writes `bom.csv` for quotes: 75 part types (341 parts, with the module's two plugs) by machine, 32 through-hole parts by
+`python3 make_bom.py` writes `bom.csv` for quotes: 82 part types (367 parts, with the module's two plugs) by machine, 32 through-hole parts by
 hand. Fewer types and cheaper parts, without losing a function:
 
 - One 100 nF (50 V), one 10 uF (25 V), one 22 uF, one 30.1 k, one 100 k, 330 Ohm also in the servo signals.
-- Coils of the three converters: TDK SPM7054VT-4R7M-D instead of Coilcraft XAL7070, about 0.6 instead of 6.9 USD
+- Coils of the 5 V converters: TDK SPM7054VT-4R7M-D instead of Coilcraft XAL7070, about 0.6 instead of 6.9 USD
   (LCSC, one piece, 2026-12-30). It saturates at 11.2 A (-20 %), the converter cuts at about 9.6 A; 7.8 A for
   40 K warmer. Coils for 0.2 USD saturate at 8 to 9 A: too little for the servos.
 - 22 uF: Samsung CL31A226KAHNNNE instead of Murata, same size and voltage.
 
-Not found at LCSC on that day, so they come from DigiKey or Mouser: PCIe switch, IMU, L6, USB 3 socket. TPS259470L
+Not found at LCSC on that day, so they come from DigiKey or Mouser: PCIe switch, IMU, L4, L6, USB 3 socket. TPS259470L
 was nearly sold out there; the A version has the same pins but switches on again by itself. The M.2 sockets were
 listed with another ending than -6: compare the drawings before taking one. Not saved on: 6 layers, and the review.
 

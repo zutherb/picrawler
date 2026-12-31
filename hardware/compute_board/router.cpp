@@ -1,6 +1,6 @@
 // Routes everything the fast pairs and the copper areas leave open, on a 0.1 mm grid over four layers.
 //   c++ -O3 -std=c++17 -o router router.cpp;  ./router board.txt SEED SECONDS > routes.txt      (board.txt: make_routes.py)
-// Environment: SAVE=file, LOAD=file (go on from saved routes), TIGHT=net (joins areas only beside its vias), VERB, WAYLESS, STUCK (reports).
+// Environment: SAVE=file, LOAD=file (go on from saved routes), ROUTES=file (go on from routes.json: make_routes.py start), TIGHT=net (joins areas only beside its vias), VERB, WAYLESS, STUCK (reports).
 // Nets may cross at first; every round a crossing costs more, until each net has found its own way (PathFinder).
 #include <algorithm>
 #include <chrono>
@@ -30,6 +30,7 @@ vector<float> price[4], history[4], historyv;
 vector<unsigned short> use[4], usev;
 vector<pair<int, int>> dT, dTV, dVV;
 double press = 0.5;
+vector<char> only;                                                             // while old routes are read: the cells they use, and their vias
 struct Extent { long size = 0; double x1 = 1e9, x2 = -1e9, y1 = 1e9, y2 = -1e9; };
 vector<Extent> spanOf;                                                         // of every piece
 
@@ -70,7 +71,7 @@ Route connect(int net, const vector<int> &pieces, const vector<vector<int>> &cel
         // aim: only useful if the rest is one small piece
         double tx1 = 1e9, tx2 = -1e9, ty1 = 1e9, ty2 = -1e9; for (int p : pieces) if (root(p) != s) { auto &e = spanOf[p]; tx1 = min(tx1, e.x1); tx2 = max(tx2, e.x2); ty1 = min(ty1, e.y1); ty2 = max(ty2, e.y2); for (int u : grown[p]) { double x = (u % N) % NX, y = (u % N) / NX; tx1 = min(tx1, x); tx2 = max(tx2, x); ty1 = min(ty1, y); ty2 = max(ty2, y); } }
         auto aim = [&](int c) { double x = c % NX, y = c / NX; double a = max({tx1 - x, 0., x - tx2}), b = max({ty1 - y, 0., y - ty2}); return (float)(max(a, b) + 0.41 * min(a, b)); };
-        auto open = [&](int l, int c) { int w = wall[l][c]; return w == 0 || w == net; };
+        auto open = [&](int l, int c) { int w = wall[l][c]; return (w == 0 || w == net) && (only.empty() || only[l * N + c]); };
         auto seed = [&](int u6) { int l6 = u6 / N, c = u6 % N; for (int l = 0; l < 4; l++) if (LAYER[l] == l6) { if (!open(l, c)) return; int u = l * N + c; if (best[u] > 0) { best[u] = 0; from[u] = -2; touched.push_back(u); q.push({aim(c), u}); } } };
         for (int p : pieces) if (root(p) == s) { for (int u : cellsOf[p]) seed(u); for (int u : grown[p]) { int v = u; if (best[v] > 0) { best[v] = 0; from[v] = -2; touched.push_back(v); q.push({aim(v % N), v}); } } }
         int end = -1, hit = -1;
@@ -88,7 +89,7 @@ Route connect(int net, const vector<int> &pieces, const vector<vector<int>> &cel
                 float step = (x && y ? 1.414f : 1.f) * (price[l][d] + history[l][d] + (float)press * foreign(use[l][d], l, d));
                 int v = l * N + d; float g = best[u] + step; if (from[u] >= 0 && from[u] / N == l) { int o = u - from[u]; if (o != d - c) g += 0.3f; }
                 if (g < best[v] - 1e-4f) { if (best[v] > 1e8f) touched.push_back(v); best[v] = g; from[v] = u; q.push({g + aim(d), v}); } }
-            int w = wallv[c]; if ((w == 0 || w == net) && from[u] != -3) {
+            int w = wallv[c]; if ((w == 0 || w == net) && from[u] != -3 && (only.empty() || only[4 * N + c])) {
                 float g = best[u] + VIACOST + (price[1][c] > 3.5f || price[2][c] > 3.5f ? 25 : 0) + historyv[c] + 3 * (float)press * foreign(usev[c], 4, c);
                 // an area on a layer without traces (ground) or one that traces may not enter
                 int p = 0; for (int l6 : {1, 4, 2, 3}) if (!p) { p = target(l6, c); if (p) for (int o : {3, -3, 3 * NX, -3 * NX}) if (c + o < 0 || c + o >= N || lab[l6][c + o] != p) { p = 0; break; } }
@@ -153,6 +154,17 @@ int main(int, char **a) {
         bestBad = 0; for (int k : todo) bestBad += R[k].ok ? bad[k] : 3;
         press = 20; still = 20; };
     if (getenv("LOAD")) load(getenv("LOAD"));
+    if (getenv("ROUTES")) {                                                      // every connection is searched again, but only on the old traces of its net
+        ifstream f(getenv("ROUTES")); string kind; map<int, vector<int>> cells; double x1, y1, x2, y2; int net, l6; double p = press; press = 0;
+        while (f >> kind >> net) { if (kind == "V") { f >> x1 >> y1; int c = (int)lround((y1 - OFF) / G) * NX + (int)lround((x1 - OFF) / G); for (int l = 0; l < 5; l++) cells[net].push_back(l * N + c); continue; }
+            f >> l6 >> x1 >> y1 >> x2 >> y2; int l = find(LAYER, LAYER + 4, l6) - LAYER, m = max(1, (int)ceil(max(abs(x2 - x1), abs(y2 - y1)) / G - 1e-6));
+            for (int i = 0; i <= m; i++) cells[net].push_back(l * N + (int)lround((y1 + (y2 - y1) * i / m - OFF) / G) * NX + (int)lround((x1 + (x2 - x1) * i / m - OFF) / G)); }
+        only.assign(5L * N, 0); int found = 0;
+        for (size_t k = 0; k < jobs.size(); k++) { auto &q = cells[jobNet[k]]; if (q.empty()) continue; for (int u : q) only[u] = 1; R[k] = connect(jobNet[k], jobs[k], cellsOf); for (int u : q) only[u] = 0; if (!R[k].ok) R[k] = Route(); else found++; }
+        only.clear(); (void)p; press = 12; still = 0; keep = R; rebook(); bestBad = 0;
+        for (int k : todo) { bad[k] = !R[k].ok; for (int u : R[k].cells) if (use[u / N][u % N] > 1) bad[k] = 1; for (int c : R[k].vias) if (usev[c] > 1) bad[k] = 1; bestBad += R[k].ok ? bad[k] : 3; }
+        fprintf(stderr, "%d of %zu connections taken over, %d in conflict\n", found, jobs.size(), (int)count_if(todo.begin(), todo.end(), [&](int k) { return R[k].ok && bad[k]; }));
+    }
     while (now() < seconds) {
         for (int k : todo) if (bad[k]) { if (R[k].ok || R[k].cells.size()) book(R[k], -1, jobNet[k]); R[k] = connect(jobNet[k], jobs[k], cellsOf); if (!R[k].ok) R[k] = Route(); if (R[k].ok) book(R[k], 1, jobNet[k]); if (now() > seconds * 1.15) break; }
         int clashes = 0, badn = 0; open = 0;

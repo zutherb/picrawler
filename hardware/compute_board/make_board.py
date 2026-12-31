@@ -92,7 +92,7 @@ class Print:
             front = y > H / 2
             self.text(leg, *{"RF": (x + 9.4, y + 1.0), "LF": (x - 5.8, y + 1.0)}.get(leg, (x + 1.3, y + 10.1)), 1.5)
             for c, p in zip(channels, q):      # noqa: B905  (KiCad's Python 3.9 knows no strict)
-                self.text("P%d" % c, p["1"][0], y - 3.0 if front else y + 7.9, 0.85)
+                self.text("P%d" % c, p["1"][0], y + 7.9 if not front else y - 3.98 if leg == "LF" else y - 3.0, 0.85)      # LF: above the capacitors of the module's 5 V
             for i, s in enumerate("S+-"):
                 self.text(s, x - 2.55, y + 2.54 * i, 1.0)
         self.text("FRONT", 56, 73.4, 1.3)
@@ -249,11 +249,32 @@ def place(share):
     print("%d parts" % len(board.GetFootprints()))
 
 
-LOCAL = ("PI_SW", "SRV_SW", "V33_SW", "V10_SW", "CHG_SW", "VREG_LX", "BAT", "BAT_F", "PMID", "+1V1")          # short nets with big currents
-WIDE = ("VIN", "+5V_SERVO", "+5V_PI", "+3V3", "VBUS", "VBUS_OUT", "+5V_LF", "+5V_RF", "+5V_LR", "+5V_RR", "+1V0", "+3V3_MCU", "CM5_3V3")
+LOCAL = ("PI_SW", "SRV_SW", "V33_SW", "V10_SW", "CHG_SW", "VREG_LX", "BAT", "BAT_F", "PMID", "+1V1", "+5V_LED")          # short nets with big currents
+WIDE = ("VIN", "+5V_SERVO", "+5V_PI", "+3V3", "VBUS", "VBUS_OUT", "+5V_LF", "+5V_RF", "+5V_LR", "+5V_RR", "+1V0", "+3V3_MCU", "CM5_3V3", "+5V_CM5", "+5V_EXT")
 
-FLANK = ("U20", "U21", "U22", "U23")
-FEED = {("J49", "+5V_PI"), ("J45", "+5V_PI"), ("U12", "+5V_PI"), ("U14", "+5V_PI"), ("U18", "+5V_PI"), ("U14", "VBUS_OUT"), ("J52", "VBUS_OUT"), ("U7", "VIN"), ("Q1", "VIN"), ("U1", "VBUS"), ("U1", "VIN"), ("J53", "+3V3"), ("J54", "+3V3"), ("L5", "+1V0"), ("U6", "+3V3"),
+# The ways between chip and coil, lower side: they carry the whole current of a converter. Nothing else may go through: no trace, no via.
+SWITCH = {"PI_SW": [(44.4, 25.2), (47.85, 25.2), (48.0, 26.5), (49.9, 26.5), (50.1, 25.95), (52.3, 25.95), (52.85, 25.75), (52.85, 27.0), (52.2, 27.65), (52.2, 29.1), (44.4, 29.1)],
+          "SRV_SW": [(65.35, 29.8), (65.35, 28.0), (66.0, 26.75), (71.45, 26.6), (71.45, 30.2), (68.4, 30.2), (68.0, 29.85)],
+          "V33_SW": [(21.3, 22.0), (24.2, 22.0), (24.5, 20.6), (25.4, 20.6), (25.4, 22.6), (25.75, 23.3), (25.75, 23.85), (25.4, 24.6), (24.3, 24.6), (24.3, 25.5), (21.3, 25.5)],
+          "PMID": [(5.6, 58.2), (8.6, 56.8), (15.75, 56.75), (15.75, 57.7), (14.7, 57.85), (11.3, 58.15), (8.45, 58.4), (8.45, 62.0), (5.6, 62.0)]}
+# before and behind the two guards (U25 for the module, U26 for the 3.3 V): the same, on the side of the chip
+SWITCH["+3V3_RAW"] = [(12.9, 16.1), (14.0, 16.1), (14.0, 19.2), (14.6, 19.9), (18.5, 19.9), (18.5, 26.9), (12.95, 26.9),
+                      (12.95, 25.35), (13.3, 25.35), (13.3, 26.2), (15.2, 26.2), (15.2, 22.2), (13.3, 22.2), (13.3, 22.7), (12.95, 22.7)]
+UPPER = {"+5V_CM5": [(68.2, 61.5), (70.4, 61.5), (70.8, 60.9), (74.65, 60.9), (74.65, 61.95), (74.9, 61.95), (74.9, 62.35), (73.9, 62.35), (73.9, 62.15), (70.6, 62.15), (70.6, 63.9), (68.2, 63.9)]}
+FANOUT = [[(8.9, 22.5), (11.6, 22.5), (11.6, 25.05), (8.9, 25.05)]]                       # between U26 and its three small parts: no supply vias, its pins need the room
+# no signal may cut a supply here: layer (0 = third, 1 = fourth), corners. All of leg RF's current leaves the vias beside U23 this way
+UNCUT = [("+5V_RF", 0, [(24.5, 57.0), (29.7, 57.0), (29.7, 61.5), (24.5, 61.5)]),
+         ("+3V3", 1, [(36.5, 63.2), (40.5, 63.2), (40.5, 68.8), (36.5, 68.8)])]               # R119
+# room for a supply on an inner layer, taken from its neighbour: net, layer (0 = third, 1 = fourth), corners
+WIDER = [("+5V_RR", 0, [(19.6, 20.0), (19.6, 26.3), (23.5, 27.4), (27.5, 29.8), (31.3, 30.6), (32.6, 33.5), (36.0, 36.0), (41.4, 36.0), (41.4, 31.2), (35.5, 25.3), (31.8, 25.0), (25.4, 25.0), (25.0, 20.0)]),
+         ("+5V_PI", 1, [(71.0, 60.5), (79.2, 60.5), (79.2, 65.6), (71.0, 65.6)]),
+         ("+5V_CM5", 0, [(73.7, 61.35), (74.8, 61.35), (74.8, 61.5), (77.5, 61.5), (77.5, 61.35), (78.6, 61.35), (78.6, 62.4), (73.7, 62.4)])]
+# U25's output is 0.3 mm high at its end: the right end takes half of the current, through these vias and the strip above
+BOTH_ENDS = [("+5V_CM5", x, y) for x, y in ((74.0, 61.7), (74.5, 61.45), (74.5, 61.95), (77.8, 61.65), (77.8, 62.15), (78.3, 61.65), (78.3, 62.15))]
+BOTH_ENDS += [("+5V_EXT", x, y) for x, y in ((60.05, 32.65), (60.55, 32.65), (59.55, 33.15), (60.05, 33.15), (60.55, 33.15))]      # U27: fast pairs above its other end
+
+FLANK = ("U20", "U21", "U22", "U23", "U25", "U26", "U27")
+FEED = {("J49", "+5V_EXT"), ("U12", "+5V_EXT"), ("U14", "+5V_EXT"), ("U18", "+5V_EXT"), ("U14", "VBUS_OUT"), ("J52", "VBUS_OUT"), ("U7", "VIN"), ("Q1", "VIN"), ("U1", "VBUS"), ("U1", "VIN"), ("J53", "+3V3"), ("J54", "+3V3"), ("L5", "+1V0"), ("U6", "+3V3"),
         ("U17", "+1V0"),
         *((u, "+5V_SERVO") for u in ("U20", "U21", "U22", "U23")), ("U20", "+5V_LR"), ("U21", "+5V_LF"), ("U22", "+5V_RR"), ("U23", "+5V_RF")}
 
@@ -262,6 +283,14 @@ def rectangle(x1, y1, x2, y2):
     s = pcbnew.SHAPE_POLY_SET()
     s.NewOutline()
     for x, y in ((x1, y1), (x2, y1), (x2, y2), (x1, y2)):
+        s.Append(mm(x), mm(y))
+    return s
+
+
+def polygon(points):
+    s = pcbnew.SHAPE_POLY_SET()
+    s.NewOutline()
+    for x, y in points:
         s.Append(mm(x), mm(y))
     return s
 
@@ -288,6 +317,7 @@ class Copper:
 
     def __init__(self, board):
         self.b, self.near, self.hole = board, collections.defaultdict(list), []
+        self.closed = [polygon(q) for q in [*SWITCH.values(), *UPPER.values(), *FANOUT]]
         for p in board.GetPads():
             q = p.GetBoundingBox()
             box = [pcbnew.ToMM(v) for v in (q.GetLeft(), q.GetTop(), q.GetRight(), q.GetBottom())]
@@ -313,6 +343,8 @@ class Copper:
     def free(self, net, x, y, r=0.225, lane=False):
         """Room for a via; with LANE also for one trace between it and the fine pins of a chip."""
         if not (0.6 + r < x < W - 0.6 - r and 0.6 + r < y < H - 0.6 - r):
+            return False
+        if any(q.Collide(at(x, y), mm(r + 0.15)) for q in self.closed) and net != "PMID":      # PMID's capacitors on the other side need vias there
             return False
         for other, (x1, y1, x2, y2), hole, pad, _ in self.near[int(x), int(y)]:
             d = math.hypot(max(x1 - x, 0, x - x2), max(y1 - y, 0, y - y2))
@@ -356,6 +388,13 @@ def power():
     for layer in (IN1, IN4):
         board.SetLayerType(layer, pcbnew.LT_POWER)
         copper.zone("GND", layer, pcbnew.SHAPE_POLY_SET(everywhere), 0)
+    p = board.FindFootprintByReference("U14").FindPadByNumber("3")               # between two fast pairs: its via first, before the supply takes the room
+    t = pcbnew.PCB_TRACK(board)
+    t.SetStart(at(49.1, 25.7)), t.SetEnd(p.GetPosition()), t.SetWidth(mm(0.2)), t.SetLayer(F), t.SetNet(p.GetNet()), t.SetLocked(True)
+    board.Add(t)
+    copper.via(p.GetNetname(), 49.1, 25.7, 0.4)
+    for net, x, y in BOTH_ENDS:
+        copper.via(net, x, y)
     g = plan_["grid"] / 2
     for net, k, runs in plan_["planes"]:
         shape = pcbnew.SHAPE_POLY_SET()
@@ -363,6 +402,33 @@ def power():
             shape.BooleanAdd(rectangle(a * 2 * g - g, j * 2 * g - g - 0.001, e * 2 * g + g, j * 2 * g + g + 0.001))
         shape.Deflate(mm(0.1), pcbnew.CORNER_STRATEGY_CHAMFER_ALL_CORNERS, mm(0.01))
         copper.zone(net, (IN2, IN3)[k], shape, 1)
+    for net, k, points in UNCUT + WIDER:
+        z = pcbnew.ZONE(board)
+        z.Outline().BooleanAdd(polygon(points))
+        z.SetIsRuleArea(True), z.SetDoNotAllowTracks(True), z.SetDoNotAllowVias(False), z.SetDoNotAllowPads(False), z.SetDoNotAllowFootprints(False), z.SetDoNotAllowZoneFills(False)
+        z.SetLayer((IN2, IN3)[k]), z.SetZoneName("uncut " + net)
+        board.Add(z)
+    for net, k, points in WIDER:
+        copper.zone(net, (IN2, IN3)[k], polygon(points), 2)
+    for net, points in [*SWITCH.items(), *UPPER.items()]:
+        side = F if net in UPPER else B
+        copper.zone(net, side, polygon(points), 8, True)
+        z = pcbnew.ZONE(board)
+        z.Outline().BooleanAdd(polygon(points))
+        for _, x, y in (q for q in BOTH_ENDS if q[0] == net):                   # its own vias are allowed
+            z.Outline().BooleanSubtract(rectangle(x - 0.25, y - 0.25, x + 0.25, y + 0.25))
+        boot = [p.GetBoundingBox() for p in board.GetPads() if p.GetNetname() == net.replace("_SW", "_BOOT") and p.IsOnLayer(B)] if net.endswith("_SW") else []
+        if boot:                                                                # the pin beside SW and its capacitor need one short trace
+            x1, y1, x2, y2 = (pcbnew.ToMM(v) for v in (min(q.GetLeft() for q in boot), min(q.GetTop() for q in boot), max(q.GetRight() for q in boot), max(q.GetBottom() for q in boot)))
+            z.Outline().BooleanSubtract(rectangle(x1 - 0.12, y1 - 0.12, x2 + 0.12, y2 + 0.12))
+            boot = [p.GetPosition() for p in board.GetPads() if p.GetNetname() == net.replace("_SW", "_BOOT") and p.IsOnLayer(B)]
+            assert len(boot) == 2 and min(abs(boot[0].x - boot[1].x), abs(boot[0].y - boot[1].y)) < mm(0.05), net      # straight beside each other
+            t = pcbnew.PCB_TRACK(board)
+            t.SetStart(boot[0]), t.SetEnd(boot[1]), t.SetWidth(mm(0.25)), t.SetLayer(B), t.SetNet(board.FindNet(net.replace("_SW", "_BOOT"))), t.SetLocked(True)
+            board.Add(t)
+        z.SetIsRuleArea(True), z.SetDoNotAllowTracks(True), z.SetDoNotAllowVias(net != "PMID"), z.SetDoNotAllowPads(False), z.SetDoNotAllowFootprints(False), z.SetDoNotAllowZoneFills(False)
+        z.SetLayer(side), z.SetZoneName("chip to coil " + net)
+        board.Add(z)
     # areas around the pads of the big currents, on the side of the part
     pads = [(p, p.GetNetname(), p.GetParentFootprint().GetReference(), p.GetBoundingBox()) for p in board.GetPads() if p.GetNetname()]
     for layer in (F, B):
@@ -387,6 +453,9 @@ def power():
     for net, k, runs in plan_["planes"]:
         for a, j, e in runs:
             own[k].update({(i, j): net for i in range(a, e + 1)})
+    for net, k, points in WIDER:
+        shape = polygon(points)
+        own[k].update({(i, j): net for i in range(int(W / 2 / g) + 1) for j in range(int(H / 2 / g) + 1) if shape.Contains(at(i * 2 * g, j * 2 * g))})
 
     def inside(net, x, y, need=all):                                            # an area of this net on both layers (or any), not just its border
         return need(all(own[k].get((round((x + a) / 2 / g), round((y + b) / 2 / g))) == net for a in (-0.4, 0, 0.4) for b in (-0.4, 0, 0.4)) for k in (0, 1))

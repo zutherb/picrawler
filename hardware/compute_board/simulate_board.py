@@ -25,7 +25,7 @@ TAU_MOTOR = 0.03                                        # s until a servo is at 
 PARTS = {p["ref"]: p for p in design.PARTS}
 FILE = pathlib.Path(__file__).parent / "resistance.json"                         # of the areas and traces, from simulate_layout.py
 COPPER = {(net, ref): ohm for net, loads in (json.loads(FILE.read_text()) if FILE.exists() else {}).items() for ref, ohm in loads.items() if ohm and not math.isnan(ohm) and " " not in net}
-DERATE = {"VIN": 0.6, "PMID": 0.75, "+5V_PI": 0.7, "+5V_SERVO": 0.7, "VBUS_OUT": 0.7, "+3V3": 0.8}      # what is left of a 22 uF at that voltage (e)
+DERATE = {"VIN": 0.6, "PMID": 0.75, "+5V_PI": 0.7, "+5V_SERVO": 0.7, "VBUS_OUT": 0.7, "+3V3": 0.8, "+3V3_RAW": 0.8, "+5V_CM5": 0.7, "+5V_EXT": 0.7}      # what is left of a 22 uF at that voltage (e)
 MODULE_PINS = sorted({v for n, v in design.CM5.items() if v and re.fullmatch(r"GPIO\d+|SDA|SCL|MCU_INT|MCU_RUN_PI|SWDIO_PI|SWCLK_PI", v)})
 
 
@@ -51,26 +51,37 @@ def step(x, width):
     return "(0.5+0.5*tanh((%s)/%g))" % (x, width)
 
 
-def state(name, x, on, off, width=0.01, r=1000):
-    """A comparator with hysteresis: node NAME goes to 1 above ON, to 0 below OFF, within about a microsecond."""
-    return ["B%s %s_t 0 V=%s" % (name, name, step("(%s)-(%g-(%g)*V(%s))" % (x, on, on - off, name), width)), "R%s %s_t %s %g" % (name, name, name, r), "C%s %s 0 1n" % (name, name)]
+def state(name, x, on, off, width=0.01):
+    """A comparator with hysteresis: node NAME goes to 1 above ON, to 0 below OFF, within about a microsecond, and stays in between.
+    A capacitor that is pushed up or down; fed back to its own threshold instead it jumped by itself in long time steps."""
+    return ["B%s 0 %s_c I=1m*(%s*(1-V(%s_c))-%s*V(%s_c))" % (name, name, step("(%s)-%g" % (x, on), width), name, step("%g-(%s)" % (off, x), width), name), "C%s %s_c 0 1n" % (name, name),
+            "B%s_o %s 0 V=max(0,min(1,V(%s_c)))" % (name, name, name)]                # a trace below 0 would make a resistor negative
 
 
-def buck(ref, p):
-    """TPS56837H, averaged: soft start from its SS pin, voltage from its FB pin, valley limit 9.6 A, 200 Ohm discharge when off."""
+BUCKS = {"TPS56837H": (9.6, 0.0204, 0.0), "TPS56637": (7.5, 0.026, 20e-9)}        # valley limit A, upper transistor Ohm, own soft start (2 ms) as a capacitor
+COILS = {"4.7u": 0.0166, "2.2u": 0.0074}                                        # Ohm (TDK's table)
+
+
+def buck(ref, p, broken=None):
+    """TPS56837H or TPS56637, averaged: soft start, voltage from the FB pin, valley limit, 200 Ohm discharge when off.
+    BROKEN: from that second on its upper transistor is a short circuit and the lower one gone: the battery stands behind the coil."""
+    limit, upper, soft = BUCKS[p["symbol"].split(":")[1]]
     n = {k: at(v, ref) for k, v in p["nets"].items()}
     vin, en, ss, sw, fb, pg = n["8"], n["1"], n["5"], n["6"], n["2"], n["4"]
     k = ref.lower()
-    return [*state(k + "on", "V(%s)*%s" % (en, step("V(%s)-4.0" % vin, 0.05)), 1.18, 1.07),
+    alive = "*(time<%g ? 1 : 0)" % broken if broken else ""
+    return [*(["C%ssoft %s 0 %g" % (k, ss, soft)] if soft else []),
+            *(["B%sbroken %s %s I=(time<%g ? 0 : 1)*(V(%s)-V(%s))/%g" % (k, vin, sw, broken, vin, sw, upper)] if broken else []),
+            *state(k + "on", "V(%s)*%s%s" % (en, step("V(%s)-4.0" % vin, 0.05), alive), 1.18, 1.07),
             "I%sen 0 %s 1u" % (k, en),
             "B%sss 0 %s I=V(%son)*6u*%s-(1-V(%son))*V(%s)/500" % (k, ss, k, step("3-V(%s)" % ss, 0.05), k, ss),
             "B%serr %serr 0 V=V(%son)*(min(V(%s),0.6)-V(%s))" % (k, k, k, ss, fb),
-            "B%sint 0 %sint I=1u*(2e6*V(%serr)-1e5*max(0,V(%sint)-9.6)+1e5*max(0,-V(%sint))-(1-V(%son))*1e5*V(%sint))" % ((k,) * 7),
+            "B%sint 0 %sint I=1u*(2e6*V(%serr)-1e5*max(0,V(%sint)-%g)+1e5*max(0,-V(%sint))-(1-V(%son))*1e5*V(%sint))" % (k, k, k, k, limit, k, k, k),
             "C%sint %sint 0 1u" % (k, k),
-            "B%siref %siref 0 V=min(9.6,max(0,100*V(%serr)+V(%sint)))" % ((k,) * 4),
+            "B%siref %siref 0 V=min(%g,max(0,100*V(%serr)+V(%sint)))" % (k, k, limit, k, k),
             "V%ssense %sx %s 0" % (k, k, sw), "D%sfw 0 %sx DB" % (k, k),
-            "B%ssw 0 %sx I=(V(%son)*max(0,min(0.98*V(%s)-0.0204*I(V%ssense),V(%sflt)+1.0*(V(%siref)-I(V%ssense))))-V(%sx))*(V(%son)/0.005+(1-V(%son))/200)"
-            % (k, k, k, vin, k, k, k, k, k, k, k),
+            "B%ssw 0 %sx I=(V(%son)*max(0,min(0.98*V(%s)-%g*I(V%ssense),V(%sflt)+1.0*(V(%siref)-I(V%ssense))))-V(%sx))*(V(%son)/0.005+(1-V(%son))/200)"
+            % (k, k, k, vin, upper, k, k, k, k, k, k, k),
             "R%sflt %s %sflt 1k" % (k, sw, k), "C%sflt %sflt 0 20n" % (k, k),
             "B%sin %s 0 I=V(%son)*max(0,V(%s)*I(V%ssense))/(0.93*max(3,V(%s)))+5u" % (k, vin, k, sw, k, vin),
             "B%spg %s 0 I=V(%s)*(1-V(%son)*%s)/40" % (k, pg, pg, k, step("V(%s)-0.54" % fb, 0.003)),
@@ -92,25 +103,27 @@ def small_buck(ref, p):
 
 
 def fuse(ref, p):
-    """TPS259470L: slow rise (DVDT); above the limit for the ITIMER's time or above twice of it at once: held at the limit, off for good when too hot."""
+    """TPS259470L: slow rise (DVDT, 2000 / pF in V per ms); above the limit for the ITIMER's time or above twice of it at once: held at the limit, off for good when too hot.
+    A guard has a divider at pin 2: open while that is above 1.20 V."""
     n, k = {i: at(v, ref) for i, v in p["nets"].items() if v}, ref.lower()
     vin, out, limit = n["5"], n["6"], 3334 / resistor(p["nets"]["9"])
-    return [*state(k + "on", "V(%s)*%s*(1-V(%sdead))" % (n["1"], step("V(%s)-2.5" % vin, 0.02), k), 1.20, 1.09),
-            "B%sdv 0 %s I=V(%son)*3.3u*%s-(1-V(%son))*V(%s)/500" % (k, n["7"], k, step("7-V(%s)" % n["7"], 0.05), k, n["7"]),
+    over = [] if n["2"] == "0" else state(k + "ov", "V(%s)" % n["2"], 1.20, 1.09, 0.002)
+    return [*over, *state(k + "on", "V(%s)*%s*(1-V(%sdead))%s" % (n["1"], step("V(%s)-2.5" % vin, 0.02), k, "*(1-V(%sov))" % k if over else ""), 1.20, 1.09),
+            "B%sdv 0 %s I=V(%son)*2.0u*%s-(1-V(%son))*V(%s)/500" % (k, n["7"], k, step("7-V(%s)" % n["7"], 0.05), k, n["7"]),
             "V%ssense %sx %s 0" % (k, k, out),
             *state(k + "lim", "%s+%s+0.7*%s" % (step("1.06-V(%s)" % n["10"], 0.02), step("I(V%ssense)-%g" % (k, 2.01 * limit), 0.02), step("V(%s)-V(%sx)-0.2" % (vin, k), 0.02)), 0.9, 0.5),
-            "B%smax %smax 0 V=%g*(3-2*V(%slim))" % (k, k, limit, k),
+            "B%smax %smax_t 0 V=%g*(3-2*V(%slim))" % (k, k, limit, k), "R%smax %smax_t %smax 1k" % (k, k, k), "C%smax %smax 0 1n" % (k, k),      # within 1 us; without it ngspice stops at a short circuit
             "B%spass %s %sx I=V(%son)*max(0,min(V(%smax),(min(V(%s),V(%s))-V(%sx))/0.0283))" % (k, vin, k, k, k, vin, n["7"], k),
             "B%silm 0 %s I=182u*I(V%ssense)" % (k, n["9"], k),
             "B%stim %s 0 I=(V(%s)-2.57)/15k*(1-V(%sover))+1.8u*V(%sover)" % (k, n["10"], n["10"], k, k), "B%sovr %sover 0 V=%s*(1-V(%slim))" % (k, k, step("I(V%ssense)-%g" % (k, limit), 0.01), k),
             "B%sheat 0 %shot I=max(0,V(%s)-V(%sx))*I(V%ssense)*V(%son)" % (k, k, vin, k, k, k), "R%shot %shot 0 10" % (k, k), "C%shot %shot 0 0.5m" % (k, k),      # 10 K/W within 5 ms (e)
             *state(k + "dead", "V(%shot)" % k, 100, -20, 1),
-            "B%sflt %s 0 I=V(%s)*V(%sdead)/40" % (k, n["4"], n["4"], k)]
+            *(["B%sflt %s 0 I=V(%s)*V(%sdead)/40" % (k, n["4"], n["4"], k)] if "4" in n else [])]
 
 
 def usb_switch(ref, p):
     n, k = {i: at(v, ref) for i, v in p["nets"].items() if v}, ref.lower()
-    limit = 23950 / resistor(p["nets"]["5"]) ** 0.98 * (1.02 if resistor(p["nets"]["5"]) < 5e4 else 1.0)       # 1.63 A at 15k (data sheet)
+    limit = 19.94 / (resistor(p["nets"]["5"]) / 1000) ** 0.925                  # typical, data sheet
     return [*state(k + "on", "V(%s)" % n["3"], 2.0, 0.8, 0.05), "R%sslow %son %sup 10k" % (k, k, k), "C%sslow %sup 0 100n" % (k, k),
             "B%spass %s %s I=max(0,min(%g,(V(%s)*V(%sup)-V(%s))/0.085))" % (k, n["1"], n["6"], limit, n["1"], k, n["6"]), "R%silim %s 0 1meg" % (k, n["5"])]
 
@@ -128,12 +141,12 @@ def controller(p, events):
 def module(clamps, watts, off_load, halt):
     """CM5: its 3.3 V comes 5 ms after 5 V and PMIC_EN; load in two steps. CLAMPS: its pins feed its 3.3 V when that is off (worst case)."""
     v = "cm5_3v3"
-    out = ["Rpmic p5v_pi pmic_en 100k", "Dpmic pmic_en p5z DZ", "Vp5z p5z 0 4.6", *state("mod", "V(p5v_pi)*%s" % step("V(pmic_en)-1.2", 0.05), 4.75, 4.2, 0.02),
+    out = ["Rpmic p5v_cm5 pmic_en 100k", "Dpmic pmic_en p5z DZ", "Vp5z p5z 0 4.6", *state("mod", "V(p5v_cm5)*%s" % step("V(pmic_en)-1.2", 0.05), 4.75, 4.2, 0.02),
            "Rmodd mod modd 100k", "Cmodd modd 0 72n", *state("modon", "V(modd)*%s*(time<%g ? 1 : 0)" % (step("V(mod)-0.5", 0.05), halt), 0.5, 0.4),
            "Rmodr modon modr 10k", "Cmodr modr 0 30n",
            "Bmod33 %s 0 I=(V(%s)-3.3*V(modr))*V(modon)*V(mod)/0.05+(1-V(modon)*V(mod))*V(%s)/%g" % (v, v, v, off_load), "Cmod33 %s 0 40u" % v,
            "Rboot modon boot 100k", "Cboot boot 0 200n",
-           "Bmodload %s 0 I=V(modon)*V(mod)*%g*(0.3+0.7*%s)/max(4,V(%s))+0.0013*%s" % (at("+5V_PI", "M1"), watts, step("V(boot)-0.6", 0.05), at("+5V_PI", "M1"), step("V(p5v_pi)-2", 0.1)), "Cmod5 %s 0 40u" % at("+5V_PI", "M1")]
+           "Bmodload %s 0 I=V(modon)*V(mod)*%g*(0.3+0.7*%s)/max(4,V(%s))+0.0013*%s" % (at("+5V_CM5", "M1"), watts, step("V(boot)-0.6", 0.05), at("+5V_CM5", "M1"), step("V(p5v_cm5)-2", 0.1)), "Cmod5 %s 0 40u" % at("+5V_CM5", "M1")]
     for i, net in enumerate(MODULE_PINS):
         out.append("D%s%d %s %s DCL" % ("clamp", i, node(net), v if clamps else "far"))
     return out + ["Vfar far 0 5.5"]
@@ -155,9 +168,9 @@ def servos(starts, torque, jammed=()):
     return out
 
 
-def netlist(cell=3.9, watts=12.0, hailo=2.5, nvme=2.0, clamps=True, off_load=3300.0, halt=99.0, events=None, starts=None, torque=0.6, jammed=(), t_end=0.3, extra=(), save=()):
+def netlist(cell=3.9, watts=12.0, hailo=2.5, nvme=2.0, clamps=True, off_load=3300.0, halt=99.0, events=None, starts=None, torque=0.6, jammed=(), t_end=0.3, extra=(), save=(), broken=(), solver=""):
     out = ["* PiCrawler main board", ".model DCL D(is=1e-14 rs=5 n=1)", ".model DZ D(is=1e-12 rs=10)", ".model DS D(is=2e-7 rs=2 n=1.05)", ".model DG D(is=1e-20 rs=8 n=2)", ".model DTVS D(is=1e-12 bv=6.4 rs=0.1)",
-           ".model PM PMOS(level=1 vto=-2.3 kp=10.8 rd=2m rs=2m)", ".model NM NMOS(level=1 vto=2.1 kp=0.15 rd=1)", ".model DB D(is=1e-9 rs=8m)",
+           ".model PM PMOS(level=1 vto=-2.3 kp=10.8 rd=2m rs=2m)", ".model NM NMOS(level=1 vto=1.05 kp=20 rd=10m)", ".model DB D(is=1e-9 rs=8m)",
            "Vbat ocv 0 PWL(0 0 1m %g)" % (2 * cell), "Rbat ocv bat_i 0.062", "Vibat bat_i bat 0", "Rjbat bat 0 1e6"]
     seen = set()
     for ref, p in PARTS.items():
@@ -174,21 +187,23 @@ def netlist(cell=3.9, watts=12.0, hailo=2.5, nvme=2.0, clamps=True, off_load=330
                 c *= DERATE.get(p["nets"]["1"], 0.9)
             out += ["C%s %s %s_e %g" % (ref, n["1"], ref, c), "R%s_e %s_e %s %g" % (ref, ref, n["2"], esr)]
         elif ref[0] == "L":
-            out += ["L%s %s %s_r %g" % (ref, n["1"], ref, value(p["value"])), "R%s_r %s_r %s 0.0166" % (ref, ref, n["2"])]
+            out += ["L%s %s %s_r %g" % (ref, n["1"], ref, value(p["value"])), "R%s_r %s_r %s %g" % (ref, ref, n["2"], COILS.get(p["value"], 0.0166))]
         elif kind == "LED":
             out.append("D%s %s %s DG" % (ref, n["2"], n["1"]))
         elif kind == "BAT54C":
             out += ["D%sa %s %s DS" % (ref, n["1"], n["3"]), "D%sb %s %s DS" % (ref, n["2"], n["3"])]
         elif kind == "D_TVS":
             out.append("D%s %s %s DTVS" % (ref, n["2"], n["1"]))
+        elif kind == "Polyfuse":
+            out.append("R%s %s %s 0.3" % (ref, n["1"], n["2"]))                  # (e)
         elif kind == "Fuse":
             out.append("R%s %s %s 0.0056" % (ref, n["1"], n["2"]))
         elif kind == "AO4407A":
             out += ["M%s %s %s %s %s PM" % (ref, n["5"], n["4"], n["1"], n["1"]), "D%s %s %s DB" % (ref, n["5"], n["1"])]
-        elif kind == "2N7002":
+        elif kind == "AO3400A":
             out.append("M%s %s %s 0 0 NM" % (ref, n["3"], n["1"]))
-        elif kind == "TPS56837H":
-            out += buck(ref, p)
+        elif kind in BUCKS:
+            out += buck(ref, p, dict(broken).get(ref))
         elif kind == "TLV62568DBV":
             out += small_buck(ref, p)
         elif kind == "TPS259470L":
@@ -201,11 +216,11 @@ def netlist(cell=3.9, watts=12.0, hailo=2.5, nvme=2.0, clamps=True, off_load=330
             out += controller(p, events or {})
     out += module(clamps, watts, off_load, halt) + servos(starts or {}, torque, jammed)
     out += ["Bhailo %s 0 I=%g/3.3*%s" % (at("+3V3", "J53"), hailo + 0.5, step("V(p3v3)-2.9", 0.05)), "Bnvme %s 0 I=%g/3.3*%s" % (at("+3V3", "J54"), nvme, step("V(p3v3)-2.9", 0.05)),
-            "Bswitch %s 0 I=0.6*%s" % (at("+1V0", "U17"), step("V(p1v0)-0.85", 0.02)), "Bfan p5v_pi 0 I=0.15*%s" % step("V(p5v_pi)-3", 0.1)]
+            "Bswitch %s 0 I=0.6*%s" % (at("+1V0", "U17"), step("V(p1v0)-0.85", 0.02)), "Bfan p5v_ext 0 I=0.15*%s" % step("V(p5v_ext)-3", 0.1)]
     out += ["Rcopper_%s_%s %s %s %g" % (node(net), ref, node(net), at(net, ref), ohm) for (net, ref), ohm in COPPER.items()]
     out += ["Rfloat_%d %s 0 100meg" % (i, x) for i, x in enumerate(sorted(seen - {"0"}))]
     save = ["v(%s)" % s for s in save] + ["i(vibat)"]
-    return [*out, *extra, ".options method=gear reltol=2e-3 abstol=1e-7 vntol=1e-5 itl4=60 gmin=1e-11", ".save " + " ".join(save), ".tran 20u %g 0 50u uic" % t_end, ".end"]
+    return [*out, *extra, ".options %s gmin=1e-11" % solver, ".save " + " ".join(save), ".tran 20u %g 0 50u uic" % t_end, ".end"]
 
 
 class Spice:
@@ -234,13 +249,16 @@ class Spice:
             if not v or v.contents.n < 10:
                 raise RuntimeError("no result for %s:\n%s" % (name, "\n".join(self.log[-25:])))
             out[name] = v.contents.real[:v.contents.n]
+        end = float(next(q for q in lines if q.startswith(".tran")).split()[2])
+        if out["time"][-1] < 0.999 * end:                                       # ngspice gives up without an error code
+            raise RuntimeError("stopped at %g of %g s:\n%s" % (out["time"][-1], end, "\n".join(self.log[-12:])))
         out["bat_a"] = out.pop("vibat#branch")
         return out
 
 
-RAILS = ("vin", "p3v3_mcu", "p5v_pi", "cm5_3v3", "p3v3", "p1v0", "p5v_servo", "p5v_rf", "p5v_lf", "p5v_lr", "p5v_rr")
+RAILS = ("vin", "p3v3_mcu", "p5v_pi", "p5v_cm5", "p5v_ext", "cm5_3v3", "p3v3_raw", "p3v3", "p1v0", "p5v_servo", "p5v_rf", "p5v_lf", "p5v_lr", "p5v_rr")
 WATCH = (*RAILS, "mcu_run", "pi_en", "pi_on", "v33_en", "adc_rf", "bat_sense", "flt", "hdmi_5v", "gpio12", "u20dead", "u21dead", "u22dead", "u23dead", "en_pi", "pg_3v3")
-LOADS = {"module": at("+5V_PI", "M1"), "Hailo": at("+3V3", "J53"), "NVMe": at("+3V3", "J54"), **{"servo %d" % c: at("+5V_" + leg, "J%d" % (10 + c)) for leg, q in design.CHANNELS.items() for c in q}}
+LOADS = {"module": at("+5V_CM5", "M1"), "Hailo": at("+3V3", "J53"), "NVMe": at("+3V3", "J54"), **{"servo %d" % c: at("+5V_" + leg, "J%d" % (10 + c)) for leg, q in design.CHANNELS.items() for c in q}}
 ON, LEGS_ON = 0.02, 0.09                                # the button; the servos' supply
 
 
@@ -271,7 +289,17 @@ CASES = {
     "switching off": dict(events=script(legs=False, off_at=0.16), t_end=0.7),
     "switching off, module takes little current": dict(events=script(legs=False, off_at=0.16), off_load=33000.0, t_end=0.7),
     "switching off by itself (shutdown)": dict(events=script(legs=False), off_load=33000.0, halt=0.16, t_end=0.7, extra=LEAKS),
+    # the battery is full and the upper transistor of a converter becomes a short circuit: the worst that can happen to module and cards
+    "converter broken: 5 V computer": dict(events=script(legs=False), cell=4.2, broken=(("U3", 0.13),), t_end=0.16),
+    "converter broken: 3.3 V": dict(events=script(legs=False), cell=4.2, broken=(("U5", 0.13),), t_end=0.16),
+    "converter broken: 3.3 V, cards idle": dict(events=script(legs=False), cell=4.2, watts=3.0, hailo=0.1, nvme=0.1, broken=(("U5", 0.13),), t_end=0.16),
+    "converter broken: 5 V, module idle": dict(events=script(legs=False), cell=4.2, watts=3.0, hailo=0.1, nvme=0.1, broken=(("U3", 0.13),), t_end=0.16),
 }
+MOST = {"p5v_cm5": 6.0, "p5v_ext": 6.0, "p3v3": 3.8, "cm5_3v3": 3.8}                             # V: the module's absolute limits; for cards (e)
+
+
+SOLVERS = ("method=gear reltol=2e-3 abstol=1e-7 vntol=1e-5 itl4=60", "method=gear reltol=2e-3 abstol=1e-5 vntol=1e-4 itl4=200", "method=trap reltol=2e-3 abstol=1e-7 vntol=1e-5 itl4=60",
+           "method=trap reltol=5e-3 abstol=1e-5 vntol=1e-4 itl4=200")
 
 
 def after(r, name, t0, t1=9.0):
@@ -283,7 +311,13 @@ def rise(r, name, level):
 
 
 def simulate(contents, case):
-    return case, Spice(contents).run(netlist(save=(*WATCH, *LOADS.values()), **CASES[case]), (*WATCH, *LOADS.values()))
+    """Where one way of solving gets stuck at a sudden step, the next one goes through; they agree where both do."""
+    for solver in SOLVERS:
+        try:
+            return case, Spice(contents).run(netlist(save=(*WATCH, *LOADS.values()), solver=solver, **CASES[case]), (*WATCH, *LOADS.values()))
+        except RuntimeError as e:
+            stuck = e
+    raise stuck
 
 
 def report(case, r):
@@ -293,8 +327,9 @@ def report(case, r):
     print("   up after the button: 5 V %s, module 3.3 V %s, board 3.3 V %s, 1.0 V %s" % (ms("p5v_pi", 4.75), ms("cm5_3v3", 3.1), ms("p3v3", 3.1), ms("p1v0", 0.95)))
     print("   end: " + ", ".join("%s %.2f" % (n, r[n][-1]) for n in RAILS))
     print("   controller's RUN pin %.2f V before the button, highest battery current %.1f A" % (after(r, "mcu_run", 0.0, ON)[-1], max(r["bat_a"])))
+    print("   highest: " + ", ".join("%s %.2f%s" % (n, max(r[n]), "" if max(r[n]) < MOST.get(n, 99) else " TOO MUCH") for n in ("p5v_pi", "p5v_cm5", "p5v_ext", "p3v3_raw", "p3v3", "cm5_3v3")))
     if case.startswith("switching off"):
-        for name, level in (("cm5_3v3", 0.5), ("p3v3", 0.5), ("p5v_pi", 0.5)):
+        for name, level in (("cm5_3v3", 0.5), ("p3v3", 0.5), ("p5v_pi", 0.5), ("p5v_ext", 0.5)):
             low = next((t for t, v in zip(r["time"], r[name]) if t > 0.16 and v < level), None)
             print("   %s below %.1f V: %s" % (name, level, "never" if low is None else "%.0f ms after the start of switching off" % (1000 * (low - 0.16))))
         print("   highest 5 V after PI_KILL is released: %.2f V" % max(after(r, "p5v_pi", 0.42), default=float("nan")))
@@ -305,23 +340,26 @@ def report(case, r):
     if "RF" in design.LEGS and end > 0.2 and "off" not in case:
         print("   current signal of leg RF, highest: %.2f V" % max(r["adc_rf"]))
     if end > 0.2 and "off" not in case:
-        print("   from 0.14 s, lowest: " + ", ".join("%s %.2f" % (n, min(after(r, n, 0.14))) for n in RAILS) + "; tripped legs: %d" % sum(r["u2%ddead" % i][-1] > 0.5 for i in range(4)))
+        print("   from 0.149 s, lowest: " + ", ".join("%s %.2f" % (n, min(after(r, n, 0.149))) for n in RAILS) + "; tripped legs: %d" % sum(r["u2%ddead" % i][-1] > 0.5 for i in range(4)))
         if COPPER:
-            print("   at the plugs, lowest: " + ", ".join("%s %.2f" % (n, min(after(r, v, 0.14))) for n, v in LOADS.items()))
+            print("   at the plugs, lowest: " + ", ".join("%s %.2f" % (n, min(after(r, v, 0.149))) for n, v in LOADS.items()))
 
 
 def fixed_values():
     """What needs no curve: (name, value, lowest, highest, unit); limits from the data sheets."""
     out = []
     for name, net, low, high in (("5 V computer", "PI_FB", 4.85, 5.25), ("5 V servos", "SRV_FB", 4.8, 6.0), ("3.3 V", "V33_FB", 3.2, 3.45), ("1.0 V", "V10_FB", 0.95, 1.1)):
-        rail = {"PI_FB": "+5V_PI", "SRV_FB": "+5V_SERVO", "V33_FB": "+3V3", "V10_FB": "+1V0"}[net]
+        rail = {"PI_FB": "+5V_PI", "SRV_FB": "+5V_SERVO", "V33_FB": "+3V3_RAW", "V10_FB": "+1V0"}[net]
         out.append((name, 0.6 * (1 + resistor(rail, net) / resistor(net)), low, high, "V"))
     for leg in design.LEGS:
         out.append(("leg %s, current limit" % leg, 3334 / resistor("ILM_" + leg), 0.5, 6.0, "A"))
     ilm = resistor("ILM_RF")
     out += [("ADC at twice the leg limit", 182e-6 * 2 * 3334 / ilm * ilm, 0.0, 3.3, "V"),
             ("ADC at a full battery", 8.4 * resistor("BAT_SENSE") / (resistor("BAT_SENSE") + resistor("VIN", "BAT_SENSE")), 0.0, 3.3, "V"),
-            ("USB-C input limit", 1110 / resistor("CHG_ILIM"), 0.5, 3.0, "A"), ("USB port limit", 23950 / resistor("USB_ILIM") ** 0.98 * 1.02, 0.9, 2.1, "A")]
+            ("USB-C input limit", 1110 / resistor("CHG_ILIM"), 0.5, 3.0, "A"), ("USB port limit, lowest", 20.26 / (resistor("USB_ILIM") / 1000) ** 0.956, 0.5, 2.1, "A"), ("USB port limit, highest", 20.08 / (resistor("USB_ILIM") / 1000) ** 0.904, 0.5, 1.0, "A")]
+    for name, net, rail, most, least in (("module", "GCM_OV", "+5V_PI", 6.0, 5.25), ("sound, USB, fan", "GEX_OV", "+5V_PI", 6.0, 5.25), ("3.3 V", "G33_OV", "+3V3_RAW", 3.8, 3.45)):       # 1.183 to 1.223 V, 1 % resistors
+        up, low = resistor(rail, net), resistor(net)
+        out += [("guard of the %s opens, lowest" % name, 1.183 * (1 + up * 0.99 / low / 1.01), least, most, "V"), ("guard of the %s opens, highest" % name, 1.223 * (1 + up * 1.01 / low / 0.99), least, most, "V")]
     low, up = resistor("CHG_TS"), next(value(p["value"]) for p in design.PARTS if p["ref"][0] == "R" and "CHG_TS" in p["nets"].values() and "GND" not in p["nets"].values())
     for name, ohm, a, b in (("charging allowed at 25 C", 10000, 44.75, 68.25), ("charging stopped at -5 C", 34500, 73.25, 100), ("charging stopped at 65 C", 2580, 0, 34.375)):      # 103AT (e for the two ends)
         r = 1 / (1 / ohm + 1 / low)
@@ -348,7 +386,7 @@ def main(contents, *wanted):
         for name, v, low, high, unit in fixed_values():
             print("   %-34s %8.2f %-10s %s" % (name, v, unit, "ok" if low <= v <= high else "WRONG: %g to %g" % (low, high)))
     names = [c for c in CASES if not wanted or any(w in c for w in wanted)]
-    with concurrent.futures.ProcessPoolExecutor(4) as pool:                       # ngspice: one circuit per process
+    with concurrent.futures.ProcessPoolExecutor(6) as pool:                       # ngspice: one circuit per process
         for job in [pool.submit(simulate, contents, c) for c in names]:
             report(*job.result())
 
