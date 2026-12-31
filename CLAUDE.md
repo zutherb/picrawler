@@ -28,7 +28,7 @@ picrawler/
   executor.py     # MotionExecutor: sole owner of the crawler, priorities GOAL<REFLEX<SAFETY
 services/         # python -m services.<name> --config x.toml [--fake]; needs Python 3.11 (tomllib)
   common/         # config, paho wrapper (Bus), schema validation
-  body/           # BodyAdapter: MQTT <-> executor, watchdog; walker.py = policy gait (RL policy on the CPU for forward/backward/turns, retained config/gait switches classic/policy, IMU heading hold)
+  body/           # BodyAdapter: MQTT <-> executor, watchdog; walker.py = policy gait (RL policy on the CPU for forward/backward/turns, retained config/gait switches: auto = policy plus climbing steps by hand, classic = fallback, IMU heading hold)
                   # another robot = another adapter inside the same service, never services of its own: `board = "microduck"` in the config picks body/microduck/ (robot.py, motion.py: actions as generators for the MotionExecutor; shadow.py = a simulated duck copies the crawler, listening only), sensor_ultrasonic/microduck.py + distance.py, sensor_imu/microduck.py (runs twice: trunk = sensor/imu, head = sensor/imu-head) instead of body/crawler.py, sonar.py, bno08x.py; common/microduck.py = JSON-RPC to robotd/tofd; docs/microduck.md, tests/fake_duck.py; speech (Vosk) runs on the duck too, microphone "alsa:default" through arecord
   arbiter/        # Arbiter: rules, heartbeat, Manual > Scan (scan.py, local map) > AgentGoals > GestureGoals (gestures.py: right/left arm up, wave) > Wander
   sensor_ultrasonic/, sensor_gamepad/, sensor_imu/ (BNO085, attitude.py = pure quaternion math + compass diagnosis, System tab, BumpDetector), sensor_hat/ (HAT buttons + status LED, logic.py; Robot HAT GPIOs or Fusion HAT+ sysfs)

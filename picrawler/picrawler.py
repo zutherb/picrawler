@@ -7,7 +7,7 @@ from .gaits import MoveList
 
 
 # Gaits that alternate the supporting legs on every repetition.
-ALTERNATING_GAITS = ("forward", "backward", "turn left", "turn right", "turn left angle", "turn right angle")
+ALTERNATING_GAITS = ("forward", "climb", "backward", "turn left", "turn right", "turn left angle", "turn right angle")
 
 
 # Servo direction per channel in PIN_LIST order (mirrored legs).

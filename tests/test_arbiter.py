@@ -347,6 +347,44 @@ class ManualDriveTest(ArbiterTestBase):
         self.assertEqual(self.drives()[-1]["wz"], 0.0)
         self.assertEqual(len({d["id"] for d in self.drives()}), 1)
 
+    def test_auto_climbs_over_an_edge_only_when_pushed_on(self):
+        def step(cm, seconds=0.3, x=0.0, y=-1.0):
+            self.arbiter.on_message("sensor/ultrasonic/distance", {"cm": cm})
+            self.stick(x=x, y=y, seconds=seconds)
+
+        def climbed():
+            return [m[1]["name"] for m in self.topics("cmd/action")]
+
+        self.arbiter.on_message("state/gait", {"gait": "auto"})
+        step(80)
+        self.motion("running")
+        for _ in range(4):
+            step(12)
+        self.assertEqual(climbed(), [])                        # not at once
+        for _ in range(5):
+            step(12)
+        self.assertTrue(self.drives()[-1]["end"])
+        self.motion("idle")
+        self.arbiter.tick()
+        self.assertEqual(climbed(), ["climb"])
+        for n in range(30):                                    # over it: the sill is below the sensor's cone
+            action = self.topics("cmd/action")[-1][1]
+            if self.drives()[-1].get("end"):
+                self.arbiter.on_message("state/motion", {"status": "idle", "name": "climb", "command_id": action["id"]})
+            step(150)
+        self.assertEqual(climbed(), ["climb"] * 15)
+        self.assertGreater(self.drives()[-1]["vx"], 0.9)       # and the learned gait goes on
+
+    def test_only_auto_climbs_and_a_turn_ends_it(self):
+        for gait, climbs in (("policy", False), ("auto", True)):
+            self.arbiter.on_message("state/gait", {"gait": gait})
+            for _ in range(8):
+                self.arbiter.on_message("sensor/ultrasonic/distance", {"cm": 12})
+                self.stick(y=-1, seconds=0.2)
+            self.assertEqual(self.arbiter.manual.climbs(), climbs, gait)
+        self.stick(x=1)
+        self.assertEqual(self.arbiter.manual.climb_left, 0)
+
     def test_a_light_push_moves_and_noise_does_not(self):
         self.stick(y=-0.1)
         self.assertEqual(self.drives(), [])

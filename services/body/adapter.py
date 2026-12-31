@@ -18,8 +18,8 @@ from services.common import schema
 
 PRIORITY = {"goal": Priority.GOAL, "reflex": Priority.REFLEX}
 COMMAND_TOPICS = ("cmd/action", "cmd/frame", "cmd/drive", "cmd/stop", "cmd/heartbeat")
-GAIT_TOPIC = "config/gait"                # retained {"gait": "classic" | "policy" | "trot" | "climb"} (services/body/walker.py)
-CLIMB = "climb"                           # classic frames for a low edge: slow, obstacle stop only close by
+GAIT_TOPIC = "config/gait"                # retained {"gait": "auto" | "classic" | "policy" | "trot" | "climb"} (services/body/walker.py)
+CLIMB = "climb"                           # classic frames for a low edge: slow, obstacle stop only close by; a gait, and an action in every gait
 IMU_TOPIC = "sensor/imu/attitude"
 DRIVE_TURNS = 0.3                         # share of the full turn rate that counts as turning away
 LOW_BLOCKED_ACTIONS = ("dance", "push up", "excited")
@@ -100,9 +100,11 @@ class Interlock:
 
     def blocks(self, name):
         """Distance in cm if this action must not run now, else None."""
+        cm = self.distance() if self.enabled else None
+        if name == CLIMB:
+            return cm if cm is not None and cm < self.climb_cm else None
         if not self.enabled or name not in self.actions:
             return None
-        cm = self.distance()
         if cm is None or cm < self.limit():
             return cm
         return self._near
@@ -198,7 +200,7 @@ class BodyAdapter:
             if not retain:
                 self.interlock.feed(payload)
                 state = self.executor.state
-                if state.status == "running" and (state.name in Interlock.MOVES_AWAY or self._drives_away(state)):
+                if state.status == "running" and (state.name in Interlock.MOVES_AWAY + (CLIMB,) or self._drives_away(state)):
                     self.interlock.moved_away()
                 self._check_interlock()
             return
@@ -242,7 +244,7 @@ class BodyAdapter:
                 return
             if cmd.speed > self.low_speed_max:
                 cmd = dataclasses.replace(cmd, speed=self.low_speed_max)
-        if self.interlock.climbing and cmd.speed > self.climb_speed_max:
+        if (self.interlock.climbing or cmd.name == CLIMB) and cmd.speed > self.climb_speed_max:
             cmd = dataclasses.replace(cmd, speed=self.climb_speed_max)
         if cmd.kind == "action":
             cm = self.interlock.blocks(cmd.name)
@@ -281,7 +283,7 @@ class BodyAdapter:
         if ours and self._drive_over:
             reason = "this drive has ended"
         elif self.walker is None or not self.walker.handles(DRIVE):
-            reason = "driving needs the policy or trot gait"
+            reason = "driving needs the auto, policy or trot gait"
         elif self.battery.level == "critical":
             reason = "battery critical, charge first"
         elif not self._heartbeat_fresh():

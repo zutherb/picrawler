@@ -1,12 +1,14 @@
 """Policy gait: walking actions from the trained RL policy instead of SunFounder's frames.
 
 The gait is chosen at run time by the retained config/gait topic
-({"gait": "classic"}, "policy", "trot" or "climb"). With "policy", the actions in
+({"gait": "auto"}, "classic", "policy", "trot" or "climb"). With "policy", the actions in
 ACTIONS are played by PolicyWalker: CPG trot plus the policy's foot offsets
 (learned_locomotion/common.py), 50 Hz, half a gait cycle (0.6 s, each pair of legs
 swings or pushes once) per step; the speed rises and falls gently at both ends; "trot"
 is the same CPG without the network; "climb" walks the classic frames, slower and
-closer to obstacles, over a low edge (adapter.py). Everything
+closer to obstacles, over a low edge (adapter.py). "auto" is "policy", and the arbiter
+adds the action "climb" when the stick keeps pushing at an edge; without a model
+it is classic. Everything
 else (stand, sit, wave, ...) stays classic. The MotionExecutor runs the
 frames like any other action, so stop, priorities, the watchdog and the
 obstacle interlock work unchanged.
@@ -32,7 +34,8 @@ from learned_locomotion import common
 from .drive import DRIVE, DRIVE_STALE_S, Drive, gait_vx, magnitude  # noqa: F401 (DRIVE_STALE_S: part of this module's contract)
 from .drive import MOVES as ACTIONS
 
-GAITS = ("classic", "policy", "trot", "climb")
+GAITS = ("auto", "classic", "policy", "trot", "climb")
+LEARNED = ("auto", "policy")      # with the network
 STEP_TICKS = int(round(0.5 / (common.GAIT_HZ * common.DT)))      # 31 control steps per step, about 4 cm like a classic one
 SERVO_SPEED = 100           # robot_hat servo_move: one interpolation step, the loop sets the pace
 REST = (0.0, 0.0)           # (vx, wz)
@@ -101,7 +104,7 @@ class Sensors:
 
 
 class PolicyWalker:
-    """Frames for the walking actions while the gait is "policy" or "trot"."""
+    """Frames for the walking actions while the gait is "auto", "policy" or "trot"."""
 
     def __init__(self, sensors, model_path=DEFAULT_MODEL, load=TflitePolicy, sleep=time.sleep,
                  clock=time.monotonic, log=print):
@@ -117,10 +120,10 @@ class PolicyWalker:
         self.error = None
 
     def select(self, gait):
-        """Switch the gait; returns None or why "policy" is not possible."""
+        """Switch the gait; returns None or why the network is not possible."""
         if gait not in GAITS:
             return "unknown gait %r" % (gait,)
-        if gait == "policy" and self.policy is None:
+        if gait in LEARNED and self.policy is None:
             try:
                 self.policy = self._load(self.model_path)
                 self.error = None
@@ -136,7 +139,7 @@ class PolicyWalker:
                 "model": os.path.basename(self.model_path)}
 
     def handles(self, name):
-        able = self.gait == "trot" or (self.gait == "policy" and self.policy is not None)
+        able = self.gait == "trot" or (self.gait in LEARNED and self.policy is not None)
         return able and (name in ACTIONS or name == DRIVE)
 
     def frames(self, cmd):

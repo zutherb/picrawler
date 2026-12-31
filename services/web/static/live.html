@@ -55,10 +55,13 @@
             <h2>Status</h2>
             <label class="muted admin-only hidden" id="gait-label" data-needs="gait">gait
               <select id="gait" disabled>
-                <option value="classic">classic</option>
-                <option value="policy">policy (RL)</option>
-                <option value="trot">trot (no network)</option>
-                <option value="climb">climb (low edges)</option>
+                <option value="auto">auto</option>
+                <option value="classic">classic (fallback)</option>
+                <optgroup label="for tests">
+                  <option value="policy">policy, never climbs</option>
+                  <option value="trot">trot, no network</option>
+                  <option value="climb">climb, always</option>
+                </optgroup>
               </select>
             </label>
             <button class="push-right" id="stop-sit">Stop and sit down</button>

@@ -23,7 +23,7 @@ RETRY_AFTER_REJECT_S = 0.5
 DRIVE_FORWARD = "drive forward"   # in a rule's when_motion: a drive (agent/drive) while its speed is forward
 DRIVE_FRESH_S = 1.0
 DRIVE_EVERY_S = 0.1
-DRIVE_GAITS = ("policy", "trot")     # they walk on without a break (cmd/drive); classic goes step by step
+DRIVE_GAITS = ("auto", "policy", "trot")     # they walk on without a break (cmd/drive); classic goes step by step
 GOAL_WAIT_S = 5.0                 # an agent goal not started by then is rejected
 
 OPERATORS = {
@@ -302,6 +302,13 @@ class Manual(Behavior):
     steps the robot went back into its stance and stood after each of them.
     How far the stick is pushed counts there (stick_drive), and forward and
     turn together make a curve. The other gaits only know whole steps.
+
+    Gait "auto": the ultrasonic hears a door sill like an obstacle, and the
+    drive stops in front of it. Whoever keeps pushing straight on for
+    climb_after_s wants to get over it: then come classic steps (action
+    "climb") until climb_steps after the last near reading, the sill is below
+    the sensor's cone by then. The body still stops them close to a wall
+    (climb_cm). Only by hand: the sensor cannot tell a sill from an obstacle.
     """
 
     DEFAULT_BUTTONS = {"BTN_SOUTH": "stand", "BTN_EAST": "sit", "BTN_NORTH": "wave"}
@@ -324,6 +331,12 @@ class Manual(Behavior):
         self.pressed = set()
         self.queued_button = None
         self.last_input = None
+        self.climb_below_cm = cfg.get("climb_below_cm", 18.0)     # the drive has all but stopped there (body: 15)
+        self.climb_after_s = cfg.get("climb_after_s", 1.0)
+        self.climb_steps = cfg.get("climb_steps", 14)
+        self.ahead = collections.deque(maxlen=3)                  # (cm, mono time)
+        self.edge_since = None
+        self.climb_left = 0               # climbing steps still to go
         self.drive_id = None              # the drive under way
         self.drive_way = None             # signs of (vx, wz) sent last
         self.drive = None                 # (vx, mono time) sent last
@@ -343,6 +356,11 @@ class Manual(Behavior):
                 and self.arbiter._mono() - self.last_input <= self.hold_s)
 
     def on_reading(self, suffix, payload):
+        if suffix == "sensor/ultrasonic/distance" and isinstance(payload, dict):
+            cm = payload.get("cm")
+            if isinstance(cm, (int, float)) and not isinstance(cm, bool):
+                self.ahead.append((cm, self.arbiter._mono()))
+            return
         if not self.enabled or suffix not in (self.topic, self.remote_topic) or not isinstance(payload, dict):
             return
         x, y = payload.get("x", 0.0), payload.get("y", 0.0)
@@ -403,6 +421,26 @@ class Manual(Behavior):
             wz = -math.copysign(top * (0.1 + 0.9 * (0.3 * t + 0.7 * t ** 3)), x)
         return (vx, wz) if vx or wz else None
 
+    def climbs(self):
+        """True while the way straight on goes in climbing steps (gait "auto")."""
+        x, y = self.stick
+        now = self.arbiter._mono()
+        if not self.active() or max(abs(x), abs(y)) < self.dead:
+            self.edge_since = None        # let go: on the edge it goes on climbing with the next push
+            return False
+        if self.arbiter.gait != "auto" or -y < max(self.threshold, 2 * abs(x)):
+            self.edge_since, self.climb_left = None, 0
+            return False
+        near = [cm for cm, at in self.ahead if now - at <= self.INPUT_STALE_S]
+        if len(near) == self.ahead.maxlen and statistics.median(near) < self.climb_below_cm:
+            if self.edge_since is None:
+                self.edge_since = now
+            if self.climb_left or now - self.edge_since >= self.climb_after_s:
+                self.climb_left = self.climb_steps
+        else:
+            self.edge_since = None
+        return self.climb_left > 0
+
     def on_motion(self, payload):
         super().on_motion(payload)
         if payload.get("command_id") == self.drive_id and payload.get("status") in ("idle", "error"):
@@ -443,11 +481,14 @@ class Manual(Behavior):
         current = self._fresh_input()
         speed = current[2] if current and current[2] else self.speed
         active, drives = self.active(), self.arbiter.gait in DRIVE_GAITS
-        wanted = self.stick_drive(speed) if active and drives and not self.queued_button else None
-        name = (self.queued_button or (None if drives else self.stick_action())) if active else None
+        climbs = self.climbs()
+        wanted = self.stick_drive(speed) if active and drives and not climbs and not self.queued_button else None
+        name = (self.queued_button or ("climb" if climbs else None if drives else self.stick_action())) if active else None
         if self._drive(wanted) or name is None or not self.ready():
             return
         self.queued_button = None
+        if name == "climb":
+            self.climb_left -= 1
         self.send(name, speed)
 
 

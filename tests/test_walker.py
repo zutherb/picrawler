@@ -64,12 +64,20 @@ class PolicyWalkerTest(unittest.TestCase):
         self.assertTrue(trot.handles("turn left") and trot.handles(W.DRIVE))
         self.assertAlmostEqual(reach(trot), common.STRIDE_MM, delta=1.0)
 
+    def test_auto_walks_with_the_network_but_climbs_with_classic_frames(self):
+        walker = self.make()
+        self.assertIsNone(walker.select("auto"))
+        self.assertEqual(walker.state()["gait"], "auto")
+        self.assertTrue(walker.handles("forward") and walker.handles(W.DRIVE))
+        self.assertFalse(walker.handles("climb"))
+
     def test_missing_model_stays_classic(self):
         def broken(path):
             raise FileNotFoundError(path)
         walker = W.PolicyWalker(W.Sensors(), load=broken)
-        self.assertIn("FileNotFoundError", walker.select("policy"))
-        self.assertEqual(walker.gait, "classic")
+        for gait in ("policy", "auto"):
+            self.assertIn("FileNotFoundError", walker.select(gait))
+            self.assertEqual(walker.gait, "classic")
         self.assertEqual(walker.state()["error"], walker.error)
         self.assertIsNotNone(walker.select("fast"))
 

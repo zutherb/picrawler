@@ -344,7 +344,9 @@ picrawler_executor_queue_max: 8
 picrawler_executor_lockout_s: 1.0
 picrawler_watchdog_heartbeat_timeout_s: 1.0
 picrawler_watchdog_sit_after_disconnect_s: 5.0
-# walking gait at start: classic or policy (int8 model learned_locomotion/policies/gait_policy_int8.tflite, CPU)
+# walking gait at start: auto (the learned gait, int8 model learned_locomotion/policies/gait_policy_int8.tflite, CPU, with
+# climbing steps over low edges under manual control) or classic, the fallback, also taken when the model does not load.
+# classic until the learned gait (v9) has been tried on the robot, then auto
 picrawler_gait_default: classic
 picrawler_steps_max: 10
 # Own obstacle stop of the body, below the arbiter's. Once something was that
@@ -352,7 +354,7 @@ picrawler_steps_max: 10
 # ultrasonic hears detours of its echo.
 picrawler_interlock_min_cm: 15
 picrawler_interlock_clear_cm: 60
-# Stop distance of the gait "climb", for low edges like door sills
+# Stop distance of the gait and the action "climb", for low edges like door sills
 picrawler_interlock_climb_cm: 8
 # 2S Li-ion pack: warn below low_v, sit down and refuse motion below critical_v.
 # Raised from 7.0/6.6 V: at 7.3 V resting the Pi reset under servo load
@@ -369,6 +371,7 @@ picrawler_allowed_actions:
   - sit
   - fold
   - forward
+  - climb
   - backward
   - turn left
   - turn right

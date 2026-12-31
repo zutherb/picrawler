@@ -39,7 +39,7 @@ then = { kind = "stop", reason = "nose_down" }
 priority = "safety"
 cooldown_s = 1.0
 median_of = 3
-when_motion = ["forward", "drive forward"]
+when_motion = ["forward", "climb", "drive forward"]
 {% if picrawler_bump_stop_ms2 | float > 0 %}
 
 # A jolt while walking forward: it ran into something (sensor_imu BumpDetector).
@@ -50,7 +50,7 @@ condition = "bump_ms2 > {{ picrawler_bump_stop_ms2 }}"
 then = { kind = "stop", reason = "bump" }
 priority = "safety"
 cooldown_s = 1.0
-when_motion = ["forward", "drive forward"]
+when_motion = ["forward", "climb", "drive forward"]
 {% endif %}
 {% endif %}
 {% if picrawler_vision_depth | bool %}
@@ -65,7 +65,7 @@ priority = "safety"
 cooldown_s = 1.0
 median_of = 2
 null_clears = true    # no edge in a frame starts the count again
-when_motion = ["forward", "drive forward"]
+when_motion = ["forward", "climb", "drive forward"]
 {% endif %}
 {% if picrawler_hat_enabled | bool and picrawler_hat_usr_stop | bool %}
 

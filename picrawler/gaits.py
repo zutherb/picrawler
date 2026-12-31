@@ -221,6 +221,11 @@ class MoveList(dict):
         ]
     
     @property
+    def climb(self):
+        """forward under a name of its own: over a low edge, slower and closer to it (services/body/adapter.py)."""
+        return self.forward
+
+    @property
     @check_stand
     @normal_action(0)
     def backward(self):

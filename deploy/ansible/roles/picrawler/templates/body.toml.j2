@@ -31,7 +31,7 @@ path = "{{ picrawler_state_dir }}/body/pose.json"
 require_mount = "{{ picrawler_state_dir if (storage_enabled | default(false) | bool) else '' }}"
 
 [gait]
-# classic (SunFounder frames) or policy (RL gait, services/body/walker.py) at start;
+# auto, or classic (SunFounder frames), at start (services/body/walker.py);
 # the web UI switches at run time (retained config/gait)
 default = "{{ picrawler_gait_default }}"
 

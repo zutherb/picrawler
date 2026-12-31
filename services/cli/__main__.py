@@ -8,7 +8,7 @@
     picrawler do wave           one action (stand, sit, wave, dance, look left, ...)
     picrawler fold              sit down and draw all legs in, to put the robot away
     picrawler drive             drive with the keyboard (WASD/arrows, space = stop)
-    picrawler gait [policy]     walking gait: show it, or switch to classic, policy, trot or climb
+    picrawler gait [policy]     walking gait: show it, or switch to auto, classic, policy, trot or climb
     picrawler chat              talk to the robot's agent (LLM)
     picrawler ask "text"        one question, prints the answer
     picrawler mqtt [topic ...]  live MQTT messages (all, or matching filters)
@@ -41,7 +41,7 @@ DEFAULT_CONFIG = "/etc/picrawler/cli.toml"
 STATUS_TOPIC = "cli/status"
 STOP_TOPIC = "cmd/stop"
 GAIT_TOPIC, GAIT_STATE_TOPIC = "config/gait", "state/gait"
-GAITS = ("classic", "policy", "trot", "climb")      # services/body/walker.py, which needs numpy
+GAITS = ("auto", "classic", "policy", "trot", "climb")      # services/body/walker.py, which needs numpy
 GAIT_WAIT_S = 5.0                          # loading the policy takes a moment
 REMOTE_TOPIC = "remote/state"
 ASK_TOPIC = "agent/ask"

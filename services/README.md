@@ -105,9 +105,22 @@ gets the admin page. `Esc` on any page also sends a stop.
 Remote control: the "Remote" page (admin) has a joystick, WASD/arrow keys,
 action buttons and a speed slider, and also takes a gamepad plugged into
 the computer you browse from. It only moves while you hold a control. With the
-gaits `policy` and `trot` the push counts: a little is a small correction, a
+gaits `auto`, `policy` and `trot` the push counts: a little is a small correction, a
 diagonal is a curve, a turn key gets stronger while held. `classic` and `climb`
 only know whole steps in four directions.
+
+### Walking gaits
+
+`auto` is meant for every day, once its learned gait (v9) has been tried on the robot;
+until then `classic` is the default. `classic` (SunFounder's frames) is the fallback: the
+body takes it by itself when the network does not load. `auto` walks and turns with
+the learned gait. In front of a door sill the ultrasonic hears an obstacle and it
+stops; whoever keeps pushing the stick straight on for a second gets the classic
+steps that lift the feet over it, 14 more after the sensor stopped hearing the sill, then the
+learned gait goes on. At 8 cm the body stops them too, so a wall stays a wall. Missions
+and voice commands never climb: the sensor cannot tell a sill from an obstacle.
+For tests there are `policy` (`auto` without climbing), `trot` (its step without the
+network) and `climb` (always the climbing steps).
 
 Pairing a controller: Admin → "Search", put the pad into pairing mode,
 "Pair". The "Gamepad input" panel shows the button names for
@@ -290,7 +303,7 @@ picrawler stop --sit      # emergency stop, then sit down
 picrawler do wave         # one action (stand, sit, wave, dance, nod, look left, ...)
 picrawler drive           # WASD/arrows walk (latched), x stand still, space STOP, 1-0 actions, q quit
 picrawler fold            # sit down and draw all legs in, to put the robot away (also "Fold legs" on the Remote page)
-picrawler gait policy     # switch the walking gait (classic, policy, trot; climb = classic over low edges, at most speed 60, obstacle stop at 8 instead of 15 cm); without a name: show it
+picrawler gait auto       # switch the walking gait; without a name: show it (gaits: see "Walking gaits")
 picrawler chat            # talk to the agent; --all also shows voice commands
 picrawler ask "was siehst du?"
 picrawler mqtt 'sensor/#' # live messages

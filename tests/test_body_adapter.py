@@ -184,6 +184,16 @@ class InterlockTest(unittest.TestCase):
         self.forward("c3")
         self.assertEqual(self.rejected()[-1], "obstacle 11 cm ahead")
 
+    def test_the_action_climb_goes_closer_in_every_gait(self):
+        self.distance(11, 11, 11)
+        self.body.on_message("cmd/action", {"id": "c1", "name": "climb", "speed": 90, "ts": NOW})
+        self.assertEqual((self.rejected(), self.ex.submitted[-1].name, self.ex.submitted[-1].speed), ([], "climb", 60))
+        self.ex.state = ExecutorState("running", command_id="c1", name="climb", priority=Priority.GOAL)
+        self.distance(30, 30, 30)                    # over the sill, the wall behind it is no reason to stop
+        self.assertIsNone(self.body.interlock.blocks("forward"))
+        self.distance(7, 7, 7)
+        self.assertEqual([m[0] for m in self.sent if m[0] == "event/stop"], ["event/stop"])
+
     def test_refuses_forward_but_not_turning_near_an_obstacle(self):
         self.distance(10, 11, 40)                     # median 11
         self.forward("a1")
@@ -425,7 +435,7 @@ class DriveTest(unittest.TestCase):
         self.drive()
         self.assertEqual(self.ex.submitted, [])
         self.assertEqual(self.rejected(), ["vx must be a number", "stale or future ts (clocks in sync?)", "busy",
-                                           "driving needs the policy or trot gait"])
+                                           "driving needs the auto, policy or trot gait"])
         self.walker.gait = "policy"
         self.drive()                                                    # none of them used up the id
         self.assertEqual(len(self.ex.submitted), 1)
