@@ -331,6 +331,28 @@ class ManualDriveTest(ArbiterTestBase):
         self.stick()
         self.assertEqual(len(self.drives()), len(sent))         # ended once
 
+    def test_the_push_counts_and_a_diagonal_is_a_curve(self):
+        turns = []
+        for x in (0.2, 0.5, 0.75, 1.0):
+            self.stick(x=x, seconds=0.15)                      # as often as the web page sends
+            turns.append(-self.drives()[-1]["wz"])
+        self.assertEqual(turns, sorted(turns))
+        self.assertLess(turns[0], 0.15)                        # a small correction is possible
+        self.assertLess(turns[1], 0.3)                         # half a push is far from half the rate
+        self.assertEqual(turns[-1], 1.0)
+        self.stick(x=0.4, y=-0.9, seconds=0.15)
+        curve = self.drives()[-1]
+        self.assertTrue(0.8 < curve["vx"] < 1.0 and -0.3 < curve["wz"] < 0)
+        self.stick(x=0.1, y=-0.9, seconds=0.15)                              # not quite straight up: still straight, the heading is held
+        self.assertEqual(self.drives()[-1]["wz"], 0.0)
+        self.assertEqual(len({d["id"] for d in self.drives()}), 1)
+
+    def test_a_light_push_moves_and_noise_does_not(self):
+        self.stick(y=-0.1)
+        self.assertEqual(self.drives(), [])
+        self.stick(y=-0.25)
+        self.assertTrue(0.3 <= self.drives()[-1]["vx"] < 0.45)
+
     def test_speed_and_dead_man(self):
         self.stick(y=1, speed=50)
         self.motion("running")

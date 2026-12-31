@@ -12,6 +12,8 @@ Blog posts on single services:
 - `services.agent`: [Part 4: From a Spoken Command to agent/goal – the Agent Service](https://bernd-zuther.de/en/blog/2026/12/26/picrawler-part4-agent-service-voice-control/)
 - the offline language model of `services.agent`: [LiteRT-LM and Gemma 4 E2B: How a Language Model Runs Offline on a Raspberry Pi](https://bernd-zuther.de/en/blog/2026/12/27/litert-lm-gemma-4-e2b-language-model-raspberry-pi/)
 - `services.vision` and `services.mapper`: [Part 5: What the Robot Sees – the Vision Service, the Edge Accelerator, and the Local Map](https://bernd-zuther.de/en/blog/2026/12/28/picrawler-part-5-vision-edge-accelerator-local-map/)
+- `services.web`: [Part 6: Command Center – System Tab, Recordings, and Bluetooth Audio](https://bernd-zuther.de/en/blog/2026/12/29/picrawler-part-6-command-center-system-tab-recordings-bluetooth/)
+- the security of `services.web` and the Pi: [Part 7: A Real Pentest of the Command Center](https://bernd-zuther.de/en/blog/2026/12/30/picrawler-part-7-pentest-of-the-command-center/)
 
 | Service | Job | MQTT user |
 |---|---|---|
@@ -102,7 +104,10 @@ gets the admin page. `Esc` on any page also sends a stop.
 
 Remote control: the "Remote" page (admin) has a joystick, WASD/arrow keys,
 action buttons and a speed slider, and also takes a gamepad plugged into
-the computer you browse from. It only moves while you hold a control.
+the computer you browse from. It only moves while you hold a control. With the
+gaits `policy` and `trot` the push counts: a little is a small correction, a
+diagonal is a curve, a turn key gets stronger while held. `classic` and `climb`
+only know whole steps in four directions.
 
 Pairing a controller: Admin → "Search", put the pad into pairing mode,
 "Pair". The "Gamepad input" panel shows the button names for

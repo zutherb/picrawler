@@ -4,6 +4,7 @@ Transport-agnostic like the body adapter: feed messages to on_message(),
 call tick() periodically, outgoing messages go through publish().
 """
 import collections
+import math
 import operator
 import re
 import statistics
@@ -299,6 +300,8 @@ class Manual(Behavior):
     With a gait in DRIVE_GAITS the stick is one drive (cmd/drive) from the
     first push until it is let go, also when the direction changes. As single
     steps the robot went back into its stance and stood after each of them.
+    How far the stick is pushed counts there (stick_drive), and forward and
+    turn together make a curve. The other gaits only know whole steps.
     """
 
     DEFAULT_BUTTONS = {"BTN_SOUTH": "stand", "BTN_EAST": "sit", "BTN_NORTH": "wave"}
@@ -312,7 +315,8 @@ class Manual(Behavior):
         self.topic = cfg.get("topic", "sensor/gamepad/state")
         self.remote_topic = cfg.get("remote_topic", "remote/state")
         self.speed = cfg.get("speed", 70)
-        self.threshold = cfg.get("threshold", 0.5)
+        self.threshold = cfg.get("threshold", 0.5)      # gaits with whole steps: from here on the stick counts
+        self.dead = min(0.9, max(0.0, cfg.get("dead", 0.15)))      # drives: less than this on an axis is nothing, so that straight stays straight
         self.hold_s = cfg.get("hold_s", 3.0)
         self.buttons = dict(cfg.get("buttons", self.DEFAULT_BUTTONS))
         self.stop_button = cfg.get("stop_button", "BTN_SELECT")
@@ -321,7 +325,7 @@ class Manual(Behavior):
         self.queued_button = None
         self.last_input = None
         self.drive_id = None              # the drive under way
-        self.drive_name = None            # (action, speed) it does now
+        self.drive_way = None             # signs of (vx, wz) sent last
         self.drive = None                 # (vx, mono time) sent last
 
     def _fresh_input(self):
@@ -349,7 +353,7 @@ class Manual(Behavior):
         speed = payload.get("speed")
         speed = int(speed) if isinstance(speed, int) and not isinstance(speed, bool) and 1 <= speed <= 100 else None
         self.inputs[suffix] = (x, y, speed, now)
-        moving = max(abs(x), abs(y)) >= self.threshold
+        moving = max(abs(x), abs(y)) >= (self.dead if self.arbiter.gait in DRIVE_GAITS else self.threshold)
         if suffix == self.remote_topic:
             action = payload.get("action")
             if action in self.REMOTE_ACTIONS:
@@ -379,6 +383,26 @@ class Manual(Behavior):
             return "forward" if y < 0 else "backward"   # evdev: up is negative
         return "turn right" if x > 0 else "turn left"
 
+    def stick_drive(self, speed):
+        """(vx, wz) for a drive, None with the stick centered. speed is what a full push gives.
+
+        The turn rate rises slowly at first: half a push turns at about a quarter of the full rate.
+        """
+        def push(v):                      # 0..1 beyond the dead zone
+            return max(0.0, abs(v) - self.dead) / (1.0 - self.dead)
+
+        x, y = self.stick
+        if max(abs(x), abs(y)) < self.dead:
+            return None
+        top, vx, wz = magnitude(speed), 0.0, 0.0
+        if push(y) > 0:                   # below 0.3 the feet only drag
+            way = MOVES["forward" if y < 0 else "backward"][0]      # evdev: up is negative
+            vx = way * top * (0.3 + 0.7 * push(y))
+        if push(x) > 0:
+            t = push(x)
+            wz = -math.copysign(top * (0.1 + 0.9 * (0.3 * t + 0.7 * t ** 3)), x)
+        return (vx, wz) if vx or wz else None
+
     def on_motion(self, payload):
         super().on_motion(payload)
         if payload.get("command_id") == self.drive_id and payload.get("status") in ("idle", "error"):
@@ -395,30 +419,33 @@ class Manual(Behavior):
         self.drive = (vx, a._mono())
         a.publish("cmd/drive", dict({"id": self.drive_id, "vx": round(vx, 3), "wz": round(wz, 3), "ts": a._wall()}, **extra), 0, False)
 
-    def _drive(self, name, speed):
-        """True while the stick is a drive."""
-        moves = name in MOVES and self.arbiter.gait in DRIVE_GAITS
+    def _drive(self, wanted):
+        """wanted: (vx, wz) or None. True while the stick is a drive."""
         if self.drive_id is None:
-            if not moves or not self.ready():
-                return moves
+            if wanted is None or not self.ready():
+                return wanted is not None
             self.drive_id = new_id()
-            print("arbiter: drive (%s)" % name, flush=True)
-        elif not moves:
+            print("arbiter: drive (vx %.2f, wz %.2f)" % wanted, flush=True)
+            self.drive_way = None
+        elif wanted is None:
             self._send_drive(0.0, 0.0, end=True)
             self.pending = (self.drive_id, self.arbiter._mono())      # the next command waits until it stands
             self.drive_id = None
             return True
-        elif self.arbiter._mono() - self.drive[1] < DRIVE_EVERY_S and self.drive_name == (name, speed):
+        way = tuple((v > 0) - (v < 0) for v in wanted)
+        if self.drive_way == way and self.arbiter._mono() - self.drive[1] < DRIVE_EVERY_S:
             return True
-        self.drive_name = (name, speed)
-        self._send_drive(*(v * magnitude(speed) for v in MOVES[name]))
+        self.drive_way = way
+        self._send_drive(*wanted)
         return True
 
     def tick(self):
-        name = (self.queued_button or self.stick_action()) if self.active() else None
         current = self._fresh_input()
         speed = current[2] if current and current[2] else self.speed
-        if self._drive(name, speed) or name is None or not self.ready():
+        active, drives = self.active(), self.arbiter.gait in DRIVE_GAITS
+        wanted = self.stick_drive(speed) if active and drives and not self.queued_button else None
+        name = (self.queued_button or (None if drives else self.stick_action())) if active else None
+        if self._drive(wanted) or name is None or not self.ready():
             return
         self.queued_button = None
         self.send(name, speed)

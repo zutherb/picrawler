@@ -27,6 +27,10 @@ The project is written up step by step on bernd-zuther.de:
   (the offline language model behind `services/agent`: LiteRT, LiteRT-LM, tool calls, measurements on the Pi 5 and the Hailo-10H)
 - [Part 5: What the Robot Sees – the Vision Service, the Edge Accelerator, and the Local Map](https://bernd-zuther.de/en/blog/2026/12/28/picrawler-part-5-vision-edge-accelerator-local-map/)
   (`services/vision`, `services/mapper`: two camera streams, Coral or Hailo-10H, depth from one image, privacy, the occupancy map)
+- [Part 6: Command Center – System Tab, Recordings, and Bluetooth Audio](https://bernd-zuther.de/en/blog/2026/12/29/picrawler-part-6-command-center-system-tab-recordings-bluetooth/)
+  (`services/web`: live stream, metrics without Prometheus, video recordings, gamepad and speaker over Bluetooth)
+- [Part 7: A Real Pentest of the Command Center](https://bernd-zuther.de/en/blog/2026/12/30/picrawler-part-7-pentest-of-the-command-center/)
+  (a black-box pentest of `services/web` and the Pi: what held, seven findings and what became of them)
 
 ## Layout
 

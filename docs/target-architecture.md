@@ -764,7 +764,9 @@ safety layer.
   step (dead man).
 - The arbiter's `Manual` behaviour turns them into goal commands, one at a
   time while the body is idle: stick up/down → `forward`/`backward`,
-  left/right → `turn left`/`turn right` (threshold 0.5), button edges →
+  left/right → `turn left`/`turn right` (threshold 0.5); with the gaits `policy`
+  and `trot` the stick is one `cmd/drive` whose speed and turn rate follow the
+  push (dead zone 0.15), a diagonal is a curve; button edges →
   actions from `[manual] buttons`, `stop_button` → `cmd/stop`.
 - While the pad was used within `hold_s` (3 s), `Wander` pauses.
 - The obstacle stop keeps working. It has `when_motion = ["forward"]`, so it

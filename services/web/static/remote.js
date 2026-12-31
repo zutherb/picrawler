@@ -5,12 +5,14 @@
 // centered message. If we stop sending, the arbiter centers by itself.
 const SEND_MS = 150;
 const DEADZONE = 0.2;
+const KEY_TURN = 0.4, KEY_TURN_FULL_MS = 1200;   // a turn key starts gently and is a full push after this time
 const PAD_ACTIONS = { 0: "stand", 1: "sit", 3: "wave", 2: "dance" };   // standard gamepad mapping
 
 const thumb = document.getElementById("thumb");
 const joystick = document.getElementById("joystick");
 const speedInput = document.getElementById("speed");
 const keys = new Set();
+let turnKeys = { x: 0, since: 0 };
 let pointer = null;              // {x, y} while dragging
 let sentCentered = true;
 let padButtons = [];
@@ -23,7 +25,9 @@ function keyStick() {
   if (keys.has("ArrowDown") || keys.has("s")) y += 1;
   if (keys.has("ArrowLeft") || keys.has("a")) x -= 1;
   if (keys.has("ArrowRight") || keys.has("d")) x += 1;
-  return { x, y };
+  const now = performance.now();
+  if (x !== turnKeys.x) turnKeys = { x, since: now };
+  return { x: x * Math.min(1, KEY_TURN + (1 - KEY_TURN) * (now - turnKeys.since) / KEY_TURN_FULL_MS), y };
 }
 
 function padStick() {
