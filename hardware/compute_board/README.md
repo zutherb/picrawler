@@ -390,12 +390,10 @@ the next one succeeding.
 Each step is useful alone, and each one can be the last.
 
 1. Measure the space in the robot and the current of one leg. Fusion HAT+.
-2. Servo board: 5 V for the servos, leg fuses, servo microcontroller, IMU; a
-   plain board beside today's Pi, no fast signals. If it fails, the servos go
-   back to the Fusion HAT+, which keeps charging and sound in any case.
+2. (Dropped on 2026-12-31: a servo board beside today's Pi. Its draft is in the git history, commit 8fd6b5b.)
 3. Computer board with 40-pin header: CM5, PCIe switch, Hailo, NVMe, own 5 V.
    6 layers (e), PCIe as 90 ohm pairs. If it fails: today's Pi and Raft.
-4. Everything on one board, with the parts of 2 and 3 that have proven
+4. Everything on one board, with the parts of 3 that have proven
    themselves, plus charger and sound. Only this step replaces the Fusion HAT+.
 
 PCIe, power and above all the charger get a review by somebody who has built
