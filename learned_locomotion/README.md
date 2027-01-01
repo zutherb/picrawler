@@ -30,6 +30,7 @@ run_picrawler_dual_tpu.py, 50 Hz: observation (40) ─> int8 policy on pci:1 ─
 | `make_urdf.py` | desktop | Writes `picrawler.urdf`: legs from `picrawler/kinematics.py` (C 33, A 48, B 78 mm), torso parts as boxes with estimated masses (~670 g), SF006 servo limits |
 | `record_videos.py` | desktop | Side-by-side MP4s of policy and plain CPG per scenario, sensor failures included, plus metrics.json |
 | `mujoco_sim.py` | desktop | The crawler in a MuJoCo window, driven with the keyboard: learned gait, plain trot or the classic code; `--check` prints speeds without a window. Not used for training |
+| `mujoco_power.py` | desktop | Electric power of the servos on the floor and in the air; the real servos take more (friction of the gears is missing) |
 | `mujoco_home.py` | desktop | The crawler explores a furnished 4-room flat in MuJoCo with the real services; writes walk and map |
 | `mujoco_policies.py` | desktop | All policies in that flat, or with `--flats` in random ones, through the real agent, arbiter and body; also without depth grid and with a wrong one |
 | `describe_networks.py` | desktop | Size of the networks in `policies/` as Markdown, German and English |

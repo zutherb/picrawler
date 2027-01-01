@@ -50,6 +50,9 @@ MEASURED = [("battery-20261231-185723", "18:58", "19:28", "no servos"), ("batter
             ("battery-20270101-064341", "06:52", "06:55", "all, calm"), ("battery-20270101-064341", "06:55", "07:12", "all, restless")]
 # ordered for today's robot on 2027-01-01: AOLIKES 2S1P, 2600 mAh, XH 3P. Two cells of 30-60 mOhm, protection board, wires, plug; not for this board
 R_ORDERED = (0.12, 0.20)                                # estimated, UNBELEGT: measure it
+AIR = ("battery-20270101-stand", ("09:13:25", "09:14:12"), ("09:14:13", "09:14:36"))      # robot on a stand: sitting, then gait v9 forward
+AIR_MUJOCO_W, FLOOR_MUJOCO_W = 0.5, 2.7                 # servos of v9, learned_locomotion/mujoco_power.py: without friction of the gears
+R_OLD = (0.15, 0.20, 0.30)                              # pack, wires and plug of today's robot: assumed, UNBELEGT
 DIP = 0.15                                              # V below the minute's resting voltage
 
 
@@ -152,6 +155,21 @@ def todays_pack():
             print("%d servo%s at %.1f A: %.1f A from the pack, %.2f ohm; ordered pack %.2f to %.2f V" % (count, "s" if count > 1 else " ", stall, amps, typical / amps, *(amps * r for r in R_ORDERED)))
 
 
+def in_the_air():
+    """How much the servos take while walking in the air: from the voltage's mean fall, for an assumed resistance, against MuJoCo."""
+    name, *spans = AIR
+    with gzip.open(pathlib.Path(__file__).parent / "measurements" / (name + ".csv.gz"), "rt", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    parts = [[(float(r["v_raw"]), float(r["pi_w"])) for r in rows if a <= r["time"] < b] for a, b in spans]
+    (v0, v1), (p0, p1) = ([statistics.mean(x[i] for x in part) for part in parts] for i in (0, 1))
+    error = math.sqrt(sum(statistics.variance(x[0] for x in part) / len(part) for part in parts))
+    print("\nwalking in the air, gait v9: pack %.2f -> %.2f V, falls by %.3f +- %.3f V; lowest %.2f V" % (v0, v1, v0 - v1, 2 * error, min(x[0] for x in parts[1])))
+    for ohm in R_OLD:
+        watts = (v0 - v1) / ohm * v1 * 0.9 - (p1 - p0)      # converter 90 % (estimated); the Pi's own increase is not the servos'
+        print("%.2f ohm: servos take %.1f W, MuJoCo says %.1f W: %.1f W are missing there; on the floor then about %.1f W instead of %.1f"
+              % (ohm, watts, AIR_MUJOCO_W, watts - AIR_MUJOCO_W, FLOOR_MUJOCO_W + watts - AIR_MUJOCO_W, FLOOR_MUJOCO_W))
+
+
 def job(args):
     cell, watts, stall, loads, starts, change = args
     globals().update(change)
@@ -190,6 +208,7 @@ def main(path=None):
         for (name, _), o, q in zip(changes, c[::2], c[1::2], strict=True):
             print("%-20s %8.2f / %.2f, %5.2f %8.2f / %.2f, %5.2f%s" % (name, o["rail"], o["leg"], o["vin"], q["rail"], q["leg"], q["vin"], "" if o["pi_ok"] and q["pi_ok"] else "  COMPUTER LOSES ITS 5 V"))
     todays_pack()
+    in_the_air()
     if path:
         curve = []
         run(3.4, 27.0, 1.2, up, curve=curve)
