@@ -12,3 +12,7 @@
 - name: Reboot needed for the board overlay
   ansible.builtin.debug:
     msg: "config.txt changed for the {{ picrawler_board_found }}: reboot the Pi (sudo reboot)."
+
+- name: Reboot needed for the IMU's bus
+  ansible.builtin.debug:
+    msg: "config.txt changed for the IMU's own I2C bus: reboot the Pi (sudo reboot)."

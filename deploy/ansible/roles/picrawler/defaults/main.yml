@@ -154,6 +154,11 @@ picrawler_display_pip_packages:
 # looks for the module itself (0x4A/0x4B) and reports "absent" until one is
 # wired, so plugging it in needs no deploy. false: not installed at all.
 picrawler_imu_enabled: true
+# A software I2C bus 3 for the IMU on D2 (GPIO27, SDA) and D3 (GPIO22, SCL): an IMU that
+# hangs then no longer blocks the servo controller. Off when the ultrasonic is wired there.
+picrawler_imu_own_bus: >-
+  {{ picrawler_imu_enabled | bool and ['D2', 'D3', '22', '27'] | intersect(
+     [picrawler_sensor_settings.ultrasonic.trig_pin | string, picrawler_sensor_settings.ultrasonic.echo_pin | string]) | length == 0 }}
 
 # Robot HAT buttons and LED (sensor-hat). Needs vault_mqtt_password_sensor_hat.
 # auto: with a servo board.
@@ -419,7 +424,7 @@ picrawler_sensor_settings:
     echo_pin: D0
   imu:
     rate_hz: 20
-    bus: 1                 # 3 with the i2c-gpio overlay on D2/D3, see services/README.md
+    bus: [3, 1]            # its own bus on D2/D3 (picrawler_imu_own_bus) first, then the one shared with the servo board
     address: auto          # tries 0x4A and 0x4B (DI/ADR pad bridged); or one of them
     mount_yaw_deg: 0       # board x arrow turned this far left of forward (0/90/180/-90)
     upside_down: false     # chip facing the floor

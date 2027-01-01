@@ -29,7 +29,9 @@ Hardware detection: the service runs whether or not a module is wired.
 It looks for a BNO08x on the configured I2C bus(es) at 0x4A and 0x4B
 (address = "auto", the default) and, while none answers, publishes the
 status "absent" and looks again every PROBE_EVERY_S, so plugging one in
-needs no deploy, only a few seconds.
+needs no deploy, only a few seconds. When none answers it also checks whether
+a device blocks the bus and frees it (recovery.py): on the shared bus 1 a hanging
+IMU cuts off the servo controller, too.
 
 The hardware is chosen by `board` in the config: the BNO08x (bno08x.py), or with
 "microduck" one of the duck's two IMUs (microduck.py, [sensor] source).

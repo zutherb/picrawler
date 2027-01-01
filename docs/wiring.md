@@ -81,8 +81,8 @@ ultrasonic --trig ... --echo ...`.
 
 ## I2C devices (IMU, OLED display, more)
 
-The BNO085 IMU and the OLED display use the Pi's I2C bus 1 (3.3 V), the
-same bus as the servo controller. Each board brings it out twice:
+The OLED display uses the Pi's I2C bus 1 (3.3 V), the same bus as the
+servo controller. Each board brings it out twice:
 
 | | Robot HAT V4 | Fusion HAT+ |
 |---|---|---|
@@ -95,21 +95,20 @@ Addresses already taken on bus 1:
 |---|---|
 | 0x14 / 0x17 | servo controller: Robot HAT / Fusion HAT+ |
 | 0x3C | OLED display |
-| 0x4A or 0x4B | BNO085 IMU |
+| 0x4A or 0x4B | BNO085 IMU, only if it is wired here |
 
 More devices:
 
 - **Same bus:** I2C is a bus, so any number of devices can share the four
   wires (a small I2C hub board, or modules with a pass-through connector),
   as long as every address is unique. Check with `i2cdetect -y 1`.
-- **Second bus on D2/D3:** with the ultrasonic on D1/D0, D2 and D3 (Fusion
-  HAT+: 27 and 22) are free for a software I2C bus 3, for a device whose
-  address clashes or that should stay off the servo controller's bus (the
-  IMU stretches the clock, see `services/README.md`, IMU). In
-  `/boot/firmware/config.txt`:
-  `dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=27,i2c_gpio_scl=22`, then SDA on
-  D2 / 27, SCL on D3 / 22, power from that header's 3V3 and GND rows, and
-  `i2cdetect -y 3`.
+- **Second bus on D2/D3:** the IMU's own. D2 and D3 (Fusion HAT+: 27 and 22)
+  are a software I2C bus 3, because the IMU stretches the clock and, when a
+  read breaks off, can block the bus it is on, with the servo controller if
+  that is bus 1. VIN, GND and SDA to the three pins of D2 / 27, SCL to D3 / 22.
+  Ansible adds the bus to `/boot/firmware/config.txt` (`picrawler_imu_own_bus`):
+  `dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=27,i2c_gpio_scl=22` and `gpio=22,27=pu`;
+  then reboot and check with `i2cdetect -y 3`.
 - **Not:** bus 0 (GPIO0/1) belongs to the HAT's ID EEPROM.
 
 Use 3.3 V modules (or ones with 3.3 V logic) and short cables. The HATs

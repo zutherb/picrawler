@@ -2,7 +2,8 @@
 import math
 import unittest
 
-from services.sensor_imu.bno08x import FakeImu, candidates, find_imu
+from services.sensor_imu import recovery
+from services.sensor_imu.bno08x import Bno08x, FakeImu, candidates, find_imu
 from services.sensor_imu.attitude import (Attitude, BumpDetector, axis_angle, compass, conjugate, euler_deg,
                                           mount_quaternion, multiply, rotate, tilt_deg, wrap180)
 
@@ -134,10 +135,6 @@ class CompassTest(unittest.TestCase):
         self.assertNotIn("mag", Attitude().message(sensor, mag_ut=(0.0, 0.0, 0.0)))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class DetectionTest(unittest.TestCase):
 
     def test_candidates(self):
@@ -155,3 +152,67 @@ class DetectionTest(unittest.TestCase):
         self.assertEqual(seen, [(1, 0x4A), (1, 0x4B)])
         self.assertIsNone(find_imu({}, lambda bus, address: None))    # no bus at all
         self.assertIsNone(find_imu({}, lambda bus, address: False))
+
+
+class FakePins:
+    """pinctrl for a bus whose chip lets go of SDA after some clocks."""
+
+    def __init__(self, sda, scl, clocks):
+        self.sda, self.scl, self.clocks = sda, scl, clocks
+        self.function = {sda: "a3", scl: "a3"}
+        self.driven = set()                 # pins pulled low by us
+
+    def __call__(self, verb, pin, *how):
+        if verb == "get":
+            low = pin in self.driven or (pin == self.sda and self.clocks > 0)
+            return "%d: %s    pu | %s // GPIO%d = X\n" % (pin, self.function[pin], "lo" if low else "hi", pin)
+        self.function[pin] = how[0]
+        if how[0] == "op":
+            self.driven.add(pin)
+        elif pin in self.driven:
+            self.driven.remove(pin)
+            self.clocks -= pin == self.scl
+        return ""
+
+
+class RecoveryTest(unittest.TestCase):
+
+    def free(self, pins, bus=1):
+        return recovery.free(bus, pins, lambda s: None, lambda path: True)
+
+    def test_clocks_a_blocked_bus_free(self):
+        for bus, (sda, scl) in recovery.BUS_PINS.items():
+            pins = FakePins(sda, scl, 7)
+            self.assertIs(self.free(pins, bus), True)
+            self.assertEqual(pins.function, {sda: "a3", scl: "a3"})      # back to the controller
+            self.assertFalse(pins.driven)
+
+    def test_leaves_a_healthy_bus_alone(self):
+        pins = FakePins(2, 3, 0)
+        self.assertIsNone(self.free(pins))
+        self.assertEqual(pins.function, {2: "a3", 3: "a3"})
+        self.assertIsNone(self.free(pins, bus=9))
+
+    def test_says_when_it_did_not_help(self):
+        pins = FakePins(2, 3, 1000)
+        self.assertIs(self.free(pins), False)
+        self.assertEqual(pins.function, {2: "a3", 3: "a3"})
+
+    def test_keeps_off_the_pins_without_the_bus(self):
+        pins = FakePins(27, 22, 7)
+        self.assertIsNone(recovery.free(3, pins, lambda s: None, lambda path: False))
+        self.assertEqual(pins.clocks, 7)
+
+    def test_without_pinctrl(self):
+        def missing(*args):
+            raise FileNotFoundError("pinctrl")
+        self.assertIsNone(self.free(missing))
+
+    def test_open_tries_every_bus_once(self):
+        asked = []
+        self.assertFalse(Bno08x({"bus": [3, 1]}, free=asked.append).free_buses())
+        self.assertEqual(asked, [3, 1])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,6 +6,7 @@ import time
 
 from services.common.presence import Absent
 
+from . import recovery
 from .attitude import axis_angle, conjugate, multiply, rotate
 
 PROBE_EVERY_S = 30.0
@@ -85,11 +86,25 @@ class Bno08x:
     """The crawler's IMU: looks for the module, wired or not."""
     retry_s = PROBE_EVERY_S
 
-    def __init__(self, sensor_cfg):
+    def __init__(self, sensor_cfg, free=recovery.free):
         self.cfg = sensor_cfg
+        self._free = free
+
+    def free_buses(self):
+        """True if one of the buses was blocked and is free again."""
+        freed = False
+        for bus in dict.fromkeys(b for b, _ in candidates(self.cfg)):
+            result = self._free(bus)
+            if result is not None:
+                print("sensor-imu: i2c-%d was blocked (SDA held low), %s" % (bus, "free again" if result else "still is"),
+                      flush=True)
+            freed = freed or bool(result)
+        return freed
 
     def open(self):
         found = find_imu(self.cfg)
+        if found is None and self.free_buses():
+            found = find_imu(self.cfg)
         if found is None:
             raise Absent("no BNO08x on I2C")
         print("sensor-imu: BNO08x on i2c-%d at 0x%02x" % found, flush=True)

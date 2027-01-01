@@ -45,3 +45,15 @@
     state: "{{ 'present' if picrawler_board_found == 'fusion_hat' else 'absent' }}"
   when: picrawler_board_found in ['fusion_hat', 'robot_hat']
   notify: Reboot needed for the board overlay
+
+# The overlay sets no pull-ups, and not every BNO085 module has its own.
+- name: Switch the IMU's own I2C bus in config.txt
+  ansible.builtin.lineinfile:
+    path: "{{ picrawler_boot_config }}"
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    state: "{{ 'present' if picrawler_imu_own_bus | bool else 'absent' }}"
+  loop:
+    - { regexp: '^dtoverlay=i2c-gpio,bus=3', line: 'dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=27,i2c_gpio_scl=22' }
+    - { regexp: '^gpio=22,27=', line: 'gpio=22,27=pu' }
+  notify: Reboot needed for the IMU's bus

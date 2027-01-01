@@ -150,20 +150,22 @@ earth's ~49 µT and dip ~66° (Germany), and a verdict (steady / disturbed /
 unusable). Shielding does not help a compass, it would block the earth's
 field too; distance from servos, battery and their wires does.
 
-**Wiring.** The IMU shares the Robot HAT's I2C bus (Pi bus 1) with the HAT's
-microcontroller (0x14) and the OLED (0x3C); the BNO085 answers on 0x4A
-(0x4B with DI/ADR bridged). Use the HAT's second I2C connector, or put both
-modules on one connector in parallel:
+**Wiring.** The IMU has its own software I2C bus (3) on the free pins D2
+and D3, so that it can never block the servo controller's bus:
 
-| BNO085 | Robot HAT I2C connector |
-|---|---|
-| VIN | 3V3 |
-| GND | GND |
-| SDA | SDA |
-| SCL | SCL |
-| PS0, PS1 | open / GND (I2C mode) |
+| BNO085 | Robot HAT | Fusion HAT+ (`DIGITAL` header) |
+|---|---|---|
+| VIN | D2, 3V3 | 27, 3V3 |
+| GND | D2, GND | 27, - |
+| SDA | D2, SIG | 27, SIG |
+| SCL | D3, SIG | 22, SIG |
+| PS0, PS1 | open / GND (I2C mode) | |
 
-Check with `i2cdetect -y 1`: 14, 3c and 4a must show up. Mount the board
+Ansible switches the bus on in `config.txt` (`picrawler_imu_own_bus`), which
+needs a reboot. The service looks there first and then on bus 1, so an IMU on
+the HAT's I2C connector (with the HAT's microcontroller and the OLED) still works.
+
+Check with `i2cdetect -y 3`: 4a (4b with DI/ADR bridged) must show up. Mount the board
 flat and away from the servos if possible. If its x arrow does not point
 forward, set `mount_yaw_deg` (or `upside_down`), then read roll/pitch while
 the crawler stands on a level floor and enter them as `roll_offset_deg` and
@@ -173,18 +175,11 @@ The arbiter then gets a `tipover_stop` rule (see "Safety behavior" below).
 
 **If reads fail.** The BNO085 stretches the I2C clock, which the Pi's I2C
 controller handles badly. The service resets the chip after 5 failed reads
-in a row and reports `"status": "error"` meanwhile. If that happens often,
-give the IMU its own software I2C bus on the HAT's free pins D2 (GPIO27)
-and D3 (GPIO22), so the servo controller's bus is never affected. In
-`/boot/firmware/config.txt`:
-
-```
-dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=27,i2c_gpio_scl=22
-```
-
-wire SDA to D2 and SCL to D3, reboot, check with `i2cdetect -y 3` and set
-`bus: 3` in `picrawler_sensor_settings.imu`. (D0/D1 are taken by the
-ultrasonic sensor.)
+in a row and reports `"status": "error"` meanwhile. A read that breaks off in
+the middle of a byte can leave the chip holding SDA low, which blocks the whole
+bus (on bus 1 the servo controller and the display, too; seen on 2027-01-01).
+When no IMU answers, the service checks for that and clocks the line free
+(`recovery.py`); the log then says `i2c-1 was blocked`.
 
 ## Servo board
 
