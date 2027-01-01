@@ -2,14 +2,17 @@
 
     python3 simulate_power.py [CSV]      table of all cases; CSV = curve of the worst start
 
-Nothing in here is measured on a robot yet. SOURCES says for every number where it comes from: "data sheet", "layout"
+Measured is only the voltage of today's robot with its old pack (measurements/, table "today's pack"). SOURCES says for every number where it comes from: "data sheet", "layout"
 (resistance.json, calculated by simulate_layout.py), "shop" or "estimated"; the last table shows how much the estimates matter.
 Not in it: the ground's resistance and the converter's switching ripple.
 """
 import concurrent.futures
+import csv
+import gzip
 import json
 import math
 import pathlib
+import statistics
 import sys
 
 DT = 2e-6
@@ -42,6 +45,12 @@ SOURCES = [("R_PACK", R_PACK, "shop", "2 x P28A at 20 mOhm; UNBELEGT, measure it
            ("TAU_MOTOR", TAU_MOTOR, "estimated", "UNBELEGT, measure the current while a servo starts"), ("K_FAST+K_SLOW", K_FAST + K_SLOW, "estimated", "K/W of the fuse chip on this board; UNBELEGT"),
            ("stall", 1.1, "shop", "A per servo, servodatabase.com 0.85 to 1.1; UNBELEGT, measure it")]
 PLUG_RATED, FUSE_RATED = 15.0, 10.0
+# today's robot, sitting: file, from, to, what was plugged in
+MEASURED = [("battery-20261231-185723", "18:58", "19:28", "no servos"), ("battery-20261231-193122", "00:08", "00:27", "right front leg"),
+            ("battery-20270101-064341", "06:52", "06:55", "all, calm"), ("battery-20270101-064341", "06:55", "07:12", "all, restless")]
+# ordered for today's robot on 2027-01-01: AOLIKES 2S1P, 2600 mAh, XH 3P. Two cells of 30-60 mOhm, protection board, wires, plug; not for this board
+R_ORDERED = (0.12, 0.20)                                # estimated, UNBELEGT: measure it
+DIP = 0.15                                              # V below the minute's resting voltage
 
 
 def run(cell, computer_w, stall, loads, t_end=0.25, starts=(0.0,) * 4, curve=None):
@@ -118,6 +127,31 @@ CASES = [("walking, two legs carry", (0.45, 0.10, 0.10, 0.45), (0.0,) * 4), ("st
          ("standing up, 40 ms apart", (0.6,) * 4, (0.0, 0.04, 0.08, 0.12)), ("one leg jammed", (1.0, 0.10, 0.10, 0.45), (0.0,) * 4), ("all twelve jammed", (1.0,) * 4, (0.0,) * 4)]
 
 
+def dips(name, start, end):
+    """Readings, share below the resting voltage (90th percentile of each minute) by more than DIP, their median depth and the deepest, V."""
+    minutes = {}
+    with gzip.open(pathlib.Path(__file__).parent / "measurements" / (name + ".csv.gz"), "rt", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if start <= (row["time"] or "") < end and row["v_raw"]:
+                minutes.setdefault(row["time"][:5], []).append(float(row["v_raw"]))
+    depth = [sorted(m)[int(0.9 * len(m))] - v for m in minutes.values() for v in m]
+    deep = [d for d in depth if d > DIP]
+    return len(depth), len(deep) / len(depth), statistics.median(deep) if deep else 0.0, max(depth)
+
+
+def todays_pack():
+    """What the measured dips say about the old pack, and the same load on the ordered one. The current is not measured, so the cause stays open."""
+    print("\ntoday's robot, sitting: readings more than %.2f V below the resting voltage\n%-18s %8s %8s %8s %8s" % (DIP, "servos", "readings", "share", "median", "deepest"))
+    for name, start, end, what in MEASURED:
+        n, share, typical, deepest = dips(name, start, end)
+        print("%-18s %8d %6.0f %% %6.2f V %6.2f V" % (what, n, 100 * share, typical, deepest))
+    print("\nif jammed servos made the last line's typical dip (%.2f V): resistance of pack, wires and plug, and the dip with the ordered pack (%.2f to %.2f ohm, estimated)" % (typical, *R_ORDERED))
+    for count in (1, 2, 3):
+        for stall in (0.9, 1.1):
+            amps = count * stall * 5.0 / 0.9 / 7.5              # 5 V converter of the Fusion HAT+ at 90 % (estimated), pack at 7.5 V
+            print("%d servo%s at %.1f A: %.1f A from the pack, %.2f ohm; ordered pack %.2f to %.2f V" % (count, "s" if count > 1 else " ", stall, amps, typical / amps, *(amps * r for r in R_ORDERED)))
+
+
 def job(args):
     cell, watts, stall, loads, starts, change = args
     globals().update(change)
@@ -138,7 +172,7 @@ def main(path=None):
     table = [(name, stall, cell, watts, loads, starts) for stall in (0.9, 1.1) for cell, watts in ((4.0, 12.0), (3.4, 27.0)) for name, loads, starts in CASES]
     gaps = (0, 10, 20, 30, 40, 60, 80)
     changes = [("as above", {})] + [("%s %s" % (k, t), {k: globals()[k] * f}) for k, t, f in (
-        ("R_IN", "-30 %", 0.7), ("R_IN", "+50 %", 1.5), ("ESR", "-70 %", 0.3), ("ESR", "+100 %", 2), ("TAU_MOTOR", "halved", 0.5), ("TAU_MOTOR", "doubled", 2), ("C_OUT", "halved", 0.5))]
+        ("R_IN", "-30 %", 0.7), ("R_IN", "+50 %", 1.5), ("R_IN", "x 3", 3), ("R_IN", "x 5", 5), ("ESR", "-70 %", 0.3), ("ESR", "+100 %", 2), ("TAU_MOTOR", "halved", 0.5), ("TAU_MOTOR", "doubled", 2), ("C_OUT", "halved", 0.5))]
     # one process per run: a changed number must not reach the next one
     with concurrent.futures.ProcessPoolExecutor(max_tasks_per_child=1) as pool:
         a = pool.map(job, [(cell, watts, stall, loads, starts, {}) for _, stall, cell, watts, loads, starts in table])
@@ -152,9 +186,10 @@ def main(path=None):
         for ms, o in zip(gaps, b, strict=True):
             print("%-10d %6.2f %6.2f %8.1f" % (ms, o["rail"], o["leg"], o["i_bat"]))
         c = list(c)
-        print("\nhow much the uncertain numbers matter (5 V rail / plug at the lowest)\n%-20s %15s %15s" % ("", "all at once", "40 ms apart"))
+        print("\nhow much the uncertain numbers matter (5 V rail / plug at the lowest, VIN)\n%-20s %22s %22s" % ("", "all at once", "40 ms apart"))
         for (name, _), o, q in zip(changes, c[::2], c[1::2], strict=True):
-            print("%-20s %8.2f / %.2f %8.2f / %.2f" % (name, o["rail"], o["leg"], q["rail"], q["leg"]))
+            print("%-20s %8.2f / %.2f, %5.2f %8.2f / %.2f, %5.2f%s" % (name, o["rail"], o["leg"], o["vin"], q["rail"], q["leg"], q["vin"], "" if o["pi_ok"] and q["pi_ok"] else "  COMPUTER LOSES ITS 5 V"))
+    todays_pack()
     if path:
         curve = []
         run(3.4, 27.0, 1.2, up, curve=curve)

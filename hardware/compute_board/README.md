@@ -16,7 +16,8 @@ Values marked (e) are estimates.
 | `design.py` | the circuit; the only file to edit |
 | `cm5_pins.txt` | pin names of the Compute Module 5 |
 | `make_library.py`, `make_schematic.py` | write `own.*` and `main_board.*` (argument: KiCad's share folder) |
-| `simulate_power.py` | battery, converter, leg fuses and servos under load |
+| `simulate_power.py` | battery, converter, leg fuses and servos under load; evaluates `measurements/` |
+| `measurements/` | voltage of today's battery, recorded on the robot |
 | `simulate_board.py` | the whole circuit in SPICE, made from `design.py` (argument: KiCad's Contents folder) |
 | `placement.json`, `pairs.json`, `planes.json`, `routes.json` | the layout: parts, fast pairs, wide supply paths, all other traces |
 | `make_board.py` | builds `main_board.kicad_pcb` from them (runs in KiCad's Python) |
@@ -257,9 +258,16 @@ Candidates, to be checked against their full datasheets before a schematic.
 From a pack sagging to 6.5 V that is about 4.5 A. The servos add about 4.2 A
 at 5 A of servo current: 9 A in all. Cells, plug and wires have to stand that.
 
+## Measured: today's pack while the robot sits
+
+`measurements/`, 2026-12-31 and 2027-01-01, last table of `simulate_power.py`. With all servos plugged in and no command, a
+quarter of the readings were for 17 minutes more than 0.15 V below the resting voltage (typically 0.23 V, at most 0.50 V); without
+servos 1 %. One jammed servo (0.7 to 0.8 A from the pack) explains that only if pack, wires and plug have about 0.3 ohm together,
+two servos with about 0.15 ohm. The current was not measured, so this is a limit, not the cause.
+
 ## Simulated: servos at full load
 
-`python3 simulate_power.py` prints first where each number comes from. **None is measured yet:** the pack's resistance and the stall current
+`python3 simulate_power.py` prints first where each number comes from. **None of the model's numbers is measured yet:** the pack's resistance and the stall current
 (0.85 to 1.1 A per servo) are from shops, wires, a servo's time to speed and the chips' warming are estimated. The copper is from
 `resistance.json`, without the ground's.
 
@@ -388,6 +396,9 @@ together, about 3.6 A from the pack), not for this board.
 Pack: 2 x Molicel INR18650-P28A in series (2800 mAh, 35 A, 46 g each), welded, with a 2S protection board of
 20 A (one connection for charging and discharging), side by side about 38 x 70 mm and below 20 mm high if the
 protection board sits at the end. A temperature sensor (103AT, 10 k) on the cells for J3, or it does not charge.
+The way from the pack may have about 0.13 ohm in all (the model has 0.086). With three times as much (0.26 ohm) the computer
+loses its 5 V in the simulation when the robot stands up, also with the legs 40 ms apart: measure the pack before the first
+start. The pack ordered for today's robot (AOLIKES 2S1P, 2600 mAh, XH 3P) is not meant for this board.
 A bare LiPo has no protection against deep discharge: the board does not add one.
 
 ## Rules for the design
