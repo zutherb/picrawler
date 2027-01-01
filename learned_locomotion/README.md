@@ -7,6 +7,9 @@ and [unstick](unstick/README.md) (get free). `services/body/walker.py` runs the 
 policy on the CPU. The Coral Edge TPU is optional: only the standalone loop
 (`run_picrawler_dual_tpu.py`, `vision_proprioception_tpu0.py`) uses it.
 
+Published (public, GPL-3.0): https://huggingface.co/zutherb/picrawler-policies, see
+[policies](policies/README.md).
+
 A residual gait policy for the PiCrawler. A CPG trot (0.8 Hz) does the walking.
 On top of it, a small MLP adds up to ±15 mm per foot axis, based on the
 command, visual proprioception and the last two actions. The policy is trained

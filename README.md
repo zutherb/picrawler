@@ -34,6 +34,12 @@ The project is written up step by step on bernd-zuther.de:
 - [Part 8: Two New Ears and a Faster Brain – Vosk, Whisper, and a Fine-Tuned FunctionGemma](https://bernd-zuther.de/en/blog/2026/12/31/picrawler-part-8-vosk-whisper-functiongemma/)
   (`services/sensor_speech` and `services/agent`: Vosk and whisper, the wake word, two microphones, the fine-tuned command model)
 
+The trained models are on Hugging Face:
+
+- [picrawler-policies](https://huggingface.co/zutherb/picrawler-policies): the learned gait and the six policies above it (`learned_locomotion/`)
+- [picrawler-functiongemma](https://huggingface.co/zutherb/picrawler-functiongemma): the command model for the Pi 5 (`spikes/functiongemma/`)
+- [picrawler-intent](https://huggingface.co/zutherb/picrawler-intent): the command classifier for the Pi 4 (`spikes/intent/`)
+
 ## Layout
 
 ```

@@ -5,6 +5,11 @@
 the data contract in `learned_locomotion/common.py` (40 inputs, 12 outputs); the body
 refuses a model with other shapes and stays classic.
 
+Published (public, GPL-3.0): https://huggingface.co/zutherb/picrawler-policies, tag `v1` =
+gait v9 and the six policies of 2026-12-24. `../huggingface/` holds its model card, a
+standalone example and `collect.sh`, which gathers the files. The robot keeps using the
+files here; after a new training run, update the card and upload again with a new tag.
+
 Current model: v9, see the end. Before it v8 (2026-12-28) and v7 (2026-12-25). Before it v6, 2026-12-24, trained on servos that give way under load
 (`sim_env.STIFFNESS_NM_RAD`), with the feet lifted 25 instead of 18 mm
 (`common.LIFT_MM`: model and constant belong together) and servo power taken
@@ -185,4 +190,6 @@ In MuJoCo v9 is slower than in PyBullet: 5.0 cm/s, 16 deg/s. First unstick fell 
 the feet only dragged (now `services/body/drive.py` `BACKWARD`), and the map counted on 6.9 cm/s (now 5.0, `DRIVE_CM_S`, `VX_GAIN`; to be
 measured on the robot). The policies above the gait were not trained again; that is the next step if v9 stays.
 
-Not yet tried on the robot.
+On the robot, 2026-12-30: walked about 4.5 minutes, nothing measured. Then the front right leg gave way
+(thigh servo, channel 10). The robot also switches off at times, with the classic gait and while sitting
+too; the cause is open.
