@@ -30,10 +30,10 @@ DEFAULT_OUT = os.path.join(HERE, "models")
 HIDDEN = [64, 64]
 
 
-def make_env(seed, energy_cost=0.0):
+def make_env(seed, energy_cost=0.0, turning_loss=0.0):
     def factory():
         from learned_locomotion.sim_env import PiCrawlerVisionEnv
-        return PiCrawlerVisionEnv(seed=seed, terrain="mixed", energy_cost=energy_cost)
+        return PiCrawlerVisionEnv(seed=seed, terrain="mixed", energy_cost=energy_cost, turning_loss=turning_loss)
     return factory
 
 
@@ -44,7 +44,7 @@ def train(args, zip_path):
     from stable_baselines3.common.monitor import Monitor
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecMonitor
 
-    factories = [make_env(args.seed + i, args.energy_cost) for i in range(args.envs)]
+    factories = [make_env(args.seed + i, args.energy_cost, args.turning_loss) for i in range(args.envs)]
     env = SubprocVecEnv(factories) if args.envs > 1 else DummyVecEnv([lambda: Monitor(factories[0]())])
     if args.envs > 1:
         env = VecMonitor(env)
@@ -192,6 +192,7 @@ def main(argv=None):
     parser.add_argument("--reset-std", type=float,
                         help="with --start-from after a change of the reward: explore again (0.3); a finished policy hardly does")
     parser.add_argument("--energy-cost", type=float, default=0.0, help="reward lost per watt of the servos")
+    parser.add_argument("--turning-loss", type=float, default=0.0, help="W per rad/s each servo takes just to turn")
     parser.add_argument("--samples", type=int, default=1000, help="representative observations")
     parser.add_argument("--out", default=DEFAULT_OUT)
     parser.add_argument("--export-only", action="store_true", help="skip training, load gait_policy_ppo.zip")

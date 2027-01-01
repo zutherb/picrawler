@@ -89,13 +89,15 @@ PARKED = [0, 0, -10]
 class PiCrawlerVisionEnv(gym.Env):
     metadata = {"render_modes": ["human"], "render_fps": int(1 / common.DT)}
 
-    def __init__(self, render_mode=None, randomize=True, obstacles=True, seed=None, terrain="flat", energy_cost=0.0):
+    def __init__(self, render_mode=None, randomize=True, obstacles=True, seed=None, terrain="flat", energy_cost=0.0, turning_loss=0.0):
         super().__init__()
         self.render_mode = render_mode
         self.randomize = randomize
         self.obstacles = obstacles
         self.terrain = terrain               # one of TERRAINS, or "mixed": drawn per episode
         self.energy_cost = energy_cost       # reward lost per watt of the servos
+        self.turning_loss = turning_loss     # W per rad/s of a servo, friction of its gears: the robot's voltage
+                                             # says 0.26 to 0.67 (hardware/compute_board/simulate_power.py)
         self.watts = self.wear = 0.0
         self.told = None                     # the angles of the last control step, deg
         self.hard = terrain != "flat"        # more than parquet and a full battery
@@ -325,7 +327,8 @@ class PiCrawlerVisionEnv(gym.Env):
                      + np.maximum(np.abs(speed) - WEAR_PEAK, 0).mean() / 100)
 
     def _power(self):
-        return float(np.sum(STALL_W * (self.torque / STALL_NM) ** 2 + np.maximum(self.torque * self.speed, 0.0)))
+        return float(np.sum(STALL_W * (self.torque / STALL_NM) ** 2 + np.maximum(self.torque * self.speed, 0.0)
+                            + self.turning_loss * np.abs(self.speed)))
 
     def _drive(self, joints):
         """One physics step's motor torques: a spring toward the target, weaker the faster it turns."""

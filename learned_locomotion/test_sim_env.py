@@ -11,8 +11,9 @@ from learned_locomotion import common, sim_env
 
 class GroundTest(unittest.TestCase):
 
-    def walk(self, terrain, energy_cost=0.0, steps=100):
-        env = sim_env.PiCrawlerVisionEnv(terrain="mixed", obstacles=False, energy_cost=energy_cost)
+    def walk(self, terrain, energy_cost=0.0, steps=100, turning_loss=0.0):
+        env = sim_env.PiCrawlerVisionEnv(terrain="mixed", obstacles=False, energy_cost=energy_cost,
+                                         turning_loss=turning_loss)
         env.terrain = terrain
         env._sample_command = lambda: setattr(env, "cmd", (0.8, 0.0))
         env.sensor_modes = {s: "ok" for s in ("imu", "vision", "ultrasonic")}
@@ -37,6 +38,11 @@ class GroundTest(unittest.TestCase):
         paid, _, _, _ = self.walk("flat", energy_cost=0.1)
         self.assertTrue(0.5 < np.mean(watts) < 40.0)
         self.assertAlmostEqual(free - paid, 0.1 * sum(watts), places=3)
+
+    def test_turning_takes_power_only_when_asked(self):
+        _, plain, _, _ = self.walk("flat")
+        _, real, _, _ = self.walk("flat", turning_loss=0.4)
+        self.assertGreater(np.mean(real), np.mean(plain) + 1.0)
 
 
 if __name__ == "__main__":
