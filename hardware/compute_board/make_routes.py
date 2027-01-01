@@ -109,8 +109,8 @@ def board(source, out, patch=""):
     pathlib.Path(out + ".nets").write_text(json.dumps({v: k for k, v in number.items()}))
 
 
-STRONG = re.compile(r"VIN$|\+3V3_RAW$|\+5V_CM5$|\+5V_(SERVO|L|R)|BAT|PMID|VBUS$|.*_(SW|LX)$")
-SUPPLY = re.compile(r"GND$|\+|VIN$|VBUS|PMID|BAT|CM5_3V3|SPK_|.*_(SW|LX)$|SERVO|CHG_BTST")
+STRONG = re.compile(r"VIN$|\+3V3_RAW$|\+5V_CM5$|\+5V_(SERVO|L|R)|BAT(?!I)|PMID|VBUS$|.*_(SW|LX)$")
+SUPPLY = re.compile(r"GND$|\+|VIN$|VIN_MCU$|VBUS|PMID|BAT(?!I)|CM5_3V3|SPK_|.*_(SW|LX)$|SERVO|CHG_BTST")
 
 
 def away(p, a, b):

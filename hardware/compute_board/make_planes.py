@@ -30,11 +30,11 @@ def demands(pads):
         return sum(p[3] for p in q) / len(q), sum(p[4] for p in q) / len(q)
 
     out = []
-    for net, ref, sinks in (("VIN", "Q1", {"U4": 7, "U3": 4, "U5": 2.5, "U1": 3, "U7": 1.5}),
+    for net, ref, sinks in (("VIN", "Q1", {"U4": 7, "U3": 4, "U5": 2.5, "U1": 3, "D15": 1.5}),
                             ("+5V_SERVO", "L3", {"U20": 4, "U21": 4, "U22": 4, "U23": 4}),
                             ("+5V_PI", "L2", {"U25": 5, "U27": 2.5}), ("+5V_EXT", "U27", {"U14": 2, "U12": 1.5, "J49": 1.5}),
                             ("+3V3", "L4", {"J54": 3, "J53": 3, "U17": 2}), ("VBUS", "J2", {"U1": 3}), ("+1V0", "L5", {"U17": 2}),
-                            ("VBUS_OUT", "U14", {"J51": 1.5, "J52": 1.5}),
+                            ("VBUS_OUT", "U14", {"J51": 2}),
                             ("+5V_LR", "U20", {"J11": 3}), ("+5V_LF", "U21", {"J14": 3}), ("+5V_RR", "U22", {"J17": 3}), ("+5V_RF", "U23", {"J20": 3})):
         for sink, ampere in sinks.items():
             out.append((net, spot(ref, net), spot(sink, net), ampere))

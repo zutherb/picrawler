@@ -213,6 +213,8 @@ def netlist(cell=3.9, watts=12.0, hailo=2.5, nvme=2.0, clamps=True, off_load=330
             out += usb_switch(ref, p)
         elif kind == "AP2204K-3.3":
             out.append("B%s %s %s I=max(0,min(0.15,(min(3.3,V(%s)-0.2)-V(%s))/0.2))" % (ref, n["1"], n["5"], n["1"], n["5"]))
+        elif kind == "INA238":
+            out += ["R%sbus %s 0 1meg" % (ref, n["8"]), "R%sin %s %s 92k" % (ref, n["10"], n["9"]), "B%s %s 0 I=0.00064*%s" % (ref, n["6"], step("V(%s)-2.5" % n["6"], 0.1))]
         elif kind == "RP2350B":
             out += controller(p, events or {})
     out += module(clamps, watts, off_load, halt) + servos(starts or {}, torque, jammed)
@@ -257,8 +259,8 @@ class Spice:
         return out
 
 
-RAILS = ("vin", "p3v3_mcu", "p5v_pi", "p5v_cm5", "p5v_ext", "cm5_3v3", "p3v3_raw", "p3v3", "p1v0", "p5v_servo", "p5v_rf", "p5v_lf", "p5v_lr", "p5v_rr")
-WATCH = (*RAILS, "mcu_run", "pi_en", "pi_on", "v33_en", "adc_rf", "bat_sense", "flt", "hdmi_5v", "gpio12", "u20dead", "u21dead", "u22dead", "u23dead", "en_pi", "pg_3v3")
+RAILS = ("vin", "vin_mcu", "p3v3_mcu", "p5v_pi", "p5v_cm5", "p5v_ext", "cm5_3v3", "p3v3_raw", "p3v3", "p1v0", "p5v_servo", "p5v_rf", "p5v_lf", "p5v_lr", "p5v_rr")
+WATCH = (*RAILS, "mcu_run", "pi_en", "pi_on", "v33_en", "adc_rf", "bat_sense", "flt", "hdmi_5v", "gpio12", "u20dead", "u21dead", "u22dead", "u23dead", "en_pi", "pg_3v3", "pg_pi")
 LOADS = {"module": at("+5V_CM5", "M1"), "Hailo": at("+3V3", "J53"), "NVMe": at("+3V3", "J54"), **{"servo %d" % c: at("+5V_" + leg, "J%d" % (10 + c)) for leg, q in design.CHANNELS.items() for c in q}}
 ON, LEGS_ON = 0.02, 0.09                                # the button; the servos' supply
 
@@ -290,6 +292,7 @@ CASES = {
     # as on the robot on 2026-12-31: a whole leg blocked; the battery's plug without contact for a moment (start in s, length in s)
     "one leg jammed, all three servos": dict(events=script(), starts=STAGGER, torque=0.3, jammed=(9, 10, 11), t_end=0.35),      # 3 ms later U23 begins to hold 2.56 A; ngspice stops there
     **{"battery's plug loose for %g ms" % ms: dict(events=script(), starts=STAGGER, torque=0.3, gap=(0.32, ms / 1000), t_end=0.4) for ms in (0.05,)},
+    "battery's plug pulled for good": dict(events=script(legs=False), gap=(0.16, 9.0), t_end=0.22),
     "switching off": dict(events=script(legs=False, off_at=0.16), t_end=0.7),
     "switching off, module takes little current": dict(events=script(legs=False, off_at=0.16), off_load=33000.0, t_end=0.7),
     "switching off by itself (shutdown)": dict(events=script(legs=False), off_load=33000.0, halt=0.16, t_end=0.7, extra=LEAKS),
@@ -337,6 +340,11 @@ def report(case, r):
             low = next((t for t, v in zip(r["time"], r[name]) if t > 0.16 and v < level), None)
             print("   %s below %.1f V: %s" % (name, level, "never" if low is None else "%.0f ms after the start of switching off" % (1000 * (low - 0.16))))
         print("   highest 5 V after PI_KILL is released: %.2f V" % max(after(r, "p5v_pi", 0.42), default=float("nan")))
+    if "for good" in case:
+        gone = CASES[case]["gap"][0]
+        for name, level in (("pg_pi", 1.0), ("cm5_3v3", 3.0), ("p3v3_mcu", 2.9)):
+            low = next((t for t, v in zip(r["time"], r[name]) if t > gone and v < level), None)
+            print("   %s below %.1f V: %s" % (name, level, "never" if low is None else "%.2f ms after the plug" % (1000 * (low - gone))))
     for i, leg in enumerate(design.LEGS):
         trip = rise(r, "u2%ddead" % i, 0.5)
         if trip:
@@ -360,7 +368,7 @@ def fixed_values():
     ilm = resistor("ILM_RF")
     out += [("ADC at twice the leg limit", 182e-6 * 2 * 3334 / ilm * ilm, 0.0, 3.3, "V"),
             ("ADC at a full battery", 8.4 * resistor("BAT_SENSE") / (resistor("BAT_SENSE") + resistor("VIN", "BAT_SENSE")), 0.0, 3.3, "V"),
-            ("USB-C input limit", 1110 / resistor("CHG_ILIM"), 0.5, 3.0, "A"), ("USB port limit, lowest", 20.26 / (resistor("USB_ILIM") / 1000) ** 0.956, 0.5, 2.1, "A"), ("USB port limit, highest", 20.08 / (resistor("USB_ILIM") / 1000) ** 0.904, 0.5, 1.0, "A")]
+            ("USB-C input limit", 1110 / resistor("CHG_ILIM"), 0.5, 3.0, "A"), ("USB port limit, lowest", 20.26 / (resistor("USB_ILIM") / 1000) ** 0.956, 0.5, 2.1, "A"), ("USB port limit, highest", 20.08 / (resistor("USB_ILIM") / 1000) ** 0.904, 0.5, 1.5, "A")]
     for name, net, rail, most, least in (("module", "GCM_OV", "+5V_PI", 6.0, 5.25), ("sound, USB, fan", "GEX_OV", "+5V_PI", 6.0, 5.25), ("3.3 V", "G33_OV", "+3V3_RAW", 3.8, 3.45)):       # 1.183 to 1.223 V, 1 % resistors
         up, low = resistor(rail, net), resistor(net)
         out += [("guard of the %s opens, lowest" % name, 1.183 * (1 + up * 0.99 / low / 1.01), least, most, "V"), ("guard of the %s opens, highest" % name, 1.223 * (1 + up * 1.01 / low / 0.99), least, most, "V")]

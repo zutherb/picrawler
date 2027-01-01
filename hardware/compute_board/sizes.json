@@ -1764,16 +1764,10 @@ false,
 "C_1206_3216Metric"
 ],
 "J51": [
-16.79,
-18.94,
+17.73,
+18.55,
 true,
-"USB3_A_Receptacle_Wuerth_692122030100"
-],
-"J52": [
-7.89,
-6.65,
-false,
-"JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal"
+"USB3_A_Molex_48406-0001_Horizontal_Stacked"
 ],
 "U15": [
 4.19,
@@ -2416,5 +2410,47 @@ false,
 1.03,
 false,
 "R_0402_1005Metric"
+],
+"U28": [
+6.29,
+3.59,
+false,
+"MSOP-10_3x3mm_P0.5mm"
+],
+"R149": [
+1.95,
+1.03,
+false,
+"R_0402_1005Metric"
+],
+"R150": [
+1.95,
+1.03,
+false,
+"R_0402_1005Metric"
+],
+"C158": [
+1.91,
+1.01,
+false,
+"C_0402_1005Metric"
+],
+"C159": [
+1.91,
+1.01,
+false,
+"C_0402_1005Metric"
+],
+"D15": [
+3.95,
+3.49,
+false,
+"SOT-23"
+],
+"C160": [
+9.49,
+7.19,
+false,
+"CP_Elec_6.3x5.8"
 ]
 }

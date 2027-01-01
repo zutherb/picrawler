@@ -98,13 +98,15 @@ class Print:
         self.text("FRONT", 56, 73.4, 1.3), self.text("KNEE THIGH HIP", 30.3, 73.4, 0.8)
         for words, x, y, size in (("PiCrawler main board  rev A", 63, 45, 1.2), ("CM5", 63, 41, 1.6), ("NVMe 2242", 20, 45, 1.6)):
             self.text(words, x, y, size)
-        for ref, word in {**plan.LABEL, "J2": "CHARGE", "J1": "BATTERY", "J55": "HDMI", "J51": "USB", "J43": "I2C", "J52": "USB 2", "J30": "MCU USB", "J48": "CM5 BTN"}.items():
+        for ref, word in {**plan.LABEL, "J2": "CHARGE", "J1": "BATTERY", "J55": "HDMI", "J51": "USB", "J43": "I2C", "J30": "MCU USB", "J48": "CM5 BTN"}.items():
             x1, y1, x2, y2 = self.yard(ref)
             side = "bottom" if self.b.FindFootprintByReference(ref).IsFlipped() else "top"
             if ref == "J49":
                 self.text(word, x2 + 1.6, (y1 + y2) / 2, 0.9)
-            elif ref in ("J2", "J1", "J55", "J51", "J43", "J52", "J30", "J48"):
-                self.text(word, (x1 + x2) / 2, y2 + 0.75, 0.9 if side == "top" or ref in ("J43", "J52") else 0.7, side)
+            elif ref == "J51":                                                  # U15 is in the middle
+                self.text(word, 43.2, y2 + 0.95, 0.9)
+            elif ref in ("J2", "J1", "J55", "J43", "J30", "J48"):
+                self.text(word, (x1 + x2) / 2, y2 + 0.75, 0.9 if side == "top" or ref == "J43" else 0.7, side)
             else:
                 self.text(word, (x1 + x2) / 2, y1 - 0.65, min(1.0, max(0.65, (x2 - x1 + 1.0) / len(word) / 0.95)))
         x, y = self.pads("J1")["1"]
@@ -164,8 +166,8 @@ def fast_pairs(board):
 
     p = board.FindFootprintByReference("U15").FindPadByNumber("5")               # shut in by its pair: down through a via just above the pad
     v, t = pcbnew.PCB_VIA(board), pcbnew.PCB_TRACK(board)
-    v.SetPosition(at(46.6, 23.565)), v.SetWidth(mm(0.4)), v.SetDrill(mm(0.2)), v.SetNet(p.GetNet()), v.SetLocked(True)
-    t.SetStart(at(46.6, 23.565)), t.SetEnd(p.GetPosition()), t.SetWidth(mm(0.4)), t.SetLayer(F), t.SetNet(p.GetNet()), t.SetLocked(True)
+    v.SetPosition(at(47.4, 20.35)), v.SetWidth(mm(0.4)), v.SetDrill(mm(0.2)), v.SetNet(p.GetNet()), v.SetLocked(True)
+    t.SetStart(at(47.4, 20.35)), t.SetEnd(p.GetPosition()), t.SetWidth(mm(0.4)), t.SetLayer(F), t.SetNet(p.GetNet()), t.SetLocked(True)
     board.Add(v), board.Add(t)
     for number, dy in (("109", -0.21), ("111", 0.02)):                           # two pins of the module between the pairs: filled vias in the pads
         p = board.FindFootprintByReference("M1").FindPadByNumber(number)
@@ -264,7 +266,9 @@ UPPER = {"+5V_CM5": [(68.2, 61.5), (70.4, 61.5), (70.8, 60.9), (74.65, 60.9), (7
 FANOUT = [[(8.9, 22.5), (11.6, 22.5), (11.6, 25.05), (8.9, 25.05)]]                       # between U26 and its three small parts: no supply vias, its pins need the room
 # no signal may cut a supply here: layer (0 = third, 1 = fourth), corners. All of leg RF's current leaves the vias beside U23 this way
 UNCUT = [("+5V_RF", 0, [(24.5, 57.0), (29.7, 57.0), (29.7, 61.5), (24.5, 61.5)]),
-         ("+3V3", 1, [(36.5, 63.2), (40.5, 63.2), (40.5, 68.8), (36.5, 68.8)])]               # R119
+         ("+3V3", 1, [(36.5, 63.2), (40.5, 63.2), (40.5, 68.8), (36.5, 68.8)]),               # R119
+         ("+5V_EXT", 1, [(45.6, 27.6), (49.4, 27.6), (49.4, 31.0), (61.2, 31.0), (61.2, 33.6), (54.0, 33.6), (50.2, 31.9), (45.6, 31.9)]),      # USB, fan and sound: from U27
+         ("VBUS_OUT", 1, [(49.8, 29.3), (60.8, 29.3), (60.8, 21.0), (62.2, 21.0), (62.2, 30.5), (49.8, 30.5)])]      # from U14 around the camera's pairs to the socket
 # room for a supply on an inner layer, taken from its neighbour: net, layer (0 = third, 1 = fourth), corners
 WIDER = [("+5V_RR", 0, [(19.6, 20.0), (19.6, 26.3), (23.5, 27.4), (27.5, 29.8), (31.3, 30.6), (32.6, 33.5), (36.0, 36.0), (41.4, 36.0), (41.4, 31.2), (35.5, 25.3), (31.8, 25.0), (25.4, 25.0), (25.0, 20.0)]),
          ("+5V_PI", 1, [(71.0, 60.5), (79.2, 60.5), (79.2, 65.6), (71.0, 65.6)]),
@@ -272,9 +276,11 @@ WIDER = [("+5V_RR", 0, [(19.6, 20.0), (19.6, 26.3), (23.5, 27.4), (27.5, 29.8), 
 # U25's output is 0.3 mm high at its end: the right end takes half of the current, through these vias and the strip above
 BOTH_ENDS = [("+5V_CM5", x, y) for x, y in ((74.0, 61.7), (74.5, 61.45), (74.5, 61.95), (77.8, 61.65), (77.8, 62.15), (78.3, 61.65), (78.3, 62.15))]
 BOTH_ENDS += [("+5V_EXT", x, y) for x, y in ((60.05, 32.65), (60.55, 32.65), (59.55, 33.15), (60.05, 33.15), (60.55, 33.15))]      # U27: fast pairs above its other end
+BOTH_ENDS += [("VBUS_OUT", 50.1, 30.1), ("VBUS_OUT", 50.6, 30.1)]                # U14's output, else one via for 1.2 A
+BOTH_ENDS += [("VIN", 60.9, 23.95), ("VIN", 61.25, 24.37)]                       # Q1: USB pairs separate it from U3 on the lower side, more goes down here
 
 FLANK = ("U20", "U21", "U22", "U23", "U25", "U26", "U27")
-FEED = {("J49", "+5V_EXT"), ("U12", "+5V_EXT"), ("U14", "+5V_EXT"), ("U18", "+5V_EXT"), ("U14", "VBUS_OUT"), ("J52", "VBUS_OUT"), ("U7", "VIN"), ("Q1", "VIN"), ("U1", "VBUS"), ("U1", "VIN"), ("J53", "+3V3"), ("J54", "+3V3"), ("L5", "+1V0"), ("U6", "+3V3"),
+FEED = {("J49", "+5V_EXT"), ("U12", "+5V_EXT"), ("U14", "+5V_EXT"), ("U18", "+5V_EXT"), ("U14", "VBUS_OUT"), ("D15", "VIN"), ("Q1", "VIN"), ("U1", "VBUS"), ("U1", "VIN"), ("J53", "+3V3"), ("J54", "+3V3"), ("L5", "+1V0"), ("U6", "+3V3"),
         ("U17", "+1V0"),
         *((u, "+5V_SERVO") for u in ("U20", "U21", "U22", "U23")), ("U20", "+5V_LR"), ("U21", "+5V_LF"), ("U22", "+5V_RR"), ("U23", "+5V_RF")}
 

@@ -31,7 +31,7 @@ PLATING = 18e-6
 SERVO_LEG, LEGS = 2.5, ("LF", "RF", "LR", "RR")                                  # A: what a leg's fuse lets through for long
 VBAT = 7.0
 # A at full load, everything at once
-PI = {"M1": 5.0, "U14": 0.9, "U18": 0.2, "U12": 0.5, "J49": 0.6, "J45": 0.1}
+PI = {"M1": 5.0, "U14": 1.2, "U18": 0.2, "U12": 0.5, "J49": 0.6, "J45": 0.1}
 EXT = {"F2" if k == "J45" else k: a for k, a in PI.items() if k != "M1"}         # the lights sit behind a fuse
 PI_WAYS = {"U25": PI["M1"], "U27": sum(EXT.values())}                            # the guards
 V33 = {"J53": 2.5, "J54": 1.2, "U17": 0.5, "U6": 0.3, "J40": 0.1, "J36": 0.1, "J32": 0.1}
@@ -42,7 +42,7 @@ CASES = {
     "+5V_SERVO": ("L3", {"U20": SERVO_LEG, "U21": SERVO_LEG, "U22": SERVO_LEG, "U23": SERVO_LEG}, 5.09),
     "+5V_LR": ("U20", {"J10": 0.83, "J11": 0.83, "J12": 0.83}, 5.0), "+5V_LF": ("U21", {"J13": 0.83, "J14": 0.83, "J15": 0.83}, 5.0),
     "+5V_RR": ("U22", {"J16": 0.83, "J17": 0.83, "J18": 0.83}, 5.0), "+5V_RF": ("U23", {"J19": 0.83, "J20": 0.83, "J21": 0.83}, 5.0),
-    "+5V_PI": ("L2", PI_WAYS, 5.1), "+5V_CM5": ("U25", {"M1": PI["M1"]}, 5.1), "+5V_EXT": ("U27", EXT, 5.1), "+3V3_RAW": ("L4", {"U26": sum(V33.values())}, 3.38), "+3V3": ("U26", V33, 3.35), "+1V0": ("L5", {"U17": 0.8}, 1.0), "VBUS": ("J2", {"U1": 3.0}, 9.0), "VBUS_OUT": ("U14", {"J51": 0.9}, 5.0),
+    "+5V_PI": ("L2", PI_WAYS, 5.1), "+5V_CM5": ("U25", {"M1": PI["M1"]}, 5.1), "+5V_EXT": ("U27", EXT, 5.1), "+3V3_RAW": ("L4", {"U26": sum(V33.values())}, 3.38), "+3V3": ("U26", V33, 3.35), "+1V0": ("L5", {"U17": 0.8}, 1.0), "VBUS": ("J2", {"U1": 3.0}, 9.0), "VBUS_OUT": ("U14", {"J51": 1.2}, 5.0),
 }
 # charging current flows back through VIN: from U1 to Q1
 CASES["VIN charging"] = ("U1", {"Q1": 2.0}, 8.4)
@@ -307,7 +307,7 @@ def fast(c):
     pairs = collections.defaultdict(lambda: collections.defaultdict(list))
     for net, k, width, *q in c["tracks"]:
         m = re.fullmatch(r"(.*)_([PN])", net)
-        if m and not m[1].startswith("SPK"):
+        if m and not m[1].startswith(("SPK", "BATI")):
             pairs[m[1]][m[2]].append((k, width, *q))
     vias = collections.Counter(v[0] for v in c["vias"])
     out = []

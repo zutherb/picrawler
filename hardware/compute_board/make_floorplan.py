@@ -17,7 +17,7 @@ import design
 HERE = pathlib.Path(__file__).parent
 STEP = 0.5
 HEIGHT_OK = ("R_", "C_0", "C_1", "SOT", "QFN", "VQFN", "TQFN", "TI_R", "Diodes", "LGA", "USON", "L_Abracon", "L_Changjiang", "Crystal", "Texas", "D_SOD", "Fuse")      # low enough to go under a card or the module
-EDGE = ("J1", "J2", "J51", "J55", "J52", "J43")                                       # a cable goes in from the side
+EDGE = ("J1", "J2", "J51", "J55", "J43")                                       # a cable goes in from the side
 TOP_ONLY = ("SW2", "SW3", "J44", "MK1", "J46", "J49", "J50", "J45")
 # printed above the plug, which gets that much more room; the servo plugs and GROUPS have their own
 LABEL = {"J4": "CELL TAP", "J3": "NTC", "J31": "SWD", "J41": "UART", "J42": "I2C", "J44": "OLED", "J45": "WS2812", "J46": "SPEAKER", "J47": "RTC", "J49": "FAN", "J50": "CAMERA",

@@ -76,6 +76,9 @@ SYMBOLS = {
 _m2 = {**{n: "GND" for n in (1, 3, 9, 15, 21, 27, 33, 39, 45, 51, 57, 71, 73, 75)}, **{n: "3V3" for n in (2, 4, 12, 14, 16, 18, 70, 72, 74)},
        41: "PERn0", 43: "PERp0", 47: "PETn0", 49: "PETp0", 50: "~{PERST}", 52: "~{CLKREQ}", 53: "REFCLKn", 54: "~{PEWAKE}", 55: "REFCLKp", 68: "SUSCLK", 69: "PEDET"}
 SYMBOLS["M2_KEY_M"] = [(str(n), _m2.get(n, "NC"), "passive") for n in range(1, 76) if not 59 <= n <= 66] + [("MP", "MP", "passive")]
+SYMBOLS["INA238"] = [("10", "IN+", "input"), ("9", "IN-", "input"), ("8", "VBUS", "input"), ("3", "~{ALERT}", "open_collector"), ("7", "GND", "power_in"),
+                     ("6", "VS", "power_in"), ("5", "SCL", "input"), ("4", "SDA", "bidirectional"), ("2", "A0", "input"), ("1", "A1", "input")]
+SYMBOLS["USB3_A_X2"] = [(str(n + 9 * k), name + "ba"[k], "passive") for k in (0, 1) for n, name in enumerate(("VBUS", "D-", "D+", "GND", "SSRX-", "SSRX+", "DRAIN", "SSTX-", "SSTX+"), 1)] + [("SH", "SHIELD", "passive")]
 SYMBOLS["74LVC1G3157"] = [("1", "B2", "passive"), ("3", "B1", "passive"), ("6", "S", "input"), ("4", "A", "passive"), ("5", "VCC", "power_in"), ("2", "GND", "power_in")]
 SYMBOLS["CM5"] = [tuple(line.split()) for line in (pathlib.Path(__file__).parent / "cm5_pins.txt").read_text().splitlines() if line[0] != "#"]
 CM5 = {}          # pin -> net, filled below
@@ -120,7 +123,7 @@ MPN = {
     ("100k 1%", "R_0402_1005Metric"): "RC0402FR-07100KL",
     ("10k", "R_0402_1005Metric"): "RC0402FR-0710KL",
     ("150k 1%", "R_0402_1005Metric"): "RC0402FR-07150KL",
-    ("28k 1%", "R_0402_1005Metric"): "RC0402FR-0728KL",
+    ("20k 1%", "R_0402_1005Metric"): "RC0402FR-0720KL",
     ("1k", "R_0402_1005Metric"): "RC0402FR-071KL",
     ("2.2k", "R_0402_1005Metric"): "RC0402FR-072K2L",
     ("200k 1%", "R_0402_1005Metric"): "RC0402FR-07200KL",
@@ -257,8 +260,8 @@ def supplies():
     r("100k 1%", "+1V0", "V10_FB", g), r("150k 1%", "V10_FB", "GND", g)
     c("10u 25V", "+3V3", "GND", g, C0805), big("+1V0", 1, g)
     g = "Always on: 3.3 V for the controller"
-    part("U7", "Regulator_Linear:AP2204K-3.3", SOT235, "AP2204K-3.3", {1: "VIN", 2: "GND", 3: "VIN", 4: None, 5: "+3V3_MCU"}, g, "AP2204K-3.3TRG1")
-    c("1u 25V", "VIN", "GND", g, C0603), c("10u 25V", "+3V3_MCU", "GND", g, C0805)
+    part("U7", "Regulator_Linear:AP2204K-3.3", SOT235, "AP2204K-3.3", {1: "VIN_MCU", 2: "GND", 3: "VIN_MCU", 4: None, 5: "+3V3_MCU"}, g, "AP2204K-3.3TRG1")
+    c("1u 25V", "VIN_MCU", "GND", g, C0603), c("10u 25V", "+3V3_MCU", "GND", g, C0805)
 
 
 def leg(ref, name, g):
@@ -381,7 +384,8 @@ def computer():
     CM5.update({pin: other.get(n, "GPIO%d" % n) for pin, n in header.items()})
     for k, pins in enumerate(((115, 117), (121, 123), (133, 135), (139, 141))):
         CM5.update({pins[0]: "CAM_D%d_N" % k, pins[1]: "CAM_D%d_P" % k})
-    CM5.update({127: "CAM_C_N", 129: "CAM_C_P", 128: "SSRX_N", 130: "SSRX_P", 134: "USBA_P", 136: "USBA_N", 140: "SSTX_N", 142: "SSTX_P", 163: "USBB_P", 165: "USBB_N"})
+    CM5.update({127: "CAM_C_N", 129: "CAM_C_P", 128: "SSRX_N", 130: "SSRX_P", 134: "USBA_P", 136: "USBA_N", 140: "SSTX_N", 142: "SSTX_P", 163: "USBB_P", 165: "USBB_N",
+                157: "SSRXB_N", 159: "SSRXB_P", 169: "SSTXB_N", 171: "SSTXB_P"})
     for pin, net in ((170, "D2_P"), (172, "D2_N"), (176, "D1_P"), (178, "D1_N"), (182, "D0_P"), (184, "D0_N"), (188, "CK_P"), (190, "CK_N"), (151, "CEC"), (153, "HPD"), (199, "SDA"), (200, "SCL")):
         CM5[pin] = "HDMI_" + net
     part("M1", "own:CM5", "own:CM5_landscape", "CM5, 8 GB, eMMC", {n: CM5.get(n) for n in range(1, 201)}, g, "CM5108032")
@@ -407,10 +411,12 @@ def computer():
     plug("J50", "CAMERA", cam, g, "Connector_FFC-FPC:Hirose_FH12-22S-0.5SH_1x22-1MP_P0.50mm_Horizontal", True)
     small("+3V3", 1, g)
     part("U14", "own:AP2553W6", SOT236, "AP2553W6", {1: "+5V_EXT", 2: "GND", 3: "VBUS_EN", 4: None, 5: "USB_ILIM", 6: "VBUS_OUT"}, g, "AP2553W6-7")
-    r("28k 1%", "USB_ILIM", "GND", g), r("100k 1%", "VBUS_EN", "GND", g), big("VBUS_OUT", 2, g)
-    part("J51", "Connector:USB3_A", "Connector_USB:USB3_A_Receptacle_Wuerth_692122030100", "USB 3",
-         {1: "VBUS_OUT", 2: "USBA_N", 3: "USBA_P", 4: "GND", 5: "SSRX_N", 6: "SSRX_P", 7: "GND", 8: "SSTX_N", 9: "SSTX_P", "SH": "GND"}, g, "692122030100")
-    plug("J52", "USB 2", ("VBUS_OUT", "USBB_N", "USBB_P", "GND"), g, "Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal", True)
+    r("20k 1%", "USB_ILIM", "GND", g), r("100k 1%", "VBUS_EN", "GND", g), big("VBUS_OUT", 2, g)
+    # two sockets, one above the other, as on the Raspberry Pi: each has a USB 3 port of the module for itself, both share U14's 1.2 A
+    part("J51", "own:USB3_A_X2", "Connector_USB:USB3_A_Molex_48406-0001_Horizontal_Stacked", "2 x USB 3",
+         {**{n: "GND" for n in (4, 7, 13, 16, "SH")}, 1: "VBUS_OUT", 10: "VBUS_OUT",
+          2: "USBB_N", 3: "USBB_P", 5: "SSRXB_N", 6: "SSRXB_P", 8: "SSTXB_N", 9: "SSTXB_P",
+          11: "USBA_N", 12: "USBA_P", 14: "SSRX_N", 15: "SSRX_P", 17: "SSTX_N", 18: "SSTX_P"}, g, "48406-0003")
     for a in "AB":
         part("U%d" % (15 + "AB".index(a)), "Power_Protection:USBLC6-2SC6", SOT236, "USBLC6-2SC6", {1: "USB%s_P" % a, 6: "USB%s_P" % a, 3: "USB%s_N" % a, 4: "USB%s_N" % a, 2: "GND", 5: "VBUS_OUT"}, g, "USBLC6-2SC6")
 
@@ -467,7 +473,16 @@ def pcie():
     r("5.1k", "IMU_INT", "GPIO5", "IMU on its own I2C bus (GPIO12/13), it stretches the clock")
     # sound, lights, fan, USB and HDMI all have a line to the module: broken by too much voltage they could pass it on. Behind U25 they would be too much for one chip
     g = "Guard: 5 V for sound, lights, fan, USB, HDMI"
-    guard("U27", "GEX", "+5V_PI", "+5V_EXT", "8.25k 1%", g, "1k"), r("1k", "+5V_EXT", "GND", g)      # opens at 5.58 V; 3.3 A, they take 2.3 A at most
+    guard("U27", "GEX", "+5V_PI", "+5V_EXT", "8.25k 1%", g, "1k"), r("1k", "+5V_EXT", "GND", g)      # opens at 5.58 V; 3.3 A, they take 2.7 A at most
+    # What the robot went off for could not be told afterwards (2026-12-31): a load, or the pack and its plug? The voltage across F1 is the current,
+    # without another resistor in the way. 2.2k: a battery the wrong way round drives less than 5 mA into the chip's pins. They and its 92k make it read 5 % low
+    g = "Battery current, and time to write it down"
+    part("U28", "own:INA238", "Package_SO:MSOP-10_3x3mm_P0.5mm", "INA238",
+         {1: "GND", 2: "GND", 3: None, 4: "CHG_SDA", 5: "CHG_SCL", 6: "+3V3_MCU", 7: "GND", 8: "VIN", 9: "BATI_N", 10: "BATI_P"}, g, "INA238AIDGSR")      # 0x40 on the charger's bus
+    r("2.2k", "BAT", "BATI_P", g), r("2.2k", "BAT_F", "BATI_N", g), c("100n 50V", "BATI_P", "BATI_N", g), small("+3V3_MCU", 1, g)
+    # when the battery is gone the converters empty VIN within a millisecond; the diode keeps this for the controller alone
+    part("D", "Diode:BAT54C", SOT23, "BAT54C", {1: "VIN", 2: "VIN", 3: "VIN_MCU"}, g, "BAT54C,215")
+    part("C", "Device:C_Polarized", "Capacitor_SMD:CP_Elec_6.3x5.8", "100u 16V", {1: "VIN_MCU", 2: "GND"}, g)
 
 
 battery()
@@ -481,7 +496,7 @@ sound()
 imu()
 computer()
 pcie()
-FLAGS = ("GND", "BAT", "VBUS", "+3V3_RAW", "+5V_PI", "+5V_SERVO", "+1V0", "+1V1", "VREG_AVDD", "RTC_BAT")      # nets fed through a passive part or a plug
+FLAGS = ("GND", "BAT", "VBUS", "+3V3_RAW", "+5V_PI", "+5V_SERVO", "+1V0", "+1V1", "VREG_AVDD", "RTC_BAT", "VIN_MCU")      # nets fed through a passive part or a plug
 
 
 def nets():

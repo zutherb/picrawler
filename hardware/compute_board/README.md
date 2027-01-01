@@ -5,8 +5,8 @@ servos, charger, sound, IMU and the connectors of the Fusion HAT+ except its
 motor drivers. It replaces the Raspberry Pi 5, the SunFounder Dual NVMe Raft
 and the Fusion HAT+.
 
-Status 2026-12-31: circuit drawn (`main_board.kicad_sch`, KiCad's electrical check without errors) and laid out
-(`main_board.kicad_pcb`, 6 layers, 8600 pieces of trace, 1050 vias; KiCad's design check: nothing open, no short, no clearance error
+Status 2027-01-01: circuit drawn (`main_board.kicad_sch`, KiCad's electrical check without errors) and laid out
+(`main_board.kicad_pcb`, 6 layers, 9000 pieces of trace, 1080 vias of the router; KiCad's design check: nothing open, no short, no clearance error
 besides the two accepted spacers). **No fault that the checks can find is open, but nothing is built or measured, and
 nobody has reviewed it, see "Before ordering". No Gerber files yet.**
 Values marked (e) are estimates.
@@ -39,7 +39,7 @@ Values marked (e) are estimates.
   registers, so that SunFounder's driver goes on working. That firmware is not written.
 
 New: 5 V for the computer apart from the servos' 5 V, fuse and current per leg,
-IMU, micro HDMI (the Raspberry Pi 5's cable fits), USB 3 and USB 2, charging
+IMU, micro HDMI (the Raspberry Pi 5's cable fits), two USB 3 sockets one above the other as on the Pi, charging
 light also while the computer is off. Left out: Ethernet, second HDMI and
 second camera, SD card (take a CM5 with eMMC), 40-pin header.
 
@@ -88,7 +88,7 @@ its 5 V input and 0.5 V more than its own 3.3 V at its pins; the cards are made 
 | U27 | the same converter and sound, lights, fan, USB, HDMI | 5.41 to 5.78 V | about 5.6 V |
 | U26 | 3.3 V converter U5 and Hailo, NVMe, everything on the board's 3.3 V | 3.51 to 3.73 V | about 3.55 V, in front of it 9.7 V |
 
-- They open within 1.2 us (data sheet, typical) and also cut at more than 5.5 A, U27 at 3.3 A (its parts take 2.3 A at most). After an overvoltage they may stay open although the voltage is right again
+- They open within 1.2 us (data sheet, typical) and also cut at more than 5.5 A, U27 at 3.3 A (its parts take 2.7 A at most). After an overvoltage they may stay open although the voltage is right again
   (it closes below 1.09 V at its pin, 1.09 to 1.13 V is normal): switch off and on. That is the safe side.
 - U27 is there because every one of its parts has a line to the module (GPIO10, 18, 19, 21, fan, USB, HDMI): broken by 9 V they could pass it on.
   Behind U25 they would be too much for one chip. In front of the guards are only capacitors for 25 V and the converter's own feedback.
@@ -113,6 +113,8 @@ working with some PCIe switches". The developer's comment names ASMedia and Peri
 
 - **Review by somebody who has built such a board**, above all PCIe, charger, the three guards.
 - **Numbers without evidence (UNBELEGT):** current per contact of the M.2 sockets (TE's specification 108-115042 was not accessible).
+- **The double USB socket** (Molex 48406-0003) is taken from KiCad's library and distributors' lists, Molex's page was not accessible. Read in its drawing: holes, height
+  (15.6 mm is a guess), which row of pins is the upper socket, whether it stands over the board's edge. It is as high as on a Raspberry Pi: does the robot's cover leave that room?
 - **Hard to get (2026-12-31):** PI7C9X2G304ELZXAE: none at DigiKey and JLCPCB, 40 weeks. ICS-43434 (microphone) is out of production, 41,000 left at DigiKey.
   SPM7054VT-2R2M-D and BNO086 not at JLCPCB. RP2350: only stepping A3 or newer (E9), that is SC1510-A4; JLCPCB's C42415655 does not say which.
 - **Capacitance behind U5:** its data sheet wants 20 to 100 uF, about 84 uF are on the board (e); what the cards add is not known, but it is behind U26.
@@ -131,7 +133,7 @@ Repaired on 2026-12-31 in the circuit:
 - **The simulation of a short circuit at a leg stopped at the short circuit** and printed the values from before it. Runs that stop early are errors now; the result (leg off after 7 ms) is the same.
 - **Neck at U25's output:** all of the module's current (5 A) left the chip at one 0.3 mm high pin end. The other end now takes a part over layer 3
   (`BOTH_ENDS` in `make_board.py`).
-- Charger: 2 x 22 uF at its BAT pins (about 17 uF at 8.4 V, 10 wanted). R6 47 instead of 39 ohm. USB ports 0.84 to 0.99 A for plugs of 1 A, a resettable fuse for the lights' plug.
+- Charger: 2 x 22 uF at its BAT pins (about 17 uF at 8.4 V, 10 wanted). R6 47 instead of 39 ohm. USB port 0.84 to 0.99 A (since 2027-01-01 1.16 to 1.34 A for both sockets together), a resettable fuse for the lights' plug.
   2N7002 replaced by AO3400A, which is specified for 2.5 V at its gate.
 
 Repaired on 2026-12-31, all found by adding the ways between chips and coils to `simulate_layout.py` (KiCad's check only sees whether
@@ -140,6 +142,16 @@ something is connected, not how thin):
 - PMID was cut by two signals. PI_SW and V33_SW had been cut to rests of 0.1 mm by fast pairs, SRV_SW was very narrow. Now each has a wide area
   of its own on the lower side in which no other trace or via may lie (`SWITCH` in `make_board.py`), coils and bootstrap capacitors moved for it.
 - `simulate_layout.py` itself cut diagonal traces (1634 of 8945) and called these ways open. Repaired.
+
+Changed on 2027-01-01:
+
+- **Two USB 3 sockets** (J51) instead of one and a small USB 2 plug (J52). The module has two USB 3 ports, each socket gets its own. They share U14: about 1.2 A together,
+  less than the 1.6 A of a Raspberry Pi 5 with its 5 A supply.
+- **The battery's current is measured** (U28, INA238): the voltage across the main fuse F1, no further resistor in the way. F1's resistance differs from piece to piece and grows with its
+  temperature (5.6 mOhm cold): good for telling a load from a lost contact, not for counting charge before it is calibrated.
+- **The controller outlives the battery by 16 ms** instead of 5 (D15, C160): time to write down the last moment.
+- **VBUS_OUT and +5V_EXT had been cut by signals** while the board was routed again: 0.78 V lost on the way to USB, and KiCad's check found nothing wrong. Now no signal may enter their
+  ways (`UNCUT` in `make_board.py`). After every new routing look at `simulate_layout.py`.
 
 ## Layout
 
@@ -165,7 +177,7 @@ python3 make_routes.py take b.txt r.txt copper.json && python3 make_routes.py wi
 - **Many vias lie in pads.** They must be filled and capped (JLCPCB calls it POFV); ask for the price.
 - **The module's plugs:** no part may stand in their 22.6 x 3.8 mm; `make_board.py place` stops if one does. The length is that of
   Hirose's DF40HC with the same pattern: compare it with Amphenol's drawing 10164227 before ordering.
-- **Accepted by eye:** low parts under the module, plugs side by side, the solder rings of the two card spacers, thirteen pairs
+- **Accepted by eye:** low parts under the module, plugs side by side, the solder rings of the two card spacers, fifteen pairs
   of parts closer than the library likes (`HARMLESS` and `NARROW` in `make_production.py`), two pairs of vias with 0.247
   instead of 0.25 mm between the holes.
 - The controller's crystal is about 12 mm away from its pins. That works as a rule, closer would be better.
@@ -267,7 +279,7 @@ at 5 A of servo current: 9 A in all. Cells, plug and wires have to stand that.
 ## Simulated: the whole circuit
 
 `python3 simulate_board.py ~/Applications/KiCad/KiCad.app/Contents` builds the netlist from `design.py` and runs it in
-KiCad's ngspice, 15 cases in a few seconds. The chips are models from their data sheets, the converters are averaged
+KiCad's ngspice, 16 cases in a few seconds. The chips are models from their data sheets, the converters are averaged
 (no switching ripple), servos at 1.0 A stall current. It found two faults in the circuit, both repaired:
 
 - **The controller never started.** The module programs it through 330 ohm at its reset pin; a switched-off module can
@@ -289,6 +301,7 @@ voltage at the pins before the 5 V; the circuit now works either way.
 | one servo jammed | no fuse trips; the controller has to see it in the leg current |
 | one leg jammed, all three servos | 2.9 A, the computer notices nothing. After 83 ms the leg's chip holds 2.56 A (about 4.3 V left for the leg, 2 W in the chip): it need not switch off, the controller has to |
 | battery's plug without contact for 0.05 ms | input falls to 4.9 V, the module keeps 4.9 V. Much longer and everything is off |
+| battery's plug pulled | the 5 V converter reports it after 0.2 ms, the module is off after 1.3 ms, the controller works for 16 ms |
 | forced off, and shutdown | everything below 0.5 V within 50 ms and stays off |
 | upper transistor of U3 or U5 a short circuit, 8.4 V | module at most 5.5 V, sound, USB and fan 5.6 V, 3.3 V at most 3.6 V, see "Protection" |
 
@@ -305,12 +318,12 @@ Not simulated: the charger's regulation (only its set values), and the firmware,
 
 | What | Result |
 |---|---|
-| lost on the way at full load | battery to fuse 32 mV, to the converters 55 mV, servos' 5 V 63 mV and 42 mV more to the plugs, module 43 mV, 3.3 V 12 mV, ground 19 mV |
+| lost on the way at full load | battery to fuse 28 mV, to the converters 65 mV, servos' 5 V 66 mV and 41 mV more to the plugs, module 121 mV, USB 95 mV, 3.3 V 23 mV, ground 21 mV |
 | chip to coil | at most 15 mV; 11 A per mm of width at PI_SW, 8 at SRV_SW, 4 at V33_SW, 3 at PMID; 25 is the limit in the program (e) |
-| busiest via | 2.7 A (battery voltage, at 59, 25 mm): warm; a second via beside it is worth it in a next revision |
+| busiest via | 3.3 A (battery voltage beside Q1, at 61, 24 mm), 2.8 A before the second USB port: its pairs part Q1 from U3 on the lower side, so more goes down here although two vias were added. Warm at full load, to be watched on the first board |
 | fast pairs | 89 or 100 ohm, less than 1 dB lost in the copper, plus and minus at most 0.9 mm apart on PCIe data, USB 3, HDMI and camera. The CM5's data sheet asks for 0.15 mm within a pair; several miss that |
-| heat while walking (e) | 5 W in the board, hottest spot 78 deg C at 25 deg C still air |
-| **heat, everything at full load for long** | **16 W, more than 200 deg C at Q1, F1 and the converters: not allowed** |
+| heat while walking (e) | 6 W in the board, hottest spot 84 deg C at 25 deg C still air |
+| **heat, everything at full load for long** | **19 W, more than 200 deg C at Q1, F1 and the converters: not allowed** |
 
 The last line is a limit of the board, not of the traces: full load is for seconds. The controller has to end it (time,
 input voltage, leg current), and the fan should blow over the converters. The heat model is simple (no radiation details, no
@@ -323,7 +336,7 @@ The pairs are checked by formula, not with a field solver: no reflections at via
 
 ## Cost
 
-`python3 make_bom.py` writes `bom.csv` for quotes: 82 part types (367 parts, with the module's two plugs) by machine, 32 through-hole parts by
+`python3 make_bom.py` writes `bom.csv` for quotes: 83 part types (373 parts, with the module's two plugs) by machine, 32 through-hole parts by
 hand. Fewer types and cheaper parts, without losing a function:
 
 - One 100 nF (50 V), one 10 uF (25 V), one 22 uF, one 30.1 k, one 100 k, 330 Ohm also in the servo signals.
@@ -344,8 +357,10 @@ With the Fusion HAT+ the robot went off again and again within a week, and it to
 |---|---|
 | a servo pulls the computer's 5 V down with it | cannot happen: two converters, they meet only at the battery |
 | twelve servos to choose from | current of every leg; the controller names the servo (rule 2) |
-| off, and no trace of why | the controller writes it down (rule 3) |
+| off, and no trace of why | the controller writes it down, with the battery's current and the last milliseconds (rule 3) |
+| off while only sitting there | the same log tells the two causes apart: much current while the voltage falls = something on the board or a servo, none = pack, its protection or the plug |
 | channel 9 trembles, better after plugging it in again | test for loose contacts (rule 2). Fix the servos' cables to the standoff beside each group of plugs |
+| NVMe gone, camera upside down after a dip | computer, NVMe and camera do not hang on the servos' 5 V |
 | knee and hip mixed up | the joint is printed at each plug: 9K 10T 11H = knee, thigh, hip |
 | does a fuse have to be soldered? | no. The legs' and the guards' chips are switched on again (off and on), F2 recovers by itself, F1 (10 A, at the battery) sits in a clip |
 
@@ -357,6 +372,8 @@ Rules for the controller's firmware (not written yet):
    much more than the same joint of the other legs = jammed or stiff. That finds the channel without a sensor per servo.
 3. **Black box:** once a second into the flash U9, in a ring: lowest input voltage, highest current of each leg, commands, which leg was off. The controller runs
    from the battery, so only a lost battery contact stops it: a gap in the log without a shutdown before it means plug, pack or F1.
+   **Last entry:** keep battery voltage (also in front of the converters, U28) and current of the last 20 ms in memory, one value per millisecond. When PG_PI falls, write them at once into a page of U9 that
+   was erased before; a page takes some milliseconds at most, 16 are there. Switch off the lights and the charger first.
 4. **After such a gap** the computer stays off until the button is pressed. Starting it again by itself (EN_PI) is possible, the legs always stay off.
 
 The board cannot bridge a loose battery plug: for 5 ms at 12 W some 3 mF would be needed. Hence the XT30.
@@ -366,6 +383,7 @@ The board cannot bridge a loose battery plug: for 5 ms at 12 W some 3 mF would b
 XT30 (15 A) and the usual 3-pin balance plug (JST XH), of which only the middle pin is connected. Today's pack has
 one JST XH plug for everything, rated for 3 A: enough for the Fusion HAT+ (5 V / 5 A for Raspberry Pi and servos
 together, about 3.6 A from the pack), not for this board.
+**The pack in the robot does not fit this board:** it is closed and has two wires, the middle contact of its plug is empty. The charger BQ25887 needs the middle of the two cells. A new pack is part of this board.
 
 Pack: 2 x Molicel INR18650-P28A in series (2800 mAh, 35 A, 46 g each), welded, with a 2S protection board of
 20 A (one connection for charging and discharging), side by side about 38 x 70 mm and below 20 mm high if the
