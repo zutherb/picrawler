@@ -116,7 +116,8 @@ only know whole steps in four directions.
 until then `classic` is the default. `classic` (SunFounder's frames) is the fallback: the
 body takes it by itself when the network does not load. `auto` walks and turns with
 the learned gait. In front of a door sill the ultrasonic hears an obstacle and it
-stops; whoever keeps pushing the stick straight on for a second gets the classic
+all but stops; whoever keeps pushing the stick straight on for a second (nearer than
+24 cm, `[manual] climb_below_cm`) gets the classic
 steps that lift the feet over it, 14 more after the sensor stopped hearing the sill, then the
 learned gait goes on. At 8 cm the body stops them too, so a wall stays a wall. Missions
 and voice commands never climb: the sensor cannot tell a sill from an obstacle.

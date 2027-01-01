@@ -331,7 +331,9 @@ class Manual(Behavior):
         self.pressed = set()
         self.queued_button = None
         self.last_input = None
-        self.climb_below_cm = cfg.get("climb_below_cm", 18.0)     # the drive has all but stopped there (body: 15)
+        # Nearer than this the slowed drive (common.effective_vx: full from 40 cm, none at 15) is below about a third
+        # of its speed and the feet only drag: with 18 the robot stuck at 18.5 cm in front of an edge (2027-01-01).
+        self.climb_below_cm = cfg.get("climb_below_cm", 24.0)
         self.climb_after_s = cfg.get("climb_after_s", 1.0)
         self.climb_steps = cfg.get("climb_steps", 14)
         self.ahead = collections.deque(maxlen=3)                  # (cm, mono time)

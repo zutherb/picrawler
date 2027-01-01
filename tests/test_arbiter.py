@@ -375,6 +375,17 @@ class ManualDriveTest(ArbiterTestBase):
         self.assertEqual(climbed(), ["climb"] * 15)
         self.assertGreater(self.drives()[-1]["vx"], 0.9)       # and the learned gait goes on
 
+    def test_climbs_from_where_the_slowed_drive_only_drags(self):
+        from learned_locomotion.common import effective_vx
+        for cm, climbs in ((16.0, True), (18.5, True), (22.0, True), (30.0, False)):      # 18.5: where the robot stuck
+            self.assertEqual(effective_vx(1.0, cm / 100) < 0.3, climbs, cm)
+            self.setUp()
+            self.arbiter.on_message("state/gait", {"gait": "auto"})
+            for _ in range(8):
+                self.arbiter.on_message("sensor/ultrasonic/distance", {"cm": cm})
+                self.stick(y=-1, seconds=0.2)
+            self.assertEqual(self.arbiter.manual.climbs(), climbs, cm)
+
     def test_only_auto_climbs_and_a_turn_ends_it(self):
         for gait, climbs in (("policy", False), ("auto", True)):
             self.arbiter.on_message("state/gait", {"gait": gait})
