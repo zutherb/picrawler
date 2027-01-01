@@ -40,8 +40,9 @@ SunFounder's kit has SF006FM. Replacements on our robot:
 
 | Channel | Joint | Servo | Since |
 |---|---|---|---|
-| 4 | left front, joint 2 | EMAX ES08MA II (12 g) | before 2026-12-25, repaired 2026-12-28 |
+| 4 | left front, joint 2 | EMAX ES08MA II (12 g) | 2027-01-01; the one before it, same make, was fitted before 2026-12-25 and repaired 2026-12-28 |
 | 2 | left rear, joint 3 (hip) | EMAX ES08MA II (12 g) | 2026-12-28, after a fall |
+| 10 | right front, joint 2 | EMAX ES08MA II (12 g) | 2027-01-01, the old one gave way while standing up |
 
 | | SF006FM | ES08MA II |
 |---|---|---|
