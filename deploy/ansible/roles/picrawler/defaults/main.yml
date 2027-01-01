@@ -426,11 +426,12 @@ picrawler_sensor_settings:
     rate_hz: 20
     bus: [3, 1]            # its own bus on D2/D3 (picrawler_imu_own_bus) first, then the one shared with the servo board
     address: auto          # tries 0x4A and 0x4B (DI/ADR pad bridged); or one of them
-    mount_yaw_deg: 0       # board x arrow turned this far left of forward (0/90/180/-90)
+    mount_yaw_deg: 90      # board x arrow turned this far left of forward (0/90/180/-90), as mounted on our robot
     upside_down: false     # chip facing the floor
     roll_offset_deg: 0     # readings while standing on a level floor
     pitch_offset_deg: 0
-    compass: true          # also read the magnetometer, shown on the System tab (diagnosis only)
+    compass: true          # also read the magnetometer: System tab, and the map's heading while standing
+    mag_offset_ut: [40.2, -36.1, -8.8]   # field of the robot's own magnets in chip axes; measure again when the IMU moves
   hat:
     rate_hz: 5             # button state; changes go out at once
     button_names: [usr, rst]

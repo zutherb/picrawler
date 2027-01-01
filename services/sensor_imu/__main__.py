@@ -6,7 +6,7 @@ Publishes sensor/imu/attitude
 
     {"roll": 1.2, "pitch": -0.4, "yaw": 37.0, "tilt": 1.3,
      "gyro": [x, y, z], "accel": [x, y, z], "bump_ms2": 0.0,
-     "mag": {"heading_deg", "north_deg", "field_ut", "dip_deg", "accuracy"}, "ts": ...}
+     "mag": {"heading_deg", "north_deg", "field_ut", "dip_deg", "trusted", "accuracy"}, "ts": ...}
 
 (degrees, deg/s and m/s^2 in body axes: x forward, y left, z up) and a
 retained sensor/imu/status (LWT offline). Never publishes commands.
@@ -20,10 +20,12 @@ heading. Roll and pitch are absolute (gravity), yaw is relative to the
 start of the service and drifts slowly.
 
 With [sensor] compass = true (the default) the magnetometer is read as
-well, for diagnosis only (System tab): "mag" says where magnetic north lies
+well: "mag" says where magnetic north lies
 in the gyro frame (north_deg, constant while undisturbed), the field
 strength and the dip angle, and the chip's calibration accuracy (0-3).
-Nothing steers by it.
+The robot's own magnets are taken out with mag_offset_ut (services/README.md, IMU);
+"trusted" = what is left looks like the earth's field. Only the map uses it, standing
+(services/mapper/compass.py); the gait never does.
 
 Hardware detection: the service runs whether or not a module is wired.
 It looks for a BNO08x on the configured I2C bus(es) at 0x4A and 0x4B
@@ -83,6 +85,7 @@ def main():
         upside_down=sensor_cfg.get("upside_down", False),
         roll_offset_deg=sensor_cfg.get("roll_offset_deg", 0),
         pitch_offset_deg=sensor_cfg.get("pitch_offset_deg", 0),
+        mag_offset_ut=sensor_cfg.get("mag_offset_ut"),
     )
     hardware = make_hardware(cfg, args.fake, name)
     bus = Bus(cfg, client_id="picrawler-sensor-" + name, status_topic=status_topic)

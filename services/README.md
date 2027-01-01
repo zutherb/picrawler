@@ -143,9 +143,12 @@ in degrees, deg/s and m/s² in body axes (x forward, y left, z up;
 roll > 0 = right side down, pitch > 0 = nose down, yaw > 0 = turned left).
 It uses the game rotation vector (no magnetometer, the servos would
 disturb it), so yaw is relative to the service start and drifts slowly.
-The magnetometer is still read for diagnosis (`compass = true`, the
-default): `"mag": {"heading_deg", "north_deg", "field_ut", "dip_deg",
-"accuracy"}`. The System tab's **Compass** panel shows it: where north lies
+The magnetometer is read as well (`compass = true`, the default): `"mag":
+{"heading_deg", "north_deg", "field_ut", "dip_deg", "trusted", "accuracy"}`.
+`mag_offset_ut` takes out the robot's own magnets (measured with
+`spikes/compass`); `trusted` says whether what is left looks like the earth's
+field. The map uses it while the robot stands, to take out the gyro's drift
+(`services/mapper/compass.py`); the gait never does. The System tab's **Compass** panel shows it: where north lies
 in the gyro frame (flat line = undisturbed), the field strength against the
 earth's ~49 µT and dip ~66° (Germany), and a verdict (steady / disturbed /
 unusable). Shielding does not help a compass, it would block the earth's

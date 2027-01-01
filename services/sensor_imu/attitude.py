@@ -80,6 +80,10 @@ def wrap180(deg):
     return (deg + 180.0) % 360.0 - 180.0
 
 
+FIELD_UT = (35.0, 62.0)         # the earth's 49 uT (Germany), as far as a home leaves it alone
+DIP_DEG = (50.0, 82.0)          # its 66 deg
+
+
 def compass(q_body, mag_body_ut):
     """What the magnetometer says, for judging how far it can be trusted.
 
@@ -96,6 +100,11 @@ def compass(q_body, mag_body_ut):
     return {"heading_deg": round((north - yaw) % 360.0, 1), "north_deg": round(north % 360.0, 1),
             "field_ut": round(math.sqrt(wx * wx + wy * wy + wz * wz), 1),
             "dip_deg": round(math.degrees(math.atan2(-wz, horizontal)), 1)}
+
+
+def trusted(mag):
+    """Whether compass() looks like the earth's field and not like a magnet nearby."""
+    return FIELD_UT[0] <= mag["field_ut"] <= FIELD_UT[1] and DIP_DEG[0] <= mag["dip_deg"] <= DIP_DEG[1]
 
 
 class BumpDetector:
@@ -130,7 +139,9 @@ class BumpDetector:
 class Attitude:
     """Turns raw sensor readings into the published message."""
 
-    def __init__(self, mount_yaw_deg=0.0, upside_down=False, roll_offset_deg=0.0, pitch_offset_deg=0.0):
+    def __init__(self, mount_yaw_deg=0.0, upside_down=False, roll_offset_deg=0.0, pitch_offset_deg=0.0,
+                 mag_offset_ut=None):
+        self.mag_offset = tuple(mag_offset_ut or (0.0, 0.0, 0.0))     # the robot's own field, chip axes
         self.mount = mount_quaternion(mount_yaw_deg, upside_down)
         self.roll_offset = roll_offset_deg
         self.pitch_offset = pitch_offset_deg
@@ -157,7 +168,8 @@ class Attitude:
             msg["accel"] = [round(c, 2) for c in self.vector_to_body(accel_m_s2)]
             msg["bump_ms2"] = self.bump.feed(msg["accel"][0])
         if mag_ut is not None and any(mag_ut):
-            msg["mag"] = compass(q, self.vector_to_body(mag_ut))
+            msg["mag"] = compass(q, self.vector_to_body([m - o for m, o in zip(mag_ut, self.mag_offset)]))
+            msg["mag"]["trusted"] = trusted(msg["mag"])
             if mag_accuracy is not None:
                 msg["mag"]["accuracy"] = int(mag_accuracy)
         return msg

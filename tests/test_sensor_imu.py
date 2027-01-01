@@ -135,6 +135,20 @@ class CompassTest(unittest.TestCase):
         self.assertNotIn("mag", Attitude().message(sensor, mag_ut=(0.0, 0.0, 0.0)))
 
 
+class MagOffsetTest(unittest.TestCase):
+
+    def test_the_robots_own_magnets_are_taken_out(self):
+        north, down, own = 20.0, -45.0, (40.0, -36.0, -9.0)
+        for yaw in (0, 90, 200):
+            q = axis_angle("z", yaw)
+            chip = rotate(conjugate(q), (north, 0.0, down))
+            measured = [c + o for c, o in zip(chip, own)]
+            good = Attitude(mag_offset_ut=own).message(q, mag_ut=measured)["mag"]
+            self.assertAlmostEqual(wrap180(good["north_deg"]), 0.0, 0)
+            self.assertIs(good["trusted"], True)
+            self.assertIs(Attitude().message(q, mag_ut=measured)["mag"]["trusted"], False)
+
+
 class DetectionTest(unittest.TestCase):
 
     def test_candidates(self):

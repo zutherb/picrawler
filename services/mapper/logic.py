@@ -14,6 +14,8 @@ slip, so the pose drifts; old cells fade (decay_per_s) for that reason.
 Corrections, each only when its own checks pass:
 - yaw drift: while the body has stood still for STILL_AFTER_S, a slow
   turn the IMU reports is drift; its rate is learned and subtracted.
+- compass (compass.py): standing where it stood before, facing the same way,
+  north must still be where it was; otherwise the heading has drifted.
 - ultrasonic: a straight walk toward (or away from) a flat surface makes
   the echo shrink (or grow) by the distance really walked; a line fit
   over the walk replaces the step estimate, and learns step_cm.
@@ -107,6 +109,7 @@ import statistics
 
 from ..common.depth_check import DepthCheck
 from . import explore
+from .compass import Compass
 from .places import LoopCloser, Places, Recognizer, rigid_transform, valid_descriptor
 
 DRIVE_CM_S = 5.0               # policy gait at vx = 1 (learned_locomotion/goto/contract.py VX_GAIN)
@@ -492,6 +495,7 @@ class WorldMapper:
         self.joined = False                    # this session continues the saved map
         self.loops = LoopCloser()              # back at a place of this session: drift corrected
         self.last_loop = None
+        self.compass = Compass()
         self.pose = DeadReckoning(self.step_cm, self.step_s)
         self.trail = collections.deque(maxlen=self.trail_len)
         self.since = None
@@ -557,6 +561,11 @@ class WorldMapper:
                 self.pose.still = self._still(now)
                 self.pose.on_yaw(float(yaw), now)
                 self.yaw_at = now
+                turn = self.compass.feed(now, self.pose.still and self._scan is None,
+                                         (self.pose.x, self.pose.y, self.pose.heading), payload.get("mag"))
+                if turn is not None:
+                    self.pose.heading = wrap360(self.pose.heading + turn)
+                    self.corrections["compass"] = self.corrections.get("compass", 0) + 1
                 if self.since is None:
                     self.since = self._wall()
             tilt = payload.get("tilt")
@@ -830,6 +839,7 @@ class WorldMapper:
         for obj in self.objects:
             x, y, _ = f(obj["x"], obj["y"])
             moved.append(dict(obj, x=round(x, 1), y=round(y, 1)))
+        self.compass.transform(f)
         self.objects = list(self._saved.get("objects", []))
         for obj in moved:
             self._remember(obj["label"], obj["x"], obj["y"], obj["score"])

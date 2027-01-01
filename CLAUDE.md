@@ -52,6 +52,7 @@ examples/         # motion demos, must run on the robot with sudo
 learned_locomotion/ # sim-to-real RL gait: PyBullet env, PPO -> int8 TFLite; services/body runs it on the CPU, the standalone 50 Hz loop (CPU or Coral) bypasses MQTT
                   # goto/ (to an object), route/ (map way points), follow/ (a person), roam/ (patrol), search/ (find something out of view), unstick/ (get free) = policies above the gait (sensor reports -> speed and turn; goto/ has the shared contract, training, evaluation), trained with sensors missing at times; run by services/agent/pilot.py, not yet tried on the robot
 spikes/battery/   # voltage of the robot's battery while sitting, walking in the air and before cuts (CSV), read by hardware/compute_board/simulate_power.py
+spikes/compass/   # the field of the robot's own magnets (IMU setting mag_offset_ut), from turning it by hand
 spikes/coral/     # Coral TPU environment check + benchmark (spike M-V0)
 spikes/accel/     # Coral against Hailo-10H on the same frames with the vision classes; runs from the SD card (~/bench on the robot)
 spikes/gpu/       # LiteRT on the Pi 5 GPU (spike M-V1): Dawn falls back to llvmpipe, GPU unusable
