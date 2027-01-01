@@ -16,8 +16,7 @@ Values marked (e) are estimates.
 | `design.py` | the circuit; the only file to edit |
 | `cm5_pins.txt` | pin names of the Compute Module 5 |
 | `make_library.py`, `make_schematic.py` | write `own.*` and `main_board.*` (argument: KiCad's share folder) |
-| `simulate_power.py` | battery, converter, leg fuses and servos under load; evaluates `measurements/` |
-| `measurements/` | voltage of today's battery, recorded on the robot |
+| `simulate_power.py` | battery, converter, leg fuses and servos under load; evaluates `spikes/battery/` |
 | `simulate_board.py` | the whole circuit in SPICE, made from `design.py` (argument: KiCad's Contents folder) |
 | `placement.json`, `pairs.json`, `planes.json`, `routes.json` | the layout: parts, fast pairs, wide supply paths, all other traces |
 | `make_board.py` | builds `main_board.kicad_pcb` from them (runs in KiCad's Python) |
@@ -260,7 +259,7 @@ at 5 A of servo current: 9 A in all. Cells, plug and wires have to stand that.
 
 ## Measured: today's pack while the robot sits
 
-`measurements/`, 2026-12-31 and 2027-01-01, last table of `simulate_power.py`. With all servos plugged in and no command, a
+`spikes/battery/`, 2026-12-31 and 2027-01-01, last table of `simulate_power.py`. With all servos plugged in and no command, a
 quarter of the readings were for 17 minutes more than 0.15 V below the resting voltage (typically 0.23 V, at most 0.50 V); without
 servos 1 %. One jammed servo (0.7 to 0.8 A from the pack) explains that only if pack, wires and plug have about 0.3 ohm together,
 two servos with about 0.15 ohm. The current was not measured, so this is a limit, not the cause.

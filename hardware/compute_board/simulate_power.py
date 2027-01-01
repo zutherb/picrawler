@@ -2,13 +2,12 @@
 
     python3 simulate_power.py [CSV]      table of all cases; CSV = curve of the worst start
 
-Measured is only the voltage of today's robot with its old pack (measurements/, table "today's pack"). SOURCES says for every number where it comes from: "data sheet", "layout"
+Measured is only the voltage of today's robot with its old pack (spikes/battery/, table "today's pack"). SOURCES says for every number where it comes from: "data sheet", "layout"
 (resistance.json, calculated by simulate_layout.py), "shop" or "estimated"; the last table shows how much the estimates matter.
 Not in it: the ground's resistance and the converter's switching ripple.
 """
 import concurrent.futures
 import csv
-import gzip
 import json
 import math
 import pathlib
@@ -16,6 +15,7 @@ import statistics
 import sys
 
 DT = 2e-6
+MEASUREMENTS = pathlib.Path(__file__).parents[2] / "spikes/battery"
 OHM = json.loads((pathlib.Path(__file__).parent / "resistance.json").read_text())
 LEG_ORDER = (("RF", "U23"), ("LF", "U21"), ("LR", "U20"), ("RR", "U22"))
 # battery to VIN: pack, protection board with wires and XT30, 10 A fuse, AO4407A, copper to U4
@@ -133,7 +133,7 @@ CASES = [("walking, two legs carry", (0.45, 0.10, 0.10, 0.45), (0.0,) * 4), ("st
 def dips(name, start, end):
     """Readings, share below the resting voltage (90th percentile of each minute) by more than DIP, their median depth and the deepest, V."""
     minutes = {}
-    with gzip.open(pathlib.Path(__file__).parent / "measurements" / (name + ".csv.gz"), "rt", encoding="utf-8") as f:
+    with open(MEASUREMENTS / (name + ".csv"), encoding="utf-8") as f:
         for row in csv.DictReader(f):
             if start <= (row["time"] or "") < end and row["v_raw"]:
                 minutes.setdefault(row["time"][:5], []).append(float(row["v_raw"]))
@@ -158,7 +158,7 @@ def todays_pack():
 def in_the_air():
     """How much the servos take while walking in the air: from the voltage's mean fall, for an assumed resistance, against MuJoCo."""
     name, *spans = AIR
-    with gzip.open(pathlib.Path(__file__).parent / "measurements" / (name + ".csv.gz"), "rt", encoding="utf-8") as f:
+    with open(MEASUREMENTS / (name + ".csv"), encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     parts = [[(float(r["v_raw"]), float(r["pi_w"])) for r in rows if a <= r["time"] < b] for a, b in spans]
     (v0, v1), (p0, p1) = ([statistics.mean(x[i] for x in part) for part in parts] for i in (0, 1))
