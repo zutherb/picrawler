@@ -5,8 +5,8 @@ servos, charger, sound, IMU and the connectors of the Fusion HAT+ except its
 motor drivers. It replaces the Raspberry Pi 5, the SunFounder Dual NVMe Raft
 and the Fusion HAT+.
 
-Status 2027-01-01: circuit drawn (`main_board.kicad_sch`, KiCad's electrical check without errors) and laid out
-(`main_board.kicad_pcb`, 6 layers, 9000 pieces of trace, 1080 vias of the router; KiCad's design check: nothing open, no short, no clearance error
+Status 2027-01-02: circuit drawn (`main_board.kicad_sch`, KiCad's electrical check without errors) and laid out
+(`main_board.kicad_pcb`, 6 layers, 8900 pieces of trace, 1020 vias of the router; KiCad's design check: nothing open, no short, no clearance error
 besides the two accepted spacers). **No fault that the checks can find is open, but nothing is built or measured, and
 nobody has reviewed it, see "Before ordering". No Gerber files yet.**
 Values marked (e) are estimates.
@@ -39,7 +39,7 @@ Values marked (e) are estimates.
   registers, so that SunFounder's driver goes on working. That firmware is not written.
 
 New: 5 V for the computer apart from the servos' 5 V, fuse and current per leg,
-IMU, micro HDMI (the Raspberry Pi 5's cable fits), two USB 3 sockets one above the other as on the Pi, charging
+IMU, a socket for a distance sensor above the camera, micro HDMI (the Raspberry Pi 5's cable fits), two USB 3 sockets one above the other as on the Pi, charging
 light also while the computer is off. Left out: Ethernet, second HDMI and
 second camera, SD card (take a CM5 with eMMC), 40-pin header.
 
@@ -49,12 +49,13 @@ second camera, SD card (take a CM5 with eMMC), 40-pin header.
 by the holes). The holes are the Raspberry Pi's and stay where they are. The board
 grows to the rear (14 mm), left (6 mm) and right (1 mm), **not to the front**: that
 edge stays 6 mm before the front holes, or it gets into the camera's picture. No
-cable leaves at the front either. It lies above the legs on longer standoffs.
+cable leaves at the front either; the distance sensor stands upright on that edge (see "Distance sensor"). It lies above the legs on longer standoffs.
 
 | Extra room around each part | Result |
 |---|---|
-| 0.3 mm | fits, 29 % free |
-| 0.45 mm | 2 parts left over: the plugs for the speaker and the battery's temperature sensor |
+| none | fits, 34 % free |
+| 0.3 mm | 1 part left over by this simple packing: the speaker's plug. In the real layout everything has its place |
+| 0.45 mm | 3 parts left over |
 
 On 92 x 61 mm 7 parts were left over. `floorplan.svg` shows the result: each leg's
 servo plugs at its own corner, module between the holes, NVMe beside it, Hailo
@@ -217,7 +218,9 @@ Not faster: the CM5 has one PCIe Gen 2 lane, as the Pi 5 has today.
  CM5 --+-- PCIe Gen 2 x1 -- switch --+-- M.2 key M 2280, lower side: Hailo-10H
        |                             +-- M.2 key M 2242, upper side: NVMe
        +-- I2C -- servo microcontroller -- 12 servo signals, 4 leg currents, fuses on/off
-       +-- I2C -- IMU BNO086 (interrupt, reset), charger, ID EEPROM, plug for OLED and more
+       |     +-- buffer -- plugs for OLED and more
+       +-- I2C -- IMU BNO086 (interrupt) ------+-- 3.3 V of their own,
+       +-- I2C -- distance sensor VL53L8CX ----+   switched by GPIO23
        +-- I2S -- amplifier -- speaker
        +-- GPIO -- D0-D3 (ultrasonic), buttons, LED
        +-- camera (22 pins), USB, fan, USB-C for flashing
@@ -238,6 +241,8 @@ Candidates, to be checked against their full datasheets before a schematic.
 | Leg fuses | 4 x TI TPS25947 | limit adjustable 0.5-6 A, tells the current on a pin |
 | Charger | TI BQ25887 | two cells from 5 V USB-C, balances them; protection must be in the pack |
 | Servo signals | RP2350B | exact pulses, 8 analog inputs (leg currents, A0-A3, battery), relaxes the servos if the computer hangs |
+| Supply of the sensors | TI TLV75533P, 0.5 A | can be switched off, then empties its output |
+| I2C buffer | TI TCA4307 | frees a blocked bus by itself |
 | IMU | BNO086 | same family as the BNO085 that `services/sensor_imu` is written for; has to be tried |
 | Sound | I2S amplifier, e.g. MAX98357A | what the Fusion HAT+ does today |
 | Display | the present 0.96 in OLED module (I2C 0x3C) on a 4-pin socket and two standoffs above the NVMe | replaces the plate on top; can be swapped; the CM5 keeps its cooler |
@@ -283,16 +288,21 @@ two servos with about 0.15 ohm. The current was not measured, so this is a limit
 - **One jammed servo is not noticed by the leg fuse** (about 1 A, it cuts at 2.56 A). The controller has to
   watch the leg currents.
 
+**And with the robot's present pack?** `battery-20270102-walking.csv`, last lines of the output: following a person over the floor the voltage fell from 7.42 to
+6.88 V on average and the robot went off after 28 s. For 2.7 to 7.8 W of servo power (not measured) that is 0.4 to 1.2 ohm of pack, wires and plug, five
+to fourteen times the 0.086 ohm assumed here. At three times (0.26 ohm) the computer's converter loses its 5 V in this simulation. No board cures a worn pack; this one can
+measure it (rule 5).
+
 ## Simulated: the whole circuit
 
 `python3 simulate_board.py ~/Applications/KiCad/KiCad.app/Contents` builds the netlist from `design.py` and runs it in
-KiCad's ngspice, 16 cases in a few seconds. The chips are models from their data sheets, the converters are averaged
+KiCad's ngspice, 18 cases in half a minute. The chips are models from their data sheets, the converters are averaged
 (no switching ripple), servos at 1.0 A stall current. It found two faults in the circuit, both repaired:
 
 - **The controller never started.** The module programs it through 330 ohm at its reset pin; a switched-off module can
   hold that pin at 0.8 V. Now a transistor (Q3) resets it, GPIO16 high = reset.
 - **The robot never went off.** The IMU's pull-ups fed the switched-off module through its pins; the 1.9 to 2.4 V there
-  kept both converters running. Now the pull-ups hang on the module's own 3.3 V, 330 ohm empty that rail and PI_KILL
+  kept both converters running. Now IMU and pull-ups have a supply that ends with the module's own 3.3 V (U29), 330 ohm empty that rail and PI_KILL
   stops both converters directly (Q4).
 
 Both assume that the module's pins conduct to its 3.3 V while it is off. Its data sheet does not say so, it only forbids
@@ -310,6 +320,7 @@ voltage at the pins before the 5 V; the circuit now works either way.
 | battery's plug without contact for 0.05 ms | input falls to 4.9 V, the module keeps 4.9 V. Much longer and everything is off |
 | battery's plug pulled | the 5 V converter reports it after 0.2 ms, the module is off after 1.3 ms, the controller works for 16 ms |
 | forced off, and shutdown | everything below 0.5 V within 50 ms and stays off |
+| IMU and distance sensor switched off and on by GPIO23 | supply, reset, interrupt and both buses at 0.00 V, nothing feeds them from behind; on again within 0.2 ms, the other 3.3 V do not notice |
 | upper transistor of U3 or U5 a short circuit, 8.4 V | module at most 5.5 V, sound, USB and fan 5.6 V, 3.3 V at most 3.6 V, see "Protection" |
 
 Fixed values (voltages, limits, measuring ranges, charger's temperature window, I2C, crystal, lights) are checked too.
@@ -325,11 +336,11 @@ Not simulated: the charger's regulation (only its set values), and the firmware,
 
 | What | Result |
 |---|---|
-| lost on the way at full load | battery to fuse 28 mV, to the converters 65 mV, servos' 5 V 66 mV and 41 mV more to the plugs, module 121 mV, USB 95 mV, 3.3 V 23 mV, ground 21 mV |
+| lost on the way at full load | battery to fuse 28 mV, to the converters 64 mV, servos' 5 V 63 mV and 41 mV more to the plugs, module 100 mV, USB 82 mV, 3.3 V 16 mV, ground 26 mV |
 | chip to coil | at most 15 mV; 11 A per mm of width at PI_SW, 8 at SRV_SW, 4 at V33_SW, 3 at PMID; 25 is the limit in the program (e) |
 | busiest via | 3.3 A (battery voltage beside Q1, at 61, 24 mm), 2.8 A before the second USB port: its pairs part Q1 from U3 on the lower side, so more goes down here although two vias were added. Warm at full load, to be watched on the first board |
 | fast pairs | 89 or 100 ohm, less than 1 dB lost in the copper, plus and minus at most 0.9 mm apart on PCIe data, USB 3, HDMI and camera. The CM5's data sheet asks for 0.15 mm within a pair; several miss that |
-| heat while walking (e) | 6 W in the board, hottest spot 84 deg C at 25 deg C still air |
+| heat while walking (e) | 6 W in the board, hottest spot 85 deg C (55 at the IMU) at 25 deg C still air |
 | **heat, everything at full load for long** | **19 W, more than 200 deg C at Q1, F1 and the converters: not allowed** |
 
 The last line is a limit of the board, not of the traces: full load is for seconds. The controller has to end it (time,
@@ -379,11 +390,46 @@ Rules for the controller's firmware (not written yet):
    much more than the same joint of the other legs = jammed or stiff. That finds the channel without a sensor per servo.
 3. **Black box:** once a second into the flash U9, in a ring: lowest input voltage, highest current of each leg, commands, which leg was off. The controller runs
    from the battery, so only a lost battery contact stops it: a gap in the log without a shutdown before it means plug, pack or F1.
+   Also in the log: charger plugged or unplugged, and the lowest input voltage U28 saw in between, not a sample per second.
    **Last entry:** keep battery voltage (also in front of the converters, U28) and current of the last 20 ms in memory, one value per millisecond. When PG_PI falls, write them at once into a page of U9 that
    was erased before; a page takes some milliseconds at most, 16 are there. Switch off the lights and the charger first.
 4. **After such a gap** the computer stays off until the button is pressed. Starting it again by itself (EN_PI) is possible, the legs always stay off.
 
 The board cannot bridge a loose battery plug: for 5 ms at 12 W some 3 mF would be needed. Hence the XT30.
+
+## What the failures up to 2027-01-02 ask for
+
+| Seen on the robot | This board, changed on 2027-01-02 |
+|---|---|
+| after an undervoltage the IMU held its I2C bus low. Its reset and switching the robot off at the charger did not help, ten seconds without 3.3 V did | IMU and distance sensor have their own 3.3 V (U29), GPIO23 low switches it off. All their pull-ups hang on it, so nothing keeps them alive from behind. This replaces the reset line: every start is a clean one |
+| on the shared bus the hung IMU cut off servo controller and display | IMU and distance sensor have a bus each (GPIO12/13, GPIO0/1). Everything on the I2C plugs and the OLED sits behind U30: held low for 40 ms it is cut off and clocked free, the controller stays reachable |
+| ultrasonic sensor: one distance, soft things not heard | a socket for an 8 x 8 distance sensor above the camera; D17/D4 stay for the ultrasonic one |
+| dips that the log's 2 s steps did not show, only the kernel's "undervoltage" | U28 measures every 50 us to 4 ms, the controller keeps the lowest value (rule 3) |
+| a worn pack, guessed at for a week | the controller works out its resistance (rule 5) |
+| cut at the moment of plugging or unplugging the charger, or not? | "charger plugged, unplugged" goes into the log (rule 3) |
+| a badly calibrated thigh servo (10 degrees) looked like a broken one and was replaced | the current of its leg while standing tells stiff from wrongly set; calibrate first |
+| vision model and detection now run on the Hailo all the time | count with its 8.25 W in the 5 V budget, not with the typical 2.5 W; cooling has to be tried with both running |
+
+More rules for the firmware and the computer's software:
+
+5. **Resistance of the pack:** voltage and current (U28) before and after a leg is switched on or starts to move; the quotient of the two steps, averaged, goes to the computer. Above
+   0.2 ohm (e) warn, above 0.25 walk with fewer legs starting together or not at all. F1's resistance has to be calibrated for that.
+6. **Hung sensor:** no answer for a second: GPIO0, 1, 5, 12 and 13 low, GPIO23 low for ten seconds, then start anew. Distance sensor and IMU go off together: the IMU's heading starts anew
+   too, the map has to be told.
+
+## Distance sensor
+
+`J56`, 9-pin socket in the middle of the front edge, for Pololu's 3419 (VL53L8CX, 8 x 8 distances, 45 x 45 degrees, up to 4 m). The module
+gets a row of **angled** pins on its long side (CORE to INT) and stands upright, chip to the front, CORE on the robot's right. Its middle is then about 16 mm above the board (e) and on the
+robot's centre line, above the camera. It is plugged, so it can be replaced, and the robot works without it.
+
+- On the module, join `SPI/I2C` to the `GND` beside it, or it does not speak I2C.
+- Its view opens by up to 29 degrees to each side: what stands 20 mm in front of it has to stay below 5 mm over the board. **Check the camera and its
+  holder on the robot before ordering.** The camera itself does not see the module as long as it does not see the board's edge.
+- No interrupt line, every GPIO is taken: software asks, at 15 pictures a second that is enough. Bus 400 kHz (the pull-ups are too weak for 1 MHz).
+- 3.3 V from U29; the maker wants 3.2 V at least, 3.28 V arrive in the simulation.
+- Plugged in the wrong way round it gets no supply. Its pins and the current of its laser are 5 mm from the IMU: compare the compass with and without it.
+- Another maker's module has other pins. The software is missing, as for `hardware/tof_adapter`.
 
 ## Battery
 
@@ -411,7 +457,8 @@ A bare LiPo has no protection against deep discharge: the board does not add one
 - IMU: near the centre line, flat, no screws or hot parts next to it, far from
   inductors and battery wires (compass): `make_floorplan.py` keeps every coil,
   converter and the battery switch at least 38 mm away, on both sides (now 45). It stretches the I2C clock: its own
-  bus, away from the servo controller.
+  bus, away from the servo controller. Speaker and fan are magnets too: not next to it.
+- Whatever hangs has to be switched off by software, with its pull-ups, and must not share a bus with the servo controller.
 - A plug for an external BNO085 board stays as a fallback.
 
 ## Software

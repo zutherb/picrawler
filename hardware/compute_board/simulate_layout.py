@@ -31,7 +31,7 @@ PLATING = 18e-6
 SERVO_LEG, LEGS = 2.5, ("LF", "RF", "LR", "RR")                                  # A: what a leg's fuse lets through for long
 VBAT = 7.0
 # A at full load, everything at once
-PI = {"M1": 5.0, "U14": 1.2, "U18": 0.2, "U12": 0.5, "J49": 0.6, "J45": 0.1}
+PI = {"M1": 5.0, "U14": 1.2, "U18": 0.2, "U12": 0.5, "J49": 0.6, "J45": 0.1, "U29": 0.17}
 EXT = {"F2" if k == "J45" else k: a for k, a in PI.items() if k != "M1"}         # the lights sit behind a fuse
 PI_WAYS = {"U25": PI["M1"], "U27": sum(EXT.values())}                            # the guards
 V33 = {"J53": 2.5, "J54": 1.2, "U17": 0.5, "U6": 0.3, "J40": 0.1, "J36": 0.1, "J32": 0.1}

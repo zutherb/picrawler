@@ -213,13 +213,21 @@ def netlist(cell=3.9, watts=12.0, hailo=2.5, nvme=2.0, clamps=True, off_load=330
             out += usb_switch(ref, p)
         elif kind == "AP2204K-3.3":
             out.append("B%s %s %s I=max(0,min(0.15,(min(3.3,V(%s)-0.2)-V(%s))/0.2))" % (ref, n["1"], n["5"], n["1"], n["5"]))
+        elif kind == "TLV75533PDBV":                                             # 3.3 V, 0.5 A; on above 1.0 V, surely off below 0.3 V: in the middle here. Off it empties its output (e: 120 Ohm)
+            k = ref.lower()
+            out += [*state(k + "on", "V(%s)*%s" % (n["3"], step("V(%s)-1.3" % n["1"], 0.05)), 0.7, 0.6),
+                    "B%s %s %s I=V(%son)*max(0,min(0.5,(min(3.3,V(%s)-0.1)-V(%s))/0.1))" % (k, n["1"], n["5"], k, n["1"], n["5"]), "B%sdis %s 0 I=(1-V(%son))*V(%s)/120" % (k, n["5"], k, n["5"])]
+        elif kind == "TCA4307":                                                  # passes a low on, never a high: 1 V behind 100k on the module's side is all it can feed
+            k = ref.lower()
+            out += ["B%spre %spre 0 V=min(1,V(%s))" % (k, k, n["8"]), "R%sda %spre %s 100k" % (k, k, n["6"]), "R%scl %spre %s 100k" % (k, k, n["3"]), "B%s %s 0 I=0.003*%s" % (k, n["8"], step("V(%s)-2.3" % n["8"], 0.1))]
         elif kind == "INA238":
             out += ["R%sbus %s 0 1meg" % (ref, n["8"]), "R%sin %s %s 92k" % (ref, n["10"], n["9"]), "B%s %s 0 I=0.00064*%s" % (ref, n["6"], step("V(%s)-2.5" % n["6"], 0.1))]
         elif kind == "RP2350B":
             out += controller(p, events or {})
     out += module(clamps, watts, off_load, halt) + servos(starts or {}, torque, jammed)
     out += ["Bhailo %s 0 I=%g/3.3*%s" % (at("+3V3", "J53"), hailo + 0.5, step("V(p3v3)-2.9", 0.05)), "Bnvme %s 0 I=%g/3.3*%s" % (at("+3V3", "J54"), nvme, step("V(p3v3)-2.9", 0.05)),
-            "Bswitch %s 0 I=0.6*%s" % (at("+1V0", "U17"), step("V(p1v0)-0.85", 0.02)), "Bfan p5v_ext 0 I=0.15*%s" % step("V(p5v_ext)-3", 0.1)]
+            "Bswitch %s 0 I=0.6*%s" % (at("+1V0", "U17"), step("V(p1v0)-0.85", 0.02)), "Bfan p5v_ext 0 I=0.15*%s" % step("V(p5v_ext)-3", 0.1),
+            "Bimu p3v3_sens 0 I=0.02*%s" % step("V(p3v3_sens)-2.4", 0.05), "Btof p3v3_sens 0 I=0.15*%s" % step("V(p3v3_sens)-2.9", 0.05), "Ctof p3v3_sens 0 10u"]      # the distance sensor at its highest; its module's capacitors (e)
     out += ["Rcopper_%s_%s %s %s %g" % (node(net), ref, node(net), at(net, ref), ohm) for (net, ref), ohm in COPPER.items()]
     out += ["Rfloat_%d %s 0 100meg" % (i, x) for i, x in enumerate(sorted(seen - {"0"}))]
     save = ["v(%s)" % s for s in save] + ["i(vibat)"]
@@ -259,8 +267,8 @@ class Spice:
         return out
 
 
-RAILS = ("vin", "vin_mcu", "p3v3_mcu", "p5v_pi", "p5v_cm5", "p5v_ext", "cm5_3v3", "p3v3_raw", "p3v3", "p1v0", "p5v_servo", "p5v_rf", "p5v_lf", "p5v_lr", "p5v_rr")
-WATCH = (*RAILS, "mcu_run", "pi_en", "pi_on", "v33_en", "adc_rf", "bat_sense", "flt", "hdmi_5v", "gpio12", "u20dead", "u21dead", "u22dead", "u23dead", "en_pi", "pg_3v3", "pg_pi")
+RAILS = ("vin", "vin_mcu", "p3v3_mcu", "p5v_pi", "p5v_cm5", "p5v_ext", "cm5_3v3", "p3v3_raw", "p3v3", "p3v3_sens", "p1v0", "p5v_servo", "p5v_rf", "p5v_lf", "p5v_lr", "p5v_rr")
+WATCH = (*RAILS, "mcu_run", "pi_en", "pi_on", "v33_en", "adc_rf", "bat_sense", "flt", "hdmi_5v", "gpio12", "gpio0", "imu_int", "imu_nrst", "u20dead", "u21dead", "u22dead", "u23dead", "en_pi", "pg_3v3", "pg_pi")
 LOADS = {"module": at("+5V_CM5", "M1"), "Hailo": at("+3V3", "J53"), "NVMe": at("+3V3", "J54"), **{"servo %d" % c: at("+5V_" + leg, "J%d" % (10 + c)) for leg, q in design.CHANNELS.items() for c in q}}
 ON, LEGS_ON = 0.02, 0.09                                # the button; the servos' supply
 
@@ -279,7 +287,8 @@ def script(legs=True, off_at=None, short=False):
     return e
 
 
-LEAKS = ("Roled1 p3v3 sda 4.7k", "Roled2 p3v3 scl 4.7k", "Rint %s %s 100" % ("p3v3", node(PARTS["U13"]["nets"]["14"])), "Ruart p3v3 gpio15 1k")      # modules on the plugs and the IMU's interrupt line, all high (e)
+LEAKS = ("Roled1 p3v3 sda_ext 4.7k", "Roled2 p3v3 scl_ext 4.7k", "Rint p3v3_sens %s 100" % node(PARTS["U13"]["nets"]["14"]), "Rtof1 p3v3_sens gpio0 10k", "Rtof2 p3v3_sens gpio1 10k", "Ruart p3v3 gpio15 1k")      # modules on the plugs and the IMU's interrupt line, all high (e)
+SENSORS_OFF, SENSORS_ON = 0.12, 0.17
 STAGGER = {leg: 0.15 + 0.04 * i for i, leg in enumerate(design.LEGS)}
 TOGETHER = dict.fromkeys(design.LEGS, 0.15)
 CASES = {
@@ -297,12 +306,15 @@ CASES = {
     "switching off, module takes little current": dict(events=script(legs=False, off_at=0.16), off_load=33000.0, t_end=0.7),
     "switching off by itself (shutdown)": dict(events=script(legs=False), off_load=33000.0, halt=0.16, t_end=0.7, extra=LEAKS),
     # the battery is full and the upper transistor of a converter becomes a short circuit: the worst that can happen to module and cards
+    # a hung IMU: software pulls GPIO23 low for 50 ms (ten seconds on the robot) and holds the two buses low meanwhile
+    "sensors switched off and on": dict(events=script(legs=False), t_end=0.21, extra=(*LEAKS, "Voff off 0 PWL(0 0 %g 0 %g 1 %g 1 %g 0)" % (SENSORS_OFF, SENSORS_OFF + 1e-4, SENSORS_ON, SENSORS_ON + 1e-4),
+                                        *("Boff%d %s 0 I=V(off)*V(%s)/50" % (i, n, n) for i, n in enumerate(("gpio23", "gpio0", "gpio1", "gpio12", "gpio13", "gpio5"))))),
     "converter broken: 5 V computer": dict(events=script(legs=False), cell=4.2, broken=(("U3", 0.13),), t_end=0.16),
     "converter broken: 3.3 V": dict(events=script(legs=False), cell=4.2, broken=(("U5", 0.13),), t_end=0.16),
     "converter broken: 3.3 V, cards idle": dict(events=script(legs=False), cell=4.2, watts=3.0, hailo=0.1, nvme=0.1, broken=(("U5", 0.13),), t_end=0.16),
     "converter broken: 5 V, module idle": dict(events=script(legs=False), cell=4.2, watts=3.0, hailo=0.1, nvme=0.1, broken=(("U3", 0.13),), t_end=0.16),
 }
-MOST = {"p5v_cm5": 6.0, "p5v_ext": 6.0, "p3v3": 3.8, "cm5_3v3": 3.8}                             # V: the module's absolute limits; for cards (e)
+MOST = {"p3v3_sens": 3.6, "p5v_cm5": 6.0, "p5v_ext": 6.0, "p3v3": 3.8, "cm5_3v3": 3.8}                             # V: the module's absolute limits; for cards (e)
 
 
 SOLVERS = ("method=gear reltol=2e-3 abstol=1e-7 vntol=1e-5 itl4=60", "method=gear reltol=2e-3 abstol=1e-5 vntol=1e-4 itl4=200", "method=trap reltol=2e-3 abstol=1e-7 vntol=1e-5 itl4=60",
@@ -334,12 +346,16 @@ def report(case, r):
     print("   up after the button: 5 V %s, module 3.3 V %s, board 3.3 V %s, 1.0 V %s" % (ms("p5v_pi", 4.75), ms("cm5_3v3", 3.1), ms("p3v3", 3.1), ms("p1v0", 0.95)))
     print("   end: " + ", ".join("%s %.2f" % (n, r[n][-1]) for n in RAILS))
     print("   controller's RUN pin %.2f V before the button, highest battery current %.1f A" % (after(r, "mcu_run", 0.0, ON)[-1], max(r["bat_a"])))
-    print("   highest: " + ", ".join("%s %.2f%s" % (n, max(r[n]), "" if max(r[n]) < MOST.get(n, 99) else " TOO MUCH") for n in ("p5v_pi", "p5v_cm5", "p5v_ext", "p3v3_raw", "p3v3", "cm5_3v3")))
+    print("   highest: " + ", ".join("%s %.2f%s" % (n, max(r[n]), "" if max(r[n]) < MOST.get(n, 99) else " TOO MUCH") for n in ("p5v_pi", "p5v_cm5", "p5v_ext", "p3v3_raw", "p3v3", "p3v3_sens", "cm5_3v3")))
     if case.startswith("switching off"):
-        for name, level in (("cm5_3v3", 0.5), ("p3v3", 0.5), ("p5v_pi", 0.5), ("p5v_ext", 0.5)):
+        for name, level in (("cm5_3v3", 0.5), ("p3v3", 0.5), ("p3v3_sens", 0.5), ("p5v_pi", 0.5), ("p5v_ext", 0.5)):
             low = next((t for t, v in zip(r["time"], r[name]) if t > 0.16 and v < level), None)
             print("   %s below %.1f V: %s" % (name, level, "never" if low is None else "%.0f ms after the start of switching off" % (1000 * (low - 0.16))))
         print("   highest 5 V after PI_KILL is released: %.2f V" % max(after(r, "p5v_pi", 0.42), default=float("nan")))
+    if case.startswith("sensors"):
+        print("   before: %.2f V; off, last millisecond: supply %.2f V, IMU's reset %.2f V, interrupt %.2f V, buses %.2f and %.2f V; on again: 3.1 V after %.1f ms, other 3.3 V at least %.2f V"
+              % (after(r, "p3v3_sens", 0.11, SENSORS_OFF)[-1], *(max(after(r, n, SENSORS_ON - 0.001, SENSORS_ON)) for n in ("p3v3_sens", "imu_nrst", "imu_int", "gpio12", "gpio0")),
+                 1000 * (next(t for t, v in zip(r["time"], r["p3v3_sens"]) if t > SENSORS_ON and v > 3.1) - SENSORS_ON), min(after(r, "p3v3", 0.1))))
     if "for good" in case:
         gone = CASES[case]["gap"][0]
         for name, level in (("pg_pi", 1.0), ("cm5_3v3", 3.0), ("p3v3_mcu", 2.9)):
@@ -376,8 +392,9 @@ def fixed_values():
     for name, ohm, a, b in (("charging allowed at 25 C", 10000, 44.75, 68.25), ("charging stopped at -5 C", 34500, 73.25, 100), ("charging stopped at 65 C", 2580, 0, 34.375)):      # 103AT (e for the two ends)
         r = 1 / (1 / ohm + 1 / low)
         out.append((name, 100 * r / (r + up), a, b, "% of REGN"))
-    for name, ohm, farad in (("I2C bus, rise", 1800, 150e-12), ("I2C of the IMU, rise", resistor("GPIO12", "CM5_3V3"), 60e-12)):      # capacitance (e)
+    for name, ohm, farad in (("I2C bus, rise", 1800, 150e-12), ("I2C of the IMU, rise", resistor("GPIO12", "+3V3_SENS"), 60e-12), ("I2C of the distance sensor, rise", resistor("GPIO0", "+3V3_SENS"), 60e-12), ("I2C of the plugs, rise", resistor("SDA_EXT", "+3V3"), 150e-12)):      # capacitance (e)
         out.append((name, 0.847 * ohm * farad * 1e9, 0, 300, "ns"))
+    out.append(("sensors' switch while the module runs", 3.3 / (1 + resistor("GPIO23", "CM5_3V3") / (1 / (1 / resistor("GPIO23") + 1 / 50e3))), 1.0, 5.5, "V"))      # 50k: the pin's own pull-down (e)
     out.append(("servo pulse, rise at 1 m of wire", 2.2 * 380 * 110e-12 * 1e9, 0, 1000, "ns"))
     caps = [value(p["value"]) for p in design.PARTS if p["ref"][0] == "C" and "GND" in p["nets"].values() and {"XIN", "XTAL"} & set(p["nets"].values())]
     out.append(("crystal's load", (caps[0] / 2 + 3e-12) * 1e12, 8.0, 12.0, "pF"))

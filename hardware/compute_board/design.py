@@ -67,6 +67,8 @@ SYMBOLS = {
     "AO4407A": [("5", "D", "passive"), ("6", "D", "passive"), ("7", "D", "passive"), ("8", "D", "passive"),
                 ("1", "S", "passive"), ("2", "S", "passive"), ("3", "S", "passive"), ("4", "G", "input")],
     "AP2553W6": [("1", "IN", "power_in"), ("3", "EN", "input"), ("2", "GND", "power_in"), ("6", "OUT", "power_out"), ("5", "ILIM", "passive"), ("4", "~{FAULT}", "open_collector")],
+    "TCA4307": [("8", "VCC", "power_in"), ("4", "GND", "power_in"), ("1", "EN", "input"), ("5", "READY", "open_collector"), ("6", "SDAIN", "bidirectional"), ("3", "SCLIN", "bidirectional"),
+                ("7", "SDAOUT", "bidirectional"), ("2", "SCLOUT", "bidirectional")],
     "BNO086": [("3", "VDD", "power_in"), ("28", "VDDIO", "power_in"), ("2", "GND", "power_in"), ("25", "GND", "power_in"), ("4", "BOOTN", "input"), ("5", "PS1", "input"), ("6", "PS0", "input"),
                ("9", "CAP", "passive"), ("10", "CLKSEL0", "input"), ("26", "CLKSEL1", "bidirectional"), ("27", "XIN32", "bidirectional"), ("11", "NRST", "input"), ("18", "H_CSN", "input"), ("17", "SA0", "input"),
                ("19", "H_SCL", "bidirectional"), ("20", "H_SDA", "bidirectional"), ("14", "H_INTN", "output"), ("15", "ENV_SCL", "bidirectional"), ("16", "ENV_SDA", "bidirectional")]
@@ -114,6 +116,7 @@ MPN = {
     ("", "PinHeader_1x04_P2.54mm_Vertical"): "M20-9990445",
     ("", "PinHeader_1x07_P2.54mm_Vertical"): "M20-9990745",
     ("", "PinSocket_1x04_P2.54mm_Vertical"): "PPTC041LFBN-RC",
+    ("", "PinSocket_1x09_P2.54mm_Vertical"): "PPTC091LFBN-RC",
     ("1.3k 1%", "R_0402_1005Metric"): "RC0402FR-071K3L",
     ("15k 1%", "R_0402_1005Metric"): "RC0402FR-0715KL",
     ("604 1%", "R_0402_1005Metric"): "RC0402FR-07604RL",
@@ -340,9 +343,9 @@ def headers():
         plug("J%d" % (36 + i), "A%d" % i, ("A%d" % i, "+3V3", "GND"), g)
     plug("J40", "SPI", ("GPIO6", "GPIO8", "GPIO11", "GPIO9", "GPIO10", "+3V3", "GND"), g)
     plug("J41", "UART", ("GPIO14", "GPIO15", "+3V3", "GND"), g)
-    plug("J42", "I2C", ("SCL", "SDA", "+3V3", "GND"), g)
-    plug("J43", "I2C QWIIC", ("GND", "+3V3", "SDA", "SCL"), g, "Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal", True)
-    plug("J44", "OLED", ("GND", "+3V3", "SCL", "SDA"), g, "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical")          # check the module's order
+    plug("J42", "I2C", ("SCL_EXT", "SDA_EXT", "+3V3", "GND"), g)
+    plug("J43", "I2C QWIIC", ("GND", "+3V3", "SDA_EXT", "SCL_EXT"), g, "Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal", True)
+    plug("J44", "OLED", ("GND", "+3V3", "SCL_EXT", "SDA_EXT"), g, "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical")          # check the module's order
     part("U11", "Logic_LevelTranslator:SN74LV1T34DBV", SOT235, "SN74LV1T34", {1: None, 2: "GPIO10", 3: "GND", 4: "WS2812_DRV", 5: "+5V_EXT"}, g, "SN74LV1T34DBVR")
     r("330", "WS2812_DRV", "WS2812", g), small("+5V_EXT", 1, g)
     part("F2", "Device:Polyfuse", "Fuse:Fuse_1206_3216Metric", "0.5 A", {1: "+5V_EXT", 2: "+5V_LED"}, g, "1206L050YR")      # the plug stands 1 A
@@ -363,12 +366,12 @@ def sound():
 def imu():
     g = "IMU on its own I2C bus (GPIO12/13), it stretches the clock"
     part("U13", "own:BNO086", "Package_LGA:LGA-28_5.2x3.8mm_P0.5mm", "BNO086",
-         {3: "+3V3", 28: "+3V3", 2: "GND", 25: "GND", 4: "IMU_BOOTN", 5: "GND", 6: "GND", 9: "IMU_CAP", 10: "IMU_CLKSEL", 26: None, 27: None, 11: "GPIO23", 18: "IMU_CSN", 17: "GND",
+         {3: "+3V3_SENS", 28: "+3V3_SENS", 2: "GND", 25: "GND", 4: "IMU_BOOTN", 5: "GND", 6: "GND", 9: "IMU_CAP", 10: "IMU_CLKSEL", 26: None, 27: None, 11: "IMU_NRST", 18: "IMU_CSN", 17: "GND",
           19: "GPIO13", 20: "GPIO12", 14: "IMU_INT", 15: "ENV_SCL", 16: "ENV_SDA", **{n: None for n in (1, 7, 8, 12, 13, 21, 22, 23, 24)}}, g, "BNO086")
-    r("10k", "IMU_BOOTN", "+3V3", g), r("10k", "IMU_CLKSEL", "+3V3", g), r("10k", "IMU_CSN", "+3V3", g), r("10k", "GPIO23", "CM5_3V3", g)      # CLKSEL high: internal clock
+    r("10k", "IMU_BOOTN", "+3V3_SENS", g), r("10k", "IMU_CLKSEL", "+3V3_SENS", g), r("10k", "IMU_CSN", "+3V3_SENS", g), r("10k", "GPIO23", "CM5_3V3", g)      # CLKSEL high: internal clock
     for net in ("GPIO12", "GPIO13", "ENV_SCL", "ENV_SDA"):
-        r("2.2k" if net[0] == "G" else "5.1k", net, "CM5_3V3" if net[0] == "G" else "+3V3", g)      # pins of the module: from its own 3.3 V, or it never goes off
-    small("IMU_CAP", 1, g), small("+3V3", 2, g)
+        r("5.1k", net, "+3V3_SENS", g)                                                  # never from a supply that stays on: through them the IMU would live on while switched off
+    small("IMU_CAP", 1, g), small("+3V3_SENS", 2, g)
 
 
 def computer():
@@ -379,7 +382,7 @@ def computer():
     CM5.update({84: "CM5_3V3", 86: "CM5_3V3", 78: "CM5_3V3", 16: "FAN_TACHO", 19: "FAN_PWM", 92: "CM5_BTN", 93: "NRPIBOOT", 94: "CC1_CM5", 96: "CC2_CM5", 95: "NLED_PWR", 21: "NLED_ACT", 99: "PMIC_EN", 76: "RTC_BAT",
                 97: "CAM_GPIO0", 100: "CAM_GPIO1", 80: "CAM_SCL", 82: "CAM_SDA", 102: "GND", 103: "USB_N", 105: "USB_P", 109: "PERST", 110: "CLK_UP_P", 112: "CLK_UP_N", 111: "VBUS_EN",
                 116: "RX_UP_P", 118: "RX_UP_N", 122: "TX_UP_P", 124: "TX_UP_N"})
-    header = {58: 2, 56: 3, 54: 4, 34: 5, 30: 6, 37: 7, 39: 8, 40: 9, 44: 10, 38: 11, 31: 12, 28: 13, 55: 14, 51: 15, 29: 16, 50: 17, 49: 18, 26: 19, 27: 20, 25: 21, 46: 22, 47: 23, 45: 24, 41: 25, 24: 26, 48: 27}
+    header = {36: 0, 35: 1, 58: 2, 56: 3, 54: 4, 34: 5, 30: 6, 37: 7, 39: 8, 40: 9, 44: 10, 38: 11, 31: 12, 28: 13, 55: 14, 51: 15, 29: 16, 50: 17, 49: 18, 26: 19, 27: 20, 25: 21, 46: 22, 47: 23, 45: 24, 41: 25, 24: 26, 48: 27}
     other = {2: "SDA", 3: "SCL", 7: "MCU_INT", 16: "MCU_RUN_PI", 24: "SWDIO_PI", 25: "SWCLK_PI"}
     CM5.update({pin: other.get(n, "GPIO%d" % n) for pin, n in header.items()})
     for k, pins in enumerate(((115, 117), (121, 123), (133, 135), (139, 141))):
@@ -483,6 +486,25 @@ def pcie():
     # when the battery is gone the converters empty VIN within a millisecond; the diode keeps this for the controller alone
     part("D", "Diode:BAT54C", SOT23, "BAT54C", {1: "VIN", 2: "VIN", 3: "VIN_MCU"}, g, "BAT54C,215")
     part("C", "Device:C_Polarized", "Capacitor_SMD:CP_Elec_6.3x5.8", "100u 16V", {1: "VIN_MCU", 2: "GND"}, g)
+    sensors()
+
+
+def sensors():
+    """From the robot's failures up to 2027-01-02: after an undervoltage the IMU hung and held its I2C bus low. Neither its reset nor switching the robot
+    off at the charger helped, only ten seconds without 3.3 V; and on the shared bus it took servos and display with it."""
+    g = "Supply of IMU and distance sensor: GPIO23 low switches both off"
+    part("U29", "Regulator_Linear:TLV75533PDBV", SOT235, "TLV75533P", {1: "+5V_EXT", 2: "GND", 3: "GPIO23", 4: None, 5: "+3V3_SENS"}, g, "TLV75533PDBVR")      # empties its output when off
+    c("1u 25V", "+5V_EXT", "GND", g, C0603), c("10u 25V", "+3V3_SENS", "GND", g, C0805)
+    r("10k", "GPIO23", "GND", g)                                                         # with the 10k to the module's 3.3 V: 1.65 V, on as long as software does nothing; off with the module
+    r("10k", "IMU_NRST", "+3V3_SENS", g), small("IMU_NRST", 1, g)                        # a clean start every time the supply comes
+    g = "Distance sensor above the camera: Pololu 3419 (VL53L8CX), its own I2C bus (GPIO0/1)"
+    # stands upright in the socket at the front edge, looks forward. On the module SPI/I2C has to be joined to GND beside it. No interrupt: every GPIO is taken, software asks
+    plug("J56", "TOF", (None, None, "+3V3_SENS", "GND", "GPIO0", "GPIO1", None, None, None), g, "Connector_PinSocket_2.54mm:PinSocket_1x09_P2.54mm_Vertical")
+    r("5.1k", "GPIO0", "+3V3_SENS", g), r("5.1k", "GPIO1", "+3V3_SENS", g), small("+3V3_SENS", 1, g)
+    g = "Buffer: a device on the I2C plugs cannot block the controller's bus"
+    part("U30", "own:TCA4307", "Package_SO:VSSOP-8_3x3mm_P0.65mm", "TCA4307",
+         {8: "+3V3", 4: "GND", 1: "+3V3", 5: "EXT_READY", 6: "SDA", 3: "SCL", 7: "SDA_EXT", 2: "SCL_EXT"}, g, "TCA4307DGKR")      # held low for 40 ms: cuts it off and clocks it free
+    r("10k", "EXT_READY", "+3V3", g), r("2.2k", "SDA_EXT", "+3V3", g), r("2.2k", "SCL_EXT", "+3V3", g), small("+3V3", 1, g)
 
 
 battery()

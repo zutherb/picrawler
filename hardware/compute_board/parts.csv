@@ -50,6 +50,7 @@ MAX98357AETE+T,Analog Devices / Maxim,"2.5-5.5 V, 3.2 W into 4 ohm (distributor)
 NR3015T2R2M,Taiyo Yuden,"Isat 1.48 A max, Itemp 1.5 A max",,BELEGT,https://jlcpcb.com/partdetail/C86423,DCR 60 mohm +-20 %; no stock at LCSC when checked
 PI7C9X2G304ELZXAE,Diodes Incorporated,"PCIe 2.0, 3 ports, 4 lanes, -40..85 C",,BELEGT,https://www.digikey.com/en/products/detail/diodes-incorporated/PI7C9X2G304ELZXAE/5017563 ; https://www.diodes.com/assets/Datasheets/PI7C9X2G304EL.pdf,"136-aQFN 10x10 matches. Tray version at DigiKey, Active. The maker sheet (June 2025) lists only PI7C9X2G304ELZXAEX (tape and reel). SUPPLY: DigiKey 0, 168 expected 22-Feb-2027, lead time 40 weeks; JLCPCB 0"
 PPTC041LFBN-RC,Sullins,"3 A per contact, 250 V",,BELEGT,https://jlcpcb.com/partdetail/C3319639,Distributor listing only; insulator 8.51 mm high
+PPTC091LFBN-RC,Sullins,"3 A per contact, 250 V",,BELEGT,https://www.digikey.com/en/products/detail/sullins-connector-solutions/PPTC091LFBN-RC/810148,Distributor listing only; insulator 8.51 mm high. Rating as its sister with 4 contacts
 RC0402FR-07100KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C60491,
 RC0402FR-0710KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C60490,
 RC0402FR-07150KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C93947,
@@ -58,7 +59,7 @@ RC0402FR-071K3L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/p
 RC0402FR-071K43L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C163483,
 RC0402FR-071KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C106235,
 RC0402FR-07200KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C114763,
-RC0402FR-0720KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,UNBELEGT,,"Same series as the other 0402 resistors; stock not looked up"
+RC0402FR-0720KL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,UNBELEGT,,Same series as the other 0402 resistors; stock not looked up
 RC0402FR-072K2L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C114762,
 RC0402FR-07300RL,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C138010,
 RC0402FR-0730K1L,Yageo,"62.5 mW, 50 V, 1 %, 100 ppm",,BELEGT,https://jlcpcb.com/partdetail/C138009,
@@ -82,8 +83,10 @@ SN74LV1T34DBVR,Texas Instruments,"1.6-5.5 V, 8 mA",,BELEGT,https://www.ti.com/li
 SN74LVC1G3157DBVR,Texas Instruments,1.65-5.5 V,,BELEGT,https://www.ti.com/lit/ds/symlink/sn74lvc1g3157.pdf ; https://jlcpcb.com/partdetail/C10426,"DBV = SOT-23-6, matches. JLCPCB stock 938"
 SPM7054VT-2R2M-D,TDK,"2.2 uH, saturation 14.1 A, 12 A by heat",,BELEGT,https://jlcpcb.com/partdetail/C3222190,JLCPCB stock 0: order ahead or consign
 SPM7054VT-4R7M-D,TDK,"Isat 11.2 A typ (-20 %), 15.2 A typ (-30 %); Itemp 7.8 A typ (40 K)",,BELEGT,https://jlcpcb.com/partdetail/C2047699,"DCR 16.6 mohm typ +-10 %. TPS56837H valley limit 9.6 A typ, 11.1 A max. (30.1k): peak current is that plus the ripple, so above the -20 % point in the worst case"
+TCA4307DGKR,Texas Instruments,"2.3-5.5 V, 400 kHz",,BELEGT,https://www.ti.com/lit/ds/symlink/tca4307.pdf,VSSOP-8 (DGK). Lets go of a bus held low for 25 to 65 ms and clocks it free with up to 16 pulses. Stock not looked up
 TL3301NF160QG,E-Switch,"12 V DC, 50 mA, 160 gf",,BELEGT,https://jlcpcb.com/partdetail/C273526,"Pads of the KiCad footprint match the maker drawing P010515. JLCPCB stock only 1 (TL3301NF160QG/P010515: 288, C273527)"
 TLV62568DBVR,Texas Instruments,"2.5-5.5 V in, 1 A",,BELEGT,https://www.ti.com/lit/ds/symlink/tlv62568.pdf,
+TLV75533PDBVR,Texas Instruments,"3.3 V, 0.5 A, 5.5 V in (6 V at most)",,BELEGT,https://www.ti.com/lit/ds/symlink/tlv755p.pdf ; https://jlcpcb.com/partdetail/C404027,"SOT-23-5 (DBV). On above 1.0 V at EN, off below 0.3 V; empties its output through 120 Ohm when off; 1 uF at both sides"
 TPD4E02B04DQAR,Texas Instruments,"3.6 V working, 2 A 8/20 us (distributor)",,BELEGT,https://www.ti.com/lit/ds/symlink/tpd4e02b04.pdf ; https://jlcpcb.com/partdetail/C106794,"DQA = USON-10, KiCad footprint cites this sheet. JLCPCB stock 98851"
 TPS259470LRPWR,Texas Instruments,"2.7-23 V, 28.3 mohm (distributor)",,BELEGT,https://www.ti.com/lit/ds/symlink/tps25947.pdf,"L = latches off after a fault, A = retries after 110 ms (tRST). Both: adjustable OVLO, active current limit"
 TPS56637RPAR,Texas Instruments,"4.5-28 V in, 6 A",,BELEGT,https://www.ti.com/lit/ds/symlink/tps56637.pdf ; https://www.ti.com/product/TPS56637/part-details/TPS56637RPAR ; https://jlcpcb.com/partdetail/C841386,"VQFN-HR 10 pins, drawing RPA0010A, reel of 3000, Active. JLCPCB stock 11521; TI shop out of stock"

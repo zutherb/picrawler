@@ -51,6 +51,7 @@ MEASURED = [("battery-20261231-185723", "18:58", "19:28", "no servos"), ("batter
 # ordered for today's robot on 2027-01-01: AOLIKES 2S1P, 2600 mAh, XH 3P. Two cells of 30-60 mOhm, protection board, wires, plug; not for this board
 R_ORDERED = (0.12, 0.20)                                # estimated, UNBELEGT: measure it
 AIR = ("battery-20270101-stand", ("09:13:25", "09:14:12"), ("09:14:13", "09:14:36"))      # robot on a stand: sitting, then gait v9 forward
+FLOOR = ("battery-20270102-walking", "08:54:42", "08:54:48", "08:55:20")      # on the floor: charger just unplugged, then walking until the robot went off
 AIR_MUJOCO_W, FLOOR_MUJOCO_W = 0.5, 2.7                 # servos of v9, learned_locomotion/mujoco_power.py: without friction of the gears
 R_OLD = (0.15, 0.20, 0.30)                              # pack, wires and plug of today's robot: assumed, UNBELEGT
 DIP = 0.15                                              # V below the minute's resting voltage
@@ -170,6 +171,20 @@ def in_the_air():
               % (ohm, watts, AIR_MUJOCO_W, watts - AIR_MUJOCO_W, FLOOR_MUJOCO_W + watts - AIR_MUJOCO_W, FLOOR_MUJOCO_W))
 
 
+def on_the_floor():
+    """The same walking on the floor, until the robot went off: what resistance explains the fall, and what could be drawn from such a pack at all."""
+    name, a, b, c = FLOOR
+    with open(MEASUREMENTS / (name + ".csv"), encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if a <= r["time"] < c and r["motion"]]
+    rest = statistics.mean(float(r["v_raw"]) for r in rows if r["time"] < b)
+    walk = [float(r["v_raw"]) for r in rows if r["time"] >= b and r["motion"] == "running"]
+    mean = statistics.mean(walk)
+    print("\nwalking on the floor, the robot went off: pack %.2f V sitting -> %.2f V on average; lowest %.2f V (%d readings, one in 2 s: shorter dips are not in them)" % (rest, mean, min(walk), len(walk)))
+    for watts in (FLOOR_MUJOCO_W, 4.7, 7.8):                                     # MuJoCo alone, and with what in_the_air() finds missing
+        amps = watts / 0.9 / mean
+        print("servos take %.1f W: %.1f A more from the pack, %.2f ohm; such a pack gives at most %.0f W" % (watts, amps, (rest - mean) / amps, rest ** 2 / 4 * amps / (rest - mean)))
+
+
 def job(args):
     cell, watts, stall, loads, starts, change = args
     globals().update(change)
@@ -209,6 +224,7 @@ def main(path=None):
             print("%-20s %8.2f / %.2f, %5.2f %8.2f / %.2f, %5.2f%s" % (name, o["rail"], o["leg"], o["vin"], q["rail"], q["leg"], q["vin"], "" if o["pi_ok"] and q["pi_ok"] else "  COMPUTER LOSES ITS 5 V"))
     todays_pack()
     in_the_air()
+    on_the_floor()
     if path:
         curve = []
         run(3.4, 27.0, 1.2, up, curve=curve)

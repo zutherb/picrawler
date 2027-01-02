@@ -95,7 +95,7 @@ class Print:
                 self.text("%d%s" % (c, joint), p["1"][0], y + 7.9 if not front else y - 3.98 if leg == "LF" else y - 3.0, 0.72 if leg == "RF" else 0.85)      # LF: above the capacitors of the module's 5 V
             for i, s in enumerate("S+-"):
                 self.text(s, x - 2.55, y + 2.54 * i, 1.0)
-        self.text("FRONT", 56, 73.4, 1.3), self.text("KNEE THIGH HIP", 30.3, 73.4, 0.8)
+        self.text("FRONT", 91.5, 73.6, 1.1), self.text("TOF", 76.15, 73.9, 0.7), self.text("KNEE THIGH HIP", 30.3, 73.4, 0.8)
         for words, x, y, size in (("PiCrawler main board  rev A", 63, 45, 1.2), ("CM5", 63, 41, 1.6), ("NVMe 2242", 20, 45, 1.6)):
             self.text(words, x, y, size)
         for ref, word in {**plan.LABEL, "J2": "CHARGE", "J1": "BATTERY", "J55": "HDMI", "J51": "USB", "J43": "I2C", "J30": "MCU USB", "J48": "CM5 BTN"}.items():
@@ -132,7 +132,7 @@ class Print:
         x = self.pads("J36")["1"][0]
         for n, word in enumerate(plan.COLUMNS, 1):
             self.text(word, x - 1.6, self.pads("J36")[str(n)][1], 0.75, align="right")
-        self.text("ANALOG", x + 9.92, self.pads("J36")["2"][1], 0.9, turn=90)
+        self.text("ANALOG", x + 9.92, self.pads("J36")["1"][1] + 0.7, 0.8, turn=90)
         x, y = self.pads("J40")["4"]
         self.text("SPI", x, y - 2.6, 1.1)
         for title, rows in plan.GROUPS.items():

@@ -18,7 +18,7 @@ HERE = pathlib.Path(__file__).parent
 STEP = 0.5
 HEIGHT_OK = ("R_", "C_0", "C_1", "SOT", "QFN", "VQFN", "TQFN", "TI_R", "Diodes", "LGA", "USON", "L_Abracon", "L_Changjiang", "Crystal", "Texas", "D_SOD", "Fuse")      # low enough to go under a card or the module
 EDGE = ("J1", "J2", "J51", "J55", "J43")                                       # a cable goes in from the side
-TOP_ONLY = ("SW2", "SW3", "J44", "MK1", "J46", "J49", "J50", "J45")
+TOP_ONLY = ("SW2", "SW3", "J56", "J44", "MK1", "J46", "J49", "J50", "J45")
 # printed above the plug, which gets that much more room; the servo plugs and GROUPS have their own
 LABEL = {"J4": "CELL TAP", "J3": "NTC", "J31": "SWD", "J41": "UART", "J42": "I2C", "J44": "OLED", "J45": "WS2812", "J46": "SPEAKER", "J47": "RTC", "J49": "FAN", "J50": "CAMERA",
          "SW2": "POWER", "SW3": "USR"}
@@ -169,7 +169,8 @@ def pack(w, h, room, table):
             top.fill(lx, y, 3.6, 5, 2)
         top.fill(x - 2.5, y - 4.3 if y > h / 2 else y, 10.5, 13.0, 2)            # room for leg, channel numbers and S + -
     put("J50", "top", 0.0, 30.0 + d, 8.0, 17.2 + LABEL_ROOM)                      # the camera's flat cable leaves to the left and goes down there
-    top.fill(50, h - 2.5, 12, 2.5, 2)                                            # the word FRONT
+    a, b = table["J56"][:2]                                                      # the distance sensor stands upright above the camera, in the middle of the robot
+    put("J56", "top", 63.0 - b / 2, h - a, b, a, True)
     a, b = table["U13"][:2]                                                      # the IMU: on the centre line in front of the module, 4 cm from every coil
     top.fill(62.0 - a / 2, 67.8 - b / 2 + d - 5, a + 8, b + 2, 2)
     put("U13", "top", 63.0 - a / 2 - room, 68.8 - b / 2 + d - 5 - room, a + 2 * room, b + 2 * room)
@@ -210,7 +211,7 @@ def pack(w, h, room, table):
     for i, value in enumerate(LIGHTS):
         put(LIGHT_REF[value], "top", 11.7, 0.3 + 2.05 * i, 3.2, 1.8)
     top.fill(11.7, 0, 7.3, 14.6, 2)
-    done = {*LIGHT_REF.values(), "M1", "U13", "SW2", "SW3", "J50", "J53", "J54", "J1", "J2", "J4", "J31", "J40", "J41", "J42", "J44", "J45", "J47", "J49", "J51", "J55", *SERVO, *GROUPS["DIGITAL"], *ANALOG}
+    done = {*LIGHT_REF.values(), "M1", "U13", "J56", "SW2", "SW3", "J50", "J53", "J54", "J1", "J2", "J4", "J31", "J40", "J41", "J42", "J44", "J45", "J47", "J49", "J51", "J55", *SERVO, *GROUPS["DIGITAL"], *ANALOG}
 
     free = [p["ref"] for p in design.PARTS if p["ref"][0] == "R" and p["fit"] and table[p["ref"]][3].startswith("R_0402") and any(FREE_NETS.fullmatch(n) for n in p["nets"].values())]
     a, b = table["R1"][:2]

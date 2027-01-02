@@ -8,7 +8,7 @@ The module is shown as its two plugs only.
 import pathlib
 
 HERE = pathlib.Path(__file__).parent
-BLACK, GREY, METAL, YELLOW, WHITE = (0.09, 0.09, 0.1), (0.24, 0.24, 0.26), (0.75, 0.75, 0.77), (0.95, 0.72, 0.05), (0.9, 0.88, 0.8)
+BLACK, GREY, METAL, YELLOW, WHITE, GREEN = (0.09, 0.09, 0.1), (0.24, 0.24, 0.26), (0.75, 0.75, 0.77), (0.95, 0.72, 0.05), (0.9, 0.88, 0.8), (0.05, 0.4, 0.2)
 
 
 def chip(half, height):
@@ -25,6 +25,9 @@ BODIES = {
                                             *((x - 0.25, -0.25, x + 0.25, 0.25, 1.2, 5, METAL) for x in (0, 1.5, 3))],
     "USB3_A_Molex_48406-0001_Horizontal_Stacked": [(-4.1, -5.9, 11.1, 11.8, 0.1, 15.6, METAL)],      # height (e)
     "TE_M.2_M_2x38-1MP_P0.5mm": [(-10.95, -3.8, 10.95, 1.5, 0.1, 4.2, BLACK), (-10.95, 1.5, 10.95, 3.6, 0.1, 1.4, BLACK)],
+    # J56 with Pololu's 3419 in it: angled pins at its lower edge, upright, the sensor looks over the board's front edge
+    "PinSocket_1x09_P2.54mm_Vertical": [(-1.27, -1.27, 1.27, 21.59, 0, 8.5, BLACK), (-0.5, -1.29, 0.5, 21.61, 9.6, 22.3, GREEN), (-2.3, 6.96, -0.5, 13.36, 14.5, 17.5, BLACK),
+                                        *((0.5, 2.54 * n - 0.3, 2.0, 2.54 * n + 0.3, 8.5, 11.1, METAL) for n in range(9))],
     "TDK_SPM7054VT": [(-3.75, -3.5, 3.75, 3.5, 0.1, 5.4, GREY)],
     "L_Taiyo-Yuden_NR-30xx": [(-1.5, -1.5, 1.5, 1.5, 0.05, 1.5, GREY)],
     "TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm_ThermalVias": chip(1.5, 0.8),

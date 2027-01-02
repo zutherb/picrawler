@@ -8,6 +8,7 @@ by hand,M20-9990345,Harwin,,3 A per contact,,PinHeader_1x03_P2.54mm_Vertical,21,
 by hand,M20-9990445,Harwin,,3 A per contact,,PinHeader_1x04_P2.54mm_Vertical,2,J41 J42,BELEGT,"Distributor listing with matching pin count, 6.1 mm mating pin where listed; 3 A also in the Harwin sheet of M20-9990745"
 by hand,M20-9990745,Harwin,,3 A per contact,,PinHeader_1x07_P2.54mm_Vertical,1,J40,BELEGT,"Distributor listing with matching pin count, 6.1 mm mating pin where listed; 3 A also in the Harwin sheet of M20-9990745"
 by hand,PPTC041LFBN-RC,Sullins,,"3 A per contact, 250 V",,PinSocket_1x04_P2.54mm_Vertical,1,J44,BELEGT,Distributor listing only; insulator 8.51 mm high
+by hand,PPTC091LFBN-RC,Sullins,,"3 A per contact, 250 V",,PinSocket_1x09_P2.54mm_Vertical,1,J56,BELEGT,Distributor listing only; insulator 8.51 mm high. Rating as its sister with 4 contacts
 by hand,XT30PW-M30.G.Y,Changzhou Amass,,"15 A rated, 30 A momentary, 500 V DC",,AMASS_XT30PW-M_1x02_P2.50mm_Horizontal,1,J1,BELEGT,"Male, gold, yellow, 3 mm solder tail (M20 = 2 mm). 15 A / 30 A are from the Amass sheet ""XT30PW-M"" V1.2 and the distributor; another Amass catalogue page says 20 A max at < 85 K rise: use 15 A"
 machine,0154010.DR,Littelfuse,,"10 A, 125 V, holder with a NANO2 fuse",,Fuseholder_Littelfuse_Nano2_154x,1,F1,BELEGT,"Clip for a NANO2 fuse, spare: 0451010.MRL. Distributors list 50 A breaking capacity; the fuse alone 400 A at 32 V DC. Height and the holder's breaking capacity at 8.4 V: UNBELEGT, read the data sheet."
 machine,0467651001,Molex,,"0.8 A per contact, 30 V",,HDMI_Micro-D_Molex_46765-1xxx,1,J55,BELEGT,"Full Molex number 0467651001; 46765-1001 and 467651001 are the same part. Active, DigiKey stock 10448, JLCPCB 5966 (C563878). Through-hole shell tabs, fits footprint -1xxx (THT). JLCPCB calls it SMD only. Drawing not opened"
@@ -28,7 +29,7 @@ machine,BNO086,CEVA,,"VDD 2.4-3.6 V, VDDIO 1.65-3.6 V (distributor)",,LGA-28_5.2
 machine,BQ25887RGER,Texas Instruments,,"VBUS 3.9-6.2 V operating, 20 V abs. max.; 2 A charge",,Texas_RGE0024H_VQFN-24-1EP_4x4mm_P0.5mm_EP2.7x2.7mm_ThermalVias,1,U1,BELEGT,Stops above 6.2-6.6 V VBUS
 machine,CL05A475MP5NRNC,Samsung Electro-Mechanics,4.7u,"10 V, +-20 %",X5R,C_0402_1005Metric,3,C75 C76 C77,BELEGT,"-17 % at 1.1 V (3.9 uF), -63 % at 3.3 V (1.7 uF): C75 C76 lose most of their value."
 machine,CL05B103KB5NNNC,Samsung Electro-Mechanics,10n,"50 V, +-10 %",X7R,C_0402_1005Metric,4,C55 C60 C65 C70,BELEGT,-0.5 % at 5 V.
-machine,CL05B104KB5NNNC,Samsung Electro-Mechanics,100n 50V,"50 V, +-10 %",X7R,C_0402_1005Metric,71,C13 C14 C26 C27 C39 C40 C53 C54 C58 C59 C63 C64 C68 C69 C78 C79 C80 C81 C82 C83 C84 C85 C86 C87 C88 C89 C90 C91 C92 C94 C95 C96 C97 C98 C101 C102 C103 C104 C105 C106 C116 C117 C118 C119 C120 C121 C122 C123 C124 C125 C126 C127 C128 C129 C130 C131 C132 C133 C134 C135 C136 C137 C142 C143 C146 C147 C149 C152 C156 C158 C159,BELEGT,"-3 % at 3.3 V, -7 % at 5 V, -16 % at 8.4 V, -58 % at 25 V."
+machine,CL05B104KB5NNNC,Samsung Electro-Mechanics,100n 50V,"50 V, +-10 %",X7R,C_0402_1005Metric,74,C13 C14 C26 C27 C39 C40 C53 C54 C58 C59 C63 C64 C68 C69 C78 C79 C80 C81 C82 C83 C84 C85 C86 C87 C88 C89 C90 C91 C92 C94 C95 C96 C97 C98 C101 C102 C103 C104 C105 C106 C116 C117 C118 C119 C120 C121 C122 C123 C124 C125 C126 C127 C128 C129 C130 C131 C132 C133 C134 C135 C136 C137 C142 C143 C146 C147 C149 C152 C156 C158 C159 C163 C164 C165,BELEGT,"-3 % at 3.3 V, -7 % at 5 V, -16 % at 8.4 V, -58 % at 25 V."
 machine,CL05B223KB5NNNC,Samsung Electro-Mechanics,22n,"50 V, +-10 %",X7R,C_0402_1005Metric,2,C15 C28,BELEGT,-1 % at 5 V.
 machine,CL05B224KO5NNNC,Samsung Electro-Mechanics,220n,"16 V, +-10 %",X7R,C_0402_1005Metric,6,C110 C111 C112 C113 C114 C115,BELEGT,PCIe coupling; +0.6 % at 1 V.
 machine,CL05B332KB5NNNC,Samsung Electro-Mechanics,3.3n,"50 V, +-10 %",X7R,C_0402_1005Metric,3,C148 C151 C155,BELEGT,Ramp of the two guards
@@ -36,8 +37,8 @@ machine,CL05B473KO5NNNC,Samsung Electro-Mechanics,47n,"16 V, +-10 %",X7R,C_0402_
 machine,CL05C150JB5NNNC,Samsung Electro-Mechanics,15p,"50 V, +-5 %",C0G,C_0402_1005Metric,2,C73 C74,BELEGT,No DC-bias change.
 machine,CL05C151JB5NNNC,Samsung Electro-Mechanics,150p,"50 V, +-5 %",C0G,C_0402_1005Metric,3,C16 C29 C42,BELEGT,No DC-bias change.
 machine,CL10A475KA8NQNC,Samsung Electro-Mechanics,4.7u,"25 V, +-10 %",X5R,C_0603_1608Metric,1,C8,BELEGT,"-46 % at 5 V (2.5 uF) on REGN; data sheet of the charger asks for a 4.7 uF part without saying ""after derating""."
-machine,CL10B105KA8NNNC,Samsung Electro-Mechanics,1u 25V,"25 V, +-10 %",X7R,C_0603_1608Metric,9,C1 C51 C56 C61 C66 C71 C150 C153 C157,BELEGT,"-18 % at 5 V, -36 % at 8.4 V, -40 % at 9 V."
-machine,CL21A106KAYNNNE,Samsung Electro-Mechanics,10u 25V,"25 V, +-10 %",X5R,C_0805_2012Metric,6,C49 C52 C93 C109 C138 C139,BELEGT,"-31 % at 3.3 V, -50 % at 5 V, -72 % at 8.4 V (2.8 uF)."
+machine,CL10B105KA8NNNC,Samsung Electro-Mechanics,1u 25V,"25 V, +-10 %",X7R,C_0603_1608Metric,10,C1 C51 C56 C61 C66 C71 C150 C153 C157 C161,BELEGT,"-18 % at 5 V, -36 % at 8.4 V, -40 % at 9 V."
+machine,CL21A106KAYNNNE,Samsung Electro-Mechanics,10u 25V,"25 V, +-10 %",X5R,C_0805_2012Metric,7,C49 C52 C93 C109 C138 C139 C162,BELEGT,"-31 % at 3.3 V, -50 % at 5 V, -72 % at 8.4 V (2.8 uF)."
 machine,CL31A226KAHNNNE,Samsung Electro-Mechanics,22u 25V,"25 V, +-10 %",X5R,C_1206_3216Metric,37,C2 C3 C4 C5 C6 C7 C10 C11 C12 C17 C18 C19 C20 C21 C22 C23 C24 C25 C30 C31 C32 C33 C34 C35 C36 C37 C38 C43 C44 C50 C99 C100 C107 C108 C140 C144 C154,BELEGT,"Existing MPN, confirmed 22 uF 25 V X5R. +0.3 % at 1 V, -21 % at 3.3 V, -38 % at 5 V, -62 % at 8.4 V."
 machine,EEEFK1C101P,Panasonic,100u 16V,"16 V, +-20 %, ripple 240 mA rms (100 kHz, 105 C)",aluminium electrolytic,CP_Elec_6.3x5.8,5,C57 C62 C67 C72 C160,BELEGT,"FK series, 6.3 x 5.8 mm (size D), impedance 0.36 ohm at 100 kHz 20 C, tan d 0.16 at 120 Hz. ESR as such is not published: UNBELEGT"
 machine,FH12-22S-0.5SH(55),Hirose,,"0.5 A per contact (70 % of that if all contacts carry current), 50 V AC",,Hirose_FH12-22S-0.5SH_1x22-1MP_P0.50mm_Horizontal,1,J50,BELEGT,"BOTTOM contact (Hirose catalogue p.4 ""0.5mm Pitch Bottom Contact Type""); FPC 0.3 mm; height 2 mm. The (55) suffix is from the distributor listing; the catalogue only prints (**)"
@@ -52,7 +53,7 @@ machine,MAX98357AETE+T,Analog Devices / Maxim,,"2.5-5.5 V, 3.2 W into 4 ohm (dis
 machine,NR3015T2R2M,Taiyo Yuden,2.2u,"Isat 1.48 A max, Itemp 1.5 A max",,L_Taiyo-Yuden_NR-30xx,1,L5,BELEGT,DCR 60 mohm +-20 %; no stock at LCSC when checked
 machine,PI7C9X2G304ELZXAE,Diodes Incorporated,,"PCIe 2.0, 3 ports, 4 lanes, -40..85 C",,Diodes_aQFN136,1,U17,BELEGT,"136-aQFN 10x10 matches. Tray version at DigiKey, Active. The maker sheet (June 2025) lists only PI7C9X2G304ELZXAEX (tape and reel). SUPPLY: DigiKey 0, 168 expected 22-Feb-2027, lead time 40 weeks; JLCPCB 0"
 machine,RC0402FR-07100KL,Yageo,100k 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,23,R1 R14 R18 R19 R33 R37 R44 R51 R58 R67 R69 R73 R83 R84 R100 R102 R103 R132 R133 R137 R138 R145 R146,BELEGT,
-machine,RC0402FR-0710KL,Yageo,10k,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,24,R9 R10 R11 R12 R13 R20 R24 R25 R26 R31 R32 R36 R43 R50 R57 R65 R68 R74 R75 R85 R86 R87 R88 R97,BELEGT,
+machine,RC0402FR-0710KL,Yageo,10k,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,27,R9 R10 R11 R12 R13 R20 R24 R25 R26 R31 R32 R36 R43 R50 R57 R65 R68 R74 R75 R85 R86 R87 R88 R97 R151 R152 R155,BELEGT,
 machine,RC0402FR-07150KL,Yageo,150k 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,1,R34,BELEGT,
 machine,RC0402FR-0715KL,Yageo,15k 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,1,R136,BELEGT,
 machine,RC0402FR-071K3L,Yageo,1.3k 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,4,R35 R42 R49 R56,BELEGT,
@@ -60,7 +61,7 @@ machine,RC0402FR-071K43L,Yageo,1.43k 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_10
 machine,RC0402FR-071KL,Yageo,1k,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,18,R27 R30 R38 R45 R52 R59 R63 R66 R70 R76 R78 R79 R80 R95 R96 R140 R147 R148,BELEGT,
 machine,RC0402FR-07200KL,Yageo,200k 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,1,R72,BELEGT,
 machine,RC0402FR-0720KL,Yageo,20k 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,1,R101,UNBELEGT,Same series as the other 0402 resistors; stock not looked up
-machine,RC0402FR-072K2L,Yageo,2.2k,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,4,R89 R90 R149 R150,BELEGT,
+machine,RC0402FR-072K2L,Yageo,2.2k,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,4,R149 R150 R156 R157,BELEGT,
 machine,RC0402FR-07300RL,Yageo,300,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,1,R5,BELEGT,
 machine,RC0402FR-0730K1L,Yageo,30.1k 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,9,R8 R15 R16 R21 R22 R28 R130 R135 R143,BELEGT,
 machine,RC0402FR-07330RL,Yageo,330,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,25,R39 R40 R41 R46 R47 R48 R53 R54 R55 R60 R61 R62 R71 R77 R81 R98 R99 R123 R124 R125 R126 R127 R128 R129 R141,BELEGT,
@@ -69,7 +70,7 @@ machine,RC0402FR-07383RL,Yageo,383 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005
 machine,RC0402FR-07475RL,Yageo,475 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,1,R116,BELEGT,
 machine,RC0402FR-0749R9L,Yageo,49.9 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,6,R105 R107 R109 R111 R113 R115,BELEGT,
 machine,RC0402FR-074K02L,Yageo,4.02k 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,2,R17 R23,BELEGT,
-machine,RC0402FR-075K1L,Yageo,5.1k,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,10,R2 R3 R91 R92 R118 R119 R120 R121 R122 R142,BELEGT,
+machine,RC0402FR-075K1L,Yageo,5.1k,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,14,R2 R3 R89 R90 R91 R92 R118 R119 R120 R121 R122 R142 R153 R154,BELEGT,
 machine,RC0402FR-075K23L,Yageo,5.23k 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,1,R7,BELEGT,Only 12 pieces in stock when checked
 machine,RC0402FR-07604RL,Yageo,604 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,2,R134 R139,BELEGT,
 machine,RC0402FR-07634KL,Yageo,634k 1%,"62.5 mW, 50 V, 1 %, 100 ppm",,R_0402_1005Metric,1,R82,BELEGT,
@@ -83,8 +84,10 @@ machine,SN74LV1T34DBVR,Texas Instruments,,"1.6-5.5 V, 8 mA",,SOT-23-5,1,U11,BELE
 machine,SN74LVC1G3157DBVR,Texas Instruments,,1.65-5.5 V,,SOT-23-6,1,U10,BELEGT,"DBV = SOT-23-6, matches. JLCPCB stock 938"
 machine,SPM7054VT-2R2M-D,TDK,2.2u,"2.2 uH, saturation 14.1 A, 12 A by heat",,TDK_SPM7054VT,1,L4,BELEGT,JLCPCB stock 0: order ahead or consign
 machine,SPM7054VT-4R7M-D,TDK,4.7u,"Isat 11.2 A typ (-20 %), 15.2 A typ (-30 %); Itemp 7.8 A typ (40 K)",,TDK_SPM7054VT,2,L2 L3,BELEGT,"DCR 16.6 mohm typ +-10 %. TPS56837H valley limit 9.6 A typ, 11.1 A max. (30.1k): peak current is that plus the ripple, so above the -20 % point in the worst case"
+machine,TCA4307DGKR,Texas Instruments,,"2.3-5.5 V, 400 kHz",,VSSOP-8_3x3mm_P0.65mm,1,U30,BELEGT,VSSOP-8 (DGK). Lets go of a bus held low for 25 to 65 ms and clocks it free with up to 16 pulses. Stock not looked up
 machine,TL3301NF160QG,E-Switch,,"12 V DC, 50 mA, 160 gf",,SW_Push_1P1T_NO_E-Switch_TL3301NxxxxxG,1,SW2,BELEGT,"Pads of the KiCad footprint match the maker drawing P010515. JLCPCB stock only 1 (TL3301NF160QG/P010515: 288, C273527)"
 machine,TLV62568DBVR,Texas Instruments,,"2.5-5.5 V in, 1 A",,SOT-23-5,1,U6,BELEGT,
+machine,TLV75533PDBVR,Texas Instruments,,"3.3 V, 0.5 A, 5.5 V in (6 V at most)",,SOT-23-5,1,U29,BELEGT,"SOT-23-5 (DBV). On above 1.0 V at EN, off below 0.3 V; empties its output through 120 Ohm when off; 1 uF at both sides"
 machine,TPD4E02B04DQAR,Texas Instruments,,"3.6 V working, 2 A 8/20 us (distributor)",,USON-10_2.5x1.0mm_P0.5mm,2,U19 U24,BELEGT,"DQA = USON-10, KiCad footprint cites this sheet. JLCPCB stock 98851"
 machine,TPS259470LRPWR,Texas Instruments,,"2.7-23 V, 28.3 mohm (distributor)",,TI_RPW0010A,7,U20 U21 U22 U23 U25 U26 U27,BELEGT,"L = latches off after a fault, A = retries after 110 ms (tRST). Both: adjustable OVLO, active current limit"
 machine,TPS56637RPAR,Texas Instruments,,"4.5-28 V in, 6 A",,TI_RPA0010A,1,U5,BELEGT,"VQFN-HR 10 pins, drawing RPA0010A, reel of 3000, Active. JLCPCB stock 11521; TI shop out of stock"

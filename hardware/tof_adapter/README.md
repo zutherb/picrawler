@@ -30,6 +30,8 @@ With the HC-SR04 gone its two pins are free. Robot off before plugging.
 | SCL | 4, SIG | GPIO4 |
 | SPI/I2C | to GND next to it on the board | without it the board speaks SPI |
 
+The planned main board (`hardware/compute_board`) has a socket for this sensor above the camera and needs no adapter.
+
 ## Still missing
 
 - The software: an I2C bus on GPIO17/4 (as for the IMU, `docs/wiring.md`), ST's driver, and an adapter in
