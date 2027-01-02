@@ -14,6 +14,20 @@ python -m learned_locomotion.route.record --policy learned_locomotion/policies/r
 The evaluation runs the mapper's real grid and `explore.route`, for both sides,
 at a position that drifts. "Rules" is `GoToRoomMission` under `MissionRunner`.
 
+## Trained again, 2027-01-02
+
+Went on from the policy below for 8 M steps (seed 1, flats in 70 % of the rooms), at the speed of gait v9 and with
+the depth columns' errors as measured on the robot (`ColumnErrors` in `goto/world.py`). Chosen from six on
+60 flats, then tested in MuJoCo on 300 others (`mujoco_policies --flats --tasks route --only 60 .. 359`):
+
+| | before | now |
+|---|---|---|
+| arrived | 67 % | 73 % (+7 +- 2.5) |
+| touched something | 12 % | 14 % (+2 +- 2) |
+
+On the 60 flats for choosing the old one had reached 55 % with the measured errors instead of 77 % with the assumed
+ones; on 300 it is 67 %. Further training did not help by itself: the other five scored lower than the old one (38 to 50 %).
+
 ## Result, 2026-12-24
 
 300 homes not used for training or selection. Success: the route says

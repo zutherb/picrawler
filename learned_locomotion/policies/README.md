@@ -6,7 +6,7 @@ the data contract in `learned_locomotion/common.py` (40 inputs, 12 outputs); the
 refuses a model with other shapes and stays classic.
 
 Published (public, GPL-3.0): https://huggingface.co/zutherb/picrawler-policies, tag `v1` =
-gait v9 and the six policies of 2026-12-24. `../huggingface/` holds its model card, a
+gait v9 and the six policies of 2026-12-24, tag `v2` = the same with the `route.npz` of 2027-01-02. `../huggingface/` holds its model card, a
 standalone example and `collect.sh`, which gathers the files. The robot keeps using the
 files here; after a new training run, update the card and upload again with a new tag.
 

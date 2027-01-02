@@ -11,11 +11,12 @@ Seven small networks that move a four-legged hobby robot (SunFounder PiCrawler,
 12 servos, Raspberry Pi): one gait, and six policies above it that decide where
 to walk. All were trained with PPO in simulation and run on the Pi's CPU.
 
-**Status, 2027-01-01: all numbers here are from simulation.**
-The gait (v9) has walked on the real robot for about 4.5 minutes, without
-measurements. The six policies above it have not been tried on the real robot.
-The robot also has an unsolved fault: it sometimes switches off, with the
-classic gait and even while sitting. Until that is found there will be no measurements.
+**Status, 2027-01-02: nearly all numbers here are from simulation.**
+On the real robot the gait (v9) walked 57 cm in 28 s on parquet, 2.0 cm/s, where the
+simulation (MuJoCo) makes 4.2 cm/s with the same command: one run, read from a film, about
+10 % accurate. `follow` was tried once, for 28 s: it kept the person in view but swung left
+and right (see Limits). The other five have not been tried on the real robot. The robot
+also has an unsolved fault: it sometimes switches off, with the classic gait too and even while sitting.
 
 - Project (robot code, training, evaluation): https://github.com/zutherb/picrawler,
   the training lives in [`learned_locomotion`](https://github.com/zutherb/picrawler/tree/master/learned_locomotion)
@@ -29,7 +30,7 @@ classic gait and even while sitting. Until that is found there will be no measur
 |---|---|---|
 | `gait_policy_int8.tflite` | walk and turn at a commanded speed (v9), 50 Hz | 40 -> 12, int8 |
 | `goto.npz` | walk to an object the camera sees | 31 -> 64 -> 64 -> 2 |
-| `route.npz` | follow a map's way points to a room | 31 -> 64 -> 64 -> 2 |
+| `route.npz` | follow a map's way points to a room | 43 -> 64 -> 64 -> 2 |
 | `follow.npz` | stay with a person | 43 -> 64 -> 64 -> 2 |
 | `roam.npz` | walk around without a goal | 43 -> 64 -> 64 -> 2 |
 | `search.npz` | find something out of view | 43 -> 64 -> 64 -> 2 |
@@ -89,19 +90,25 @@ each, with the robot's real software around them:
 | `goto` | 85 % | 7 % |
 | `search` | 76 % | 17 % |
 | `search`, other rooms with a map | 86 % | 22 % |
-| `route` | 76 % | 12 % |
+| `route` (new, see below) | 73 % | 14 % |
 | `unstick` | 94 % | 14 % |
 | `follow` | 51 % | 51 % |
 | `roam` | 2.2 m2 of new floor | 8 % |
 
-The six were trained with an older, faster gait and not again for v9. With
-v8 most were a little better (`goto` 93 %, `follow` 64 %).
+`route` was trained again on 2027-01-02, for the speed of v9 and with the errors of the
+camera's depth as measured on the robot. Its row is from 300 flats with those errors; the
+network before it (tag `v1`) reached 67 % and touched something in 12 % of the same flats.
+The other rows are older, with assumed errors. Those five were trained with an older, faster
+gait; with v8 most were a little better (`goto` 93 %, `follow` 64 %).
 
 ## Limits
 
 - **Edges:** the gait does not get over a 14 mm edge. The robot climbs with
   hand-written steps, not with a network.
 - **`follow` is weak:** it loses the person or touches something in about half of the runs.
+  It also turns at full rate until the person is past the middle, so it swings to and fro. The project
+  therefore takes only its speed while the person is in view, and steers with a simple rule
+  (`Pilot.steady` in `services/agent/pilot.py`).
 - In the simulation things are cylinders, boxes and walls: no cables, no pets, no second person.
 - These networks are not a safety system. On the robot a separate rule stops it
   in front of obstacles, and "stop" never waits for a network.
