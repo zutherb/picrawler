@@ -33,8 +33,10 @@ BODIES = {
     "TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm_ThermalVias": chip(1.5, 0.8),
     "QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm_ThermalVias": chip(5.0, 0.9),
     "Diodes_aQFN136": chip(5.0, 0.85),
+    "Texas_RGV0016A_VQFN-16-1EP_4x4mm_P0.65mm_EP2.1x2.1mm": chip(2.0, 0.9),
     "TI_RPW0010A": chip(1.0, 1.0),
     "TI_RPA0010A": chip(1.5, 1.0),
+    "SHUNT_0805_KELVIN": [(-1.0, -0.625, 1.0, 0.625, 0.02, 0.6, BLACK), (-1.0, -0.625, -0.6, 0.625, 0.02, 0.62, METAL), (0.6, -0.625, 1.0, 0.625, 0.02, 0.62, METAL)],
     "CM5_landscape": [b for y in (-17.0, 17.0) for b in ((-8.6, y - 1.35, 13.6, y + 1.35, 0.05, 0.9, BLACK), (-8.1, y - 0.85, 13.1, y + 0.85, 0.9, 3.4, BLACK))],
 }
 

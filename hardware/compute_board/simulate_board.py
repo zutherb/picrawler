@@ -157,7 +157,7 @@ def servos(starts, torque, jammed=()):
     out = []
     for leg, channels in design.CHANNELS.items():
         for ch in channels:
-            rail = at("+5V_" + leg, "J%d" % (10 + ch))
+            rail = at("SV%d" % ch, "J%d" % (10 + ch))
             r, t = 5.0 / STALL, starts.get(leg)
             out += ["R_idle%d %s 0 1k" % (ch, rail), "Rsig%d servo%d 0 20k" % (ch, ch), "Csig%d servo%d 0 60p" % (ch, ch)]
             if t is None:
@@ -222,6 +222,8 @@ def netlist(cell=3.9, watts=12.0, hailo=2.5, nvme=2.0, clamps=True, off_load=330
             out += ["B%spre %spre 0 V=min(1,V(%s))" % (k, k, n["8"]), "R%sda %spre %s 100k" % (k, k, n["6"]), "R%scl %spre %s 100k" % (k, k, n["3"]), "B%s %s 0 I=0.003*%s" % (k, n["8"], step("V(%s)-2.3" % n["8"], 0.1))]
         elif kind == "INA238":
             out += ["R%sbus %s 0 1meg" % (ref, n["8"]), "R%sin %s %s 92k" % (ref, n["10"], n["9"]), "B%s %s 0 I=0.00064*%s" % (ref, n["6"], step("V(%s)-2.5" % n["6"], 0.1))]
+        elif kind == "INA3221":                                                  # 0.45 mA, and up to 20 uA out of every shunt
+            out.append("B%s %s 0 I=0.00045*%s" % (ref, n["4"], step("V(%s)-2.5" % n["4"], 0.1)))
         elif kind == "RP2350B":
             out += controller(p, events or {})
     out += module(clamps, watts, off_load, halt) + servos(starts or {}, torque, jammed)
@@ -269,7 +271,7 @@ class Spice:
 
 RAILS = ("vin", "vin_mcu", "p3v3_mcu", "p5v_pi", "p5v_cm5", "p5v_ext", "cm5_3v3", "p3v3_raw", "p3v3", "p3v3_sens", "p1v0", "p5v_servo", "p5v_rf", "p5v_lf", "p5v_lr", "p5v_rr")
 WATCH = (*RAILS, "mcu_run", "pi_en", "pi_on", "v33_en", "adc_rf", "bat_sense", "flt", "hdmi_5v", "gpio12", "gpio0", "imu_int", "imu_nrst", "u20dead", "u21dead", "u22dead", "u23dead", "en_pi", "pg_3v3", "pg_pi")
-LOADS = {"module": at("+5V_CM5", "M1"), "Hailo": at("+3V3", "J53"), "NVMe": at("+3V3", "J54"), **{"servo %d" % c: at("+5V_" + leg, "J%d" % (10 + c)) for leg, q in design.CHANNELS.items() for c in q}}
+LOADS = {"module": at("+5V_CM5", "M1"), "Hailo": at("+3V3", "J53"), "NVMe": at("+3V3", "J54"), **{"servo %d" % c: at("SV%d" % c, "J%d" % (10 + c)) for c in range(12)}}
 ON, LEGS_ON = 0.02, 0.09                                # the button; the servos' supply
 
 
@@ -381,6 +383,9 @@ def fixed_values():
         out.append((name, 0.6 * (1 + resistor(rail, net) / resistor(net)), low, high, "V"))
     for leg in design.LEGS:
         out.append(("leg %s, current limit" % leg, 3334 / resistor("ILM_" + leg), 0.5, 6.0, "A"))
+    shunt = next(value(p["value"]) for p in design.PARTS if p["ref"] == "RS0")
+    out += [("one step of a servo's current", 40e-6 / shunt * 1000, 0, 10, "mA"), ("offset of a servo's current, highest", 80e-6 / shunt * 1000, 0, 20, "mA"),
+            ("highest current of a servo that can be read", 163.8e-3 / shunt, 3.0, 99, "A"), ("heat in a shunt at the leg's limit", (3334 / resistor("ILM_RF")) ** 2 * shunt * 1000, 0, 250, "mW")]
     ilm = resistor("ILM_RF")
     out += [("ADC at twice the leg limit", 182e-6 * 2 * 3334 / ilm * ilm, 0.0, 3.3, "V"),
             ("ADC at a full battery", 8.4 * resistor("BAT_SENSE") / (resistor("BAT_SENSE") + resistor("VIN", "BAT_SENSE")), 0.0, 3.3, "V"),

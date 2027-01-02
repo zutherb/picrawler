@@ -185,6 +185,32 @@ def fast_pairs(board):
             board.Add(t)
 
 
+def servo_ways(board):
+    """From each plug's 5 V pin to its shunt, lower side: between the rows of pins, beside each other, never through the others' current."""
+    def pin(ref, number):
+        q = board.FindFootprintByReference(ref).FindPadByNumber(number).GetPosition()
+        return pcbnew.ToMM(q.x), pcbnew.ToMM(q.y)
+
+    for channels in design.CHANNELS.values():
+        row = [pin("J%d" % (10 + ch), "2")[0] for ch in channels]
+        for ch in channels:
+            (x, y), (u, v) = pin("J%d" % (10 + ch), "2"), pin("RS%d" % ch, "2")
+            if board.FindFootprintByReference("RS%d" % channels[0]).GetPosition().y > mm(y + 4):      # RR, the charging plug is beside it: past the ground pins, below them to the left
+                lane = y + 3.95 + 0.72 * channels.index(ch)
+                down = u + (0.0, 0.94, 1.69)[channels.index(ch)]
+                way = [(x, y), (x - 1.27, y + 1.0), (x - 1.27, lane), (down, lane), (down, v), (u, v)]
+            elif abs(v - y) < 0.1:
+                way = [(x, y), (u, v)]
+            else:
+                side, last = (1, max(row)) if u > max(row) else (-1, min(row))
+                lane = y + math.copysign(1.27, v - y)
+                way = [(x, y), (x + side * 0.5, lane), (last + side * 1.0, lane), (u, v)]
+            for a, b in zip(way, way[1:]):  # noqa: B905
+                t = pcbnew.PCB_TRACK(board)
+                t.SetStart(at(*a)), t.SetEnd(at(*b)), t.SetWidth(mm(0.55)), t.SetLayer(B), t.SetNet(board.FindNet("SV%d" % ch)), t.SetLocked(True)
+                board.Add(t)
+
+
 def clear_of_plugs(board):
     """Parts may lie under the module, but not in its two plugs: KiCad's check cannot tell, M1 covers both."""
     m1 = board.FindFootprintByReference("M1").GetPosition()
@@ -246,6 +272,7 @@ def place(share):
         f.SetPosition(at(x, y + design.CARD_SCREW[ref]) if ref == "J54" else at(x + design.CARD_SCREW[ref], y))
     clear_of_plugs(board)
     fast_pairs(board)
+    servo_ways(board)
     Print(board).everything()
     pcbnew.SaveBoard(FILE, board)
     print("%d parts" % len(board.GetFootprints()))
@@ -270,7 +297,8 @@ UNCUT = [("+5V_RF", 0, [(24.5, 57.0), (29.7, 57.0), (29.7, 61.5), (24.5, 61.5)])
          ("+5V_EXT", 1, [(45.6, 27.6), (49.4, 27.6), (49.4, 31.0), (61.2, 31.0), (61.2, 33.6), (54.0, 33.6), (50.2, 31.9), (45.6, 31.9)]),      # USB, fan and sound: from U27
          ("VBUS_OUT", 1, [(49.8, 29.3), (60.8, 29.3), (60.8, 21.0), (62.2, 21.0), (62.2, 30.5), (49.8, 30.5)])]      # from U14 around the camera's pairs to the socket
 # room for a supply on an inner layer, taken from its neighbour: net, layer (0 = third, 1 = fourth), corners
-WIDER = [("+5V_RR", 0, [(19.6, 20.0), (19.6, 26.3), (23.5, 27.4), (27.5, 29.8), (31.3, 30.6), (32.6, 33.5), (36.0, 36.0), (41.4, 36.0), (41.4, 31.2), (35.5, 25.3), (31.8, 25.0), (25.4, 25.0), (25.0, 20.0)]),
+WIDER = [("+5V_RR", 0, [(14.9, 7.8), (23.5, 7.8), (23.5, 16.0), (14.9, 16.0)]),                     # to the shunts beside its plugs
+         ("+5V_RR", 0, [(19.6, 20.0), (19.6, 26.3), (23.5, 27.4), (27.5, 29.8), (31.3, 30.6), (32.6, 33.5), (36.0, 36.0), (41.4, 36.0), (41.4, 31.2), (35.5, 25.3), (31.8, 25.0), (25.4, 25.0), (25.0, 20.0)]),
          ("+5V_PI", 1, [(71.0, 60.5), (79.2, 60.5), (79.2, 65.6), (71.0, 65.6)]),
          ("+5V_CM5", 0, [(73.7, 61.35), (74.8, 61.35), (74.8, 61.5), (77.5, 61.5), (77.5, 61.35), (78.6, 61.35), (78.6, 62.4), (73.7, 62.4)])]
 # U25's output is 0.3 mm high at its end: the right end takes half of the current, through these vias and the strip above
@@ -447,8 +475,8 @@ def power():
                 x1, y1, x2, y2 = (pcbnew.ToMM(v) for v in (q.GetLeft(), q.GetTop(), q.GetRight(), q.GetBottom()))
                 if net in LOCAL:
                     points += [(x1 - 0.2, y1 - 0.2), (x2 + 0.2, y1 - 0.2), (x2 + 0.2, y2 + 0.2), (x1 - 0.2, y2 + 0.2)]
-                elif ref not in FLANK and ref[0] in "ULQDFJM" or (ref[0] == "C" and max(x2 - x1, y2 - y1) > 0.8):
-                    m = 0.9 if ref[0] != "J" else 0.5
+                elif ref not in FLANK and (ref[0] in "ULQDFJM" or ref.startswith("RS")) or (ref[0] == "C" and max(x2 - x1, y2 - y1) > 0.8):
+                    m = 0.9 if ref[0] not in "JR" else 0.5
                     if min(x2 - x1, y2 - y1) > 0.24 or ref[0] in "UM":
                         shape.BooleanAdd(rectangle(x1 - m, y1 - m, x2 + m, y2 + m))
             if points and max(p[0] for p in points) - min(p[0] for p in points) < 16:
@@ -506,7 +534,7 @@ def power():
         w, h, n = x2 - x1, y2 - y1, 0
         if (ref, net) in ends:
             continue
-        heavy = ref[0] in "ULQF" or ref in ("D1", "J2", "M1")
+        heavy = ref[0] in "ULQF" or ref.startswith("RS") or ref in ("D1", "J2", "M1")
         most = 9 if heavy and w * h > 1 else 3 if w * h > 0.8 else 1
         if min(w, h) >= 0.44:
             a, e = max(1, int((w - 0.42) / 0.55) + 1), max(1, int((h - 0.42) / 0.55) + 1)

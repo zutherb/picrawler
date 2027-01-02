@@ -14,6 +14,8 @@ import pathlib
 import statistics
 import sys
 
+import design
+
 DT = 2e-6
 MEASUREMENTS = pathlib.Path(__file__).parents[2] / "spikes/battery"
 OHM = json.loads((pathlib.Path(__file__).parent / "resistance.json").read_text())
@@ -32,7 +34,9 @@ SOFT_START = 22e-9 * 0.6 / 6e-6
 I_LEG, R_FUSE = 3334 / 1300, 0.0283
 BLANK = 100e-9 * 1.51 / 1.8e-6                          # so long a leg may exceed its limit, up to twice of it
 R_TO_FUSE = [OHM["+5V_SERVO"][chip] for _, chip in LEG_ORDER]                                      # with all legs pulling: the worse case
-R_TO_PLUG = [sum(OHM["+5V_" + name].values()) / 3 / 3 for name, _ in LEG_ORDER]                    # three plugs share the way, so a third of the single value
+R_SHUNT = 0.01                                          # in front of every servo plug
+# three plugs share the way, so a third of the single value; then each has its own shunt and trace
+R_TO_PLUG = [sum(OHM["+5V_" + name].values()) / 3 / 3 + (R_SHUNT + sum(OHM["SV%d" % ch]["J%d" % (10 + ch)] for ch in design.CHANNELS[name]) / 3) / 3 for name, _ in LEG_ORDER]
 C_LEG, ESR = 100e-6, 0.36
 TAU_MOTOR = 0.03                                        # a servo is at speed after this
 K_FAST, K_SLOW, T_FAST, T_SLOW, T_ROBOT = 10, 40, 5e-3, 10.0, 50                                   # the fuse chip's warming, K/W and s; air in the robot

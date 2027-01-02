@@ -22,6 +22,8 @@ import tempfile
 
 import numpy as np
 
+import design
+
 G = 0.2                                                                          # mm
 HOT = 60                                                                         # deg C of the copper, for its resistance
 RHO = 1.72e-8 * (1 + 0.0039 * (HOT - 20))                                        # Ohm m
@@ -40,8 +42,8 @@ IN = {"U4": 5.09 * SERVO / 0.93 / VBAT, "U3": 5.1 * sum(PI.values()) / 0.93 / VB
 CASES = {
     "BAT": ("J1", {"F1": sum(IN.values())}, 7.0), "BAT_F": ("F1", {"Q1": sum(IN.values())}, 7.0), "VIN": ("Q1", IN, VBAT),
     "+5V_SERVO": ("L3", {"U20": SERVO_LEG, "U21": SERVO_LEG, "U22": SERVO_LEG, "U23": SERVO_LEG}, 5.09),
-    "+5V_LR": ("U20", {"J10": 0.83, "J11": 0.83, "J12": 0.83}, 5.0), "+5V_LF": ("U21", {"J13": 0.83, "J14": 0.83, "J15": 0.83}, 5.0),
-    "+5V_RR": ("U22", {"J16": 0.83, "J17": 0.83, "J18": 0.83}, 5.0), "+5V_RF": ("U23", {"J19": 0.83, "J20": 0.83, "J21": 0.83}, 5.0),
+    **{"+5V_" + leg: ("U%d" % (20 + i), {"RS%d" % ch: 0.83 for ch in design.CHANNELS[leg]}, 5.0) for i, leg in enumerate(design.LEGS)},
+    **{"SV%d" % ch: ("RS%d" % ch, {"J%d" % (10 + ch): 1.1}, 5.0) for ch in range(12)},                    # from the shunt to the plug: a jammed servo
     "+5V_PI": ("L2", PI_WAYS, 5.1), "+5V_CM5": ("U25", {"M1": PI["M1"]}, 5.1), "+5V_EXT": ("U27", EXT, 5.1), "+3V3_RAW": ("L4", {"U26": sum(V33.values())}, 3.38), "+3V3": ("U26", V33, 3.35), "+1V0": ("L5", {"U17": 0.8}, 1.0), "VBUS": ("J2", {"U1": 3.0}, 9.0), "VBUS_OUT": ("U14", {"J51": 1.2}, 5.0),
 }
 # charging current flows back through VIN: from U1 to Q1

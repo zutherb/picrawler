@@ -38,7 +38,7 @@ Values marked (e) are estimates.
 - The controller (RP2350B) is meant to answer at I2C address 0x17 with the same
   registers, so that SunFounder's driver goes on working. That firmware is not written.
 
-New: 5 V for the computer apart from the servos' 5 V, fuse and current per leg,
+New: 5 V for the computer apart from the servos' 5 V, fuse and current per leg, current of every servo,
 IMU, a socket for a distance sensor above the camera, micro HDMI (the Raspberry Pi 5's cable fits), two USB 3 sockets one above the other as on the Pi, charging
 light also while the computer is off. Left out: Ethernet, second HDMI and
 second camera, SD card (take a CM5 with eMMC), 40-pin header.
@@ -53,7 +53,7 @@ cable leaves at the front either; the distance sensor stands upright on that edg
 
 | Extra room around each part | Result |
 |---|---|
-| none | fits, 34 % free |
+| none | fits, 32 % free |
 | 0.3 mm | 1 part left over by this simple packing: the speaker's plug. In the real layout everything has its place |
 | 0.45 mm | 3 parts left over |
 
@@ -217,7 +217,7 @@ Not faster: the CM5 has one PCIe Gen 2 lane, as the Pi 5 has today.
 
  CM5 --+-- PCIe Gen 2 x1 -- switch --+-- M.2 key M 2280, lower side: Hailo-10H
        |                             +-- M.2 key M 2242, upper side: NVMe
-       +-- I2C -- servo microcontroller -- 12 servo signals, 4 leg currents, fuses on/off
+       +-- I2C -- servo microcontroller -- 12 servo signals, 4 leg currents, fuses on/off; 12 servo currents over I2C
        |     +-- buffer -- plugs for OLED and more
        +-- I2C -- IMU BNO086 (interrupt) ------+-- 3.3 V of their own,
        +-- I2C -- distance sensor VL53L8CX ----+   switched by GPIO23
@@ -315,7 +315,7 @@ voltage at the pins before the 5 V; the circuit now works either way.
 | standing up, all at once | servos' 5 V down to 4.1 V, computer's 5 V steady |
 | cells at 3.4 V, computer, Hailo and NVMe at full load | input 5.4 V, battery 14 A in peaks, all supplies hold |
 | short circuit at one leg | that leg off after 7 ms (e), the others keep 4.9 V, the computer notices nothing |
-| one servo jammed | no fuse trips; the controller has to see it in the leg current |
+| one servo jammed | no fuse trips; the controller has to see it in that servo's current |
 | one leg jammed, all three servos | 2.9 A, the computer notices nothing. After 83 ms the leg's chip holds 2.56 A (about 4.3 V left for the leg, 2 W in the chip): it need not switch off, the controller has to |
 | battery's plug without contact for 0.05 ms | input falls to 4.9 V, the module keeps 4.9 V. Much longer and everything is off |
 | battery's plug pulled | the 5 V converter reports it after 0.2 ms, the module is off after 1.3 ms, the controller works for 16 ms |
@@ -336,7 +336,7 @@ Not simulated: the charger's regulation (only its set values), and the firmware,
 
 | What | Result |
 |---|---|
-| lost on the way at full load | battery to fuse 28 mV, to the converters 64 mV, servos' 5 V 63 mV and 41 mV more to the plugs, module 100 mV, USB 82 mV, 3.3 V 16 mV, ground 26 mV |
+| lost on the way at full load | battery to fuse 28 mV, to the converters 64 mV, servos' 5 V 61 mV, 37 mV more to the shunts and 22 mV from there to the plug (1.1 A), module 100 mV, USB 82 mV, 3.3 V 16 mV, ground 26 mV |
 | chip to coil | at most 15 mV; 11 A per mm of width at PI_SW, 8 at SRV_SW, 4 at V33_SW, 3 at PMID; 25 is the limit in the program (e) |
 | busiest via | 3.3 A (battery voltage beside Q1, at 61, 24 mm), 2.8 A before the second USB port: its pairs part Q1 from U3 on the lower side, so more goes down here although two vias were added. Warm at full load, to be watched on the first board |
 | fast pairs | 89 or 100 ohm, less than 1 dB lost in the copper, plus and minus at most 0.9 mm apart on PCIe data, USB 3, HDMI and camera. The CM5's data sheet asks for 0.15 mm within a pair; several miss that |
@@ -354,7 +354,7 @@ The pairs are checked by formula, not with a field solver: no reflections at via
 
 ## Cost
 
-`python3 make_bom.py` writes `bom.csv` for quotes: 83 part types (373 parts, with the module's two plugs) by machine, 32 through-hole parts by
+`python3 make_bom.py` writes `bom.csv` for quotes: 87 part types (407 parts, with the module's two plugs) by machine, 33 through-hole parts by
 hand. Fewer types and cheaper parts, without losing a function:
 
 - One 100 nF (50 V), one 10 uF (25 V), one 22 uF, one 30.1 k, one 100 k, 330 Ohm also in the servo signals.
@@ -384,10 +384,10 @@ With the Fusion HAT+ the robot went off again and again within a week, and it to
 
 Rules for the controller's firmware (not written yet):
 
-1. **Jammed servo:** a leg above its usual current for longer than a movement takes: relax its three servos, then switch the leg off, tell the computer,
+1. **Jammed servo:** a servo (or a whole leg) above its usual current for longer than a movement takes: relax its three servos, then switch the leg off, tell the computer,
    sit down with the others. The chips do not do that (see above). Thresholds and times have to be measured.
 2. **Test of the servos**, robot lifted: move one after the other by some degrees and watch its leg's current. No rise = no contact or dead,
-   much more than the same joint of the other legs = jammed or stiff. That finds the channel without a sensor per servo.
+   much more than the same joint of the other legs = jammed or stiff. While walking the twelve currents say it without a test (see "Current of every servo").
 3. **Black box:** once a second into the flash U9, in a ring: lowest input voltage, highest current of each leg, commands, which leg was off. The controller runs
    from the battery, so only a lost battery contact stops it: a gap in the log without a shutdown before it means plug, pack or F1.
    Also in the log: charger plugged or unplugged, and the lowest input voltage U28 saw in between, not a sample per second.
@@ -431,6 +431,22 @@ robot's centre line, above the camera. It is plugged, so it can be replaced, and
 - Plugged in the wrong way round it gets no supply. Its pins and the current of its laser are 5 mm from the IMU: compare the compass with and without it.
 - Another maker's module has other pins. The software is missing, as for `hardware/tof_adapter`.
 
+## Current of every servo
+
+Added on 2027-01-02: thigh servos are what fails on this robot, and its simulations only calculate servo currents, nobody has measured one.
+Each leg has an INA3221 (U31 LR, U32 LF, U33 RR, U34 RF, addresses 0x40 to 0x43) beside its plugs on the lower side, and a 10 mOhm resistor
+(RS0 to RS11, the number is the channel) between leg fuse and every servo's 5 V pin.
+
+- **What it can tell:** steps of 4 mA, an offset of 8 mA at most (measure it with the legs switched off and subtract it), up to 16 A. So a servo that
+  holds, one that turns and one that is jammed are told apart. Torque follows from it only after calibrating.
+- **What it costs the servo:** 11 mV in the resistor and 4 to 22 mV in its own trace at 1.1 A (jammed). In the simulation at most 0.03 V less at the plugs than before.
+- **Only the resistor is measured:** two copper taps under its body (`SHUNT_0805_KELVIN` in `make_library.py`) lead to the chip, not the pads that carry the current.
+- **Bus:** the charger's, 400 kHz. All twelve values take about 1.5 ms (calculated), so 50 times a second is no problem. U28 moved to 0x44 for it. They hang on the controller's own
+  3.3 V: 0.35 mA each, so the firmware has to put them to sleep when the robot is off.
+- The leg's fuse still gives its own current signal: faster, and the two can be compared.
+- Price on 2027-01-02: chip 0.93 to 2.36 USD for one (listings differ), resistor about 0.02 USD: **about 4 to 10 USD a board**, without extra assembly fees.
+- Not written: the firmware, and what counts as "tired". That needs recordings of healthy servos first.
+
 ## Battery
 
 XT30 (15 A) and the usual 3-pin balance plug (JST XH), of which only the middle pin is connected. Today's pack has
@@ -466,7 +482,7 @@ A bare LiPo has no protection against deep discharge: the board does not add one
 - `picrawler/board.py`: a third board beside Robot HAT and Fusion HAT+ (12
   channels, -90..90 degrees to 500..2500 us as now), found by its ID EEPROM.
 - Firmware of the servo microcontroller: small, but new.
-- New: leg currents to MQTT, an alarm for a jammed servo.
+- New: servo and leg currents to MQTT, an alarm for a jammed servo, a warning for a tired one.
 - Battery, buttons and LED: `services/body/battery.py`, `services/sensor_hat`.
 
 ## Display

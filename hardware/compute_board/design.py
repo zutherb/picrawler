@@ -80,6 +80,10 @@ _m2 = {**{n: "GND" for n in (1, 3, 9, 15, 21, 27, 33, 39, 45, 51, 57, 71, 73, 75
 SYMBOLS["M2_KEY_M"] = [(str(n), _m2.get(n, "NC"), "passive") for n in range(1, 76) if not 59 <= n <= 66] + [("MP", "MP", "passive")]
 SYMBOLS["INA238"] = [("10", "IN+", "input"), ("9", "IN-", "input"), ("8", "VBUS", "input"), ("3", "~{ALERT}", "open_collector"), ("7", "GND", "power_in"),
                      ("6", "VS", "power_in"), ("5", "SCL", "input"), ("4", "SDA", "bidirectional"), ("2", "A0", "input"), ("1", "A1", "input")]
+SYMBOLS["INA3221"] = [("4", "VS", "power_in"), ("16", "VPU", "passive"), ("3", "GND", "power_in"), ("17", "PAD", "passive"), ("6", "SCL", "input"), ("7", "SDA", "bidirectional"), ("5", "A0", "input"),
+                      ("12", "IN+1", "input"), ("11", "IN-1", "input"), ("15", "IN+2", "input"), ("14", "IN-2", "input"), ("2", "IN+3", "input"), ("1", "IN-3", "input"),
+                      ("9", "~{CRIT}", "open_collector"), ("8", "~{WARN}", "open_collector"), ("10", "PV", "open_collector"), ("13", "TC", "open_collector")]
+SYMBOLS["SHUNT"] = [("1", "1", "passive"), ("3", "S1", "passive"), ("2", "2", "passive"), ("4", "S2", "passive")]      # 3 and 4: copper taps at the inner ends of its pads
 SYMBOLS["USB3_A_X2"] = [(str(n + 9 * k), name + "ba"[k], "passive") for k in (0, 1) for n, name in enumerate(("VBUS", "D-", "D+", "GND", "SSRX-", "SSRX+", "DRAIN", "SSTX-", "SSTX+"), 1)] + [("SH", "SHIELD", "passive")]
 SYMBOLS["74LVC1G3157"] = [("1", "B2", "passive"), ("3", "B1", "passive"), ("6", "S", "input"), ("4", "A", "passive"), ("5", "VCC", "power_in"), ("2", "GND", "power_in")]
 SYMBOLS["CM5"] = [tuple(line.split()) for line in (pathlib.Path(__file__).parent / "cm5_pins.txt").read_text().splitlines() if line[0] != "#"]
@@ -267,8 +271,8 @@ def supplies():
     c("1u 25V", "VIN_MCU", "GND", g, C0603), c("10u 25V", "+3V3_MCU", "GND", g, C0805)
 
 
-def leg(ref, name, g):
-    """Fuse with current signal, bulk capacitor, light, three servos."""
+def leg(ref, name, g, address):
+    """Fuse with current signal, bulk capacitor, light, three servos, each with its current measured. ADDRESS: where the chip's A0 goes."""
     out = "+5V_%s" % name
     part(ref, "own:TPS259470L", "own:TI_RPW0010A", "TPS259470L",
          {1: "EN_" + name, 2: "GND", 3: None, 4: "FLT", 5: "+5V_SERVO", 6: out, 7: "DVDT_" + name, 8: "GND", 9: "ILM_" + name, 10: "ITIMER_" + name}, g, "TPS259470LRPWR")
@@ -281,7 +285,13 @@ def leg(ref, name, g):
     part("D", "Device:LED", LED, name + " green", {1: "GND", 2: "LEGLED_" + name}, g)
     for ch in CHANNELS[name]:
         r("330", "PWM%d" % ch, "SERVO%d" % ch, g)
-        plug("J%d" % (10 + ch), "P%d" % ch, ("SERVO%d" % ch, out, "GND"), g)            # signal, 5 V, ground as on the Fusion HAT+
+        plug("J%d" % (10 + ch), "P%d" % ch, ("SERVO%d" % ch, "SV%d" % ch, "GND"), g)     # signal, 5 V, ground as on the Fusion HAT+
+        # 10 mOhm: one step of the INA3221 (40 uV) is 4 mA, its offset 8 mA at most; a jammed servo loses 10 mV and warms it with 10 mW
+        part("RS%d" % ch, "own:SHUNT", "own:SHUNT_0805_KELVIN", "10m 1%", {1: out, 2: "SV%d" % ch, 3: "CS%d_IN" % ch, 4: "CS%d_OUT" % ch}, g, "RLM10FTSMR010")
+    a, b, d = CHANNELS[name]
+    part("U%d" % (int(ref[1:]) + 11), "own:INA3221", "Package_DFN_QFN:Texas_RGV0016A_VQFN-16-1EP_4x4mm_P0.65mm_EP2.1x2.1mm", "INA3221",
+         {4: "+3V3_MCU", 16: "+3V3_MCU", 3: "GND", 17: "GND", 6: "CHG_SCL", 7: "CHG_SDA", 5: address, 12: "CS%d_IN" % a, 11: "CS%d_OUT" % a, 15: "CS%d_IN" % b, 14: "CS%d_OUT" % b,
+          2: "CS%d_IN" % d, 1: "CS%d_OUT" % d, 8: None, 9: None, 10: None, 13: None}, g, "INA3221AIRGVR")
 
 
 # RP2350B: GPIO -> pin of the QFN-80
@@ -481,7 +491,7 @@ def pcie():
     # without another resistor in the way. 2.2k: a battery the wrong way round drives less than 5 mA into the chip's pins. They and its 92k make it read 5 % low
     g = "Battery current, and time to write it down"
     part("U28", "own:INA238", "Package_SO:MSOP-10_3x3mm_P0.5mm", "INA238",
-         {1: "GND", 2: "GND", 3: None, 4: "CHG_SDA", 5: "CHG_SCL", 6: "+3V3_MCU", 7: "GND", 8: "VIN", 9: "BATI_N", 10: "BATI_P"}, g, "INA238AIDGSR")      # 0x40 on the charger's bus
+         {1: "+3V3_MCU", 2: "GND", 3: None, 4: "CHG_SDA", 5: "CHG_SCL", 6: "+3V3_MCU", 7: "GND", 8: "VIN", 9: "BATI_N", 10: "BATI_P"}, g, "INA238AIDGSR")      # 0x44 (the legs have 0x40 to 0x43) on the charger's bus
     r("2.2k", "BAT", "BATI_P", g), r("2.2k", "BAT_F", "BATI_N", g), c("100n 50V", "BATI_P", "BATI_N", g), small("+3V3_MCU", 1, g)
     # when the battery is gone the converters empty VIN within a millisecond; the diode keeps this for the controller alone
     part("D", "Diode:BAT54C", SOT23, "BAT54C", {1: "VIN", 2: "VIN", 3: "VIN_MCU"}, g, "BAT54C,215")
@@ -510,7 +520,7 @@ def sensors():
 battery()
 supplies()
 for number, leg_name in enumerate(LEGS):
-    leg("U%d" % (20 + number), leg_name, "Leg " + leg_name)
+    leg("U%d" % (20 + number), leg_name, "Leg " + leg_name, ("GND", "+3V3_MCU", "CHG_SDA", "CHG_SCL")[number])      # its INA3221: 0x40 + number
 controller()
 panel()
 headers()
@@ -518,6 +528,8 @@ sound()
 imu()
 computer()
 pcie()
+for leg_name in LEGS:                                                            # last, so that the other capacitors keep their numbers
+    small("+3V3_MCU", 1, "Leg " + leg_name)                                     # at its INA3221
 FLAGS = ("GND", "BAT", "VBUS", "+3V3_RAW", "+5V_PI", "+5V_SERVO", "+1V0", "+1V1", "VREG_AVDD", "RTC_BAT", "VIN_MCU")      # nets fed through a passive part or a plug
 
 

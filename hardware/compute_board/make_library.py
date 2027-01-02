@@ -18,6 +18,10 @@ FOOTPRINTS = {
     "TDK_SPM7054VT": ((7.9, 7.4), [("1", -2.975, 0, 2.85, 3.3), ("2", 2.975, 0, 2.85, 3.3)]),
 }
 
+# a usual 0805 resistor whose ends are tapped under its body (pads 3 and 4, copper only): the copper of the big current is not measured
+FOOTPRINTS["SHUNT_0805_KELVIN"] = ((2.0, 1.25), [("1", -0.9125, 0, 1.025, 1.4), ("2", 0.9125, 0, 1.025, 1.4), ("3", -0.31, 0.425, 0.2, 1.45), ("4", 0.31, 0.425, 0.2, 1.45)])
+TIES = {"SHUNT_0805_KELVIN": ({"1": "3", "2": "4"})}
+
 
 def switch_pads():
     """Diodes DS39931, figure 14-1 (recommended land pattern) and 14-2: two staggered rows, four 1.0 V bars, ground in the middle."""
@@ -96,6 +100,10 @@ def main():
                 % (-c - 0.15, -hy + 0.2, -c - 0.05, -hy + 0.2)]
         text += ['(pad "%s" smd roundrect (at %.3f %.3f) (size %.3f %.3f) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.15)'
                  ' (solder_mask_margin 0.05))' % pad for pad in pads]
+        if name in TIES:                                                        # taps: copper under the solder mask, joined to the big pads on purpose
+            taps = TIES[name].values()
+            text = [q.replace('"F.Cu" "F.Paste" "F.Mask"', '"F.Cu"') if q.startswith('(pad "') and q.split('"')[1] in taps else q for q in text]
+            text.insert(1, "(net_tie_pad_groups %s)" % " ".join('"%s,%s"' % q for q in TIES[name].items()))
         if size is None:
             text += ['(pad "" np_thru_hole circle (at %.2f %.2f) (size 2.7 2.7) (drill 2.7) (layers "*.Cu" "*.Mask"))' % (x, y) for x in (-24, 24) for y in (-16.5, 16.5)]
         (folder / (name + ".kicad_mod")).write_text("\n".join(text) + ")\n")
