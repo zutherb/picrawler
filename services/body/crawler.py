@@ -69,6 +69,10 @@ class CrawlerRobot:
         with self._io_lock:
             return self._battery.read()
 
+    def charging(self):
+        ask = getattr(self._battery, "charging", None)          # the Robot HAT does not tell
+        return ask() if ask else False
+
     def start(self):
         self.executor.start()
 

@@ -384,7 +384,7 @@ class BodyAdapter:
     def _heartbeat_fresh(self):
         return self._last_heartbeat is not None and self._mono() - self._last_heartbeat <= self.heartbeat_timeout_s
 
-    def on_battery(self, volts):
+    def on_battery(self, volts, charging=False):
         """A raw voltage reading (from the battery thread)."""
         resting = self.executor.state.status == "idle"
         changed = self.battery.feed(volts, self._mono(), resting)
@@ -397,7 +397,7 @@ class BodyAdapter:
                 self.publish("state/battery", dict(state, board=self.board, ts=self._wall()), 1, True)
             return
         self._battery_present = True
-        self.runtime.feed(state["voltage"], self.executor.state.status == "running", self._mono())
+        self.runtime.feed(state["voltage"], self.executor.state.status == "running", self._mono(), charging)
         if self.runtime.changed and self.runtime_store is not None:
             self.runtime_store.save(self.runtime.to_dict())
         self.publish("state/battery", dict(state, **self.runtime.state(), board=self.board, ts=self._wall()), 1, True)

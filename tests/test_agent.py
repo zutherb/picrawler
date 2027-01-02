@@ -943,12 +943,18 @@ class MissionAgentTest(unittest.TestCase):
         self.assertEqual(self.runner.last_result[1], MissionStatus.CANCELLED)
 
     def test_learned_walking_runtime_also_refuses(self):
-        self.world.on_message("state/battery", {"present": True, "voltage": 7.6, "percent": 55, "level": "ok",
+        self.world.on_message("state/battery", {"present": True, "voltage": 7.4, "percent": 33, "level": "ok",
                                                 "minutes_left": {"standing": 90, "walking": 3}})
         self.say("schau dich um")
         self.assertEqual(self.replies()[-1]["text"], "Mein Akku ist zu schwach dafür.")
-        self.world.on_message("state/battery", {"present": True, "voltage": 7.6, "percent": 55, "level": "ok",
+        self.world.on_message("state/battery", {"present": True, "voltage": 7.4, "percent": 33, "level": "ok",
                                                 "minutes_left": {"standing": 90, "walking": 25}})
+        self.say("schau dich um")
+        self.assertTrue(self.runner.active)
+
+    def test_a_guessed_runtime_does_not_refuse_a_half_full_pack(self):
+        self.world.on_message("state/battery", {"present": True, "voltage": 7.52, "percent": 47, "level": "ok",
+                                                "minutes_left": {"standing": 24, "walking": 4}})       # 2027-01-02
         self.say("schau dich um")
         self.assertTrue(self.runner.active)
 

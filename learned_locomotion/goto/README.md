@@ -36,7 +36,13 @@ by `Pilot.steady` like `follow` and never walks backward except to get free. MuJ
 | home with four rooms | 81 %, 10 % | 83 %, 17 % |
 | random flats | 75 %, 4 % | 82 %, 4 % |
 
-The differences are within chance; the simulation never showed the long walk backward. Not yet tried on the robot. The other
+The differences are within chance; the simulation never showed the long walk backward.
+
+Second run, the same afternoon, recorded: it still began by backing away, for 14 s. It had been sitting, standing up takes 5 s,
+and neither echo nor IMU change meanwhile, so it believed it was stuck and the unstick policy took over. Likely part of the first
+run too. Time spent standing up no longer counts (`STAND_UP_S`, `state/drive`), and a person lost is looked for on the spot,
+toward the side they were seen last. Third and fourth run with that, from sitting, person ahead and behind: straight there in 19 s
+and, after turning round, in 33 s. The other
 policies with this contract (route, roam, search) may back away the same way.
 
 ## Result, 2026-12-24

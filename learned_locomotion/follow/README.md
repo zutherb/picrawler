@@ -35,6 +35,14 @@ MuJoCo, 240 random flats, the same ones for both:
 Not yet tried on the robot. The swinging had moved the ultrasonic echo over the furniture at the sides; that is
 probably why it touched less. Training again with the measured errors (six policies) was no clear gain.
 
+## Around a corner, 2027-01-02
+
+74 s with `steady` and gait v10: the person went round a corner, the robot searched to the wrong side and had them in view again after
+19 s. Then it stood for half a minute with the person in view at 0.8 to 1.3 m: something 44 cm ahead gave the echo that
+`steady` took for the person. Now, when the camera sees them clearly behind the echo for 2 s, the route policy walks there
+(`go_around` in `pilot.py`). In MuJoCo (96 runs) this changed nothing that stands out from chance: 71 % of the runs good instead of 70,
+furniture touched in 56 % instead of 47. Not yet tried on the robot.
+
 ## Result, 2026-12-24
 
 Two minutes each in 240 rooms not used for training or selection. "With the

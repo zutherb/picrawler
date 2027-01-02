@@ -50,12 +50,15 @@ SEARCH_HOME_S = 480.0       # the whole home instead of the rules' 240 s
 NO_GAIN_S = 40.0            # route: no closer to the room for this long
 STUCK_S = 4.0               # wanting to move this long without anything changing
 UNSTICK_S = 40.0
+# Standing up takes 5 s, without an echo or the IMU noticing anything: that looked stuck, and come_here began by
+# backing away for 14 s (2027-01-02). Longer than this it is something else, a wall right ahead for instance.
+STAND_UP_S = 12.0
 # Follow keeps to the person better with the echo alone: 57 % of 120 walks through random flats instead of
 # 35 % with depth columns, but touches things in 62 % instead of 39 %. The way around a corner has them.
 # come_here too: with anything reported nearer than about 85 cm around it the goto policy walks backward in a circle,
 # on the robot for 35 s (2027-01-02). Turning to find the person and steady() do not need it to look around.
 WITHOUT_COLUMNS = ("follow", "goto")
-TURN_ROUND_S = 30.0         # come_here with nobody in view: once around on the spot
+TURN_ROUND_S = 30.0         # come_here with nobody in view: once around on the spot, toward the side they were seen last
 REPORT_S = 5.0              # a line in the log about what the mission drives by
 # The follow policy turned at full rate until the person was past the middle, on the robot (2027-01-02) as in MuJoCo:
 # 24 changes of direction a minute. So while the person is in view the turn is the simplest thing that
@@ -67,6 +70,9 @@ STEADY_LEAD_S = 0.3         # the body still turns this long
 PUSH, PUSH_M, PUSH_DEG = 1.5, 0.45, 100.0
 PERSON_DEG, PERSON_M = 15.0, 0.3        # what the columns see there is the person
 KEEP_M = 0.45               # an echo this near from the person: no step further
+# ... unless the camera sees the person clearly behind it: then it is furniture or a door frame. The robot stood before one
+# for half a minute with the person in view (2027-01-02); after BLOCKED_S the route policy walks around it.
+BEHIND_M, BLOCKED_S, AROUND_S = 0.35, 2.0, 12.0
 YES, NO, ZERO = np.ones(1, bool), np.zeros(1, bool), np.zeros(1)
 
 
@@ -82,12 +88,17 @@ class Pilot:
         self.sonar = collections.deque(maxlen=3)
         self.floor_at = None
         self.started = False
+        self.began = None
         self.recent = collections.deque(maxlen=int(STUCK_S / C.DT))     # (vx, wz, gyro or None, sonar or None)
         self.escape = None                                              # (tracker, until) while getting free
         self.escape_since = None
 
     def feed(self, world, now):
         """The sensors, once per tick and before saw()."""
+        self.began = now if self.began is None else self.began
+        if world.walking is False and now - self.began < STAND_UP_S:
+            self.action = np.zeros((1, 2))
+            self.recent.clear()
         gyro, cm = world.gyro_z, world.distance_cm
         self.gyro, self.imu_ok = np.array([gyro or 0.0]), np.array([gyro is not None])
         if cm is None:
@@ -293,6 +304,8 @@ class Driven:
 class DrivenToTarget(Driven):
     """come_here and follow."""
 
+    blocked_at = around = None              # something between: since when; (the pilot around it, until)
+    far = ()                                # the last distances to the person, they jump
     chase = None                            # (the pilot on the way to the last place, until)
     turn_until = None
     chased = False
@@ -312,12 +325,13 @@ class DrivenToTarget(Driven):
 
     def _steer(self, now):
         lost, tracker = self.pilot.lost_for(), self.pilot.tracker
-        if not self.rules.stay and getattr(self, "seen_at", None) is None and lost >= C.FORGET_S \
-                and now - self.started_at < TURN_ROUND_S:
-            return self.pilot.go(0.0, LOOK_ROUND[1])
+        if not self.rules.stay and lost >= CHASE_AFTER_S \
+                and now - getattr(self, "seen_at", self.started_at) < TURN_ROUND_S:
+            return self.pilot.go(0.0, LOOK_ROUND[1] * self.side)       # who calls stays where they are
         if lost < CHASE_AFTER_S or self.route is None:
             self.chase, self.turn_until, self.chased = None, None, False
-            return super().steer(now)
+            return self.go_around(now) or super().steer(now)
+        self.blocked_at = self.around = None
         if self.chase is None and self.turn_until is None and not self.chased:
             self.chased = True
             if lost < C.FORGET_S and tracker.known[0]:
@@ -342,6 +356,30 @@ class DrivenToTarget(Driven):
             self.turn_until = None
         return super().steer(now)
 
+    def go_around(self, now):
+        """The route policy's drive while something stands between the robot and the person in view, else None."""
+        pilot = self.pilot
+        x, y = pilot.tracker.target[0]
+        far = float(np.median(self.far)) if len(self.far) >= 3 else 0.0
+        between = self.rules.stay and self.route is not None and pilot.sonar_ok[0] and pilot.ahead[0] < KEEP_M \
+            and far > pilot.ahead[0] + BEHIND_M and abs(pilot.bearing_deg()) < PERSON_DEG
+        if self.around is None:
+            self.blocked_at = (self.blocked_at or now) if between else None
+            if not between or now - self.blocked_at < BLOCKED_S:
+                return None
+            print("agent: something stands between, walking around it (%s)" % pilot.sensors(), flush=True)
+            self.around = (self.route(), now + AROUND_S)
+            self.around[0].feed(self.world, now)
+        way, until = self.around
+        if now > until or far < KEEP_M + BEHIND_M:
+            self.blocked_at = self.around = None
+            return None
+        bearing = math.atan2(y, x)
+        way.saw(math.degrees(bearing), far)
+        drive = way.drive(now)
+        pilot.action = way.action
+        return drive
+
     def pick(self, found):
         if found and self.pilot.lost_for() < C.FORGET_S:
             self.rules.last_bearing = self.pilot.bearing_deg()
@@ -349,8 +387,9 @@ class DrivenToTarget(Driven):
 
     def goal(self, world, now):
         self.world = world
-        if self.chase is not None:
-            self.chase[0].feed(world, now)
+        for other in (self.chase, self.around):
+            if other is not None:
+                other[0].feed(world, now)
         if self.rules.stay and now - self.started_at >= self.rules.duration_s:
             return self.end(MissionStatus.DONE, "follow_done")
         seen = self.look(world, now)
@@ -362,6 +401,8 @@ class DrivenToTarget(Driven):
             elif abs(bearing) > 25.0:
                 self.side = 1.0 if bearing > 0 else -1.0
             target = self.report(seen)
+            if target[3][0]:
+                self.far = (self.far + (float(target[2][0]),))[-7:]
             if not self.rules.stay and C.arrived(*target, self.pilot.ahead, self.pilot.sonar_ok)[0]:
                 return self.end(MissionStatus.DONE, "arrived")
         if self.no_camera(now):

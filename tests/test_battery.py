@@ -87,11 +87,26 @@ class RuntimeEstimatorTest(unittest.TestCase):
             est.feed(7.40 + 0.002 * k, False, k * 2.0)    # on the charger
         self.assertIsNone(est.standing)
 
+    def test_unplugging_the_charger_is_not_drain(self):
+        def walk(tell):
+            est = RuntimeEstimator()
+            for k in range(0, 30 * 30):                      # 20 min at the charger, then it settles and is used a little
+                minute = k / 30.0
+                v = 8.4 if minute < 20 else max(7.85, 8.4 - 0.25 * (minute - 20))
+                est.feed(v, minute >= 20 and k % 30 < 5, k * 2.0, charging=tell and minute < 20)
+            return est
+        self.assertGreater(walk(False).standing, 0.9)
+        fixed = walk(True)
+        self.assertTrue(fixed.standing is None or fixed.standing < 0.5)
+        est = RuntimeEstimator()
+        est.from_dict({"standing": 1.7, "walking": 10.2, "windows": 729, "version": 1})      # learned the wrong way
+        self.assertEqual((est.standing, est.walking), (None, None))
+
     def test_kept_across_restarts(self):
         est = RuntimeEstimator()
-        est.from_dict({"standing": 0.4, "walking": 1.8, "windows": 5})
+        est.from_dict({"standing": 0.4, "walking": 1.8, "windows": 5, "method": 2})
         self.assertEqual((est.standing, est.walking, est.windows), (0.4, 1.8, 5))
-        est.from_dict({"standing": "x", "walking": -1})
+        est.from_dict({"standing": "x", "walking": -1, "method": 2})
         self.assertEqual((est.standing, est.walking), (0.4, 1.8))
 
 

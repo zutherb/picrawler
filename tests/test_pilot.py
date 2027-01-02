@@ -101,6 +101,36 @@ class DrivenMissionTest(unittest.TestCase):
                              lambda: FollowMission("person", "en", stay=False), "person", 110, missing=missing)
             self.assertGreaterEqual(good, 5, missing)
 
+    def test_follow_goes_around_what_stands_between(self):
+        for person_cm, echo, around in ((130.0, 43.0, True), (60.0, 43.0, False), (130.0, 110.0, False)):
+            robot = Robot(None)
+            robot.start(FollowMission("person", "en"))
+            for k in range(int(4 / C.DT)):
+                robot.world.on_message("sensor/ultrasonic/distance", {"cm": echo})
+                robot.world.on_message("sensor/vision/detections", {"objects": [
+                    {"label": "person", "score": 0.9, "box": [0.4, 0.0, 0.6, 0.9], "bearing_deg": -7.0, "floor_cm": person_cm}]})
+                robot.step(k, "person")
+            self.assertEqual(robot.runner.mission.around is not None, around, (person_cm, echo))
+
+    def test_standing_up_is_not_being_stuck(self):
+        for legs, stuck in ((None, True), (0.0, False)):
+            robot = Robot(None)                     # it sits, a person in view ahead
+            robot.start(FollowMission("person", "en", stay=False))
+            for k in range(int(6 / C.DT)):
+                robot.world.on_message("sensor/ultrasonic/distance", {"cm": 120.0})
+                robot.world.on_message("sensor/vision/detections", {"objects": [
+                    {"label": "person", "score": 0.9, "box": [0.4, 0.0, 0.6, 0.9], "bearing_deg": 15.0, "floor_cm": 136.0}]})
+                if legs is not None and robot.id:
+                    robot.world.on_message("state/drive", {"id": robot.id, "vx": legs, "wz": legs})
+                robot.step(k, "person")
+            self.assertEqual(robot.runner.mission.pilot.escape is not None, stuck)
+        robot.world.on_message("state/drive", {"id": robot.id, "vx": 0.5, "wz": 0.0})
+        self.assertTrue(robot.world.snapshot().walking)
+        robot.world.on_message("state/drive", {"id": robot.id, "vx": 0.0, "wz": 0.0})      # slowed down before a wall
+        self.assertTrue(robot.world.snapshot().walking)
+        robot.world.on_message("state/drive", {"id": "next", "vx": 0.0, "wz": 0.0})
+        self.assertIs(robot.world.snapshot().walking, False)
+
     def test_come_here_does_not_back_away_from_furniture(self):
         from types import SimpleNamespace
         bands = [{"bearing_deg": b, "cm": 35.0} for b in range(-45, 46, 10)]
@@ -109,7 +139,7 @@ class DrivenMissionTest(unittest.TestCase):
         for i in range(250):
             now += 0.2
             person = [{"label": "person", "score": 0.9, "bearing_deg": 20.0, "floor_cm": 150.0, "box": [0.2, 0.1, 0.5, 0.9]}]
-            world = SimpleNamespace(gait="auto", gyro_z=0.3, distance_cm=80.0, floor=bands, floor_at=now,
+            world = SimpleNamespace(gait="auto", walking=True, gyro_z=0.3, distance_cm=80.0, floor=bands, floor_at=now,
                                     detections=person if i > 50 else [], detections_at=now)
             drives.append(mission.tick(world, now).drive)
         self.assertTrue(all(vx == 0.0 and wz > 0.5 for vx, wz in drives[:50]))      # nobody yet: around on the spot

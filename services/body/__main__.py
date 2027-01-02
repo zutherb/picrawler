@@ -82,7 +82,7 @@ def main():
                 adapter.on_sag(volts)
             if not sags or time.monotonic() - at >= BATTERY_EVERY_S - 0.1:
                 at = time.monotonic()
-                adapter.on_battery(volts)
+                adapter.on_battery(volts, robot.charging() if hasattr(robot, "charging") else False)
 
     threading.Thread(target=watch_battery, name="battery", daemon=True).start()
 

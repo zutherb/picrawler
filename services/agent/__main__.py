@@ -52,7 +52,7 @@ SUBSCRIPTIONS = ("status", "arbiter/status", "state/motion", "state/battery", "e
                  "event/stop", "sensor/vision/detections", "sensor/ultrasonic/distance", "sensor/gamepad/state",
                  "sensor/speech/text", "sensor/speech/wake", "agent/ask", "map/frontier", "map/route", "map/rooms", "config/language",
                  "config/brain", "sensor/vision/imprint", "sensor/vision/status",
-                 "state/gait", "sensor/imu/attitude", "sensor/vision/floor",
+                 "state/gait", "state/drive", "sensor/imu/attitude", "sensor/vision/floor",
                  "sensor/vision/depth")                                          # what the policies see (pilot.py)
 
 

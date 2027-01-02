@@ -11,6 +11,7 @@ makes the voltage sag, so readings are smoothed and a level only changes
 after it held for a while.
 """
 import collections
+import os
 import statistics
 
 # A resting pack this far from the smoothed voltage was taken off (or put on) the charger: forget the old readings.
@@ -46,10 +47,19 @@ class RuntimeEstimator:
     standing drain; a busy one the walking drain (what is left after the
     standing part, per moving minute). Both are smoothed (gain) and kept
     (to_dict / from_dict) so the next run starts with them. minutes_left
-    counts down to the critical level."""
+    counts down to the critical level.
+
+    A pack just taken off the charger falls by 0.5 V within minutes without
+    being used. Counted as drain that gave 10 %/min, and missions were refused
+    at 47 % (2027-01-02): nothing is learned while charging and for settle_s
+    after, and values learned before that (no METHOD in the file) are dropped."""
+
+    METHOD = 2
 
     def __init__(self, critical_v=7.0, rest_after_s=5.0, window_s=600.0, every_s=120.0, min_span_s=300.0,
-                 gain=0.3, min_points=8):
+                 gain=0.3, min_points=8, settle_s=300.0):
+        self.settle_s = settle_s
+        self._charged_at = None
         self.reserve = charge(critical_v)
         self.rest_after_s, self.window_s, self.every_s = rest_after_s, window_s, every_s
         self.min_span_s, self.gain, self.min_points = min_span_s, gain, min_points
@@ -64,8 +74,13 @@ class RuntimeEstimator:
         self._judged = None
         self._charge = None
 
-    def feed(self, volts, moving, now):
-        """A smoothed voltage, whether the legs move, a monotonic time."""
+    def feed(self, volts, moving, now, charging=False):
+        """A smoothed voltage, whether the legs move, a monotonic time, whether it is on the charger."""
+        if charging:
+            self._charged_at = now
+        settling = self._charged_at is not None and now - self._charged_at < self.settle_s
+        if settling:
+            self._rest.clear()
         if self._last is not None:
             dt = min(5.0, max(0.0, now - self._last[0]))
             self._moved.append((now, dt if self._last[1] else 0.0))
@@ -80,7 +95,8 @@ class RuntimeEstimator:
             return
         if not moving and now - self._still_since >= self.rest_after_s:
             self._charge = charge(volts)
-            self._rest.append((now, self._charge))
+            if not settling:
+                self._rest.append((now, self._charge))
         while self._rest and now - self._rest[0][0] > self.window_s:
             self._rest.popleft()
         if self._judged is None:
@@ -127,9 +143,11 @@ class RuntimeEstimator:
 
     def to_dict(self):
         self.changed = False
-        return {"standing": self.standing, "walking": self.walking, "windows": self.windows}
+        return {"standing": self.standing, "walking": self.walking, "windows": self.windows, "method": self.METHOD}
 
     def from_dict(self, data):
+        if data.get("method") != self.METHOD:
+            return
         for key in ("standing", "walking"):
             v = data.get(key)
             if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 20:
@@ -285,6 +303,14 @@ class HatBattery:
 class FusionBattery:
     def __init__(self, path="/sys/class/power_supply/fusion-hat/voltage_now"):
         self.path = path
+
+    def charging(self):
+        """On the charger, full or not; False when the driver does not say."""
+        try:
+            with open(os.path.join(os.path.dirname(self.path), "status")) as f:
+                return f.read().strip().lower() in ("charging", "full", "not charging")
+        except OSError:
+            return False
 
     def read(self):
         with open(self.path) as f:

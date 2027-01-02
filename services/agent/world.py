@@ -72,6 +72,8 @@ class World:
         self.gait = None                  # classic or policy (state/gait)
         self.gyro_z = None                # rad/s, left positive
         self.gyro_at = None
+        self.walking = None               # has the drive begun to walk, or is the robot still standing up (state/drive)?
+        self._drive_id = None
         self.floor = None                 # bands of sensor/vision/floor
         self.floor_at = None
         self._floor_edge_at = None        # floor_at of the floor edge; else floor is the checked depth grid
@@ -128,6 +130,10 @@ class World:
             self.frontier, self.frontier_at = payload, self._mono()
         elif suffix == "map/route" and not retain:
             self.route, self.route_at = payload, self._mono()
+        elif suffix == "state/drive" and not retain:
+            moving = bool(payload.get("vx") or payload.get("wz"))
+            self.walking = moving or (self.walking if payload.get("id") == self._drive_id else False)
+            self._drive_id = payload.get("id")
         elif suffix == "state/gait":
             self.gait = payload.get("gait")
         elif suffix == "sensor/imu/attitude" and not retain:
@@ -259,6 +265,7 @@ class World:
             rooms=self.rooms if isinstance(self.rooms, dict) else None,
             gait=self.gait,
             gyro_z=self.gyro_z if self.gyro_at is not None and now - self.gyro_at <= IMU_STALE_S else None,
+            walking=self.walking,
             floor=self.floor,
             floor_at=self.floor_at,
         )

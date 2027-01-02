@@ -81,6 +81,7 @@ class WorldSnapshot:
     rooms: typing.Optional[dict] = None          # map/rooms: the named rooms, the current one, usable or not
     gait: typing.Optional[str] = None            # classic | policy (state/gait)
     gyro_z: typing.Optional[float] = None        # fresh IMU turn rate, rad/s, left positive
+    walking: typing.Optional[bool] = None        # False: the drive was accepted, the robot is still standing up
     floor: typing.Optional[list] = None          # bands of the last sensor/vision/floor
     floor_at: typing.Optional[float] = None
 
@@ -296,6 +297,7 @@ def join_words(words, language):
 # --- missions -----------------------------------------------------------------
 
 DRIVING_GAITS = ("auto", "policy", "trot")      # services/body/walker.py: these take cmd/drive
+MINUTES_BELOW_PERCENT = 35.0       # from here on the learned minutes left may refuse or end a mission
 DRIVE_GOOD_S = 5.0         # a drive that lasted this long was no failed attempt
 DEG_PER_STEP = 25          # one turning step is roughly 20 to 30 degrees
 SETTLE_S = 0.8             # stand still before believing the camera
@@ -1059,7 +1061,9 @@ class MissionRunner:
     def battery_low(self, world):
         if world.battery_level == "critical":
             return True
-        if world.battery_minutes is not None and world.battery_minutes < self.min_battery_minutes:
+        # the learned minutes may only speed up the warning, they are a guess: never refuse a pack that is not low
+        if world.battery_minutes is not None and world.battery_minutes < self.min_battery_minutes \
+                and (world.battery_percent is None or world.battery_percent < MINUTES_BELOW_PERCENT):
             return True
         return world.battery_percent is not None and world.battery_percent < self.min_battery_percent
 

@@ -67,6 +67,7 @@ ACL = {
         (READ, "arbiter/status"),
         (READ, "arbiter/rejected"),
         (READ, "state/motion"),
+        (READ, "state/drive"),           # is it still standing up, or does it walk already
         (READ, "state/battery"),         # missions stop on a low battery
         (READ, "state/gait"),            # the learned policies need the policy gait
         (READ, "event/#"),
