@@ -319,6 +319,10 @@ class CorrectionTest(unittest.TestCase):
         self.assertAlmostEqual(m.pose.x, 0.0)
         self.assertEqual(m.corrections["scan"], 1)
 
+    def test_a_drop_to_the_side_is_as_far_as_its_column_looks(self):
+        (bearing, cm), = WorldMapper._drop_columns({"columns": [{"bearing_deg": 45.0}], "drop": [[50.0]]})
+        self.assertAlmostEqual(cm, 70.7, delta=0.1)
+
     def test_scan_fitted_with_depth_columns(self):
         m = self.mapper
         m.depth_check.trusted = lambda now: True     # confirmed by the echo: tested on its own
@@ -327,7 +331,7 @@ class CorrectionTest(unittest.TestCase):
         m.on_message("map/local", {"status": "scanning", "samples": []})
 
         def grid(at_heading, bearings, far=None):
-            cols = [{"bearing_deg": b, "cm": 92.5 / math.cos(math.radians(at_heading + b))} for b in bearings]
+            cols = [{"bearing_deg": b, "cm": 92.5 / math.cos(math.radians(at_heading + b)) * math.cos(math.radians(b))} for b in bearings]
             cols += [{"bearing_deg": 0.0, "cm": far}] if far else []
             m.on_message("sensor/vision/depth", {"status": "ok", "columns": cols})
 

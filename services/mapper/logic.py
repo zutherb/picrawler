@@ -107,7 +107,7 @@ import collections
 import math
 import statistics
 
-from ..common.depth_check import DepthCheck
+from ..common.depth_check import DepthCheck, along
 from . import explore
 from .compass import Compass
 from .places import LoopCloser, Places, Recognizer, rigid_transform, valid_descriptor
@@ -607,19 +607,18 @@ class WorldMapper:
         elif suffix == self.SCAN_TOPIC:
             self._on_scan(payload)
         elif suffix == self.DEPTH_TOPIC and payload.get("status") == "ok" and isinstance(payload.get("columns"), list):
-            confirmed = self.depth_check.saw(payload, now) is not None              # compared also while not mapping
+            bands = self.depth_check.saw(payload, now)       # compared also while not mapping; distances along the bearing
+            confirmed = bands is not None
             if not self._usable(now):
                 return
             if self._scan is not None and confirmed:        # every grid while turning, not only every depth_every_s
                 self.pose.advance(now)
-                self._scan_depth(payload)
+                self._scan_depth(bands)
             if self._last_depth is not None and now - self._last_depth < self.depth_every_s:
                 return
             self._last_depth = now
             self.pose.advance(now)
-            for col in payload["columns"] if confirmed else ():
-                if not isinstance(col, dict):
-                    continue
+            for col in bands or ():
                 bearing, cm = col.get("bearing_deg"), col.get("cm")
                 if isinstance(bearing, (int, float)) and isinstance(cm, (int, float)) and not isinstance(cm, bool) \
                         and 0 < cm <= self.floor_max_cm:
@@ -950,7 +949,7 @@ class WorldMapper:
             cms = [row[c] for row in drop if isinstance(row, list) and c < len(row)
                    and isinstance(row[c], (int, float)) and not isinstance(row[c], bool) and row[c] > 0]
             if isinstance(bearing, (int, float)) and cms:
-                out.append((float(bearing), float(min(cms))))
+                out.append((float(bearing), along(bearing, float(min(cms)))))
         return out
 
     def _add_voxels(self, payload):
@@ -1187,13 +1186,11 @@ class WorldMapper:
         elif status in ("aborted", "refused"):
             self._scan = None
 
-    def _scan_depth(self, payload):
+    def _scan_depth(self, bands):
         """Obstacle columns of a depth grid, as (heading from the scan's start, cm), for _match_scan.
         The turn so far comes from the IMU, which is good over the few seconds of a scan."""
         turned = self.pose.heading - self._scan["heading"]
-        for col in payload["columns"]:
-            if not isinstance(col, dict):
-                continue
+        for col in bands:
             bearing, cm = col.get("bearing_deg"), col.get("cm")
             if isinstance(bearing, (int, float)) and isinstance(cm, (int, float)) and not isinstance(cm, bool) \
                     and 0 < cm <= self.scan_depth_max_cm:

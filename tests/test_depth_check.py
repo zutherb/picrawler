@@ -28,6 +28,14 @@ class DepthCheckTest(unittest.TestCase):
         self.assertIsNone(self.look(70.0, depth(74.0), AGREE - 1))
         self.assertEqual(len(self.look(70.0, depth(74.0))), 8)
 
+    def test_distances_along_the_bearing(self):
+        """The grid gives them straight ahead, as the picture does; map and policies want the way to the thing."""
+        cm = {b["bearing_deg"]: b["cm"] for b in self.look(70.0, depth(74.0, 80.0), AGREE)}
+        self.assertAlmostEqual(cm[44.6], 80.0 / 0.712, delta=0.2)
+        self.assertAlmostEqual(cm[-6.4], 74.5, delta=0.1)
+        far = self.look(70.0, depth(74.0, 120.0))
+        self.assertIsNone(far[0]["cm"])                       # 169 cm: out of range, so free
+
     def test_never_without_the_ultrasonic_sensor(self):
         self.assertIsNone(self.look(None, depth(74.0), 20, heard=False))
 

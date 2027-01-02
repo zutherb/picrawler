@@ -259,8 +259,8 @@ class Home:
         cm = np.minimum(self.cast(rays, 0.04), self.cast(rays, 0.15)).reshape(DEPTH_COLUMNS, 3).min(axis=1)
         cm = cm * self.rng.normal(1, 0.06 * self.noise) * self.rng.normal(1, 0.05 * self.noise, DEPTH_COLUMNS)
         self.bus.publish("sensor/vision/depth", {"status": "ok", "columns": [
-            {"bearing_deg": round(float(b), 1), "cm": round(float(d), 1) if 3 < d <= RANGE_CM else None}
-            for b, d in zip(middle, cm)]})
+            {"bearing_deg": round(float(b), 1), "cm": round(float(d * np.cos(np.radians(b))), 1) if 3 < d <= RANGE_CM else None}
+            for b, d in zip(middle, cm)]})         # straight ahead, as services/vision/depth.py has it
 
     def things(self):
         """What the detector may see: (label or None, x0, y0, x1, y1, height)."""

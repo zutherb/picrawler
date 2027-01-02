@@ -18,6 +18,7 @@ comparisons, and ends TRUST_S after the last match. The policies are trained to 
 depth. Straight ahead the echo itself is what the pilot sees (Tracker.heard).
 """
 import collections
+import math
 
 ECHO_FRESH_S = 0.6
 AHEAD_DEG = 13.0            # columns the +-7.5 degree echo can be compared with
@@ -25,10 +26,17 @@ NEAR_CM = 110.0             # farther away neither is good enough to contradict 
 TOLERANCE, TOLERANCE_CM = 0.25, 12.0
 LAST, AGREE = 8, 3
 TRUST_S = 30.0
+RANGE_CM = 150.0            # farther away counts as free, as in the policies' training
 
 
 def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def along(bearing_deg, forward_cm):
+    """The depth grid's distance straight ahead (as the picture gives it) -> the distance in the direction of its
+    column, which is what the map and the learned policies work with. At 45 degrees that is 1.4 times as far."""
+    return forward_cm / math.cos(math.radians(bearing_deg))
 
 
 class DepthCheck:
@@ -57,7 +65,13 @@ class DepthCheck:
             self.last.append(verdict)
             if verdict:
                 self.match_at = now
-        return columns if self.trusted(now) else None
+        if not self.trusted(now):
+            return None
+        bands = []
+        for c in columns:
+            cm = along(c["bearing_deg"], c["cm"]) if _number(c.get("cm")) else None
+            bands.append(dict(c, cm=round(cm, 1) if cm is not None and cm <= RANGE_CM else None))
+        return bands
 
     def trusted(self, now):
         return (self.echo_at is not None and now - self.echo_at <= ECHO_FRESH_S
