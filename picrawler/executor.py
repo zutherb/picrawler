@@ -224,6 +224,10 @@ class MotionExecutor:
                 self._crawler.do_step(frame, speed=min(speed, POSE_SPEED if slow or rising else limit))
             low = low and not self._up(STANDING_MM)
 
+    def is_up(self):
+        """Whether the robot stands. False for a robot whose feet are not known (Microduck)."""
+        return self._feet() is not None and self._up(UP_MM)
+
     def _feet(self):
         """The crawler's four feet as last told; None for a robot without them (body/microduck)."""
         return getattr(self._crawler, "current_coord", None)

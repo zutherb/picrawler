@@ -31,6 +31,19 @@ class BatteryMonitorTest(unittest.TestCase):
             self.assertIsNone(m.feed(v, t * 5))
         self.assertEqual(m.state()["level"], "ok")
 
+    def test_walking_does_not_make_a_half_full_pack_low(self):
+        for load_v, level in ((0.25, "ok"), (0.0, "low")):
+            m = BatteryMonitor(hold_s=20, window=5, load_v=load_v)
+            for t in range(5):
+                m.feed(7.54, t * 2.0, resting=True)
+            for t in range(5, 60):
+                m.feed(7.24, t * 2.0)
+            self.assertEqual(m.level, level)
+        m = BatteryMonitor(hold_s=20, window=5, load_v=0.25)
+        for t in range(60):
+            m.feed(6.9, t * 2.0)
+        self.assertEqual((m.level, m.state()["voltage"]), ("low", 6.9))      # really empty: told while walking too
+
     def test_no_battery(self):
         m = BatteryMonitor()
         self.assertIsNone(m.feed(0.2, 0))
@@ -93,7 +106,8 @@ class BodyBatteryTest(unittest.TestCase):
         self.body = BodyAdapter(self.ex, lambda *m: self.sent.append(m),
                                 {"battery": {"low_v": 7.0, "critical_v": 6.6, "hold_s": 10}},
                                 wall=Clock(1_762_900_000.0), mono=self.mono)
-        self.body.battery._readings = __import__("collections").deque(maxlen=1)
+        for name in ("_readings", "_rested"):
+            setattr(self.body.battery, name, __import__("collections").deque(maxlen=1))
 
     def test_publishes_state_and_sits_when_critical(self):
         self.body.on_battery(7.6)
@@ -114,7 +128,8 @@ class BodyBatteryTest(unittest.TestCase):
             cfg = {"battery": {"critical_v": 6.6, "learn_path": path}}
             body = BodyAdapter(self.ex, lambda *m: self.sent.append(m), cfg, wall=Clock(1_762_900_000.0),
                                mono=self.mono)
-            body.battery._readings = __import__("collections").deque(maxlen=1)
+            for name in ("_readings", "_rested"):
+                setattr(body.battery, name, __import__("collections").deque(maxlen=1))
             for k in range(0, 15 * 30):
                 self.mono.t = k * 2.0
                 body.on_battery(resting(k / 30.0))
@@ -251,7 +266,8 @@ class LowBatteryLimitsTest(unittest.TestCase):
         self.mono = Clock(0.0)
         self.body = BodyAdapter(self.ex, lambda *m: self.sent.append(m), {"battery": {"hold_s": 10}},
                                 wall=Clock(1_762_900_000.0), mono=self.mono)
-        self.body.battery._readings = __import__("collections").deque(maxlen=1)
+        for name in ("_readings", "_rested"):
+            setattr(self.body.battery, name, __import__("collections").deque(maxlen=1))
 
     def action(self, name, speed):
         self.n = getattr(self, "n", 0) + 1

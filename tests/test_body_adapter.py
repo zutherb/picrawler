@@ -21,6 +21,11 @@ class FakeExecutor:
     def stop(self, priority=Priority.SAFETY, sit=False, speed=40):
         self.stops.append((priority, sit))
 
+    up = True
+
+    def is_up(self):
+        return self.up
+
 
 class Clock:
     def __init__(self, t):
@@ -28,6 +33,27 @@ class Clock:
 
     def __call__(self):
         return self.t
+
+
+class SitWhenIdleTest(unittest.TestCase):
+
+    def stand(self, seconds, sit_idle_s=90.0, up=True, busy_at=None):
+        ex, mono = FakeExecutor(), Clock(0.0)
+        ex.up = up
+        body = BodyAdapter(ex, lambda *m: None, {"watchdog": {"sit_idle_s": sit_idle_s}}, wall=Clock(NOW), mono=mono)
+        for t in range(seconds):
+            mono.t = float(t)
+            body._last_heartbeat = mono.t
+            ex.state = ExecutorState("running" if t == busy_at else "idle")
+            body.tick()
+        return [c.name for c in ex.submitted]
+
+    def test_sits_down_after_a_while_without_a_command(self):
+        self.assertEqual(self.stand(80), [])
+        self.assertEqual(self.stand(100), ["sit"])
+        self.assertEqual(self.stand(100, busy_at=50), [])           # a command starts the wait again
+        self.assertEqual(self.stand(300, up=False), [])             # sits already
+        self.assertEqual(self.stand(300, sit_idle_s=0.0), [])
 
 
 class BodyAdapterTest(unittest.TestCase):

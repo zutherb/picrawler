@@ -9,6 +9,7 @@ lockout_s = {{ picrawler_executor_lockout_s }}
 [watchdog]
 heartbeat_timeout_s = {{ picrawler_watchdog_heartbeat_timeout_s }}
 sit_after_disconnect_s = {{ picrawler_watchdog_sit_after_disconnect_s }}
+sit_idle_s = {{ picrawler_watchdog_sit_idle_s }}
 
 [interlock]   # the body's own obstacle stop (services/body/adapter.py)
 min_cm = {{ picrawler_interlock_min_cm }}
@@ -18,6 +19,8 @@ climb_cm = {{ picrawler_interlock_climb_cm }}
 [battery]
 low_v = {{ picrawler_battery_low_v }}
 critical_v = {{ picrawler_battery_critical_v }}
+# the walking servos pull the pack down by this much; added back for charge and level while walking
+load_v = {{ picrawler_battery_load_v }}
 ease_v = {{ picrawler_battery_ease_v }}
 stop_v = {{ picrawler_battery_stop_v }}
 hold_s = 20.0

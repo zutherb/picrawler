@@ -475,6 +475,7 @@ they run alone. Requires `paho-mqtt>=2`, plus `aiohttp` for the web UI.
 - `cmd/stop` is always executed, even with a wrong timestamp or broken
   content. Afterwards, lower priorities are locked out for 1 s.
 - Connection to the broker lost → stop, sit down after 5 s.
+- Standing 90 s without a command → sit down, standing costs current all the time (`sit_idle_s`, 0 = never).
 - `SIGTERM`/`Ctrl+C` → sit down, `status` = `offline`.
 - Battery below 7.3 V for 20 s (low) → speed capped at 60, `dance`, `push up`
   and `excited` refused; below 7.0 V (critical) → sit down, motion refused until

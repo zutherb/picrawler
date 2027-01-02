@@ -147,9 +147,14 @@ class BatteryMonitor:
 
     level: "ok", "low" (warn) or "critical" (sit down). A level must hold
     for `hold_s` before it changes, so a sag while walking does not count.
+    load_v: what the walking servos pull the pack down by. It is added back for
+    charge and level while the legs move, else a half full pack counted as
+    empty after a minute of walking (49 -> 17 %, 2027-01-02).
     """
 
-    def __init__(self, low_v=7.3, critical_v=7.0, hold_s=20.0, window=12, present_min_v=3.0, absent_s=30.0):
+    def __init__(self, low_v=7.3, critical_v=7.0, hold_s=20.0, window=12, present_min_v=3.0, absent_s=30.0,
+                 load_v=0.0):
+        self.load_v = load_v
         self.low_v = low_v
         # readings below present_min_v for this long = battery gone; shorter
         # dips (the HAT browning out under servo load, an I2C glitch) keep the last state
@@ -158,6 +163,7 @@ class BatteryMonitor:
         self.hold_s = hold_s
         self.present_min_v = present_min_v
         self._readings = collections.deque(maxlen=window)
+        self._rested = collections.deque(maxlen=window)     # the same without the load
         self.level = "ok"
         self._candidate = None      # (level, since)
         self._absent_since = None
@@ -170,15 +176,18 @@ class BatteryMonitor:
                 self._absent_since = now
             if now - self._absent_since >= self.absent_s:
                 self._readings.clear()
+                self._rested.clear()
                 self._candidate = None
             return None
         self._absent_since = None
         self._readings.append(volts)
+        self._rested.append(volts if resting else volts + self.load_v)
         last = list(self._readings)[-3:]
         if resting and len(last) == 3 and max(last) - min(last) < JUMP_V and (
                 all(v < self.voltage - JUMP_V for v in last) or all(v > self.voltage + JUMP_V for v in last)):
             self._readings = collections.deque(last, maxlen=self._readings.maxlen)
-        raw_level = self._raw_level(self.voltage)
+            self._rested = collections.deque(last, maxlen=self._rested.maxlen)
+        raw_level = self._raw_level(self.rested)
         if raw_level == self.level:
             self._candidate = None
             return None
@@ -202,11 +211,16 @@ class BatteryMonitor:
     def voltage(self):
         return round(statistics.median(self._readings), 2) if self._readings else None
 
+    @property
+    def rested(self):
+        """The voltage the pack would have without the walking servos."""
+        return round(statistics.median(self._rested), 2) if self._rested else None
+
     def state(self):
         v = self.voltage
         if v is None:
             return {"present": False}
-        return {"present": True, "voltage": v, "percent": percent(v), "level": self.level}
+        return {"present": True, "voltage": v, "percent": percent(self.rested), "level": self.level}
 
 
 class SagGuard:

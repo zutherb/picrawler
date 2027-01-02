@@ -127,6 +127,9 @@ class BodyAdapter:
         self.dedupe = schema.Dedupe()
         self.heartbeat_timeout_s = watchdog.get("heartbeat_timeout_s", 1.0)
         self.sit_after_disconnect_s = watchdog.get("sit_after_disconnect_s", 5.0)
+        # standing costs current all the time: sit down after this long without a command, 0 = never
+        self.sit_idle_s = watchdog.get("sit_idle_s", 0.0)
+        self._idle_since = None
         self._wall = wall
         self._mono = mono
         self._last_heartbeat = None
@@ -135,7 +138,8 @@ class BodyAdapter:
         battery = cfg.get("battery", {})
         self._battery_present = None
         self.battery = BatteryMonitor(low_v=battery.get("low_v", 7.3), critical_v=battery.get("critical_v", 7.0),
-                                      hold_s=battery.get("hold_s", 20.0), absent_s=battery.get("absent_s", 30.0))
+                                      hold_s=battery.get("hold_s", 20.0), absent_s=battery.get("absent_s", 30.0),
+                                      load_v=battery.get("load_v", 0.0))
         self.sag = SagGuard(ease_v=battery.get("ease_v", 7.0), stop_v=battery.get("stop_v", 6.6))
         # a low battery sags further under fast or heavy moves, until the Pi resets:
         # cap the speed and refuse the heaviest actions until it is charged
@@ -365,6 +369,17 @@ class BodyAdapter:
         if state.status == "running" and state.priority == Priority.GOAL and not self._heartbeat_fresh():
             self._stop()
             self._event("watchdog", "heartbeat lost, stopped")
+        self._sit_when_idle(now)
+
+    def _sit_when_idle(self, now):
+        if not self.sit_idle_s or not self._idle() or not self.executor.is_up():
+            self._idle_since = None
+        elif self._idle_since is None:
+            self._idle_since = now
+        elif now - self._idle_since >= self.sit_idle_s and self._heartbeat_fresh():
+            self._idle_since = None
+            self._event("watchdog", "nothing to do for %.0f s, sitting down to save the battery" % self.sit_idle_s)
+            self.executor.submit(Command("action", name="sit"))
 
     def _heartbeat_fresh(self):
         return self._last_heartbeat is not None and self._mono() - self._last_heartbeat <= self.heartbeat_timeout_s

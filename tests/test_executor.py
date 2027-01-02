@@ -302,6 +302,22 @@ class ListWalker:
             yield self.frame, 100
 
 
+class IsUpTest(unittest.TestCase):
+
+    def test_knows_whether_it_stands(self):
+        crawler = GatedCrawler()
+        crawler.run_frames(500)
+        ex = MotionExecutor(crawler)
+        ex.start()
+        try:
+            for name, up in (("stand", True), ("sit", False), ("stand", True), ("fold", False)):
+                ex.submit(Command("action", name=name))
+                self.assertTrue(ex.wait_idle(10))
+                self.assertEqual(ex.is_up(), up, name)
+        finally:
+            ex.shutdown(sit=False)
+
+
 class WalkerTest(unittest.TestCase):
 
     def test_walker_frames_replace_the_gait_with_their_own_speed(self):
