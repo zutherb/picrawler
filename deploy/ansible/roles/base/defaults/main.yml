@@ -12,6 +12,10 @@ base_mcp_user: "{{ picrawler_mcp_user | default('picrawler-mcp') }}"
 # Reboot automatically when enabling I2C requires it.
 base_reboot_allowed: true
 
+# Highest CPU clock in kHz. Measured on the Pi 5, robot sitting (2027-01-02): 2400000 4.17 W, 1800000 3.77 W,
+# 1500000 3.82 W. Higher than the chip can do = no limit.
+base_cpu_max_khz: 1800000
+
 base_packages:
   - git
   - rsync

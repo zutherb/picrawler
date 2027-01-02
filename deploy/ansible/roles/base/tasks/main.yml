@@ -35,6 +35,20 @@
   changed_when: true
   notify: Reboot for I2C
 
+- name: Limit the CPU clock to save the battery
+  ansible.builtin.copy:
+    content: |
+      # Ansible role base: the Pi 5 stays at its highest clock nearly all the time, although half idle
+      w- /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq - - - - {{ base_cpu_max_khz }}
+    dest: /etc/tmpfiles.d/picrawler-cpu.conf
+    mode: "0644"
+  register: base_cpu_clock
+
+- name: Apply the CPU clock limit
+  ansible.builtin.command: systemd-tmpfiles --create /etc/tmpfiles.d/picrawler-cpu.conf
+  when: base_cpu_clock is changed
+  changed_when: true
+
 - name: Create the apex group for the Coral TPU
   ansible.builtin.group:
     name: apex
