@@ -233,7 +233,7 @@ def assess(local, facts, now):
             if reading.get("over"):
                 out.append(component(name, "bad", "more than the module can measure"))
             elif reading.get("v") is None:
-                out.append(component(name, "warn", "%.2f A, but no voltage (VBS pin not connected)" % reading["a"]))
+                out.append(component(name, "warn", "%.2f A, but no voltage (V+ or VBS pin not connected)" % reading["a"]))
             else:
                 out.append(component(name, "ok", "%.2f A · %.1f W" % (reading["a"], reading["w"])))
         elif state == "online":

@@ -130,7 +130,7 @@ def check(readings, pi, motion):
     if not readings:
         raise Refused("no readings of the battery current: picrawler current")
     if any(r.get("w") is None for r in readings):
-        raise Refused("no battery voltage: connect the module's VBS pin (docs/wiring.md)")
+        raise Refused("no battery voltage: connect the module's V+ or VBS pin (docs/wiring.md)")
     if mean([r["a"] for r in readings]) <= 0:
         raise Refused("the battery is being charged: unplug the charger")
     if not pi:

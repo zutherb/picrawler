@@ -125,15 +125,38 @@ touch minus, a pack delivers enough current to burn a wire.
 
 | INA226 module | Goes to |
 |---|---|
-| IN+ | plus of the pack |
-| IN- | plus of the HAT's battery socket |
-| VBS (VBUS), if the module has this pin | IN- (gives the voltage; without it only the current) |
+| IN+ (Current +) | plus of the pack |
+| IN- (Current -) | plus of the HAT's battery socket |
+| VBS, VBUS or V+ | IN+ or IN- (gives the voltage; without it only the current) |
 | VCC | 3V3 of the I2C connector, not 5 V |
 | GND | GND of the I2C connector |
 | SDA, SCL | SDA, SCL |
 
 Minus of the pack goes straight to the HAT as before. The wires to IN+ and
 IN- carry everything the robot draws: as thick as the pack's own.
+
+**Our module** (red MJKDZ board, 20 A): shunt R002, so the default
+`shunt_mohm: 2` is right. Jumpers A0 and A1 are soldered to G: address 0x40.
+The names are on the back. Seen from above with the 4 pins toward you, from
+left to right:
+
+| Terminal | Name on the back | Goes to |
+|---|---|---|
+| orange, outside | V+ | short wire to Current + beside it (gives the voltage) |
+| orange, inside | Current + | plus of the pack |
+| green, inside | Current - | plus of the HAT's battery socket |
+| green, outside | V- | **stays empty**: it is GND, plus of the pack here is a short circuit |
+
+Pins, seen the same way from left to right: GND, SCL, SDA, VCC (3V3).
+Go by the names on the back of your board, not by the colours.
+
+Check with a multimeter (continuity) before anything is connected:
+
+| Between | Must be |
+|---|---|
+| Current + and Current - | beep (the shunt is almost 0 ohm) |
+| V- and the GND pin | beep |
+| the GND pin and Current +, Current -, V+ | **no beep**; with a beep connect nothing, the pack would be shorted |
 
 **Shunt.** The current is calculated from the big resistor between IN+ and
 IN-, so `picrawler_sensor_settings.current.shunt_mohm` must be what is printed on it:

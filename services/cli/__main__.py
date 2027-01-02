@@ -460,7 +460,7 @@ def cmd_current(args, cfg):
             watts = [r["w"] for r in second if r.get("w") is not None]
             reading = dict(second[-1], a=a, a_max=max(r["a_max"] for r in second), w=sum(watts) / len(watts) if watts else None,
                            over=any(r.get("over") for r in second))
-            volts = "%.2f V" % reading["v"] if reading.get("v") is not None else "no voltage (VBS pin)"
+            volts = "%.2f V" % reading["v"] if reading.get("v") is not None else "no voltage (V+ or VBS pin)"
             print("%s  %s  %s" % (time.strftime("%H:%M:%S"), volts, logic.current_text(reading)), flush=True)
     except KeyboardInterrupt:
         pass
