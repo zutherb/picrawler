@@ -96,6 +96,21 @@ class RoomsTest(unittest.TestCase):
         r.obst[:], r.pose[0, 2] = W.FAR, np.pi                      # behind the robot
         self.assertFalse(any(r.detect()[0][0] for _ in range(20)))
 
+    def test_column_errors_stay_with_the_room(self):
+        """As measured on the robot: too near by about the same in every picture, sometimes things that are not there."""
+        from learned_locomotion.goto.world import ColumnErrors
+        errors = ColumnErrors(200, np.random.default_rng(0))
+        for i in range(200):
+            errors.reset(i)
+        d = np.stack([errors(np.full((200, 8), 1.0)) for _ in range(60)])
+        middle = d[:, :, 3:5]
+        self.assertTrue(0.88 < np.nanmedian(middle) < 0.97)
+        self.assertLess(np.nanmedian(np.nanstd(middle, axis=0)), 0.05)              # within a room
+        self.assertGreater(np.nanstd(np.nanmean(middle, axis=0)), 0.05)             # from room to room
+        self.assertGreater(np.nanmin(middle), 0.6)                                  # nothing invented in the middle
+        near = (d[:, :, [0, 7]] < 0.6).any(axis=(0, 2))
+        self.assertTrue(0.3 < near.mean() < 0.6)
+
     def test_rooms_start_free(self):
         for kind in ("open", "behind", "blocked"):
             r = W.Rooms(64, np.random.default_rng(1), hard=kind)

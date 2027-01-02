@@ -25,6 +25,7 @@ import mujoco
 import numpy as np
 
 from learned_locomotion import common, mujoco_sim
+from learned_locomotion.goto.world import ColumnErrors
 from picrawler.executor import MotionExecutor
 from services.agent.missions import ExploreHomeMission, MissionResult, MissionRunner, MissionStatus, running
 from services.agent.world import World
@@ -181,6 +182,8 @@ class Home:
     def __init__(self, seed=0, noise=1.0):
         self.noise = noise
         self.rng = np.random.default_rng(seed)
+        self.column_errors = ColumnErrors(1, np.random.default_rng([seed, 1]))
+        self.column_errors.reset(0)
         self.t = 0.0
         self.crawler = mujoco_sim.Crawler(furnish)
         self.crawler.data.qpos[:2] = START
@@ -257,7 +260,8 @@ class Home:
         middle = HFOV_DEG / 2 - (np.arange(DEPTH_COLUMNS) + 0.5) * step
         rays = (middle[:, None] + step * np.array([-0.33, 0.0, 0.33])).ravel()
         cm = np.minimum(self.cast(rays, 0.04), self.cast(rays, 0.15)).reshape(DEPTH_COLUMNS, 3).min(axis=1)
-        cm = cm * self.rng.normal(1, 0.06 * self.noise) * self.rng.normal(1, 0.05 * self.noise, DEPTH_COLUMNS)
+        if self.noise:
+            cm = self.column_errors(cm[None] / 100)[0] * 100
         self.bus.publish("sensor/vision/depth", {"status": "ok", "columns": [
             {"bearing_deg": round(float(b), 1), "cm": round(float(d * np.cos(np.radians(b))), 1) if 3 < d <= RANGE_CM else None}
             for b, d in zip(middle, cm)]})         # straight ahead, as services/vision/depth.py has it

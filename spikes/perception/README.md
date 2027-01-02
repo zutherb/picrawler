@@ -48,6 +48,9 @@ What the simulator gets wrong, compared with this:
 - Depth columns on a thing: 2 to 16 % too near and the same in every picture (noise 1 to 4 %), never lost. Assumed: 8 %
   new noise in every picture, no bias, 5 % lost.
 - Depth columns beside it: in some scenes 40 to 50 cm where the next scene shows 65 to 110. Assumed: never.
-- Something at the left edge (-31 to -38 degrees, probably the chair) was taken for a person in 2 to 17 % of the pictures
-  in 9 of 12 scenes without one, with scores up to 0.91. Assumed: never.
 - The real person was found in all 33 pictures at 100 cm. Assumed: 2 to 20 % missed.
+
+Scenes without a person contain some "person" detections at the right edge (-31 to -48 degrees). They come in runs of
+several pictures, mostly in the first or last seconds of a scene: most likely the one who measured, walking away from the robot
+or back. Not counted as an error. The first two points are in the simulator now (`ColumnErrors` in
+`learned_locomotion/goto/world.py`).

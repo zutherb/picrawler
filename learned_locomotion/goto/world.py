@@ -8,7 +8,8 @@ PyBullet evaluation. Errors are modelled on the robot's services:
   (services/vision/geometry.py: 9 cm high camera, so a small angle error is
   a large distance error far away), missed when small or half hidden, no
   distance when the foot is cut off by the picture's lower edge
-- floor columns (floor edge / depth grid): 8 over the camera's view, 2 Hz
+- floor columns (floor edge / depth grid): 8 over the camera's view, 2 Hz,
+  with the errors measured on the robot (ColumnErrors, spikes/perception)
 - ultrasonic: nearest thing within +-7.5 degrees, misses and echoes
 """
 import numpy as np
@@ -21,6 +22,41 @@ CAMERA_H = 0.09
 ROBOT_R = 0.155             # feet in the trot stance, stride and policy offsets included
 TARGET_GAP, START_GAP = 0.34, 0.32
 FAR = 50.0
+
+
+class ColumnErrors:
+    """What the camera's depth grid gets wrong, measured on the robot on 2027-01-02 (spikes/perception).
+
+    The error of a distance belongs to the place, not to the picture: 2 to 16 % too near in every picture of a
+    scene, with only 1 to 4 % noise. Beside the middle it sometimes sees something at 40 to 50 cm where nothing is,
+    for seconds; in the middle the echo would notice (services/common/depth_check.py)."""
+
+    NOISE, LOST, PHANTOMS = 0.03, 0.02, 0.5             # share of the rooms where things appear that are not there
+    COMES, GOES = 0.08, 0.15                            # per reading, 2 a second: there for 3 s, gone for 6 s
+
+    def __init__(self, n, rng):
+        self.rng = rng
+        self.scale = np.ones((n, COLUMNS))
+        self.haunted = np.zeros(n, bool)
+        self.phantom = np.full((n, COLUMNS), np.inf)
+
+    def reset(self, i):
+        rng = self.rng
+        self.scale[i] = rng.uniform(0.82, 1.03) * (1 + rng.normal(0, 0.04, COLUMNS))
+        self.haunted[i] = rng.random() < self.PHANTOMS
+        self.phantom[i] = np.inf
+
+    def __call__(self, d):
+        """True distances (n, COLUMNS) in m -> reported ones, nan where a column says nothing."""
+        rng, there = self.rng, np.isfinite(self.phantom).any(axis=1)
+        chance = rng.random(len(d))
+        self.phantom[there & (chance < self.GOES)] = np.inf
+        for i in np.flatnonzero(self.haunted & ~there & (chance < self.COMES)):
+            side, wide = rng.integers(2), rng.integers(1, 4)            # one to three columns from one edge on
+            columns = slice(0, wide) if side else slice(COLUMNS - wide, COLUMNS)
+            self.phantom[i, columns] = rng.uniform(0.38, 0.55)
+        d = np.minimum(d * self.scale, self.phantom) * (1 + rng.normal(0, self.NOISE, d.shape))
+        return np.where(rng.random(d.shape) < self.LOST, np.nan, d)
 
 
 class Rooms:
@@ -42,6 +78,7 @@ class Rooms:
         for name in ("hfov", "vfov", "tilt", "tilt_err", "bearing_err", "miss", "us_miss", "us_echo"):
             setattr(self, name, np.zeros(n))
         self.imu_ok, self.sonar_ok, self.floor_ok = (np.ones(n, bool) for _ in range(3))
+        self.column_errors = ColumnErrors(n, rng)
         self.flat = np.zeros(n, bool)
         self.boxes = np.full((n, flats.BOXES, 4), FAR)
         self.fields = np.zeros((n, *flats.GRID), np.float32)       # way to the target in a flat
@@ -65,6 +102,7 @@ class Rooms:
             self.bearing_err[i] = np.radians(rng.normal(0, 1.5))
             self.miss[i] = rng.uniform(0.02, 0.2)
             self.us_miss[i], self.us_echo[i] = rng.uniform(0, 0.1), rng.uniform(0, 0.03)
+            self.column_errors.reset(i)
 
     # --- flats ---
 
@@ -234,9 +272,8 @@ class Rooms:
         # each column reports the nearest thing in it: three rays per column
         step = self.hfov[:, None, None] / COLUMNS / 3 * np.array([-1.0, 0.0, 1.0])
         d = self.cast((rays[..., None] + step).reshape(self.n, -1)).reshape(self.n, COLUMNS, 3).min(axis=2)
-        d = d * (1 + self.rng.normal(0, 0.08, d.shape))
-        lost = self.rng.random(d.shape) < 0.05
-        return rays, np.where((d < contract.RANGE_M) & ~lost & self.floor_ok[:, None], d, np.nan)
+        d = self.column_errors(d)
+        return rays, np.where((d < contract.RANGE_M) & self.floor_ok[:, None], d, np.nan)
 
     def sonar(self):
         rng = self.rng
