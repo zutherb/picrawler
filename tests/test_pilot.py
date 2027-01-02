@@ -131,6 +131,55 @@ class DrivenMissionTest(unittest.TestCase):
         robot.world.on_message("state/drive", {"id": "next", "vx": 0.0, "wz": 0.0})
         self.assertIs(robot.world.snapshot().walking, False)
 
+    def test_a_crooked_robot_says_so_and_ends_the_mission(self):
+        from services.body.crooked import PREFIX
+        from services.agent.missions import CROOKED
+        self.assertEqual(PREFIX, CROOKED)
+        for language, words in (("en", "rear right"), ("de", "hinten rechts")):
+            robot = Robot(None)
+            robot.runner.set_language(language)
+            robot.refuse = "standing crooked (15 degrees), rear right is low"
+            robot.start(PatrolMission(language))
+            for k in range(20):
+                robot.world.on_message("sensor/ultrasonic/distance", {"cm": 120.0})
+                robot.step(k, "person")
+            self.assertEqual(len([s for s in robot.sent if s[0] == "agent/drive"]), 1)
+            self.assertIn(words, robot.said[-1])
+
+    def test_patrol_leaves_the_circle_that_wrong_camera_columns_cause(self):
+        from types import SimpleNamespace
+        edges = [{"bearing_deg": b, "cm": cm} for b, cm in zip((47, 38, 25, 9, -9, -25, -38, -47), (13, 17, None, None, None, None, 31, 12))]
+        for gyro_ok in (True, False):
+            pilot = P.Pilots(log=lambda text: None).equip(PatrolMission("en")).pilot
+            now, turned, ahead = 100.0, [], []
+            for _ in range(int(60 / C.DT)):
+                now += C.DT
+                rate = float(np.ravel(C.yaw_rate(np.array([pilot.action[0][1]])))[0]) * 0.55      # the robot turns slower
+                pilot.feed(SimpleNamespace(walking=True, gyro_z=rate if gyro_ok else None, distance_cm=130.0, floor=edges, floor_at=now), now)
+                ahead.append(pilot.drive(now)[0])
+                turned.append(rate * C.DT)
+            first = next(i for i in range(len(turned)) if abs(sum(turned[:i])) > P.CIRCLE_RAD) if gyro_ok else 100
+            self.assertLess(np.mean(ahead[:50]), 0.0)
+            self.assertGreater(np.mean(ahead[first + 5:first + 5 + int(15 / C.DT)]), 0.5)
+
+    def test_getting_free_turns_once_the_echo_is_free_instead_of_backing_on(self):
+        from types import SimpleNamespace
+        beside = [{"bearing_deg": b, "cm": 25.0 if b < 0 else None} for b in range(-45, 46, 10)]     # a box on the right
+        pilot, now, drives = P.Pilot(lambda obs: np.array([[-0.5, 0.0]]), lambda obs: np.array([[-0.5, 0.0]])), 100.0, []
+        for i in range(200):
+            now += C.DT
+            cm = 7.0 if i < 60 else 80.0
+            pilot.feed(SimpleNamespace(walking=True, gyro_z=0.0, distance_cm=cm, floor=beside, floor_at=now), now)
+            if i == 1:
+                pilot.escape, pilot.escape_since = (C.Tracker(1, P.COLUMNS), now + P.UNSTICK_S), now
+                pilot.escape[0].target[:] = (P.ROBOT_R, 0.0)
+            drives.append(pilot.drive(now))
+            if pilot.escape is None and i > 1:
+                break
+        self.assertEqual(drives[30], (-0.5, 0.0))           # still too close: back
+        turned = [d for d in drives if d[0] == 0.0 and d[1] != 0.0]
+        self.assertTrue(turned and all(d[1] > 0 for d in turned))         # toward the free left
+
     def test_come_here_does_not_back_away_from_furniture(self):
         from types import SimpleNamespace
         bands = [{"bearing_deg": b, "cm": 35.0} for b in range(-45, 46, 10)]

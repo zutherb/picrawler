@@ -365,6 +365,57 @@ class GaitTest(unittest.TestCase):
         self.assertEqual(walker.sensors.imu, [{"roll": 1.0, "pitch": 0.0}])
 
 
+class CrookedTest(unittest.TestCase):
+    """A leg gave way (2027-01-02: 15 degrees crooked with a weak thigh servo)."""
+
+    def setUp(self):
+        self.ex, self.mono, self.sent = FakeExecutor(), Clock(0.0), []
+        self.body = BodyAdapter(self.ex, lambda *m: self.sent.append(m), {"crooked": {"max_deg": 12}},
+                                wall=Clock(NOW), mono=self.mono)
+
+    def lean(self, roll, pitch, seconds):
+        for _ in range(int(seconds * 20)):
+            self.mono.t += 0.05
+            self.body.on_message("cmd/heartbeat", {})
+            self.body.on_message("sensor/imu/attitude", {"roll": roll, "pitch": pitch})
+            self.body.tick()
+
+    def ask(self, name):
+        del self.sent[:], self.ex.submitted[:]
+        self.body.on_message("cmd/action", {"id": "%s%s" % (name, self.mono.t), "name": name, "steps": 1, "speed": 50,
+                                            "ts": NOW, "priority": "goal"})
+        return [m[1]["reason"] for m in self.sent if m[0] == "event/rejected"]
+
+    def test_no_walking_but_sitting_down(self):
+        self.assertIn("sensor/imu/attitude", self.body.topics)
+        self.lean(13.0, 8.4, 2.0)
+        self.assertEqual(self.ask("forward"), ["standing crooked (15 degrees), front right is low"])
+        self.assertEqual((self.ask("sit"), len(self.ex.submitted)), ([], 1))
+        self.lean(1.0, -4.0, 0.1)
+        self.assertEqual(self.ask("forward"), [])
+
+    def test_a_short_jolt_and_old_readings_do_not_count(self):
+        self.lean(13.0, 8.4, 1.0)
+        self.assertEqual(self.ask("forward"), [])
+        self.lean(13.0, 8.4, 2.0)
+        self.mono.t += 2.0                          # the IMU is gone
+        self.body.on_message("cmd/heartbeat", {})
+        self.assertEqual(self.ask("forward"), [])
+
+    def test_stops_a_walk_once_a_leg_gives_way(self):
+        self.ex.state = ExecutorState("running", command_id="w", name="forward", priority=Priority.GOAL)
+        self.lean(2.0, -9.0, 3.0)                   # as far as walking itself rocks it
+        self.assertEqual(self.ex.stops, [])
+        self.lean(12.0, -10.0, 2.0)
+        self.assertTrue(self.ex.stops)
+        self.assertIn("rear right is low", [m[1]["message"] for m in self.sent if m[0] == "event/crooked"][0])
+
+    def test_corners(self):
+        from services.body.crooked import corner
+        self.assertEqual([corner(*a) for a in ((10, 9), (-10, 9), (10, -9), (-10, -9), (13, 1), (0, -14))],
+                         ["front right", "front left", "rear right", "rear left", "right", "rear"])
+
+
 class DriveTest(unittest.TestCase):
     """cmd/drive: speed and turn rate of a policy above the gait."""
 
@@ -390,6 +441,13 @@ class DriveTest(unittest.TestCase):
     def distance(self, *cms):
         for cm in cms:
             self.body.on_message("sensor/ultrasonic/distance", {"cm": cm})
+
+    def test_a_new_drive_does_not_report_the_last_ones_speed(self):
+        self.walker.drive.walked = (-0.5, -1.0)     # the robot sat down since (2027-01-02: "stuck" while standing up)
+        self.drive("d2")
+        self.state("running", "d2")
+        self.drive("d2")
+        self.assertEqual([(m[1]["vx"], m[1]["wz"]) for m in self.sent if m[0] == "state/drive"], [(0.0, 0.0)])
 
     def test_starts_once_and_then_only_changes_the_speed(self):
         self.drive()

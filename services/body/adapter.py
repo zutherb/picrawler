@@ -11,6 +11,7 @@ import time
 
 from picrawler.executor import Command, Priority
 from services.body.battery import BatteryMonitor, RuntimeEstimator, SagGuard
+from services.body.crooked import Crooked
 from services.body.drive import DRIVE
 from services.mapper.store import MapperStore
 from services.body.power import PowerWatch
@@ -21,6 +22,7 @@ COMMAND_TOPICS = ("cmd/action", "cmd/frame", "cmd/drive", "cmd/stop", "cmd/heart
 GAIT_TOPIC = "config/gait"                # retained {"gait": "auto" | "classic" | "policy" | "trot" | "climb"} (services/body/walker.py)
 CLIMB = "climb"                           # classic frames for a low edge: slow, obstacle stop only close by; a gait, and an action in every gait
 IMU_TOPIC = "sensor/imu/attitude"
+WALKS = ("forward", "backward", "turn left", "turn right", CLIMB, DRIVE)
 DRIVE_TURNS = 0.3                         # share of the full turn rate that counts as turning away
 LOW_BLOCKED_ACTIONS = ("dance", "push up", "excited")
 
@@ -154,6 +156,7 @@ class BodyAdapter:
         self.low_blocked = set(battery.get("low_blocked_actions", LOW_BLOCKED_ACTIONS))
         self.power = PowerWatch(cfg.get("power", {}).get("repeat_s", 60.0))
         self.interlock = Interlock(cfg.get("interlock", {}), mono)
+        self.crooked = Crooked(cfg.get("crooked", {}).get("max_deg", 0.0))
         self._interlock_stopped = None
         self._drive_id = None                    # the drive accepted last
         self._drive_over = False                 # it was stopped or ran out: its id never moves the robot again
@@ -164,7 +167,9 @@ class BodyAdapter:
         """Everything the body subscribes to."""
         topics = COMMAND_TOPICS + ((self.interlock.topic,) if self.interlock.enabled else ())
         if self.walker is not None:
-            topics += (GAIT_TOPIC,) + ((IMU_TOPIC,) if self.walker.sensors is not None else ())
+            topics += (GAIT_TOPIC,)
+        if self.crooked.max_deg or (self.walker is not None and self.walker.sensors is not None):
+            topics += (IMU_TOPIC,)
         return topics
 
     # --- connection ---
@@ -188,9 +193,11 @@ class BodyAdapter:
     # --- incoming ---
 
     def on_message(self, suffix, payload, retain=False):
-        if self.walker is not None and suffix == IMU_TOPIC:
-            if not retain and self.walker.sensors is not None:
-                self.walker.sensors.feed_imu(payload)
+        if suffix == IMU_TOPIC:
+            if not retain:
+                self.crooked.feed(payload, self._mono())
+                if self.walker is not None and self.walker.sensors is not None:
+                    self.walker.sensors.feed_imu(payload)
             return
         if self.walker is not None and suffix == GAIT_TOPIC:
             gait = payload.get("gait") if isinstance(payload, dict) else None
@@ -258,6 +265,10 @@ class BodyAdapter:
             if cm is not None:
                 self._reject(suffix, payload, "obstacle %.0f cm ahead" % cm)
                 return
+        reason = self.crooked.reason(self._mono()) if cmd.name in WALKS else None
+        if reason is not None:
+            self._reject(suffix, payload, reason)
+            return
         if cmd.priority == Priority.GOAL and not self._heartbeat_fresh():
             self._reject(suffix, payload, "no heartbeat from a controller")
             return
@@ -298,7 +309,7 @@ class BodyAdapter:
         elif not ours and not self._idle():
             reason = "busy"
         else:
-            reason = self.not_ready()
+            reason = self.crooked.reason(self._mono()) or self.not_ready()
         if reason is None and not ours and v["vx"] > 0 and v["wz"] == 0:       # nothing would be left of it
             cm = self.interlock.blocks("forward")
             reason = None if cm is None else "obstacle %.0f cm ahead" % cm
@@ -313,6 +324,7 @@ class BodyAdapter:
             self.publish("state/drive", {"id": v["id"], "vx": round(vx, 3), "wz": round(wz, 3), "ts": self._wall()}, 0, False)
             return
         self._drive_id, self._drive_over = v["id"], False
+        self.walker.drive.walked = (0.0, 0.0)    # it stands up first: the last drive's speed would say it walks already
         if not self.executor.submit(Command("action", name=DRIVE, id=v["id"])):
             self._drive_id = None                # never started: the same id may try again
             self._reject_drive(payload, "busy or locked out by a higher priority")
@@ -369,6 +381,10 @@ class BodyAdapter:
         if state.status == "running" and state.priority == Priority.GOAL and not self._heartbeat_fresh():
             self._stop()
             self._event("watchdog", "heartbeat lost, stopped")
+        reason = self.crooked.reason(now)
+        if reason is not None and state.status == "running" and state.name in WALKS and state.priority == Priority.GOAL:
+            self._stop()
+            self._event("crooked", reason + ", stopped")
         self._sit_when_idle(now)
 
     def _sit_when_idle(self, now):

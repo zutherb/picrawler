@@ -150,6 +150,8 @@ TEXTS = {
         "timeout": "Das hat zu lange gedauert, ich breche ab.",
         "step_limit": "Zu viele Schritte, ich breche ab.",
         "blocked": "Ich komme nicht weiter, ich breche ab.",
+        "crooked": "Ich stehe schief, %(corner)s hält ein Bein nicht. Ich laufe lieber nicht.",
+        "corner_words": {"front": "vorne", "rear": "hinten", "right": "rechts", "left": "links"},
         "body_failed": "Mein Körper hat nicht reagiert, ich breche ab.",
         "offline": "Ich kann mich gerade nicht bewegen, ich breche ab.",
         "stopped": "Gestoppt.",
@@ -212,6 +214,8 @@ TEXTS = {
         "timeout": "Mission took too long, aborted.",
         "step_limit": "Too many steps, mission aborted.",
         "blocked": "Blocked repeatedly, mission aborted.",
+        "crooked": "I am standing crooked, a leg gives way at the %(corner)s. I had better not walk.",
+        "corner_words": {},
         "body_failed": "The body did not respond, mission aborted.",
         "offline": "Body or arbiter offline, mission aborted.",
         "stopped": "Stopped.",
@@ -296,6 +300,7 @@ def join_words(words, language):
 
 # --- missions -----------------------------------------------------------------
 
+CROOKED = "standing crooked"        # how the body's refusal begins (services/body/crooked.py)
 DRIVING_GAITS = ("auto", "policy", "trot")      # services/body/walker.py: these take cmd/drive
 MINUTES_BELOW_PERCENT = 35.0       # from here on the learned minutes left may refuse or end a mission
 DRIVE_GOOD_S = 5.0         # a drive that lasted this long was no failed attempt
@@ -1182,6 +1187,10 @@ class MissionRunner:
         if kind == "stopped" and "obstacle" not in detail:
             # someone stopped the robot (web, power button, safety rule): not ours to retry
             return self._end(MissionStatus.CANCELLED, self.t["stopped"], stop=False)
+        if kind == "rejected" and detail.startswith(CROOKED):
+            corner = detail.rpartition(", ")[2].replace(" is low", "")
+            return self._end(MissionStatus.FAILED, self.t["crooked"] % {
+                "corner": " ".join(self.t["corner_words"].get(w, w) for w in corner.split())}, stop=False)
         if kind in ("rejected", "stopped"):
             self.retries += 1
             if self.retries > self.max_retries:

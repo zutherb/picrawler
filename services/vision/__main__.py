@@ -52,6 +52,8 @@ POSE_TOPIC = "sensor/vision/pose"
 DEPTH_TOPIC = "sensor/vision/depth"      # depth.TOPIC; depth.py needs numpy, imported on demand
 POINTS_TOPIC = "sensor/vision/points"    # depth.POINTS_TOPIC: the denser cloud for the 3D room
 IMPRINT_TOPIC = "sensor/vision/imprint"  # imprint.TOPIC; imprint.py needs numpy
+IMU_TOPIC = "sensor/imu/attitude"
+ATTITUDE_FRESH_S = 0.5
 ECHO_TOPIC = "sensor/ultrasonic/distance"  # anchors the depth scale (depth.echo_anchor)
 ECHO_FRESH_S = 0.4
 MOTION_TOPIC = "state/motion"            # retained: is the robot standing still
@@ -197,6 +199,7 @@ class Vision:
         points_hz = float(depth_cfg.get("points_rate_hz", 1.0))
         self.points_every_s = 1.0 / points_hz if points_hz > 0 else None
         self._points_at = 0.0
+        self._attitude = None             # (roll, pitch, monotonic time) of the body, from the IMU
         self._echo = None                 # (cm, monotonic time) of the last ultrasonic reading
         # learned objects (imprint.py): one cut-out per frame next to everything else
         self.imprint_factory = imprint_factory
@@ -367,8 +370,9 @@ class Vision:
             return
         self._depth_at = now
         echo = self._echo[0] if self._echo is not None and now - self._echo[1] <= ECHO_FRESH_S else None
+        lean = self.leaning(now)
         with_points = self.points_every_s is not None and now - self._points_at >= self.points_every_s
-        payload = self.depth.estimate(rgb, lambda w, h: CameraGeometry.from_config(self._geometry_cfg, w, h), now,
+        payload = self.depth.estimate(rgb, lambda w, h: CameraGeometry.from_config(self._geometry_cfg, w, h, *lean), now,
                                       echo_cm=echo, with_points=with_points)
         cloud = payload.pop("points", None)
         self.depth_ms = payload.get("ms")
@@ -478,6 +482,10 @@ class Vision:
             self.set_privacy(payload["blur_faces"])
         elif suffix == "vision/imprint":
             self.on_imprint(payload)
+        elif suffix == IMU_TOPIC:
+            roll, pitch = payload.get("roll"), payload.get("pitch")
+            if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (roll, pitch)):
+                self._attitude = (roll, pitch, time.monotonic())
         elif suffix == ECHO_TOPIC:
             cm = payload.get("cm")
             if isinstance(cm, (int, float)) and not isinstance(cm, bool) and cm > 0:
@@ -542,6 +550,13 @@ class Vision:
         if self._geometry is None or (self._geometry.width, self._geometry.height) != (w, h):
             self._geometry = CameraGeometry.from_config(self._geometry_cfg, w, h)
         return self._geometry
+
+    def leaning(self, now):
+        """(roll, pitch) in degrees against the stance the camera's tilt was measured in; (0, 0) without an IMU."""
+        if self._attitude is None or now - self._attitude[2] > ATTITUDE_FRESH_S:
+            return 0.0, 0.0
+        return (self._attitude[0] - self._geometry_cfg.get("body_roll_deg", 0.0),
+                self._attitude[1] - self._geometry_cfg.get("body_pitch_deg", 0.0))
 
     def publish_floor(self, rgb):
         """True if it ran, as publish_flow and publish_place (see attempt)."""
@@ -666,7 +681,8 @@ class Vision:
         if self.imprint is not None:
             objects = objects + self.imprint.objects(time.monotonic())
         if rgb is not None:
-            locate(objects, self.geometry(rgb), rgb.shape[1], rgb.shape[0])
+            locate(objects, CameraGeometry.from_config(self._geometry_cfg, rgb.shape[1], rgb.shape[0],
+                                                       *self.leaning(time.monotonic())), rgb.shape[1], rgb.shape[0])
         now = time.monotonic()
         if now - self._last_published >= 1.0 / self.max_rate_hz:
             self._last_published = now
@@ -812,6 +828,7 @@ def main():
     bus.subscribe("vision/privacy")
     bus.subscribe("vision/imprint")
     bus.subscribe(ECHO_TOPIC)
+    bus.subscribe(IMU_TOPIC)
     bus.subscribe(MOTION_TOPIC)
     bus.on_message = vision.on_message
     bus.on_connect = vision.publish_status

@@ -52,12 +52,18 @@ OUTLIER_ROUNDS = 3                # refits without the floor pixels that do not 
 ECHO_WEIGHT = 0.3                 # the echo counts like this share of the floor pixels
 
 
+def camera_x(geometry):
+    """Per image column: x_norm."""
+    return (np.arange(geometry.width) + 0.5 - geometry.cx) / geometry.fx
+
+
 def camera_rays(geometry):
     """Per pixel: (y_norm, depth of the floor along the optical axis or nan above the horizon)."""
     h, w = geometry.height, geometry.width
+    x = camera_x(geometry)
     v = (np.arange(h) + 0.5)[:, None] * np.ones((1, w))
     y = (v - geometry.cy) / geometry.fy
-    down = y * math.cos(geometry.tilt) + math.sin(geometry.tilt)
+    down = geometry.level(x, y)[2]
     with np.errstate(divide="ignore", invalid="ignore"):
         floor_z = np.where(down > 1e-6, geometry.height_cm / down, np.nan)
     return y, floor_z
@@ -109,7 +115,7 @@ def fit_scale(pred, floor_z, mask, max_cm=150.0, min_points=50, anchor=None, out
 def echo_anchor(pred, z_floor_fit, y, geometry, echo_cm, floor_mask, half_deg=8.0, max_off=0.5):
     """(pred value, z cm) where the ultrasonic echo hit, or None.
 
-    The sensor looks straight ahead, level: its echo is the nearest thing in
+    The sensor looks straight ahead along the body, like the camera but for its tilt: its echo is the nearest thing in
     the image's middle near the horizon. That pixel window's nearest point
     (high percentile of the inverse depth) gets the echo's distance. None
     when the window is mostly floor (the echo is not from there), or when
@@ -173,14 +179,14 @@ def metric_depth(pred, a, b):
         return np.where(inv > 1e-6, 1.0 / inv, np.nan)
 
 
-def forward_cm(z, y, geometry):
-    """Horizontal distance ahead of the camera for depth z along each pixel's ray."""
-    return z * (math.cos(geometry.tilt) - y * math.sin(geometry.tilt))
+def forward_cm(z, y, geometry, x=0.0):
+    """Horizontal distance ahead of the camera for depth z along each pixel's ray (x only matters for a roll)."""
+    return z * geometry.level(x, y)[1]
 
 
-def height_cm(z, y, geometry):
+def height_cm(z, y, geometry, x=0.0):
     """Height above the floor of the point at depth z along each pixel's ray."""
-    return geometry.height_cm - z * (y * math.cos(geometry.tilt) + math.sin(geometry.tilt))
+    return geometry.height_cm - z * geometry.level(x, y)[2]
 
 
 def grid(ahead, floor_ahead, rows=8, cols=8, percentile=10, obstacle_ratio=0.85, max_cm=400.0, height=None,
@@ -320,10 +326,11 @@ class DepthEstimator:
         self._rays = None                 # (geometry key, y, floor_z, floor_ahead)
 
     def _rays_for(self, geometry):
-        key = (geometry.width, geometry.height, geometry.fx, geometry.fy, geometry.tilt, geometry.height_cm)
+        key = (geometry.width, geometry.height, geometry.fx, geometry.fy, geometry.tilt, geometry.height_cm,
+               geometry.roll, geometry.pitch)
         if self._rays is None or self._rays[0] != key:
             y, floor_z = camera_rays(geometry)
-            self._rays = (key, y, floor_z, forward_cm(floor_z, y, geometry))
+            self._rays = (key, y, floor_z, forward_cm(floor_z, y, geometry, camera_x(geometry)))
         return self._rays[1:]
 
     def estimate(self, rgb, geometry_for, now, echo_cm=None, with_points=False):
@@ -356,18 +363,18 @@ class DepthEstimator:
                                  for c in columns([[{"cm": None, "obstacle": False}] * self.cols], geometry)],
                         fit_rms=None, fit_age_s=None)
         a, b, rms, at = self._fit
-        z = metric_depth(pred, a, b)
-        ahead = forward_cm(z, y, geometry)
-        cells = grid(ahead, floor_ahead, self.rows, self.cols, max_cm=self.max_cm, height=height_cm(z, y, geometry))
+        z, x = metric_depth(pred, a, b), camera_x(geometry)
+        ahead = forward_cm(z, y, geometry, x)
+        cells = grid(ahead, floor_ahead, self.rows, self.cols, max_cm=self.max_cm, height=height_cm(z, y, geometry, x))
         cols = columns(cells, geometry, self.clearance_cm)
         z_floor_fit = metric_depth(pred, *self._floor_fit)
-        by_floor = forward_cm(z_floor_fit, y, geometry)
+        by_floor = forward_cm(z_floor_fit, y, geometry, x)
         # the same without the echo's help: who checks the camera against the echo needs this one
         unanchored = columns(grid(by_floor, floor_ahead, self.rows, self.cols, max_cm=self.max_cm,
-                                  height=height_cm(z_floor_fit, y, geometry)), geometry, self.clearance_cm)
+                                  height=height_cm(z_floor_fit, y, geometry, x)), geometry, self.clearance_cm)
         edge = drops(by_floor, floor_ahead, self.rows, self.cols, max_cm=self.max_cm)
         if with_points:
-            payload["points"] = points(ahead, floor_ahead, height_cm(z, y, geometry), geometry,
+            payload["points"] = points(ahead, floor_ahead, height_cm(z, y, geometry, x), geometry,
                                        block=max(1, ahead.shape[1] // POINTS_RASTER), max_cm=self.max_cm)
         return dict(payload, status="ok",
                     cm=[[c["cm"] for c in row] for row in cells],

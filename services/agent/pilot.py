@@ -50,6 +50,11 @@ SEARCH_HOME_S = 480.0       # the whole home instead of the rules' 240 s
 NO_GAIN_S = 40.0            # route: no closer to the room for this long
 STUCK_S = 4.0               # wanting to move this long without anything changing
 UNSTICK_S = 40.0
+# Turned this far within CIRCLE_S and hardly gone ahead: what the camera reports turns along with the robot, so it
+# is no furniture (patrol, 2027-01-02: 56 s on the spot, the echo free up to 2 m). Two wrong columns at the picture's
+# edge are enough for that. Then the echo drives alone for a while.
+CIRCLE_RAD, CIRCLE_S, CIRCLE_AHEAD_M, ECHO_ONLY_S = math.radians(300.0), 30.0, 0.5, 20.0
+TURN_FREE = 0.6             # turn rate on the spot once it is far enough away
 # Standing up takes 5 s, without an echo or the IMU noticing anything: that looked stuck, and come_here began by
 # backing away for 14 s (2027-01-02). Longer than this it is something else, a wall right ahead for instance.
 STAND_UP_S = 12.0
@@ -92,6 +97,9 @@ class Pilot:
         self.recent = collections.deque(maxlen=int(STUCK_S / C.DT))     # (vx, wz, gyro or None, sonar or None)
         self.escape = None                                              # (tracker, until) while getting free
         self.escape_since = None
+        self.circle = collections.deque(maxlen=int(CIRCLE_S / C.DT))    # (turned rad, ahead m) per tick
+        self.echo_only_until = float("-inf")
+        self.turn_free = None                                           # +1 left, -1 right: chosen once per escape
 
     def feed(self, world, now):
         """The sensors, once per tick and before saw()."""
@@ -107,7 +115,8 @@ class Pilot:
             self.sonar.append(min(cm / 100.0, 3.0))
         self.sonar_ok = np.array([cm is not None])
         self.ahead = np.array([float(np.median(self.sonar)) if self.sonar else 0.0])
-        fresh = self.columns and world.floor_at is not None and now - world.floor_at <= FLOOR_FRESH_S
+        self._circling(now)
+        fresh = self.columns and now >= self.echo_only_until and world.floor_at is not None and now - world.floor_at <= FLOOR_FRESH_S
         columns = floor_columns(world.floor) if fresh and world.floor_at != self.floor_at else None
         self.floor_ok = np.array([fresh])
         if self.around is not None:
@@ -121,6 +130,20 @@ class Pilot:
         if columns is not None:
             self.floor_at = world.floor_at
         self.started = True
+
+    def _circling(self, now):
+        if not self.columns or not self.started:
+            return
+        vx, wz = self.action[0]
+        turned = self.gyro[0] if self.imu_ok[0] else float(np.ravel(C.yaw_rate(np.array([wz])))[0])
+        self.circle.append((turned * C.DT, vx * C.VX_GAIN * C.DT))
+        turned, ahead = np.sum(self.circle, axis=0)
+        if abs(turned) > CIRCLE_RAD and ahead < CIRCLE_AHEAD_M and now >= self.echo_only_until:
+            print("agent: turning in circles, driving by the echo alone for %.0f s (%s)" % (ECHO_ONLY_S, self.sensors()), flush=True)
+            self.echo_only_until = now + ECHO_ONLY_S
+            self.circle.clear()
+            for tracker in self._trackers():
+                tracker.cloud[:] = np.nan
 
     def _look_around(self, world, now):
         if self.started:
@@ -165,7 +188,7 @@ class Pilot:
             tracker = C.Tracker(1, COLUMNS)
             tracker.heard(self.ahead, self.sonar_ok)
             tracker.target[:] = (ROBOT_R, 0.0)              # the place to get away from
-            self.escape, self.escape_since = (tracker, now + UNSTICK_S), now
+            self.escape, self.escape_since, self.turn_free = (tracker, now + UNSTICK_S), now, None
             print("agent: stuck (%s), getting free" % self.sensors(), flush=True)
         if self.escape is not None:
             tracker, until = self.escape
@@ -183,6 +206,12 @@ class Pilot:
                 tracker.saw(YES, np.arctan2([y], [x]), np.array([away]), YES, ZERO)
         cmd = policy(tracker.observe(self.ahead, self.sonar_ok, self.gyro, self.imu_ok, self.floor_ok))
         vx, wz = float(cmd[0, 0]), float(cmd[0, 1])
+        if self.escape is not None and vx < 0 and away > AWAY_M and self.sonar_ok[0] and self.ahead[0] > AHEAD_M:
+            # Far enough, and the echo is free: no more backing into what nobody sees. What is left beside
+            # the way (2027-01-02: 15 s further back between two boxes) is a matter of turning.
+            left, right = np.split(tracker.sectors()[0], 2)[::-1]
+            self.turn_free = self.turn_free or (1.0 if left.mean() >= right.mean() else -1.0)
+            vx, wz = 0.0, self.turn_free * TURN_FREE
         if self.around is not None and self.escape is None and self.lost_for() < STEADY_S:
             vx, wz = self.steady(vx)
         return self.go(vx, wz)

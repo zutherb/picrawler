@@ -11,6 +11,9 @@ heartbeat_timeout_s = {{ picrawler_watchdog_heartbeat_timeout_s }}
 sit_after_disconnect_s = {{ picrawler_watchdog_sit_after_disconnect_s }}
 sit_idle_s = {{ picrawler_watchdog_sit_idle_s }}
 
+[crooked]     # a leg that gave way, seen by the IMU
+max_deg = {{ picrawler_crooked_deg }}
+
 [interlock]   # the body's own obstacle stop (services/body/adapter.py)
 min_cm = {{ picrawler_interlock_min_cm }}
 clear_cm = {{ picrawler_interlock_clear_cm }}

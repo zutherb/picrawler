@@ -363,6 +363,9 @@ picrawler_interlock_min_cm: 15
 picrawler_interlock_clear_cm: 60
 # Stop distance of the gait and the action "climb", for low edges like door sills
 picrawler_interlock_climb_cm: 8
+# With the IMU: no walking while the body stands this crooked (a leg gave way), 0 = never mind.
+# Normal standing and walking stay below 9 degrees (recordings of 2027-01-02).
+picrawler_crooked_deg: 12
 # 2S Li-ion pack: warn below low_v, sit down and refuse motion below critical_v.
 # Raised from 7.0/6.6 V: at 7.3 V resting the Pi reset under servo load
 # (energy cells like the Molicel M35A sag a lot). While low, moves are
@@ -434,7 +437,9 @@ picrawler_sensor_settings:
     rate_hz: 20
     bus: [3, 1]            # its own bus on D2/D3 (picrawler_imu_own_bus) first, then the one shared with the servo board
     address: auto          # tries 0x4A and 0x4B (DI/ADR pad bridged); or one of them
-    mount_yaw_deg: 90      # board x arrow turned this far left of forward (0/90/180/-90), as mounted on our robot
+    # Board x arrow turned this far left of forward (0/90/180/-90), as mounted on our robot. Checked by lifting the
+    # front, then the right side (2027-01-02, `picrawler test imu`); it was 90 before the IMU moved on 2027-01-01.
+    mount_yaw_deg: 0
     upside_down: false     # chip facing the floor
     roll_offset_deg: 0     # readings while standing on a level floor
     pitch_offset_deg: 0
@@ -682,6 +687,10 @@ picrawler_camera_height_cm: 9.0
 # classic stance, 3 to 4 up in the policy gait's. Measured again with spikes/perception (2027-01-02,
 # classic stance): about 7 up. With -1 a person at 100 cm was reported at 46 and a box at 70 cm at 34.
 picrawler_camera_tilt_deg: -7.0
+# What the IMU reads in the stance the tilt was measured in (median standing, 2027-01-02): only the
+# difference to it is added to the camera's tilt. Not used without an IMU.
+picrawler_camera_body_roll_deg: -4.0
+picrawler_camera_body_pitch_deg: -1.0
 # Driving tunnel in the camera picture (web UI). Width: the feet reach 11.3 cm to each side in the
 # policy gait, 10.9 in classic, plus about 1 cm for swaying. Height with the display on top: estimated.
 picrawler_body_width_cm: 25.0

@@ -285,5 +285,49 @@ class VisionDepthTest(unittest.TestCase):
         vision.publish_depth(np.zeros((300, 300, 3), np.uint8))       # nothing to do, no exception
 
 
+@unittest.skipIf(np is None, "numpy not installed")
+class LeaningTest(unittest.TestCase):
+    """The body stands crooked, a wall at 120 cm (on the robot 2027-01-02: everything at 12-32 cm)."""
+
+    CFG = {"hfov_deg": 102.0, "vfov_deg": 67.0, "height_cm": 9.0, "tilt_deg": -7.0, "body_roll_deg": 1.0, "body_pitch_deg": -4.0}
+
+    def columns(self, roll, pitch, known):
+        from unittest import mock
+        from services.vision import depth, floor
+        from services.vision.geometry import CameraGeometry
+        real = CameraGeometry.from_config(self.CFG, 64, 64, roll, pitch)
+        _, floor_z = depth.camera_rays(real)
+        y = (np.arange(64) + 0.5 - real.cy)[:, None] / real.fy
+        ahead = real.level(depth.camera_x(real), y)[1]
+        z = np.fmin(floor_z, np.where(ahead > 0, 120.0 / ahead, np.nan))
+        model = mock.Mock(size=64)
+        model.predict = lambda frame: ((100.0 / z).astype(np.float32), 1.0)
+        with mock.patch.object(floor, "floor_mask", lambda frame: floor_z <= z):
+            d = depth.DepthEstimator(model).estimate(np.zeros((64, 64, 3), np.uint8), lambda w, h: CameraGeometry.from_config(
+                self.CFG, w, h, *((roll, pitch) if known else ())), 1.0)
+        return [c["cm"] for c in d["columns"]]
+
+    def test_a_known_lean_shows_the_wall_where_it_is(self):
+        for roll, pitch in ((12.0, 12.0), (-12.0, 8.0), (12.0, -12.0), (0.0, 0.0)):
+            self.assertTrue(all(abs(cm - 120.0) < 3.0 for cm in self.columns(roll, pitch, True)), (roll, pitch))
+        self.assertLess(min(self.columns(12.0, 12.0, False)), 30.0)
+
+    def test_signs_and_the_floor_point(self):
+        from services.vision.geometry import CameraGeometry
+        level, nose_down, right_down = (CameraGeometry.from_config(self.CFG, 64, 64, r, p) for r, p in ((0, 0), (0, 10), (10, 0)))
+        self.assertLess(nose_down.ground(32, 60)[0], level.ground(32, 60)[0])
+        self.assertLess(right_down.ground(60, 60)[0], right_down.ground(4, 60)[0])      # the right side is nearer the floor
+
+    def test_the_service_takes_the_difference_to_the_measured_stance(self):
+        from services.vision.__main__ import Vision
+        from services.vision.camera import FrameBuffer
+        import time
+        vision = Vision(None, None, FrameBuffer(), lambda: None, {"mode": "off"}, {"enabled": False}, self.CFG)
+        self.assertEqual(vision.leaning(time.monotonic()), (0.0, 0.0))
+        vision.on_message("sensor/imu/attitude", {"roll": 13.0, "pitch": 8.0})
+        self.assertEqual(vision.leaning(time.monotonic()), (12.0, 12.0))
+        self.assertEqual(vision.leaning(time.monotonic() + 2.0), (0.0, 0.0))             # the IMU is gone
+
+
 if __name__ == "__main__":
     unittest.main()
