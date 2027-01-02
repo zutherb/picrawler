@@ -159,6 +159,64 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ImuTestTest(unittest.TestCase):
+
+    def test_judges(self):
+        from services.cli import imutest as it
+        self.assertEqual(it.judge_rate([i * 0.05 for i in range(60)])[0], "ok")
+        self.assertEqual(it.judge_rate([0, 0.05, 0.9, 0.95])[0], "warn")
+        self.assertEqual(it.judge_rate([1.0])[0], "bad")
+        still = [{"roll": 0.8, "pitch": -3.2, "accel": [0.1, 0.1, 9.8]}] * 20
+        self.assertIn("hangs", it.judge_level(still)[1])
+        self.assertEqual(it.judge_level(still + [{"roll": 0.9, "pitch": -3.2}])[0], "ok")
+        self.assertEqual(it.judge_level([{"roll": 9.0, "pitch": 0.0}, {"roll": 9.1, "pitch": 0.0}])[0], "warn")
+        self.assertEqual(it.judge_tilt({"roll": 2.0, "pitch": 28.0}, "pitch")[0], "ok")
+        self.assertIn("sideways", it.judge_tilt({"roll": 33.0, "pitch": 1.0}, "pitch")[1])     # as on 2027-01-01
+        self.assertIn("wrong sign", it.judge_tilt({"roll": -29.0, "pitch": 1.0}, "roll")[1])
+        self.assertEqual((it.judge_turn(61.0)[0], it.judge_turn(-61.0)[0]), ("ok", "bad"))
+        mag = {"heading_deg": 195.0, "field_ut": 52.4, "dip_deg": 51.2, "trusted": True}
+        self.assertEqual(it.judge_compass(mag)[0], "ok")
+        self.assertEqual(it.judge_compass(dict(mag, trusted=False))[0], "warn")
+        self.assertEqual(it.judge_compass(None)[0], "warn")
+
+    def test_waits_for_a_held_tilt_and_counts_a_turn_over_180(self):
+        from services.cli import imutest as it
+        done, level = it.held_tilt({"roll": 0.0, "pitch": 0.0}), {"roll": 0.0, "pitch": 0.0}
+        tilted = {"roll": 0.0, "pitch": 30.0}
+        self.assertEqual([done(0.0, tilted), done(0.5, level), done(0.6, tilted), done(1.0, tilted)], [None] * 4)
+        self.assertEqual(done(1.4, tilted), tilted)
+        turn = it.turned()
+        found = [turn(0, {"yaw": yaw}) for yaw in (150.0, 170.0, -170.0, -145.0)]
+        self.assertEqual(found[:3], [None] * 3)
+        self.assertAlmostEqual(found[3], 65.0)
+
+    def test_the_whole_test_with_a_moving_robot_and_a_silent_imu(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from services.cli import imutest as it
+
+        class Scripted(it.Readings):
+            def collect(self, seconds):
+                return [(i * 0.05, {"roll": 0.1 * (i % 2), "pitch": 0.0, "yaw": 0.0}) for i in range(60)] if talks else []
+
+            def until(self, done, seconds=0):
+                return next((f for f in (done(i * 0.1, dict(script[0], yaw=i * 10.0)) for i in range(30)) if f is not None),
+                            None) if script and script.append(script.pop(0)) is None else None
+
+        script = [{"roll": 1.0, "pitch": 30.0}]
+        lines = []
+        with mock.patch.object(it, "Readings", Scripted), mock.patch.object(it.time, "sleep"):
+            session = SimpleNamespace(handlers=[], facts=SimpleNamespace(latest={}))
+            talks = True
+            self.assertFalse(it.run(session, lines.append))         # the nose down all the time: "right down" is wrong
+            text = "\n".join(lines)
+            self.assertIn("sideways", text)
+            self.assertIn("NOT right", text)
+            talks = False
+            self.assertFalse(it.run(session, lines.append))
+        self.assertIn("nothing heard", lines[-1])
+
+
 class HardwareTestMapsTest(unittest.TestCase):
     """picrawler test: the maps shown while checking the wiring (no hardware)."""
 

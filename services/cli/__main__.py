@@ -16,6 +16,7 @@
     picrawler memory [--csv]    RAM per service (systemd cgroups: current, peak, anon, file)
     picrawler test servos       wiring check, one servo at a time (sudo, stops the body)
     picrawler test ultrasonic   wiring check of the distance sensor (sudo)
+    picrawler test imu          readings, mounting and compass; tilt and turn the robot by hand
     picrawler test map          where each plug goes, Robot HAT <-> Fusion HAT+
 
 Talks to the local broker as MQTT user "cli" (/etc/picrawler/cli.toml).
@@ -447,7 +448,19 @@ def cmd_memory(args, cfg):
 
 def cmd_test(args, cfg):
     from . import hwtest
-    if args.what == "map":
+    if args.what == "imu":
+        from . import imutest
+        session = Session(cfg, args.fake)
+        session.start(subscribe=(imutest.TOPIC, imutest.STATUS))
+        try:
+            good = imutest.run(session)
+        except KeyboardInterrupt:
+            raise SystemExit("\npicrawler: test ended") from None
+        finally:
+            session.close()
+        if not good:
+            raise SystemExit(1)
+    elif args.what == "map":
         print(hwtest.board_map(args.trig, args.echo))
         print()
         print(hwtest.servo_map())
@@ -510,8 +523,8 @@ def parser():
     s = sub.add_parser("memory", help="RAM per service from systemd's cgroups")
     s.add_argument("--csv", action="store_true", help="CSV instead of a table")
     s.add_argument("--all", action="store_true", help="every service, not only picrawler-* and mosquitto")
-    s = sub.add_parser("test", help="wiring check after a board swap: servos, ultrasonic, map")
-    s.add_argument("what", choices=["servos", "ultrasonic", "map"])
+    s = sub.add_parser("test", help="hardware check: servos, ultrasonic, imu, map")
+    s.add_argument("what", choices=["servos", "ultrasonic", "imu", "map"])
     s.add_argument("--channel", type=int, help="servos: only this channel (0-11)")
     s.add_argument("--board", default="auto", help="servos: auto, robot_hat or fusion_hat")
     s.add_argument("--trig", default="D1", help="ultrasonic: TRIG pin (D0-D3 or a GPIO number)")

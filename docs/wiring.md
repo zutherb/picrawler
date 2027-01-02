@@ -127,6 +127,7 @@ is no RST button.
 ```bash
 picrawler test map          # these tables
 picrawler test ultrasonic   # hold a hand 10-50 cm in front of the sensor
+picrawler test imu          # tilt and turn the robot by hand, no servo moves
 picrawler test servos       # robot lifted, battery on; one servo at a time
 picrawler test servos --channel 9
 ```
