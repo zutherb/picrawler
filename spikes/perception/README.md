@@ -29,5 +29,25 @@ The camera looks about 6 degrees further up than `tilt_deg` said (-1, now -7). T
 - The depth grid's distances are straight ahead. The map and the policies took them for the distance along the column's
   bearing, 30 % too near at 45 degrees: now converted in `services/common/depth_check.py`.
 
-In the earlier run the IMU reported the nose 7, then 3.5 degrees up, in this one 1: the camera's error was the same, so it is not
-the stance. Next: measure again with the new value, then put the errors into the simulator.
+In the earlier run the IMU reported the nose 7, then 3.5 degrees up, in this one 1: the camera's error was about the same. Not
+explained yet; before the camera is corrected with the IMU, compare the two with the rear feet on something 1 cm high.
+
+## Measured again with -7 on the robot, 2027-01-02
+
+| | true | reported before | reported now |
+|---|---|---|---|
+| box | 30 cm | 21 | 28 |
+| box | 50 cm | 26 | 45 to 48 |
+| box | 70 cm | 34 | 62 to 65 |
+| box, 25 cm to the left / right | 50 cm | 27 / 43 | 49 / 42 |
+| person | 100 cm | 46 | 89 |
+| furniture ahead, by the echo | 101 cm | 43 (86) | 105 |
+
+What the simulator gets wrong, compared with this:
+
+- Depth columns on a thing: 2 to 16 % too near and the same in every picture (noise 1 to 4 %), never lost. Assumed: 8 %
+  new noise in every picture, no bias, 5 % lost.
+- Depth columns beside it: in some scenes 40 to 50 cm where the next scene shows 65 to 110. Assumed: never.
+- Something at the left edge (-31 to -38 degrees, probably the chair) was taken for a person in 2 to 17 % of the pictures
+  in 9 of 12 scenes without one, with scores up to 0.91. Assumed: never.
+- The real person was found in all 33 pictures at 100 cm. Assumed: 2 to 20 % missed.
