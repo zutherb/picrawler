@@ -81,6 +81,14 @@ class PolicyWalkerTest(unittest.TestCase):
         self.assertEqual(walker.state()["error"], walker.error)
         self.assertIsNotNone(walker.select("fast"))
 
+    def test_a_sagging_battery_halves_the_command(self):
+        walker = self.make(ultrasonic=lambda: 200.0)
+        full = list(walker.frames(Command("action", name="forward", steps=4, speed=80)))
+        reach = max(f[1][1] for f, _ in full[80:110]) - min(f[1][1] for f, _ in full[80:110])
+        walker.ease = 0.5
+        eased = list(walker.frames(Command("action", name="forward", steps=4, speed=80)))
+        self.assertLess(max(f[1][1] for f, _ in eased[80:110]) - min(f[1][1] for f, _ in eased[80:110]), 0.7 * reach)
+
     def test_half_a_cycle_per_step_at_50_hz_between_two_stances(self):
         walker = self.make()
         start = self.clock()

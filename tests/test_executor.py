@@ -7,7 +7,7 @@ from tests import fake_board
 fake_board.install()
 
 from picrawler import MoveList, Picrawler  # noqa: E402
-from picrawler.executor import Command, MotionExecutor, Priority  # noqa: E402
+from picrawler.executor import POSE_SPEED, Command, MotionExecutor, Priority  # noqa: E402
 
 
 class GatedCrawler:
@@ -25,6 +25,10 @@ class GatedCrawler:
     @property
     def folded(self):
         return self.real.folded
+
+    @property
+    def current_coord(self):
+        return self.real.current_coord
 
     def iter_action(self, name, steps=1):
         return self.real.iter_action(name, steps)
@@ -82,7 +86,9 @@ class ExecutorTest(unittest.TestCase):
         self.assertTrue(self.ex.submit(Command("action", "forward", steps=2, speed=70, id="a")))
         self.finish()
         self.assertEqual([f for f, _ in self.crawler.frames], expected)
-        self.assertEqual({s for _, s in self.crawler.frames}, {70})
+        speeds = [s for _, s in self.crawler.frames]
+        self.assertEqual(sorted(set(speeds)), [POSE_SPEED, 70])       # it stands up first
+        self.assertEqual(speeds, sorted(speeds))
         self.assertEqual(self.ex.state.status, "idle")
         self.assertIn("running", [s.status for s in self.states])
 
@@ -162,7 +168,7 @@ class ExecutorTest(unittest.TestCase):
         self.crawler.run_frames(100)
         self.ex.shutdown(sit=True, timeout=2)
         self.assertEqual(self.crawler.frames[-len(self.crawler.step_list["sit"]):],
-                         [(f, 40) for f in self.crawler.step_list["sit"]])
+                         [(f, POSE_SPEED) for f in self.crawler.step_list["sit"]])
         self.assertEqual(self.ex.state.status, "offline")
         self.assertFalse(self.ex.submit(Command("action", "forward")))
 
@@ -239,10 +245,53 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class PoseTest(unittest.TestCase):
+    """Lifting and lowering the body takes the most current: slowly, and no crouch in between."""
+
+    def run_commands(self, *commands):
+        crawler = GatedCrawler()
+        crawler.run_frames(500)
+        ex = MotionExecutor(crawler)
+        ex.start()
+        try:
+            for cmd in commands:
+                crawler.frames.clear()
+                self.assertTrue(ex.submit(cmd))
+                self.assertTrue(ex.wait_idle(2))
+        finally:
+            ex.shutdown(sit=False, timeout=2)
+        return crawler.frames
+
+    def test_stands_up_slowly(self):
+        frames = self.run_commands(Command("action", "stand", speed=90))
+        self.assertEqual([frame[0][2] for frame, _ in frames], [MoveList.Z_DEFAULT * part for part in (0.35, 0.55, 0.75, 0.9, 1.0)])
+        self.assertEqual({speed for _, speed in frames}, {POSE_SPEED})
+
+    def test_a_gait_from_sitting_is_slow_until_the_body_is_up(self):
+        frames = self.run_commands(Command("action", "forward", speed=80))
+        self.assertEqual({speed for _, speed in frames[:5]}, {POSE_SPEED})
+        self.assertEqual({speed for _, speed in frames[5:]}, {80})
+
+    def test_standing_again_does_not_crouch(self):
+        frames = self.run_commands(Command("action", "forward"), Command("action", "stand"))
+        self.assertEqual(len(frames), 1)
+        self.assertEqual([foot[2] for foot in frames[0][0]], [MoveList.Z_DEFAULT] * 4)
+
+    def test_sits_down_straight_before_the_legs_turn(self):
+        for sit in (Command("sit", speed=80), Command("action", "sit", speed=80)):
+            frames = self.run_commands(Command("action", "stand"), sit)
+            self.assertEqual(len(frames), 2)
+            self.assertEqual({speed for _, speed in frames}, {POSE_SPEED})
+            self.assertEqual([foot[:2] for foot in frames[0][0]], [foot[:2] for foot in MoveList()["stand"][-1]])
+            self.assertEqual([foot[2] for foot in frames[0][0]], [MoveList.Z_UP] * 4)
+
+
 class ListWalker:
     """Frames with their own speed for "forward" only."""
 
     def __init__(self, crawler):
+        with mock.patch("time.sleep"):
+            crawler.real.do_action("stand")
         self.frame = crawler.real.current_step_all_leg_value()
 
     def handles(self, name):

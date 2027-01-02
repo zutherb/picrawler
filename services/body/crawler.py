@@ -29,6 +29,8 @@ def make_walker(gait_cfg, ultrasonic_cm):
 class CrawlerRobot:
     """See services/body/__main__.py open_robot() for what a robot offers."""
 
+    sags = True
+
     def __init__(self, cfg, fake, on_state, ultrasonic_cm):
         from picrawler.board import BoardError
         from picrawler.executor import MotionExecutor

@@ -10,6 +10,7 @@ own robotd. Topics and rules (adapter.py) are the same for every robot.
 """
 import signal
 import threading
+import time
 
 from services.common import config, microduck
 from services.common.mqtt import Bus
@@ -18,6 +19,7 @@ from .adapter import BodyAdapter
 
 TICK_S = 0.1
 BATTERY_EVERY_S = 5.0
+SAG_EVERY_S = 1.0                # the voltage under load
 POWER_EVERY_S = 2.0               # vcgencmd get_throttled, a few ms
 
 
@@ -30,6 +32,7 @@ def open_robot(cfg, fake, on_state, ultrasonic_cm):
     board, gait     its name in state/battery, its [gait] config
     supply          read() for the power supply's state, or None
     read_volts()    battery voltage, None without a battery; may raise
+    sags            True if its 2S pack has to be watched under load (battery.SagGuard); optional
     start(), stop() stop() leaves it in a safe pose
     """
     if cfg.get("board") == microduck.BOARD:
@@ -64,8 +67,9 @@ def main():
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
 
     def watch_battery():
-        reported = None
-        while not stopping.wait(BATTERY_EVERY_S):
+        reported, at = None, time.monotonic()
+        sags = getattr(robot, "sags", False)
+        while not stopping.wait(SAG_EVERY_S if sags else BATTERY_EVERY_S):
             try:
                 volts = robot.read_volts()
             except Exception as e:      # an I2C hiccup or a restart of robotd must not end the thread
@@ -74,7 +78,11 @@ def main():
                     print("body: battery read failed: %s" % e, flush=True)
                 continue
             reported = None
-            adapter.on_battery(volts)
+            if sags:
+                adapter.on_sag(volts)
+            if not sags or time.monotonic() - at >= BATTERY_EVERY_S - 0.1:
+                at = time.monotonic()
+                adapter.on_battery(volts)
 
     threading.Thread(target=watch_battery, name="battery", daemon=True).start()
 

@@ -10,7 +10,7 @@ import statistics
 import time
 
 from picrawler.executor import Command, Priority
-from services.body.battery import BatteryMonitor, RuntimeEstimator
+from services.body.battery import BatteryMonitor, RuntimeEstimator, SagGuard
 from services.body.drive import DRIVE
 from services.mapper.store import MapperStore
 from services.body.power import PowerWatch
@@ -136,6 +136,7 @@ class BodyAdapter:
         self._battery_present = None
         self.battery = BatteryMonitor(low_v=battery.get("low_v", 7.3), critical_v=battery.get("critical_v", 7.0),
                                       hold_s=battery.get("hold_s", 20.0), absent_s=battery.get("absent_s", 30.0))
+        self.sag = SagGuard(ease_v=battery.get("ease_v", 7.0), stop_v=battery.get("stop_v", 6.6))
         # a low battery sags further under fast or heavy moves, until the Pi resets:
         # cap the speed and refuse the heaviest actions until it is charged
         # how long the charge lasts, learned from resting voltages; kept on the NVMe (learn_path)
@@ -244,6 +245,8 @@ class BodyAdapter:
                 return
             if cmd.speed > self.low_speed_max:
                 cmd = dataclasses.replace(cmd, speed=self.low_speed_max)
+        if self.sag.ease < 1.0 and cmd.speed > self.low_speed_max:
+            cmd = dataclasses.replace(cmd, speed=self.low_speed_max)
         if (self.interlock.climbing or cmd.name == CLIMB) and cmd.speed > self.climb_speed_max:
             cmd = dataclasses.replace(cmd, speed=self.climb_speed_max)
         if cmd.kind == "action":
@@ -368,7 +371,8 @@ class BodyAdapter:
 
     def on_battery(self, volts):
         """A raw voltage reading (from the battery thread)."""
-        changed = self.battery.feed(volts, self._mono())
+        resting = self.executor.state.status == "idle"
+        changed = self.battery.feed(volts, self._mono(), resting)
         state = self.battery.state()
         if not state["present"]:
             # once, retained: replaces a stale "critical" from before the battery went away;
@@ -389,9 +393,29 @@ class BodyAdapter:
             # Sit down before the cells cut out and the robot collapses.
             self._stop(sit=True)
 
+    def on_sag(self, volts):
+        """A raw voltage reading about once a second (from the battery thread)."""
+        found = self.sag.feed(volts, self.executor.state.status in ("running", "stopping"), self._mono())
+        if found == "stop":
+            self._event("battery", "battery gives way under load (%.2f V), sitting down" % volts)
+            self._stop(sit=True)
+        elif found == "eased":
+            self._event("battery", "battery sags under load (%.2f V), walking slower" % volts)
+        self._ease()
+
+    def _ease(self):
+        if self.walker is not None:
+            self.walker.ease = self.sag.ease
+
     def on_power(self, flags):
         """vcgencmd get_throttled flags (from the power thread)."""
+        events, before = self.power.events, self.power.last
         state, messages = self.power.feed(flags, self._mono())
+        # a short dip is over before the next look, only its trace since the boot is left
+        short = before is not None and self.power.last["under_voltage_since_boot"] and not before["under_voltage_since_boot"]
+        if self.power.events > events or short:
+            self.sag.under_voltage()
+            self._ease()
         if state is not None:
             self.publish("state/power", dict(state, ts=self._wall()), 1, True)
         for message in messages:

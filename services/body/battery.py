@@ -13,6 +13,10 @@ after it held for a while.
 import collections
 import statistics
 
+# A resting pack this far from the smoothed voltage was taken off (or put on) the charger: forget the old readings.
+# Without that it showed 70 % at a real 30 % and walked off at full speed (2027-01-02).
+JUMP_V = 0.2
+
 # 2S Li-ion, resting voltage -> charge (rough, per cell 3.2-4.2 V)
 CURVE = ((8.40, 100), (8.10, 90), (7.90, 80), (7.70, 65), (7.55, 50), (7.45, 40),
          (7.35, 30), (7.25, 20), (7.10, 10), (6.90, 5), (6.40, 0))
@@ -158,8 +162,8 @@ class BatteryMonitor:
         self._candidate = None      # (level, since)
         self._absent_since = None
 
-    def feed(self, volts, now):
-        """Returns the new level when it changed, else None."""
+    def feed(self, volts, now, resting=False):
+        """Returns the new level when it changed, else None. resting: no servo moves, so the voltage is the pack's own."""
         if volts is None or volts < self.present_min_v:
             # no battery on A4 (empty, switched off, or powered by USB only)
             if self._absent_since is None:
@@ -170,6 +174,10 @@ class BatteryMonitor:
             return None
         self._absent_since = None
         self._readings.append(volts)
+        last = list(self._readings)[-3:]
+        if resting and len(last) == 3 and max(last) - min(last) < JUMP_V and (
+                all(v < self.voltage - JUMP_V for v in last) or all(v > self.voltage + JUMP_V for v in last)):
+            self._readings = collections.deque(last, maxlen=self._readings.maxlen)
         raw_level = self._raw_level(self.voltage)
         if raw_level == self.level:
             self._candidate = None
@@ -199,6 +207,56 @@ class BatteryMonitor:
         if v is None:
             return {"present": False}
         return {"present": True, "voltage": v, "percent": percent(v), "level": self.level}
+
+
+class SagGuard:
+    """Eases the walk while the pack gives way under load, before the Pi loses its 5 V.
+
+    Fed about once a second with the raw voltage while the legs move. ease is the share of speed and turn rate the
+    walker may use: EASED (a quarter less current in the simulation) from ease_v on, 1 again once the voltage stayed
+    RECOVER_V above it for recover_s. feed() returns "eased", "stop" (below stop_v: sit down) or None.
+    2027-01-02 the robot went off after 28 s at 6.58 to 7.05 V, with the level still "ok" from the charger.
+    """
+
+    EASED, RECOVER_V = 0.5, 0.25
+
+    def __init__(self, ease_v=7.0, stop_v=6.6, recover_s=15.0):
+        self.ease_v, self.stop_v, self.recover_s = ease_v, stop_v, recover_s
+        self.ease = 1.0
+        self._last = collections.deque(maxlen=3)
+        self._good_since = None
+
+    def feed(self, volts, moving, now):
+        if not moving or volts is None or volts < 3.0:      # no battery, or a failed reading
+            self._last.clear()
+            return self._recover(moving is False, now)
+        self._last.append(volts)
+        level = statistics.median(self._last)
+        if len(self._last) == 3 and level < self.stop_v:
+            self._last.clear()
+            self._eased()
+            return "stop"
+        if len(self._last) >= 2 and max(list(self._last)[-2:]) < self.ease_v:
+            return self._eased()
+        return self._recover(level > self.ease_v + self.RECOVER_V, now)
+
+    def under_voltage(self):
+        """The Pi itself saw its 5 V dip."""
+        return self._eased()
+
+    def _eased(self):
+        self._good_since = None
+        before, self.ease = self.ease, self.EASED
+        return "eased" if before == 1.0 else None
+
+    def _recover(self, good, now):
+        if not good or self.ease == 1.0:
+            self._good_since = None
+        elif self._good_since is None:
+            self._good_since = now
+        elif now - self._good_since >= self.recover_s:
+            self.ease = 1.0
+        return None
 
 
 class HatBattery:

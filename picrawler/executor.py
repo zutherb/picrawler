@@ -12,6 +12,13 @@ import time
 import traceback
 
 FOLD_SPEED = 40   # slow, the legs pass close to the body
+# Lifting or lowering the body loads all servos at once; the faster, the higher the current, and the Pi's
+# supply dips. Simulated highest current at speed 80 / 20: standing up 3.3 / 1.7 A, sitting down after a walk
+# 7.2 / 2.7 A (learned_locomotion/mujoco_peaks.py).
+POSE_SPEED = 20
+SIT_MM = -30.0    # as MoveList.Z_UP
+STANDING_MM = -58.0   # as MoveList.Z_DEFAULT, nearly
+UP_MM = -45.0     # the body is up when a foot is at least this far below its hip
 
 
 class Priority(enum.IntEnum):
@@ -185,14 +192,24 @@ class MotionExecutor:
             self._emit(cmd=cmd, legs=legs)
 
     def _execute(self, cmd, epoch):
-        if cmd.kind in ("sit", "fold"):
-            frames = self._crawler.step_list[cmd.kind]
+        feet = self._feet()
+        low, high = feet is not None and not self._up(UP_MM), feet is not None and self._up(UP_MM)
+        slow = False
+        if cmd.kind == "sit" or (feet is not None and cmd.name == "sit"):
+            frames = self._crawler.step_list["sit"] if cmd.kind == "sit" else self._crawler.iter_action("sit", cmd.steps)
+            slow = feet is not None
+            if high:                          # straight down first: legs that turn under the weight drag their feet
+                frames = itertools.chain([[[x, y, SIT_MM] for x, y, _ in feet]], frames)
+        elif cmd.kind == "fold":
+            frames = self._crawler.step_list["fold"]
         elif cmd.kind == "frame":
             frames = [cmd.frame]
         elif self._walker is not None and self._walker.handles(cmd.name):
             frames = self._walker.frames(cmd)
-            if getattr(self._crawler, "folded", False):      # the policy would jump into its stance
-                frames = itertools.chain(((f, FOLD_SPEED) for f in self._crawler.iter_action("stand")), frames)
+            if low:                           # the policy would jump into its stance
+                frames = itertools.chain(((f, POSE_SPEED) for f in self._crawler.iter_action("stand")), frames)
+        elif cmd.name == "stand" and high:       # its way up begins with a crouch
+            frames, slow = list(self._crawler.iter_action("stand"))[-1:], True
         else:
             frames = self._crawler.iter_action(cmd.name, cmd.steps)
         limit = FOLD_SPEED if cmd.name == "fold" else 100
@@ -201,8 +218,18 @@ class MotionExecutor:
                 self._emit(status="stopping", cmd=cmd)
                 return
             frame, speed = frame if isinstance(frame, tuple) else (frame, cmd.speed)
+            # also an action that stands up first: slow until the body is up
+            rising = low and cmd.kind == "action" and cmd.name != "fold"
             with self._io_lock:
-                self._crawler.do_step(frame, speed=min(speed, limit))
+                self._crawler.do_step(frame, speed=min(speed, POSE_SPEED if slow or rising else limit))
+            low = low and not self._up(STANDING_MM)
+
+    def _feet(self):
+        """The crawler's four feet as last told; None for a robot without them (body/microduck)."""
+        return getattr(self._crawler, "current_coord", None)
+
+    def _up(self, mm):
+        return min(foot[2] for foot in self._feet()) <= mm
 
     def _legs(self):
         try:

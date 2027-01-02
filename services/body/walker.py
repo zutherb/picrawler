@@ -39,7 +39,7 @@ LEARNED = ("auto", "policy")      # with the network
 STEP_TICKS = int(round(0.5 / (common.GAIT_HZ * common.DT)))      # 31 control steps per step, about 4 cm like a classic one
 SERVO_SPEED = 100           # robot_hat servo_move: one interpolation step, the loop sets the pace
 REST = (0.0, 0.0)           # (vx, wz)
-SETTLE_SPEED = 60           # into and out of the stance
+SETTLE_SPEED = 20           # into and out of the stance; at 60 the current peak is half as high again
 IMU_STALE_S = 0.3
 DEFAULT_MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                              "learned_locomotion", "policies", "gait_policy_int8.tflite")
@@ -115,6 +115,7 @@ class PolicyWalker:
         self._sleep = sleep
         self._clock = clock
         self.drive = Drive(clock)
+        self.ease = 1.0             # share of every command while the battery sags (battery.SagGuard)
         self.gait = "classic"
         self.policy = None
         self.error = None
@@ -180,7 +181,7 @@ class PolicyWalker:
             if (vx_cmd, wz_cmd) == REST:
                 target = None                                 # coming to rest, not steering
             wanted = common.effective_vx(vx_cmd, obstacle), common.heading_hold(wz_cmd, target, yaw)
-            vx, wz = used = common.ramp(used, wanted)
+            vx, wz = used = common.ramp(used, tuple(self.ease * w for w in wanted))
             self.drive.walked = (vx, wz)
             walked.append((self._clock(), vx, wz))
             if policy is not None:

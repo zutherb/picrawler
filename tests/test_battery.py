@@ -4,7 +4,7 @@ import unittest
 from services.body.power import PowerWatch
 from services.common.metrics import parse_throttled
 
-from services.body.battery import BatteryMonitor, RuntimeEstimator, adc_to_volts, charge, percent
+from services.body.battery import BatteryMonitor, SagGuard, RuntimeEstimator, adc_to_volts, charge, percent
 
 
 class BatteryMonitorTest(unittest.TestCase):
@@ -191,6 +191,56 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ChargerTest(unittest.TestCase):
+
+    def test_forgets_the_charger_when_resting(self):
+        monitor = BatteryMonitor()
+        for i in range(12):
+            monitor.feed(7.83, i * 5, resting=True)
+        for i in range(3):
+            monitor.feed(7.35, 60 + i * 5, resting=True)
+        self.assertAlmostEqual(monitor.voltage, 7.35)
+
+    def test_a_sag_while_walking_is_still_smoothed(self):
+        monitor = BatteryMonitor()
+        for i in range(12):
+            monitor.feed(7.83, i * 5, resting=True)
+        for i in range(3):
+            monitor.feed(7.0, 60 + i * 5)
+        self.assertAlmostEqual(monitor.voltage, 7.83)
+
+
+class SagGuardTest(unittest.TestCase):
+
+    def feed(self, guard, readings, moving=True, start=0):
+        return [guard.feed(v, moving, start + i) for i, v in enumerate(readings)]
+
+    def test_eases_once_and_recovers_slowly(self):
+        guard = SagGuard()
+        self.assertEqual(self.feed(guard, [7.5, 6.9, 7.4, 6.9, 6.8, 6.9]), [None, None, None, None, "eased", None])
+        self.assertEqual(guard.ease, guard.EASED)
+        self.feed(guard, [7.5] * 10, start=10)
+        self.assertEqual(guard.ease, guard.EASED)
+        self.feed(guard, [7.5] * 10, start=20)
+        self.assertEqual(guard.ease, 1.0)
+
+    def test_the_morning_it_went_off(self):
+        """2027-01-02, readings of the last seconds before the cut."""
+        guard = SagGuard()
+        found = self.feed(guard, [6.789, 7.047, 6.576, 6.819, 6.792, 6.84])
+        self.assertIn("eased", found)
+        self.assertNotIn("stop", found)
+
+    def test_sits_down_when_the_pack_collapses_but_not_for_one_reading(self):
+        self.assertNotIn("stop", self.feed(SagGuard(), [7.2, 6.3, 7.2, 7.2]))
+        self.assertIn("stop", self.feed(SagGuard(), [6.5, 6.5, 6.4]))
+
+    def test_only_while_moving_and_only_with_a_battery(self):
+        guard = SagGuard()
+        self.assertEqual(self.feed(guard, [6.5] * 5, moving=False) + self.feed(guard, [0.0] * 5) + self.feed(guard, [None] * 5), [None] * 15)
+        self.assertEqual(guard.ease, 1.0)
+
+
 class LowBatteryLimitsTest(unittest.TestCase):
 
     def setUp(self):
@@ -224,6 +274,30 @@ class LowBatteryLimitsTest(unittest.TestCase):
         self.assertEqual(self.ex.submitted[-1].name, "forward")
         reasons = [m[1]["reason"] for m in self.sent if m[0] == "event/rejected"]
         self.assertEqual(reasons, ["battery low, dance needs too much current"])
+
+    def walk(self, *volts):
+        from types import SimpleNamespace
+        self.body.walker = SimpleNamespace(ease=1.0)
+        self.ex.state = SimpleNamespace(status="running", name="forward", priority=0, queue_len=0, command_id=None)
+        for v in volts:
+            self.mono.t += 1
+            self.body.on_sag(v)
+
+    def test_a_sagging_pack_slows_the_walk(self):
+        self.walk(6.9, 6.9)
+        self.assertEqual(self.body.walker.ease, 0.5)
+        self.assertIn("walking slower", self.sent[-1][1]["message"])
+
+    def test_a_collapsing_pack_sits_the_robot_down(self):
+        self.walk(6.5, 6.5, 6.4)
+        self.assertEqual(self.ex.stops[-1], (2, True))
+
+    def test_a_short_dip_of_the_5_v_slows_the_walk(self):
+        self.walk(7.6)
+        self.body.on_power(parse_throttled("throttled=0x0"))
+        self.assertEqual(self.body.walker.ease, 1.0)
+        self.body.on_power(parse_throttled("throttled=0x50000"))      # over again, only its trace is left
+        self.assertEqual(self.body.walker.ease, 0.5)
 
     def test_power_flags_become_state_and_events(self):
         self.body.on_power(parse_throttled("throttled=0x0"))
