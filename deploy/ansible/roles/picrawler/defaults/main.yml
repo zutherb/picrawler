@@ -671,9 +671,9 @@ picrawler_camera_hfov_deg: 53.5
 picrawler_camera_vfov_deg: 31.0
 picrawler_camera_height_cm: 9.0
 # From boxes of known height at 120-190 cm (2026-12-25): the camera looks 0.4 deg down to 1.5 up in the
-# classic stance, 3 to 4 up in the policy gait's. With the old estimate of 8 down, things 150-190 cm
-# away were reported at 35-50 cm. -1: rather too near than too far.
-picrawler_camera_tilt_deg: -1.0
+# classic stance, 3 to 4 up in the policy gait's. Measured again with spikes/perception (2027-01-02,
+# classic stance): about 7 up. With -1 a person at 100 cm was reported at 46 and a box at 70 cm at 34.
+picrawler_camera_tilt_deg: -7.0
 # Driving tunnel in the camera picture (web UI). Width: the feet reach 11.3 cm to each side in the
 # policy gait, 10.9 in classic, plus about 1 cm for swaying. Height with the display on top: estimated.
 picrawler_body_width_cm: 25.0
