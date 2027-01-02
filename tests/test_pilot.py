@@ -254,6 +254,26 @@ class PilotTest(unittest.TestCase):
             robot.step(0, "person")
             self.assertEqual(bool(robot.runner.mission.pilot.floor_ok[0]), seen)
 
+    def test_follow_turns_softly_and_keeps_off_furniture(self):
+        def drive(bearing, near_at=None, echo=200.0):
+            robot = Robot(None)
+            robot.start(FollowMission("person", "en", stay=True))
+            for k in range(4):
+                robot.world.on_message("sensor/ultrasonic/distance", {"cm": echo + k % 2})
+                robot.world.on_message("sensor/vision/floor", {"bands": [
+                    {"bearing_deg": 45.0 - 13.0 * i, "cm": 20.0 if i == near_at else None} for i in range(8)]})
+                robot.world.on_message("sensor/vision/detections", {"objects": [
+                    {"label": "person", "score": 0.8, "box": [0.4, 0.0, 0.6, 0.9], "bearing_deg": bearing, "floor_cm": 100.0}]})
+                robot.step(k, "person")
+            return robot.cmd
+        self.assertAlmostEqual(drive(0.0)[1], 0.0, delta=0.05)              # in the middle: straight on
+        self.assertTrue(0.1 < drive(5.0)[1] < 0.5)
+        self.assertEqual(drive(-40.0)[1], -1.0)
+        self.assertLess(drive(0.0, near_at=0)[1], -0.3)                     # something on the left: to the right
+        self.assertGreater(drive(0.0, near_at=7)[1], 0.3)
+        self.assertGreater(drive(0.0)[0], 0.3)
+        self.assertLessEqual(drive(0.0, echo=40.0)[0], 0.0)                 # the person right in front: no step further
+
     def test_search_goes_through_the_rooms_of_the_map(self):
         robot = Robot(None)
         rooms = [{"name": n, "x_cm": x, "y_cm": 0.0, "radius_cm": 100.0} for n, x in (("a", 0.0), ("c", 500.0), ("b", 200.0))]

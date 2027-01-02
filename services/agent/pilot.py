@@ -53,14 +53,26 @@ UNSTICK_S = 40.0
 # Follow keeps to the person better with the echo alone: 57 % of 120 walks through random flats instead of
 # 35 % with depth columns, but touches things in 62 % instead of 39 %. The way around a corner has them.
 WITHOUT_COLUMNS = ("follow",)
+# The follow policy turned at full rate until the person was past the middle, on the robot (2027-01-02) as in MuJoCo:
+# 24 changes of direction a minute. So while the person is in view the turn is the simplest thing that
+# works, toward them and the softer the nearer to the middle, and the depth columns only push it off furniture.
+# Numbers: learned_locomotion/follow/README.md.
+STEADY_S = 1.5              # seen at most this long ago
+STEADY_DEG = 20.0           # from here on the full turn rate
+STEADY_LEAD_S = 0.3         # the body still turns this long
+PUSH, PUSH_M, PUSH_DEG = 1.5, 0.45, 100.0
+PERSON_DEG, PERSON_M = 15.0, 0.3        # what the columns see there is the person
+KEEP_M = 0.45               # an echo this near from the person: no step further
 YES, NO, ZERO = np.ones(1, bool), np.zeros(1, bool), np.zeros(1)
 
 
 class Pilot:
     """One policy at the wheel: feed() the world, saw() the target, then drive()."""
 
-    def __init__(self, policy, unstick=None, columns=True):
+    def __init__(self, policy, unstick=None, columns=True, steady=False):
         self.policy, self.unstick, self.columns = policy, unstick, columns
+        self.around = C.Tracker(1, COLUMNS) if steady else None     # steady(): what the columns see, kept from the policy
+        self.around_at = None
         self.tracker = C.Tracker(1, COLUMNS)
         self.action = np.zeros((1, 2))
         self.sonar = collections.deque(maxlen=3)
@@ -82,6 +94,8 @@ class Pilot:
         fresh = self.columns and world.floor_at is not None and now - world.floor_at <= FLOOR_FRESH_S
         columns = floor_columns(world.floor) if fresh and world.floor_at != self.floor_at else None
         self.floor_ok = np.array([fresh])
+        if self.around is not None:
+            self._look_around(world, now)
         for tracker in self._trackers():
             if self.started:
                 tracker.moved(self.action, self.gyro, self.imu_ok)
@@ -91,6 +105,28 @@ class Pilot:
         if columns is not None:
             self.floor_at = world.floor_at
         self.started = True
+
+    def _look_around(self, world, now):
+        if self.started:
+            self.around.moved(self.action, self.gyro, self.imu_ok)
+        if world.floor_at is not None and now - world.floor_at <= FLOOR_FRESH_S and world.floor_at != self.around_at:
+            self.around_at, columns = world.floor_at, floor_columns(world.floor)
+            if columns is not None:
+                self.around.saw_floor(*columns)
+        self.around.heard(self.ahead, self.sonar_ok)
+
+    def steady(self, vx):
+        """(vx, wz) toward the target in view instead of the policy's turn, see STEADY_S."""
+        bearing, far = self.bearing_deg(), float(np.hypot(*self.tracker.target[0]))
+        turning = float(self.gyro[0]) if self.imu_ok[0] else float(C.yaw_rate(self.action[0, 1]))
+        wz = np.clip((bearing - math.degrees(turning) * STEADY_LEAD_S) / STEADY_DEG, -1.0, 1.0)
+        x, y = self.around.cloud[0].reshape(-1, 2).T
+        d, side = np.hypot(x, y), np.degrees(np.arctan2(y, x))              # nan: nothing seen, never near
+        near = (d < PUSH_M) & (np.abs(side) < PUSH_DEG) & ~((np.abs(side - bearing) < PERSON_DEG) & (d > far - PERSON_M))
+        left, right = (float((1.0 - d[near & s] / PUSH_M).max(initial=0.0)) for s in (side > 0, side <= 0))
+        if self.sonar_ok[0] and self.ahead[0] < KEEP_M and abs(bearing) < PERSON_DEG:
+            vx = min(vx, 0.0)
+        return vx, float(np.clip(wz + PUSH * (right - left), -1.0, 1.0))
 
     def _trackers(self):
         return [self.tracker] + ([self.escape[0]] if self.escape else [])
@@ -127,7 +163,10 @@ class Pilot:
                 x, y = tracker.target[0]
                 tracker.saw(YES, np.arctan2([y], [x]), np.array([away]), YES, ZERO)
         cmd = policy(tracker.observe(self.ahead, self.sonar_ok, self.gyro, self.imu_ok, self.floor_ok))
-        return self.go(float(cmd[0, 0]), float(cmd[0, 1]))
+        vx, wz = float(cmd[0, 0]), float(cmd[0, 1])
+        if self.around is not None and self.escape is None and self.lost_for() < STEADY_S:
+            vx, wz = self.steady(vx)
+        return self.go(vx, wz)
 
     def go(self, vx, wz):
         """(vx, wz), remembered as what is walked until the next tick."""
@@ -479,7 +518,7 @@ class Pilots:
         policy = self.policy(name) if name else None
         if not policy:
             return mission
-        pilot, route = Pilot(policy, self.policy("unstick"), name not in WITHOUT_COLUMNS), self.policy("route")
+        pilot, route = Pilot(policy, self.policy("unstick"), name not in WITHOUT_COLUMNS, name == "follow"), self.policy("route")
         if driven in (DrivenSearch, DrivenToTarget) and route:
             return driven(mission, pilot, lambda: Pilot(route, self.policy("unstick")))
         return driven(mission, pilot)

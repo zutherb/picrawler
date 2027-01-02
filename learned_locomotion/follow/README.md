@@ -3,13 +3,37 @@
 Keeps about 60 cm from a person who walks and stops, waits, starts again and
 looks for them when they are out of view. Contract, network and tools of
 [goto](../goto/README.md). With the policy gait `services/agent/pilot.py` drives the mission "folge mir" with it.
-Not yet tried on the robot.
+First run on the robot: 2027-01-02, below.
 
 ```bash
 python -m learned_locomotion.goto.train --task follow --timesteps 10000000 --seed 2 --out runs     # ~7 minutes, 2 cores
 python -m learned_locomotion.follow.evaluate --policy learned_locomotion/policies/follow.npz --gait gait_policy_ppo.zip --seed 300000
 python -m learned_locomotion.follow.record --task follow --policy learned_locomotion/policies/follow.npz --gait gait_policy_ppo.zip --rooms hidden:300038
 ```
+
+## On the robot, 2027-01-02, and steering without the policy
+
+"Folge mir" on parquet, gait v9, the person walking away slowly; after 28 s the robot lost its supply. The person was
+found in 53 of 54 pictures. But the heading swung to and fro, 24 changes of direction a minute: the policy turned at
+full rate until the person was past the middle. Replaying the recorded messages through `pilot.py` gives the same
+commands (correlation 0.96), and MuJoCo had shown the same all along, only nobody had measured it (`turns_min` in
+`mujoco_policies.py` does now). Also measured and now simulated: two detections a second instead of seven while the
+pose network runs, gaps up to 2 s, and 1.6 degrees of rocking in the distance from the box's lower edge (60 to 290 cm
+for a person at about 1 m).
+
+So while the person is in view, `Pilot.steady` sets the turn: toward the person, the softer the nearer to the middle,
+pushed off furniture by the depth columns. The policy still sets the speed, and turns when nobody is in view. In
+MuJoCo, 240 random flats, the same ones for both:
+
+| | policy turns | `Pilot.steady` |
+|---|---|---|
+| with the person | 51 % of the time | 57 % (+5 +- 1) |
+| changes of direction a minute (120 flats) | 18 | 5 |
+| runs touching furniture | 49 % | 55 % (+7 +- 3) |
+| runs touching the person (120 flats) | 0 % | 3 % |
+
+Not yet tried on the robot. The swinging had moved the ultrasonic echo over the furniture at the sides; that is
+probably why it touched less. Training again with the measured errors (six policies) was no clear gain.
 
 ## Result, 2026-12-24
 

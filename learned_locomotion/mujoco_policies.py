@@ -43,6 +43,8 @@ GOALS = {"Wohnzimmer": (2.3, 0.9), "Küche": (4.6, 0.92), "Schlafzimmer": (2.2, 
 WALKS = (((2.35, 1.5), (2.33, 2.2), (2.33, 3.3), (1.9, 3.9)), ((2.5, 1.33), (3.6, 1.3), (3.75, 0.92), (4.9, 0.92)))
 SEARCHED = ("refrigerator", "bed", "suitcase", "potted plant", "couch")
 DRIVES = ((1.0, 0.0), (0.5, 0.0), (-0.5, 0.0), (0.0, 1.0), (0.0, -1.0), (0.6, 0.5))
+# s between two detections while the pose network follows a person, as on the robot (2027-01-02)
+LOOKS_S = (0.2, 0.25, 0.33, 0.33, 0.4, 0.43, 0.43, 0.5, 0.67, 0.67, 0.8, 0.88, 1.1, 2.0)
 CELL_M, REACH_M = 0.25, 0.20                                # visited floor, as in roam/world.py
 
 
@@ -122,7 +124,7 @@ class Stage(home.Home):
         mujoco.mju_axisAngle2Quat(turn, np.array([0.0, 0.0, 1.0]), yaw - self.crawler.yaw())
         mujoco.mju_mulQuat(d.qpos[3:7], turn, before)
         mujoco.mj_forward(self.crawler.model, d)
-        self.person, self.walk, self.rest = None, None, 0.0
+        self.person, self.walk, self.rest, self.next_look = None, None, 0.0, 0.0
         self.runner.send_drive, self.runner.max_duration_s = self.world.send_drive, 300.0
         self.runner.equip = Pilots(self.folder).equip if way != "rules" else self.runner.equip
         self.touching, self.log = collections.Counter(), []
@@ -170,6 +172,13 @@ class Stage(home.Home):
                 for k in range(home.DEPTH_COLUMNS)]})
         elif self.way != "blind":
             super().depth()
+
+    def detections(self):
+        if self.person is not None:
+            if self.t < self.next_look:
+                return
+            self.next_look = self.t + self.rng.choice(LOOKS_S) - 0.05
+        super().detections()
 
     def step(self, tick):
         if self.walk:
@@ -356,7 +365,7 @@ def run(job):
         bearing = common.wrap_pi(np.arctan2(-dx, dy) - log[5:, 3])
         r["with"] = round(float(((np.hypot(dx, dy) - PERSON_R <= 1.0) & (np.abs(bearing) < math.radians(45))).sum()
                                 * 0.2 / 120.0), 2)             # of the two minutes, also when it gave up earlier
-        r["ok"] = bool(done and r["with"] >= 0.7)
+        r["ok"], r["turns_min"] = bool(done and r["with"] >= 0.7), turns(log[5:])
     elif task in ("search", "search_home"):
         r["label"], r["ok"] = mission.label, bool(done)
     elif task == "roam":
@@ -374,6 +383,21 @@ def run(job):
         r["ok"], r["free_s"] = free_at is not None, free_at and round(free_at, 1)
     np.savez_compressed(os.path.join(out, "%s-%s-%02d.npz" % (task, way, k)), log=log, frames=np.array(frames), info=json.dumps(r))
     return r
+
+
+def turns(log):
+    """Changes of direction a minute (more than 10 degrees) while the person is ahead and near: 24 on the robot, 2027-01-02."""
+    dx, dy = log[:, 4] - log[:, 1], log[:, 5] - log[:, 2]
+    near = (np.abs(common.wrap_pi(np.arctan2(-dx, dy) - log[:, 3])) < math.radians(40)) & (np.hypot(dx, dy) < 1.75)
+    count, way, end = 0, 0, None
+    for yaw, ok in zip(np.degrees(np.unwrap(log[:, 3])), near):
+        if not ok or end is None:
+            way, end = 0, yaw
+        elif way * (yaw - end) > 0 or way == 0 and abs(yaw - end) > 10:
+            way, end = way or (1 if yaw > end else -1), yaw
+        elif way and abs(yaw - end) > 10:
+            count, way, end = count + 1, -way, yaw
+    return round(count / max(near.sum() * 0.2 / 60, 0.1), 1)
 
 
 def quietly(job):

@@ -273,6 +273,7 @@ class Home:
     def detections(self):
         x, y, yaw = self.pose()
         objects = []
+        rocking = 1.6 if self.executor.state.status == "running" else 0.4      # degrees; walking measured on the robot, 2027-01-02
         for label, x0, y0, x1, y1, height in self.things():
             near = np.array([np.clip(x, x0, x1), np.clip(y, y0, y1)])
             middle = np.array([(x0 + x1) / 2, (y0 + y1) / 2])
@@ -283,7 +284,7 @@ class Home:
                 continue
             if self.cast([bearing], 0.3 if height > 0.3 else 0.1)[0] < cm - 8:
                 continue                                     # something else in front of it
-            angle = math.atan2(CAMERA_H * 100, cm) + math.radians(self.noise * self.rng.normal(0, 0.4))
+            angle = math.atan2(CAMERA_H * 100, cm) + math.radians(self.noise * self.rng.normal(0, rocking))
             half = math.degrees(math.atan2(max(x1 - x0, y1 - y0) / 2, cm / 100)) / HFOV_DEG
             edges = [min(1.0, max(0.0, 0.5 - math.tan(math.atan2(h, cm / 100) + TILT) / (2 * math.tan(VFOV / 2))))
                      for h in (height - CAMERA_H, -CAMERA_H)]
