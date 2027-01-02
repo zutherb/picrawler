@@ -259,16 +259,20 @@ def points(ahead, floor_ahead, height, geometry, block=8, max_cm=150.0, min_heig
     return out
 
 
-def columns(cells, geometry, clearance_cm=25.0):
-    """Per grid column: bearing of its centre and the nearest obstacle cell no higher than
-    clearance_cm (cm, or None when the column shows nothing in the crawler's way)."""
+def columns(cells, geometry, clearance_cm=25.0, min_height_cm=3.0):
+    """Per grid column: bearing of its centre and the nearest obstacle cell between min_height_cm and
+    clearance_cm high (cm, or None when the column shows nothing in the crawler's way).
+
+    Lower than that it is floor the network took for nearer than it is, mostly at the picture's lower
+    corners: 14 cm away, 2.6 cm high where nothing was (on the robot, 2027-01-02). Two such columns are
+    enough to make the patrol policy turn on the spot."""
     cols = len(cells[0]) if cells else 0
     out = []
     for c in range(cols):
         u = (c + 0.5) * geometry.width / cols
         near = [row[c]["cm"] for row in cells
                 if row[c]["obstacle"] and row[c]["cm"] is not None
-                and (row[c].get("height_cm") is None or row[c]["height_cm"] <= clearance_cm)]
+                and (row[c].get("height_cm") is None or min_height_cm <= row[c]["height_cm"] <= clearance_cm)]
         out.append({"bearing_deg": round(geometry.bearing(u), 1), "cm": min(near) if near else None})
     return out
 

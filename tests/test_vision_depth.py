@@ -286,6 +286,19 @@ class VisionDepthTest(unittest.TestCase):
 
 
 @unittest.skipIf(np is None, "numpy not installed")
+class FloorTakenForNearTest(unittest.TestCase):
+
+    def test_what_is_as_low_as_the_floor_is_no_obstacle(self):
+        from services.vision.depth import columns
+        from services.vision.geometry import CameraGeometry
+        cells = [[{"cm": 53.5, "obstacle": True, "height_cm": 20.4}], [{"cm": 14.3, "obstacle": True, "height_cm": 2.6}]]
+        self.assertEqual(columns(cells, CameraGeometry(64, 64))[0]["cm"], 53.5)
+        self.assertEqual(columns(cells[1:], CameraGeometry(64, 64))[0]["cm"], None)
+        cells[1][0]["height_cm"] = 4.0
+        self.assertEqual(columns(cells, CameraGeometry(64, 64))[0]["cm"], 14.3)
+
+
+@unittest.skipIf(np is None, "numpy not installed")
 class LeaningTest(unittest.TestCase):
     """The body stands crooked, a wall at 120 cm (on the robot 2027-01-02: everything at 12-32 cm)."""
 
