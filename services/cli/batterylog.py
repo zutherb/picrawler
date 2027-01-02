@@ -5,6 +5,8 @@ One CSV row per interval with
     walking shows) and every other numeric attribute of its power_supply
     device (whatever the driver offers: current, capacity, charge state);
   - the body's smoothed voltage, percent and level (state/battery);
+  - what the pack delivers (sensor/current/reading, INA226): mean and peak
+    current, watts, and the charge counted since that service started;
   - what the legs do (state/motion status + action) and the gait (state/gait);
   - the Pi 5's own draw from its PMIC (vcgencmd pmic_read_adc: sum of the
     rails it measures, so the SoC, RAM, USB/PCIe parts on the board, not the
@@ -31,7 +33,8 @@ import time
 
 POWER_SUPPLY = "/sys/class/power_supply/fusion-hat"
 FIXED = ("t", "time", "v_raw", "v_body", "percent", "level", "motion", "action", "gait",
-         "pi_w", "ext5v_v", "throttled", "cpu_c", "load1")
+         "pi_w", "ext5v_v", "throttled", "cpu_c", "load1", "pack_a", "pack_a_max", "pack_w", "pack_v", "out_mah", "in_mah")
+CURRENT_TOPIC, CURRENT_FRESH_S = "sensor/current/reading", 3.0
 SYNC_S = 10.0
 DAY_FILE = re.compile(r"battery-(\d{8})\.csv")
 PMIC = re.compile(r"(\S+)_([AV]) (?:current|volt)\(\d+\)=([-\d.]+)[AV]")
@@ -94,10 +97,27 @@ class Table:
         if self.folder and os.path.exists(path):        # after a restart: go on with the columns it has
             with open(path, newline="") as f:
                 columns = next(csv.reader(f), None)
+        if columns and set(self.columns) - set(columns):      # an update brought new ones
+            columns = self._widen(path, columns)
         self.path, self._file = path, open(path, "a" if columns else "w", newline="")
         self._writer = csv.DictWriter(self._file, fieldnames=columns or self.columns, extrasaction="ignore")
         if not columns:
             self._writer.writeheader()
+
+    def _widen(self, path, columns):
+        """Rewrite the day's file with the new columns behind the old ones, empty in the rows it has."""
+        columns = columns + [c for c in self.columns if c not in columns]
+        with open(path, newline="") as old, open(path + ".new", "w", newline="") as new:
+            rows = csv.reader(old)
+            next(rows)
+            out = csv.writer(new)
+            out.writerow(columns)
+            for r in rows:
+                out.writerow(r + [""] * (len(columns) - len(r)))
+            new.flush()
+            os.fsync(new.fileno())
+        os.replace(path + ".new", path)
+        return columns
 
     def _drop_old(self, now):
         oldest = time.strftime("%Y%m%d", time.localtime(now - self.keep_days * 86400))
@@ -139,7 +159,7 @@ class LowGuard:
         return now - self._low_since >= self.hold_s
 
 
-def row(now, raw_v, battery, motion, gait, pmic, throttled, cpu_c, load1, supply):
+def row(now, raw_v, battery, motion, gait, pmic, throttled, cpu_c, load1, supply, current=None):
     battery, motion = battery or {}, motion or {}
     pi_w, ext5v = pmic
     out = {"t": round(now, 2), "time": time.strftime("%H:%M:%S", time.localtime(now)), "v_raw": raw_v,
@@ -147,6 +167,9 @@ def row(now, raw_v, battery, motion, gait, pmic, throttled, cpu_c, load1, supply
            "percent": battery.get("percent"), "level": battery.get("level"),
            "motion": motion.get("status"), "action": motion.get("name") if motion.get("status") == "running" else "",
            "gait": gait, "pi_w": pi_w, "ext5v_v": ext5v, "throttled": throttled, "cpu_c": cpu_c, "load1": load1}
+    if current and now - current.get("ts", 0) <= CURRENT_FRESH_S:
+        out.update(pack_a=current.get("a"), pack_a_max=current.get("a_max"), pack_w=current.get("w"),
+                   pack_v=current.get("v"), out_mah=current.get("out_mah"), in_mah=current.get("in_mah"))
     out.update(supply)
     return out
 
@@ -155,8 +178,9 @@ def summary(r):
     def fmt(key, pattern):
         return pattern % r[key] if r.get(key) is not None else "-"
     state = r.get("action") or r.get("motion") or "-"
-    return "%s  pack %s (body %s, %s %%)  pi %s  %s  gait %s  cpu %s" % (
+    return "%s  pack %s (body %s, %s %%)%s  pi %s  %s  gait %s  cpu %s" % (
         r["time"], fmt("v_raw", "%.2f V"), fmt("v_body", "%.2f V"), r.get("percent", "-"),
+        "" if r.get("pack_a") is None else "  %.2f A" % r["pack_a"],
         fmt("pi_w", "%.1f W"), state, r.get("gait") or "-", fmt("cpu_c", "%.0f C"))
 
 
@@ -208,15 +232,19 @@ def read_load1():
 def run(session, args):
     """Log until Ctrl-C (or the guard shuts the Pi down)."""
     lock = threading.Lock()
-    latest = {}
+    latest, peaks = {}, []
 
     def on_message(suffix, payload, retain):
-        if suffix in ("state/battery", "state/motion", "state/gait"):
+        if suffix == CURRENT_TOPIC:
+            with lock:                        # several a row: none of their peaks gets lost
+                peaks.append(payload.get("a_max") or 0.0)
+                latest[suffix] = payload
+        elif suffix in ("state/battery", "state/motion", "state/gait"):
             with lock:
                 latest[suffix] = payload
 
     session.handlers.append(on_message)
-    session.start(subscribe=("state/battery", "state/motion", "state/gait"))
+    session.start(subscribe=("state/battery", "state/motion", "state/gait", CURRENT_TOPIC))
     guard = LowGuard(args.poweroff_below, args.hold) if args.poweroff_below else None
     path = args.out or time.strftime(os.path.expanduser("~/battery-%Y%m%d-%H%M%S.csv"))
     first = read_supply()
@@ -238,9 +266,13 @@ def run(session, args):
                     battery = latest.get("state/battery")
                     motion = latest.get("state/motion")
                     gait = (latest.get("state/gait") or {}).get("gait")
+                    current = latest.get(CURRENT_TOPIC)
+                    if current and peaks:
+                        current = dict(current, a_max=max(peaks))
+                    del peaks[:]
                 raw_v = supply.get("ps_voltage_now")
                 r = row(time.time(), raw_v, battery, motion, gait, parse_pmic(_vcgencmd("pmic_read_adc")),
-                        read_throttled(), read_cpu_c(), read_load1(), supply)
+                        read_throttled(), read_cpu_c(), read_load1(), supply, current)
                 table.write(r, r["t"], time.monotonic())
                 if n % every_print == 0:
                     print(summary(r), flush=True)

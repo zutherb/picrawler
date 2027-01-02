@@ -97,6 +97,7 @@ Addresses already taken on bus 1:
 | 0x14 / 0x17 | servo controller: Robot HAT / Fusion HAT+ |
 | 0x3C | OLED display |
 | 0x4A or 0x4B | BNO085 IMU, only if it is wired here |
+| 0x40 (0x41, 0x44, 0x45 with solder jumpers) | INA226 battery current sensor |
 
 More devices:
 
@@ -115,6 +116,38 @@ More devices:
 Use 3.3 V modules (or ones with 3.3 V logic) and short cables. The HATs
 already have pull-ups; many modules with their own pull-ups can make the
 bus too stiff.
+
+## Battery current (INA226)
+
+The module sits in the battery's plus wire, between the pack and the HAT.
+Switch the robot off and unplug pack and charger first; never let plus
+touch minus, a pack delivers enough current to burn a wire.
+
+| INA226 module | Goes to |
+|---|---|
+| IN+ | plus of the pack |
+| IN- | plus of the HAT's battery socket |
+| VBS (VBUS), if the module has this pin | IN- (gives the voltage; without it only the current) |
+| VCC | 3V3 of the I2C connector, not 5 V |
+| GND | GND of the I2C connector |
+| SDA, SCL | SDA, SCL |
+
+Minus of the pack goes straight to the HAT as before. The wires to IN+ and
+IN- carry everything the robot draws: as thick as the pack's own.
+
+**Shunt.** The current is calculated from the big resistor between IN+ and
+IN-, so `picrawler_sensor_settings.current.shunt_mohm` must be what is printed on it:
+
+| Print | shunt_mohm | Range |
+|---|---|---|
+| R002 | 2 (default) | 41 A by calculation; the module's own limit counts (20 A) |
+| R004 | 4 | 20 A |
+| R010 | 10 | 8 A |
+| R100 | 100 | 0.8 A: not for this robot, it also costs 0.1 V per ampere |
+
+Check: `i2cdetect -y 1` shows 40, then `picrawler current`. Sitting it must
+show more watts than the Pi alone (`pi_w` in the battery log, about 3-4 W).
+Charging instead of discharging: IN+ and IN- are swapped, turn them or set `reversed: true`.
 
 ## Fusion HAT+ only
 

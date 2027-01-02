@@ -17,10 +17,12 @@ STICK_THRESHOLD = 0.5
 # Latest payload and receipt time of these, for the hardware check (services/web/hardware.py).
 HARDWARE_TOPICS = ("status", "state/battery", "sensor/ultrasonic/status", "sensor/ultrasonic/distance",
                    "sensor/vision/status", "sensor/gamepad/status", "sensor/speech/status", "voice/status",
-                   "display/status", "display/frame", "sensor/imu/status", "sensor/imu/attitude")
+                   "display/status", "display/frame", "sensor/imu/status", "sensor/imu/attitude",
+                   "sensor/current/status", "sensor/current/reading")
 WAKE_TEXT_S = 20.0                # a sentence with the wake word is recognized by then
 PRUNE_EVERY_S = 3600.0
 MIC_KEEP = 120                    # sensor/speech/level messages kept (about 2 min at 1 Hz)
+CURRENT_KEEP = 300                # sensor/current/reading messages kept (1 min at 5 Hz)
 IMU_PUSH_S = 0.2                  # sensor/imu/attitude to the browser (System tab compass) at most 5 Hz
 
 
@@ -44,6 +46,7 @@ class LiveState:
         self.rooms = None                 # named rooms and the current one (map/rooms)
         self.facts = {}                   # suffix -> (payload, received), HARDWARE_TOPICS only
         self.mic_levels = collections.deque(maxlen=MIC_KEEP)   # (received, sensor/speech/level)
+        self.current_readings = collections.deque(maxlen=CURRENT_KEEP)    # (received, sensor/current/reading)
         self.on_detections = None         # also handed every detection (recorder box track)
         self.on_pose = None               # also handed every pose and gesture (recorder pose track)
         self.on_gesture = None
@@ -164,6 +167,9 @@ class LiveState:
         elif suffix == "sensor/speech/level":
             if not retain:
                 self.mic_levels.append((self._wall(), payload))
+        elif suffix == "sensor/current/reading":
+            if not retain:
+                self.current_readings.append((self._wall(), payload))
         elif suffix == "sensor/ultrasonic/distance":
             if self.snapshot["distance_cm"] != payload.get("cm"):
                 self.snapshot["distance_cm"] = payload.get("cm")
@@ -202,6 +208,11 @@ class LiveState:
         """sensor/speech/level payloads received in the last `seconds`."""
         since = self._wall() - seconds
         return [payload for received, payload in self.mic_levels if received > since]
+
+    def recent_current(self, seconds):
+        """sensor/current/reading payloads received in the last `seconds`."""
+        since = self._wall() - seconds
+        return [payload for received, payload in self.current_readings if received > since]
 
     def _log(self, label, detail, ts=None):
         ts = ts if isinstance(ts, (int, float)) and not isinstance(ts, bool) else self._wall()

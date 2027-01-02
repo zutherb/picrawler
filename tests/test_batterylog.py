@@ -75,10 +75,19 @@ class TableTest(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(folder)), [
                 "battery-20261220.csv", "battery-20261224.csv", "battery-20261225.csv", "notes.csv"])
             with open(os.path.join(folder, "battery-20261224.csv")) as f:
-                self.assertEqual(f.read().split(), ["t,v_raw", "1,7.5", "1,7.5"])
+                self.assertEqual(f.read().split(), ["t,v_raw,new", "1,7.5,", "1,7.5,3"])
 
 
 class RowTest(unittest.TestCase):
+
+    def test_what_the_pack_delivers(self):
+        reading = {"a": 2.1, "a_max": 4.0, "w": 16.0, "v": 7.6, "out_mah": 12.5, "in_mah": 0.0, "ts": 999.0}
+        args = (7.6, {}, {}, None, (4.0, 5.1), "0x0", 50.0, 1.0, {})
+        r = batterylog.row(1000.0, *args, current=reading)
+        self.assertEqual((r["pack_a"], r["pack_a_max"], r["pack_w"], r["out_mah"]), (2.1, 4.0, 16.0, 12.5))
+        self.assertIn("2.10 A", batterylog.summary(r))
+        self.assertIsNone(batterylog.row(1010.0, *args, current=reading).get("pack_a"))       # old
+        self.assertIsNone(batterylog.row(1000.0, *args).get("pack_a"))                        # no sensor
 
     def test_row_and_summary(self):
         r = batterylog.row(1000.0, 7.61, {"present": True, "voltage": 7.65, "percent": 58, "level": "ok"},

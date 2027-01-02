@@ -35,6 +35,8 @@ const CHARTS = [
     digits: 1 },
   { title: "Memory used", unit: "%", min: 0, max: 100, series: [["RAM", "mem", "s1", ["mem_used", "mem_total"]]], digits: 0 },
   { title: "Battery", unit: " V", series: [["battery", "battery_v", "s1"]], digits: 2, pad: 0.1 },
+  // INA226 in the pack's plus wire; below 0 the battery is being charged
+  { title: "Battery current", unit: " A", series: [["mean", "battery_a", "s1"], ["peak", "battery_a_max", "s2"]], digits: 2, pad: 0.1 },
   { title: "I2C timeouts (Robot HAT)", unit: "", min: 0, series: [["timeouts", "i2c_errors", "s1"]], digits: 0, minMax: 5 },
   { title: "Vision inference", unit: " ms", min: 0, series: [["inference", "inference_ms", "s1"]], digits: 1 },
   { title: "Accelerator busy", unit: "%", min: 0, max: 100, series: [["busy", "tpu_busy", "s1"]], digits: 0 },
@@ -68,6 +70,7 @@ function tileGroups(s) {
     ["Power", [
       ["Power supply", power, s.under_voltage == null ? "" : s.under_voltage ? "bad" : "ok", s.throttled ? "CPU throttled" : null],
       ["Battery", fmt(s.battery_v, 2, " V"), level(s.battery_v, 7.0, 6.6, true), null],
+      currentTile(s),
       ["I2C timeouts", s.i2c_errors == null ? "–" : `${s.i2c_errors} / 30 s`, level(s.i2c_errors, 1, 1),
        s.i2c_errors ? "Robot HAT not answering" : null],
     ]],
@@ -102,6 +105,14 @@ function modelMemory(s) {
   const known = s.tpu_models.reduce((sum, m) => sum + m.bytes, 0);
   return [...s.tpu_models.map((m) => `${m.name.replace(/\.hef$/, "")} ${PC.size(m.bytes)}`),
     `language model and system ${PC.size(Math.max(0, s.tpu_mem_used - known))}`].join(" · ");
+}
+
+// sensor-current (INA226): negative while the battery is being charged
+function currentTile(s) {
+  if (s.battery_a == null) return ["Battery current", "–", "", null];
+  const parts = [s.battery_w == null ? "" : `${fmt(s.battery_w, 1)} W`, `peak ${fmt(s.battery_a_max, 2)} A`,
+    s.battery_out_mah == null ? "" : `${fmt(s.battery_out_mah, 0)} mAh used since start`];
+  return ["Battery current", fmt(s.battery_a, 2, " A"), "ok", s.battery_a < 0 ? "charging" : parts.filter(Boolean).join(" · ")];
 }
 
 // pwmfan on a Pi 5: PWM duty in percent, tachometer in rpm; driven but 0 rpm means a stuck or unplugged fan
@@ -347,7 +358,7 @@ const COLS = [["time", (s) => new Date(s.ts * 1000).toLocaleTimeString()], ["CPU
   ["CPU °C", (s) => fmt(s.cpu_temp, 1)], ["accel. °C", (s) => fmt(s.tpu_temp, 1)],
   ["NVMe °C", (s) => fmt(s.nvme_temp, 1)], ["fan %", (s) => fmt(s.fan_pct)], ["accel. %", (s) => fmt(s.tpu_busy)],
   ["RAM %", (s) => fmt(s.mem)], ["SD %", (s) => fmt(s.disk_sd)], ["NVMe %", (s) => fmt(s.disk_nvme)],
-  ["down", (s) => rate(s.net_rx)], ["up", (s) => rate(s.net_tx)], ["battery V", (s) => fmt(s.battery_v, 2)],
+  ["down", (s) => rate(s.net_rx)], ["up", (s) => rate(s.net_tx)], ["battery V", (s) => fmt(s.battery_v, 2)], ["battery A", (s) => fmt(s.battery_a, 2)],
   ["inference ms", (s) => fmt(s.inference_ms, 1)], ["mic dBFS", (s) => (s.mic_stalled ? "no audio" : fmt(s.mic_db))], ["Wi-Fi dBm", (s) => fmt(s.wifi_dbm)],
   ["I2C", (s) => fmt(s.i2c_errors)], ["power", (s) => (s.under_voltage ? "under-voltage" : s.under_voltage == null ? "–" : "ok")]];
 let tableBody = null;

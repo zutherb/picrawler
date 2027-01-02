@@ -8,7 +8,7 @@ remote, so manual control, the safety stop and the body interlock apply).
 import os
 import time
 
-SENSORS = ("ultrasonic", "gamepad", "speech", "hat", "imu")
+SENSORS = ("ultrasonic", "gamepad", "speech", "hat", "imu", "current")
 ACTIONS = ("stand", "sit", "fold", "wave", "dance", "push up", "look left", "look right", "look up", "look down",
            "nod", "shake head", "excited")            # arbiter Manual.REMOTE_ACTIONS
 FRESH_S = 15.0                    # a status older than this counts as stale
@@ -99,6 +99,25 @@ def battery_line(facts, color=True):
                  color)
 
 
+def current_text(reading):
+    """One line of `picrawler current`, also behind the battery in `picrawler status`."""
+    a, watts = reading.get("a"), reading.get("w")
+    text = "%5.2f A" % abs(a) + ("  %4.1f W" % abs(watts) if watts is not None else "")
+    if a < 0:
+        return text + "  charging, %.0f mAh in" % reading.get("in_mah", 0)
+    return text + "  peak %.2f A, %.0f mAh used" % (reading.get("a_max", a), reading.get("out_mah", 0)) \
+        + ("  MORE than the module can measure" if reading.get("over") else "")
+
+
+def current_line(facts, color=True):
+    """What the battery delivers, or None: this robot has no current sensor."""
+    reading, age = facts.get("sensor/current/reading"), facts.age("sensor/current/reading")
+    if (facts.get("sensor/current/status") or {}).get("status") != "online" or reading is None or age > FRESH_S \
+            or not isinstance(reading.get("a"), (int, float)):
+        return None
+    return paint(current_text(reading).strip(), "bad" if reading.get("over") else "ok", color)
+
+
 def motion_line(facts, color=True):
     body = facts.get("status")
     if body is None or body.get("status") != "online":
@@ -186,6 +205,9 @@ def render_status(facts, services, info, components, interfaces, now=None, color
     out.append(paint(head, "bold", color))
     out.append("")
     rows = [("Battery", battery_line(facts, color)), ("Motion", motion_line(facts, color))]
+    current = current_line(facts, color)
+    if current:
+        rows.insert(1, ("Current", current))
     board = (facts.get("state/battery") or {}).get("board")
     if board:
         rows.insert(0, ("Board", {"robot_hat": "Robot HAT", "fusion_hat": "Fusion HAT+"}.get(board, board)))

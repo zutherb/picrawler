@@ -16,7 +16,7 @@ import re
 
 CORAL_PCI_VENDOR = "0x1ac1"
 HAILO_PCI_VENDOR = "0x1e60"
-FRESH_S = {"state/battery": 120, "sensor/ultrasonic/distance": 10, "display/frame": 60}
+FRESH_S = {"state/battery": 120, "sensor/ultrasonic/distance": 10, "display/frame": 60, "sensor/current/reading": 10}
 CAMERA_LINE = re.compile(r"^\s*(\d+)\s*:\s*(\S+)")
 PCM_LINE = re.compile(r"^(\d+)-(\d+):\s*([^:]*?)\s*:\s*([^:]*?)\s*:(.*)$")
 
@@ -224,6 +224,26 @@ def assess(local, facts, now):
             out.append(component("IMU (BNO085)", "warn", "found, but reads fail: %s" % imu.get("reason", "?")))
         else:
             out.append(component("IMU (BNO085)", "unknown", "IMU service offline"))
+
+    sensor = _fact(facts, "sensor/current/status", now)[0]
+    if sensor is not None:              # no status at all: the service is not deployed
+        name, state = "Battery current (INA226)", sensor.get("status")
+        reading = _fresh(facts, "sensor/current/reading", now)
+        if state == "online" and reading is not None:
+            if reading.get("over"):
+                out.append(component(name, "bad", "more than the module can measure"))
+            elif reading.get("v") is None:
+                out.append(component(name, "warn", "%.2f A, but no voltage (VBS pin not connected)" % reading["a"]))
+            else:
+                out.append(component(name, "ok", "%.2f A · %.1f W" % (reading["a"], reading["w"])))
+        elif state == "online":
+            out.append(component(name, "warn", "service online, no recent readings"))
+        elif state == "absent":
+            out.append(component(name, "unknown", "not connected (looked at I2C 0x40/0x41/0x44/0x45)"))
+        elif state == "error":
+            out.append(component(name, "warn", "found, but reads fail: %s" % sensor.get("reason", "?")))
+        else:
+            out.append(component(name, "unknown", "current sensor service offline"))
 
     audio = local.get("audio")
     for kind, name, service, label in (("capture", "Microphone", "sensor/speech/status", "speech"),

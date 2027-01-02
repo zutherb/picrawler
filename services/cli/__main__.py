@@ -49,6 +49,8 @@ ASK_TOPIC = "agent/ask"
 MISSION_TOPIC = "agent/mission"
 REPLY_TOPIC = "agent/reply"
 SPEECH_TOPIC = "sensor/speech/text"
+CURRENT_TOPIC, CURRENT_STATUS = "sensor/current/reading", "sensor/current/status"
+DEMO_CURRENT = {"a": 0.64, "a_max": 0.9, "v": 7.62, "v_min": 7.6, "w": 4.9, "out_mah": 41.0, "in_mah": 0.0, "out_wh": 0.3}
 ALL_TOPICS = "#"
 DRIVE_TICK_S = 0.2
 DEFAULT_UNITS = ["picrawler-body.service", "picrawler-arbiter.service", "picrawler-agent.service",
@@ -103,6 +105,8 @@ def demo(bus):
             ("status", {"status": "online", "ts": now}),
             ("state/motion", {"status": "idle", "name": None, "priority": None, "queue_len": 0, "error": None}),
             ("state/battery", {"present": True, "voltage": 7.62, "percent": 52, "level": "ok", "ts": now}),
+            (CURRENT_STATUS, {"status": "online", "ts": now}),
+            (CURRENT_TOPIC, dict(DEMO_CURRENT, ts=now)),
             ("sensor/ultrasonic/status", {"status": "online", "ts": now}),
             ("sensor/ultrasonic/distance", {"cm": 48.0, "ts": now}),
             ("sensor/speech/status", {"status": "online", "recording": True, "ts": now}),
@@ -432,6 +436,38 @@ def cmd_mqtt(args, cfg):
         session.close()
 
 
+def cmd_current(args, cfg):
+    """What the battery delivers, a line a second: mean and peak of that second."""
+    session, seen = Session(cfg, args.fake), []
+    session.handlers.append(lambda suffix, payload, retain: seen.append(payload) if suffix == CURRENT_TOPIC and not retain else None)
+    session.start(subscribe=(CURRENT_TOPIC, CURRENT_STATUS))
+    n, silent = 0, 0
+    try:
+        while args.count is None or n < args.count:
+            time.sleep(0.1 if args.fake else 1.0)
+            if args.fake:
+                seen.append(dict(DEMO_CURRENT, ts=time.time()))
+            second, seen[:] = list(seen), []
+            if not second:
+                silent += 1
+                if silent == 3:
+                    status = session.facts.get(CURRENT_STATUS) or {}
+                    raise SystemExit("picrawler: no current sensor: %s" % (status.get("reason") or status.get("status")
+                                                                         or "the service does not run (Ansible)"))
+                continue
+            silent, n = 0, n + 1
+            a = sum(r["a"] for r in second) / len(second)
+            watts = [r["w"] for r in second if r.get("w") is not None]
+            reading = dict(second[-1], a=a, a_max=max(r["a_max"] for r in second), w=sum(watts) / len(watts) if watts else None,
+                           over=any(r.get("over") for r in second))
+            volts = "%.2f V" % reading["v"] if reading.get("v") is not None else "no voltage (VBS pin)"
+            print("%s  %s  %s" % (time.strftime("%H:%M:%S"), volts, logic.current_text(reading)), flush=True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        session.close()
+
+
 def cmd_battery_log(args, cfg):
     from . import batterylog
     session = Session(cfg, args.fake)
@@ -512,6 +548,8 @@ def parser():
     s = sub.add_parser("mqtt", help="live MQTT messages")
     s.add_argument("topics", nargs="*", help="filters relative to crawler/<id>/, e.g. 'sensor/#'")
     s.add_argument("--width", type=int, default=200, help="cut payloads after this many characters")
+    s = sub.add_parser("current", help="what the battery delivers, live (INA226)")
+    s.add_argument("--count", type=int, help="end after this many lines")
     s = sub.add_parser("battery-log", help="CSV of pack voltage, Pi draw, motion and gait")
     s.add_argument("--out", help="CSV file (default: ~/battery-<date>-<time>.csv)")
     s.add_argument("--dir", help="run for good: one file per day in this folder (picrawler-battery-log.service)")
@@ -535,7 +573,7 @@ def parser():
 
 COMMANDS = {"status": cmd_status, "watch": cmd_watch, "logs": cmd_logs, "restart": cmd_restart, "stop": cmd_stop,
             "do": cmd_do, "fold": cmd_do, "gait": cmd_gait, "drive": cmd_drive, "chat": cmd_chat, "ask": cmd_ask, "calibrate": cmd_calibrate,
-            "mqtt": cmd_mqtt, "battery-log": cmd_battery_log, "memory": cmd_memory,
+            "mqtt": cmd_mqtt, "current": cmd_current, "battery-log": cmd_battery_log, "memory": cmd_memory,
             "test": cmd_test}
 
 

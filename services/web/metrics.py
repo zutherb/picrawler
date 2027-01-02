@@ -94,15 +94,30 @@ def mic_summary(levels):
             "mic_noise_db": number(last.get("noise_db")), "mic_threshold_db": number(last.get("threshold_db"))}
 
 
+def current_summary(readings):
+    """sensor/current/reading payloads -> what the battery delivered: mean, peak, watts, charge counted so far.
+    All None without the sensor; below 0 A the battery is being charged."""
+    def mean(key):
+        values = [v for v in (number(p.get(key)) for p in readings) if v is not None]
+        return sum(values) / len(values) if values else None
+
+    amps, watts = mean("a"), mean("w")
+    peaks = [v for v in (number(p.get("a_max")) for p in readings) if v is not None]
+    return {"battery_a": None if amps is None else round(amps, 2), "battery_a_max": round(max(peaks), 2) if peaks else None,
+            "battery_w": None if watts is None else round(watts, 1),
+            "battery_out_mah": number(readings[-1].get("out_mah")) if readings else None}
+
+
 class Sampler:
     """One sample of everything; `run` is an injected async subprocess call."""
 
     def __init__(self, run, facts=lambda: {}, nvme=NVME, clock=time.monotonic, mic=lambda seconds: [],
-                 mic_window_s=5.0):
+                 mic_window_s=5.0, current=lambda seconds: []):
         self.run = run
         self.facts = facts
         self.mic = mic                   # seconds -> recent sensor/speech/level payloads
         self.mic_window_s = mic_window_s
+        self.current = current           # seconds -> recent sensor/current/reading payloads
         self.nvme = nvme
         self.clock = clock
         self.cpu = CpuSampler()
@@ -160,6 +175,7 @@ class Sampler:
         battery = facts.get("battery") or {}
         vision = facts.get("vision") or {}
         s["battery_v"] = number(battery.get("voltage")) if battery.get("present") else None
+        s.update(current_summary(self.current(self.mic_window_s) or []))
         s["vision_fps"] = number(vision.get("fps")) if vision.get("status") == "online" else None
         online = vision.get("status") == "online"
         s["inference_ms"] = number(vision.get("inference_ms")) if online else None
@@ -255,7 +271,9 @@ class FakeSampler:
                 "disk_nvme_total": 234 * 2 ** 30, "disk_nvme_free": 218 * 2 ** 30,
                 "net_rx": int(40000 + 30000 * r.random()), "net_tx": int(900000 + 400000 * r.random()),
                 "wifi_dbm": -52 - int(4 * r.random()), "under_voltage": self.t % 60 > 55, "throttled": False,
-                "battery_v": round(7.9 - self.t * 0.0005, 2), "vision_fps": 15.0,
+                "battery_v": round(7.9 - self.t * 0.0005, 2),
+                **current_summary([{"a": 0.7 + (1.8 if self.t % 20 > 12 else 0) + 0.2 * r.random(), "a_max": 1.0 + (2.9 if self.t % 20 > 12 else 0),
+                                    "w": 5.2 + (13.5 if self.t % 20 > 12 else 0), "out_mah": round(self.t * 2.1, 1)}]), "vision_fps": 15.0,
                 "inference_ms": round(22 + r.random(), 1), "tpu_busy": round(48 + 8 * wave + r.random() * 4, 1),
                 "accelerator": "Hailo-10H", "tpu_mem_used": int(0.5 * 2 ** 30), "tpu_mem_total": 7 * 2 ** 30,
                 "tpu_models": [{"name": "yolov8s.hef", "bytes": 60 * 2 ** 20}, {"name": "scrfd_2.5g.hef", "bytes": 25 * 2 ** 20}],

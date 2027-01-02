@@ -160,6 +160,10 @@ picrawler_imu_own_bus: >-
   {{ picrawler_imu_enabled | bool and ['D2', 'D3', '22', '27'] | intersect(
      [picrawler_sensor_settings.ultrasonic.trig_pin | string, picrawler_sensor_settings.ultrasonic.echo_pin | string]) | length == 0 }}
 
+# INA226 module in the battery's plus wire (sensor-current, docs/wiring.md): what the robot draws. Like the
+# IMU the service looks for the module itself and reports "absent" until one is wired.
+picrawler_current_enabled: true
+
 # Robot HAT buttons and LED (sensor-hat). Needs vault_mqtt_password_sensor_hat.
 # auto: with a servo board.
 picrawler_hat_enabled: false
@@ -445,6 +449,11 @@ picrawler_sensor_settings:
     pitch_offset_deg: 0
     compass: true          # also read the magnetometer: System tab, and the map's heading while standing
     mag_offset_ut: [40.2, -36.1, -8.8]   # field of the robot's own magnets in chip axes; measure again when the IMU moves
+  current:
+    bus: 1                 # the HAT's I2C connector
+    address: auto          # tries 0x40, 0x41, 0x44, 0x45 (solder jumpers A0/A1)
+    shunt_mohm: 2          # printed on the module's big resistor: R002 = 2, R004 = 4, R010 = 10. Wrong = wrong amps
+    reversed: false        # true when discharging shows as charging (IN+ and IN- swapped)
   hat:
     rate_hz: 5             # button state; changes go out at once
     button_names: [usr, rst]

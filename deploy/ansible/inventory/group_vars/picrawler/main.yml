@@ -12,6 +12,7 @@ picrawler_sensors: >-
      + ['gamepad']
      + (['speech'] if picrawler_speech_enabled | default(true) | bool else [])
      + (['imu'] if picrawler_imu_enabled | default(true) | bool else [])
+     + (['current'] if picrawler_current_enabled | default(true) | bool else [])
      + (['hat'] if picrawler_hat_enabled | default(false) | bool else []) }}
 
 # BNO085 IMU (sensor-imu): on by default, the service detects the module itself;
@@ -65,6 +66,7 @@ picrawler_bluetooth_speaker: "00:E0:4C:5B:0C:4F"
 mosquitto_users: >-
   {{ picrawler_mqtt_users
      + (picrawler_mqtt_users_imu if picrawler_imu_enabled | default(true) | bool else [])
+     + (picrawler_mqtt_users_current if picrawler_current_enabled | default(true) | bool else [])
      + (picrawler_mqtt_users_hat if (picrawler_hat_enabled | default(false) | string | lower) != 'false' else [])
      + (picrawler_mqtt_users_power if (picrawler_hat_enabled | default(false) | string | lower) != 'false' else [])
      + (picrawler_mqtt_users_mcp if picrawler_mcp_enabled | default(false) | bool else [])
@@ -94,6 +96,13 @@ picrawler_mqtt_users_imu:
     # vault value if set, else generated once on the control machine (credentials/)
     password: "{{ vault_mqtt_password_sensor_imu | default(lookup('ansible.builtin.password',
       playbook_dir ~ '/credentials/mqtt-sensor-imu', length=32, chars=['ascii_letters', 'digits'])) }}"
+picrawler_mqtt_users_current:
+  - name: sensor-current
+    role: sensor
+    sensor: current
+    # vault value if set, else generated once on the control machine (credentials/)
+    password: "{{ vault_mqtt_password_sensor_current | default(lookup('ansible.builtin.password',
+      playbook_dir ~ '/credentials/mqtt-sensor-current', length=32, chars=['ascii_letters', 'digits'])) }}"
 picrawler_mqtt_users_hat:
   - name: sensor-hat
     role: sensor

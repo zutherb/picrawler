@@ -126,6 +126,11 @@ enum MetricTiles {
                 Tile(label: "Power supply", value: under == nil ? "–" : under != 0 ? "under-voltage now" : "ok", level: under == nil ? .neutral : under != 0 ? .bad : .ok,
                      detail: throttled ? "CPU throttled" : nil),
                 Tile(label: "Battery", value: Fmt.number(s["battery_v"], 2, " V"), level: Level(s["battery_v"], warn: 7.0, bad: 6.6, lowIsBad: true)),
+                Tile(label: "Battery current", value: Fmt.number(s["battery_a"], 2, " A"), level: s["battery_a"] == nil ? .neutral : .ok,
+                     detail: s["battery_a"].map { a in
+                         a < 0 ? "charging" : [s["battery_w"].map { Fmt.number($0, 1, " W") }, s["battery_a_max"].map { "peak \(Fmt.number($0, 2, " A"))" },
+                                               s["battery_out_mah"].map { "\(Fmt.number($0)) mAh used since start" }].compactMap { $0 }.joined(separator: " · ")
+                     }),
                 Tile(label: "I2C timeouts", value: s["i2c_errors"].map { "\(Fmt.number($0)) / 30 s" } ?? "–", level: Level(s["i2c_errors"], warn: 1, bad: 1),
                      detail: s.flag("i2c_errors") ? "Robot HAT not answering" : nil),
             ]),
@@ -208,6 +213,7 @@ struct ChartSpec: Identifiable {
         ChartSpec(title: "Temperature", unit: "°C", series: [Series(label: "CPU", key: "cpu_temp"), Series(label: "accelerator", key: "tpu_temp"), Series(label: "NVMe", key: "nvme_temp")], min: 30, digits: 1),
         ChartSpec(title: "Memory used", unit: "%", series: [Series(label: "RAM", key: "mem", used: "mem_used", total: "mem_total")], min: 0, max: 100),
         ChartSpec(title: "Battery", unit: " V", series: [Series(label: "battery", key: "battery_v")], digits: 2, pad: 0.1),
+        ChartSpec(title: "Battery current", unit: " A", series: [Series(label: "mean", key: "battery_a"), Series(label: "peak", key: "battery_a_max")], digits: 2, pad: 0.1),
         ChartSpec(title: "I2C timeouts", unit: "", series: [Series(label: "timeouts", key: "i2c_errors")], min: 0, atLeast: 5),
         ChartSpec(title: "Vision inference", unit: " ms", series: [Series(label: "inference", key: "inference_ms")], min: 0, digits: 1),
         ChartSpec(title: "Accelerator busy", unit: "%", series: [Series(label: "busy", key: "tpu_busy")], min: 0, max: 100),

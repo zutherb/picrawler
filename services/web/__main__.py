@@ -366,7 +366,8 @@ async def serve(cfg, fake, demo_path=None):
     facts = lambda: state.snapshot      # noqa: E731
     period_s = metrics_cfg.get("period_s", 5.0)
     sampler = FakeSampler(facts) if fake else Sampler(run_command, facts, mic=state.recent_mic,
-                                                      mic_window_s=max(period_s, 2.5))
+                                                      mic_window_s=max(period_s, 2.5),
+                                                      current=state.recent_current)
     webapp.metrics = MetricsHistory(sampler, period_s=period_s,
                                     keep_s=metrics_cfg.get("keep_minutes", 60) * 60,
                                     on_sample=lambda s: hub.push("metrics", s))
