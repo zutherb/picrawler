@@ -52,7 +52,11 @@ STUCK_S = 4.0               # wanting to move this long without anything changin
 UNSTICK_S = 40.0
 # Follow keeps to the person better with the echo alone: 57 % of 120 walks through random flats instead of
 # 35 % with depth columns, but touches things in 62 % instead of 39 %. The way around a corner has them.
-WITHOUT_COLUMNS = ("follow",)
+# come_here too: with anything reported nearer than about 85 cm around it the goto policy walks backward in a circle,
+# on the robot for 35 s (2027-01-02). Turning to find the person and steady() do not need it to look around.
+WITHOUT_COLUMNS = ("follow", "goto")
+TURN_ROUND_S = 30.0         # come_here with nobody in view: once around on the spot
+REPORT_S = 5.0              # a line in the log about what the mission drives by
 # The follow policy turned at full rate until the person was past the middle, on the robot (2027-01-02) as in MuJoCo:
 # 24 changes of direction a minute. So while the person is in view the turn is the simplest thing that
 # works, toward them and the softer the nearer to the middle, and the depth columns only push it off furniture.
@@ -80,6 +84,7 @@ class Pilot:
         self.started = False
         self.recent = collections.deque(maxlen=int(STUCK_S / C.DT))     # (vx, wz, gyro or None, sonar or None)
         self.escape = None                                              # (tracker, until) while getting free
+        self.escape_since = None
 
     def feed(self, world, now):
         """The sensors, once per tick and before saw()."""
@@ -149,13 +154,16 @@ class Pilot:
             tracker = C.Tracker(1, COLUMNS)
             tracker.heard(self.ahead, self.sonar_ok)
             tracker.target[:] = (ROBOT_R, 0.0)              # the place to get away from
-            self.escape = (tracker, now + UNSTICK_S)
+            self.escape, self.escape_since = (tracker, now + UNSTICK_S), now
+            print("agent: stuck (%s), getting free" % self.sensors(), flush=True)
         if self.escape is not None:
             tracker, until = self.escape
             away = float(np.hypot(*tracker.target[0]))
             free = tracker._corridor(ZERO)[0] * C.RANGE_M
             if (away > AWAY_M and free > AHEAD_M) or now > until:
                 self.escape = None
+                print("agent: %s after %.0f s (%s)" % ("still stuck" if now > until else "free", now - self.escape_since,
+                                                       self.sensors()), flush=True)
                 self.recent.clear()
                 tracker = self.tracker
             else:
@@ -167,6 +175,15 @@ class Pilot:
         if self.around is not None and self.escape is None and self.lost_for() < STEADY_S:
             vx, wz = self.steady(vx)
         return self.go(vx, wz)
+
+    def sensors(self):
+        """What the last decision was made by, for the log."""
+        vx, wz = self.action[0]
+        seen = "target %+.0f deg %.1f m, seen %.1f s ago" % (self.bearing_deg(), np.hypot(*self.tracker.target[0]), self.lost_for()) \
+            if self.lost_for() < C.FORGET_S else "no target"
+        near = [float(np.min(t.sectors())) for t in (self.tracker, self.around) if t is not None]
+        return "vx %.2f wz %.2f, %s, echo %s, nearest %.2f m, IMU %s" % (
+            vx, wz, seen, "%.2f m" % self.ahead[0] if self.sonar_ok[0] else "none", min(near), "on" if self.imu_ok[0] else "off")
 
     def go(self, vx, wz):
         """(vx, wz), remembered as what is walked until the next tick."""
@@ -223,6 +240,7 @@ class Driven:
         self.camera_at = None
         self.frame_at = None
         self.by_rules = False               # for good: no changing back in the middle
+        self.reported_at = None
 
     def tick(self, world, now):
         if self.started_at is None:
@@ -231,7 +249,14 @@ class Driven:
         if self.by_rules:
             return self.rules.tick(world, now)
         self.pilot.feed(world, now)
-        return self.goal(world, now) or running(drive=self.steer(now))
+        over = self.goal(world, now)
+        if over:
+            return over
+        drive = self.steer(now)
+        if self.reported_at is None or now - self.reported_at >= REPORT_S:
+            self.reported_at = now
+            print("agent: %s: %s" % (self.name, self.pilot.sensors()), flush=True)
+        return running(drive=drive)
 
     def steer(self, now):
         return self.pilot.drive(now)
@@ -280,7 +305,16 @@ class DrivenToTarget(Driven):
             pilot.saw(rules.last_bearing)
 
     def steer(self, now):
+        vx, wz = self._steer(now)
+        if not self.rules.stay and vx < 0 and self.pilot.escape is None and self.chase is None:
+            return self.pilot.go(0.0, wz)           # come here: never away from them
+        return vx, wz
+
+    def _steer(self, now):
         lost, tracker = self.pilot.lost_for(), self.pilot.tracker
+        if not self.rules.stay and getattr(self, "seen_at", None) is None and lost >= C.FORGET_S \
+                and now - self.started_at < TURN_ROUND_S:
+            return self.pilot.go(0.0, LOOK_ROUND[1])
         if lost < CHASE_AFTER_S or self.route is None:
             self.chase, self.turn_until, self.chased = None, None, False
             return super().steer(now)
@@ -518,7 +552,7 @@ class Pilots:
         policy = self.policy(name) if name else None
         if not policy:
             return mission
-        pilot, route = Pilot(policy, self.policy("unstick"), name not in WITHOUT_COLUMNS, name == "follow"), self.policy("route")
+        pilot, route = Pilot(policy, self.policy("unstick"), name not in WITHOUT_COLUMNS, name in WITHOUT_COLUMNS), self.policy("route")
         if driven in (DrivenSearch, DrivenToTarget) and route:
             return driven(mission, pilot, lambda: Pilot(route, self.policy("unstick")))
         return driven(mission, pilot)

@@ -5,7 +5,7 @@ every 0.2 s a small network turns the reports of the vision service, the
 ultrasonic sensor and the IMU into a forward speed and a turn rate.
 [route](../route/README.md), [follow](../follow/README.md) and [roam](../roam/README.md)
 use the same contract, network and tools, so do [search](../search/README.md) and [unstick](../unstick/README.md).
-With the policy gait `services/agent/pilot.py` runs them in the missions. **Not yet tried on the robot.**
+With the policy gait `services/agent/pilot.py` runs them in the missions. First run on the robot: 2027-01-02, below.
 
 | File | What it does |
 |---|---|
@@ -20,6 +20,24 @@ With the policy gait `services/agent/pilot.py` runs them in the missions. **Not 
 python -m learned_locomotion.goto.train --timesteps 10000000 --seed 1 --out runs        # ~9 minutes, 2 cores
 python -m learned_locomotion.goto.evaluate --policy learned_locomotion/policies/goto.npz --gait gait_policy_ppo.zip --seed 300000
 ```
+
+## On the robot, 2027-01-02: 35 s backward
+
+First "komm her": the robot walked backward nearly all the time (the gait's mean command was -0.83), saw the person for 8 of 35 s
+and ended the mission because of the battery. The messages were not recorded. Fed by hand, `goto.npz` backs away in a circle
+at full rate while nobody is in view and anything is reported nearer than about 85 cm, by the echo or by the depth columns;
+with columns at 35 cm all around it does so even with the person in view. That is the likely cause, not a proven one.
+
+Since then `come_here` in `pilot.py` turns once around on the spot while nobody is in view, gets no depth columns, steers
+by `Pilot.steady` like `follow` and never walks backward except to get free. MuJoCo, 72 runs each (depth grid, without, wrong):
+
+| | before: arrived, touched something | after |
+|---|---|---|
+| home with four rooms | 81 %, 10 % | 83 %, 17 % |
+| random flats | 75 %, 4 % | 82 %, 4 % |
+
+The differences are within chance; the simulation never showed the long walk backward. Not yet tried on the robot. The other
+policies with this contract (route, roam, search) may back away the same way.
 
 ## Result, 2026-12-24
 

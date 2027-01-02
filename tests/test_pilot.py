@@ -101,6 +101,21 @@ class DrivenMissionTest(unittest.TestCase):
                              lambda: FollowMission("person", "en", stay=False), "person", 110, missing=missing)
             self.assertGreaterEqual(good, 5, missing)
 
+    def test_come_here_does_not_back_away_from_furniture(self):
+        from types import SimpleNamespace
+        bands = [{"bearing_deg": b, "cm": 35.0} for b in range(-45, 46, 10)]
+        mission = P.Pilots().equip(FollowMission("person", "en", stay=False))
+        drives, now = [], 100.0
+        for i in range(250):
+            now += 0.2
+            person = [{"label": "person", "score": 0.9, "bearing_deg": 20.0, "floor_cm": 150.0, "box": [0.2, 0.1, 0.5, 0.9]}]
+            world = SimpleNamespace(gait="auto", gyro_z=0.3, distance_cm=80.0, floor=bands, floor_at=now,
+                                    detections=person if i > 50 else [], detections_at=now)
+            drives.append(mission.tick(world, now).drive)
+        self.assertTrue(all(vx == 0.0 and wz > 0.5 for vx, wz in drives[:50]))      # nobody yet: around on the spot
+        self.assertGreater(np.mean([vx for vx, _ in drives[60:]]), 0.5)
+        self.assertGreaterEqual(min(vx for vx, _ in drives), 0.0)
+
     def test_search_finds_things_in_the_other_room(self):
         good = self.rate(lambda s: SearchRooms(1, np.random.default_rng(s), hard="other"),
                          lambda: SearchObjectMission("cup", "en"), "cup", 230)
@@ -245,11 +260,12 @@ class PilotTest(unittest.TestCase):
             self.assertGreater(len(turns), 0.5 * P.CHASE_TURN_S / C.DT)
             self.assertTrue(all(side * wz > 0.3 for wz in turns))
 
-    def test_follow_does_not_get_the_columns_the_others_do(self):
+    def test_walking_to_a_person_does_not_get_the_columns_patrol_does(self):
         bands = [{"bearing_deg": 45.0 - 13.0 * k, "cm": 40.0} for k in range(8)]
-        for stay, seen in ((True, False), (False, True)):
+        for mission, seen in ((FollowMission("person", "en"), False), (FollowMission("person", "en", stay=False), False),
+                              (PatrolMission("en"), True)):
             robot = Robot(None)
-            robot.start(FollowMission("person", "en", stay=stay))
+            robot.start(mission)
             robot.world.on_message("sensor/vision/floor", {"bands": bands})
             robot.step(0, "person")
             self.assertEqual(bool(robot.runner.mission.pilot.floor_ok[0]), seen)
