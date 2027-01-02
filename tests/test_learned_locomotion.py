@@ -54,17 +54,17 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(common.effective_vx(-0.5, None), -0.5)
 
     def test_zero_action_standing_is_the_base_stance(self):
-        self.assertEqual(common.foot_targets(0.0, 0.0, 0.0, np.zeros(12)), [[60.0, 60.0, -60.0]] * 4)
+        self.assertEqual(common.foot_targets(0.0, 0.0, 0.0, np.zeros(12)), [[50.0, 44.0, -60.0]] * 2 + [[50.0, 56.0, -60.0]] * 2)       # feet 6 mm to the rear
 
     def test_body_offsets_map_to_leg_frames(self):
         action = np.zeros((4, 3))
         action[:, 1] = 1.0                                      # every foot 15 mm forward
         legs = common.foot_targets(0.0, 0.0, 0.0, action)
-        self.assertEqual([leg[1] for leg in legs], [75.0, 75.0, 45.0, 45.0])   # front away, rear closer
+        self.assertEqual([leg[1] for leg in legs], [59.0, 59.0, 41.0, 41.0])   # front away, rear closer
         action[:] = 0.0
         action[:, 0] = 1.0                                      # every foot 15 mm to the right
         legs = common.foot_targets(0.0, 0.0, 0.0, action)
-        self.assertEqual([leg[0] for leg in legs], [75.0, 45.0, 45.0, 75.0])
+        self.assertEqual([leg[0] for leg in legs], [65.0, 35.0, 35.0, 65.0])
 
     def test_trot(self):
         for phase in np.linspace(0, 2 * math.pi, 17):

@@ -20,7 +20,7 @@ import numpy as np
 from picrawler import kinematics
 
 DT = 0.02                   # control period, 50 Hz
-GAIT_HZ = 0.8               # 2 up to gait v8: seven times the servo movement of the classic gait, and jerky
+GAIT_HZ = 0.6               # 0.8 in gait v9, 2 up to v8: seven times the servo movement of the classic gait, and jerky
 OBS_DIM = 40
 ACT_DIM = 12
 SMOOTH = 0.2                # share of the new action per control step, 0.7 up to gait v8: no jerks for the servos
@@ -28,7 +28,11 @@ COMMAND_STEP = 0.04         # most the command changes per control step: 0 to fu
 OFFSET_MM = 15.0            # policy output 1.0 -> 15 mm
 
 STANCE_MM = 60.0            # hips above the feet; 50 up to gait v7. A policy only fits the stance and lift it was trained with
-STANCE_BODY = np.array([[60, 60, -STANCE_MM], [-60, 60, -STANCE_MM], [-60, -60, -STANCE_MM], [60, -60, -STANCE_MM]], np.float32)
+# Feet out from the hips; 60 up to gait v9. Closer to the body the thighs hold less: their servos kept dying. 6 mm to
+# the rear takes load off the front ones, which carry the most.
+STANCE_OUT_MM, STANCE_BACK_MM = 50.0, 6.0
+STANCE_BODY = np.array([[sx * STANCE_OUT_MM, sy * STANCE_OUT_MM - STANCE_BACK_MM, -STANCE_MM]
+                        for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1))], np.float32)
 LEG_SIGNS = np.array([[1, 1], [-1, 1], [-1, -1], [1, -1]], np.float32)     # (sx, sy) per leg
 HIP_SIDE_MM = 77.0          # MoveList.LENGTH_SIDE: the hips form a square
 HIP_POS_MM = LEG_SIGNS * HIP_SIDE_MM / 2.0
@@ -39,8 +43,8 @@ STRIDE_MM = 40.0            # fore-aft stroke at |vx_cmd| = 1
 TURN_MM = 40.0              # tangential stroke at |wz_cmd| = 1
 LIFT_MM = 25.0              # swing height; soft servos let the body sag
 
-# Command scale: one stroke per stance half-cycle (0.625 s at 0.8 Hz).
-MAX_VX = STRIDE_MM / 1000.0 * 2 * GAIT_HZ                 # 0.064 m/s
+# Command scale: one stroke per stance half-cycle (0.83 s at 0.6 Hz).
+MAX_VX = STRIDE_MM / 1000.0 * 2 * GAIT_HZ                 # 0.048 m/s
 MAX_WZ = 0.38                                              # rad/s, what gait v9 reaches in simulation
 
 # Sensors. Each one can be missing: the robot loop passes None for a sensor

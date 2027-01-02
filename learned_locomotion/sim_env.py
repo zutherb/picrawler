@@ -34,10 +34,14 @@ import numpy as np
 import pybullet as p
 import pybullet_data
 
-from learned_locomotion import common
+from learned_locomotion import common, supply
 
 URDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "picrawler.urdf")
 SUBSTEPS = 20                        # 1 ms: at 2 ms the springs of the servos blow up
+# A servo holding much of its stall torque (EMAX ES08MA II: 0.157 Nm) heats up and dies: the thighs of the robot
+# did, again and again. Gait v9 loads them with 0.1 to 0.12 Nm (rms), v10 with 0.07, the classic gait with 0.06 to 0.07.
+LOAD_FREE_NM = 0.05                  # load_cost counts what goes beyond, squared, 1 = twice this torque
+PEAK_FREE_A = 1.0                    # current of all servos (supply.py) that costs nothing with peak_cost
 # Rough electrical power of one servo: heat of the holding current plus the work done. The
 # stall values are assumed, not measured: good for comparing gaits, not for minutes of battery.
 STALL_NM, STALL_W = 0.5, 10.0
@@ -66,7 +70,7 @@ SAG_FREE_MM, SAG_FULL_MM = 4.0, 20.0
 # on. Without it the first gaits that kept the body up crept up to 5 cm/s sideways, and the missions lost their way.
 DRIFT_COST, DRIFT_TAU_S, DRIFT_FULL_M_S = 1.0, 0.5, 0.02
 STIFFNESS_NM_RAD = 0.7
-STIFFNESS_RANGE = (0.6, 1.6)         # drawn per episode, evenly on a log scale
+STIFFNESS_RANGE = (0.45, 1.4)        # drawn per episode, evenly on a log scale
 # The robot's servos are SunFounder SF006FM: at least 0.13 Nm at 4.8 V, 0.18 s/60 deg = 5.8 rad/s. Up to
 # gait v7 this was 0.25..0.5 Nm, the datasheet of the stronger SF006PRO. The real ones are not measured,
 # but at 0.13 Nm every gait falls in half of the walks and the robot does not (policies/README.md).
@@ -89,7 +93,8 @@ PARKED = [0, 0, -10]
 class PiCrawlerVisionEnv(gym.Env):
     metadata = {"render_modes": ["human"], "render_fps": int(1 / common.DT)}
 
-    def __init__(self, render_mode=None, randomize=True, obstacles=True, seed=None, terrain="flat", energy_cost=0.0, turning_loss=0.0):
+    def __init__(self, render_mode=None, randomize=True, obstacles=True, seed=None, terrain="flat", energy_cost=0.0, turning_loss=0.0,
+                 peak_cost=0.0, supply_ohm=0.0, load_cost=0.0):
         super().__init__()
         self.render_mode = render_mode
         self.randomize = randomize
@@ -98,6 +103,10 @@ class PiCrawlerVisionEnv(gym.Env):
         self.energy_cost = energy_cost       # reward lost per watt of the servos
         self.turning_loss = turning_loss     # W per rad/s of a servo, friction of its gears: the robot's voltage
                                              # says 0.26 to 0.67 (hardware/compute_board/simulate_power.py)
+        self.peak_cost = peak_cost           # reward lost per ampere of a step's highest current above PEAK_FREE_A
+        self.supply_ohm = supply_ohm         # largest resistance of the supply, drawn per episode: current makes the servos weaker
+        self.load_cost = load_cost           # reward lost per unit of load (LOAD_FREE_NM), mean of the 12 servos
+        self.ohm = self.amps = self.peak = self.load = 0.0
         self.watts = self.wear = 0.0
         self.told = None                     # the angles of the last control step, deg
         self.hard = terrain != "flat"        # more than parquet and a full battery
@@ -221,6 +230,8 @@ class PiCrawlerVisionEnv(gym.Env):
         for foot in self.feet:
             p.changeDynamics(self.robot, foot, lateralFriction=friction, physicsClientId=self.client)
 
+        self.ohm = float(rng.uniform(0.0, self.supply_ohm)) if self.supply_ohm else 0.0
+        self.amps = self.peak = 0.0
         self.step_count = 0
         self.cmd_used = (0.0, 0.0)
         self.drift = 0.0
@@ -256,11 +267,13 @@ class PiCrawlerVisionEnv(gym.Env):
         told = common.joint_angles(common.servo_angles(targets))
         self._wear(np.degrees(told).ravel())
         joints = self._servo(told) + self.calibration
-        self.watts = 0.0
+        self.watts = self.peak = self.load = 0.0
         for _ in range(SUBSTEPS):
             self._drive(joints)
             p.stepSimulation(physicsClientId=self.client)
             self.watts += self._power() / SUBSTEPS
+            self.peak = max(self.peak, self.amps)
+            self.load += float(np.mean((np.maximum(np.abs(self.torque) - LOAD_FREE_NM, 0.0) / LOAD_FREE_NM) ** 2)) / SUBSTEPS
 
         self.prev_action, self.last_action = self.last_action, raw
         self.step_count += 1
@@ -275,7 +288,7 @@ class PiCrawlerVisionEnv(gym.Env):
         reward -= DRIFT_COST * min(1.0, abs(self.drift) / DRIFT_FULL_M_S)
         reward -= self.energy_cost * self.watts + DRAG_COST * self._drag()
         reward -= SAG_COST * float(np.clip((self.sag - SAG_FREE_MM) / (SAG_FULL_MM - SAG_FREE_MM), 0.0, 1.5))
-        reward -= WEAR_COST * self.wear
+        reward -= WEAR_COST * self.wear + self.peak_cost * max(0.0, self.peak - PEAK_FREE_A) + self.load_cost * self.load
         self.sensors.update(state, self.step_count)
         obs = self._observe()
         truncated = self.step_count >= EPISODE_STEPS
@@ -334,8 +347,11 @@ class PiCrawlerVisionEnv(gym.Env):
         """One physics step's motor torques: a spring toward the target, weaker the faster it turns."""
         states = p.getJointStates(self.robot, self.joint_list, physicsClientId=self.client)
         angle, self.speed = np.array([s[0] for s in states]), np.array([s[1] for s in states])
-        push = np.clip(self.stiffness * (np.ravel(joints) - angle), -np.array(self.force), self.force)
-        fading = np.clip(1.0 - np.sign(push) * self.speed / np.array(self.velocity), 0.0, 1.0)
+        left = max(0.5, 1.0 - self.ohm * self.amps / supply.VOLTS)      # share of the voltage at the servos
+        force, velocity = left * np.array(self.force), left * np.array(self.velocity)
+        push = np.clip(self.stiffness * (np.ravel(joints) - angle), -force, force)
+        fading = np.clip(1.0 - np.sign(push) * self.speed / velocity, 0.0, 1.0)
+        self.amps = supply.smoothed(self.amps, left * supply.amps(push, force, self.speed, velocity), common.DT / SUBSTEPS)
         self.torque = push * fading
         p.setJointMotorControlArray(self.robot, self.joint_list, p.TORQUE_CONTROL, forces=self.torque.tolist(),
                                     physicsClientId=self.client)

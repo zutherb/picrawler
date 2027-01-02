@@ -112,7 +112,7 @@ only know whole steps in four directions.
 
 ### Walking gaits
 
-`auto` is meant for every day, once its learned gait (v9) has been tried on the robot;
+`auto` is meant for every day, once its learned gait (v10, first walks on 2027-01-02) has proved itself on the robot;
 until then `classic` is the default. `classic` (SunFounder's frames) is the fallback: the
 body takes it by itself when the network does not load. `auto` walks and turns with
 the learned gait. In front of a door sill the ultrasonic hears an obstacle and it

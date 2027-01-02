@@ -351,7 +351,7 @@ picrawler_watchdog_heartbeat_timeout_s: 1.0
 picrawler_watchdog_sit_after_disconnect_s: 5.0
 # walking gait at start: auto (the learned gait, int8 model learned_locomotion/policies/gait_policy_int8.tflite, CPU, with
 # climbing steps over low edges under manual control) or classic, the fallback, also taken when the model does not load.
-# classic until the learned gait (v9) has been tried on the robot, then auto
+# classic until the learned gait (v10) has been tried on the robot, then auto
 picrawler_gait_default: classic
 picrawler_steps_max: 10
 # Own obstacle stop of the body, below the arbiter's. Once something was that
@@ -368,6 +368,10 @@ picrawler_interlock_climb_cm: 8
 picrawler_battery_low_v: 7.3
 picrawler_battery_critical_v: 7.0
 picrawler_battery_low_speed_max: 60
+# Under load, looked at once a second (services/body/battery.py SagGuard): half the speed
+# below ease_v, sit down below stop_v. On 2027-01-02 the robot went off at 6.58 V.
+picrawler_battery_ease_v: 7.0
+picrawler_battery_stop_v: 6.6
 picrawler_battery_low_blocked_actions: [dance, push up, excited]
 # Gaits the body accepts; must cover everything agent, MCP, remote and
 # gamepad offer (tests/test_actions.py), else they are refused.

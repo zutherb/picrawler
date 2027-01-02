@@ -31,6 +31,8 @@ run_picrawler_dual_tpu.py, 50 Hz: observation (40) ─> int8 policy on pci:1 ─
 | `record_videos.py` | desktop | Side-by-side MP4s of policy and plain CPG per scenario, sensor failures included, plus metrics.json |
 | `mujoco_sim.py` | desktop | The crawler in a MuJoCo window, driven with the keyboard: learned gait, plain trot or the classic code; `--check` prints speeds without a window. Not used for training |
 | `mujoco_power.py` | desktop | Electric power of the servos on the floor and in the air; the real servos take more (friction of the gears is missing) |
+| `supply.py` | desktop | Current of all servos together, short peaks included: what makes the Pi's supply dip. Used by `sim_env.py` (`--peak-cost`, `--supply-ohm`) |
+| `mujoco_peaks.py` | desktop | Highest current from standing up to walking and sitting down, with the robot's own executor and walker |
 | `mujoco_home.py` | desktop | The crawler explores a furnished 4-room flat in MuJoCo with the real services; writes walk and map |
 | `mujoco_policies.py` | desktop | All policies in that flat, or with `--flats` in random ones, through the real agent, arbiter and body; also without depth grid and with a wrong one |
 | `describe_networks.py` | desktop | Size of the networks in `policies/` as Markdown, German and English |

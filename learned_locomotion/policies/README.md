@@ -10,7 +10,7 @@ gait v9 and the six policies of 2026-12-24, tag `v2` = the same with the `route.
 standalone example and `collect.sh`, which gathers the files. The robot keeps using the
 files here; after a new training run, update the card and upload again with a new tag.
 
-Current model: v9, see the end. Before it v8 (2026-12-28) and v7 (2026-12-25). Before it v6, 2026-12-24, trained on servos that give way under load
+Current model: v10, see the end. Before it v9 (2026-12-29), v8 (2026-12-28) and v7 (2026-12-25). Before it v6, 2026-12-24, trained on servos that give way under load
 (`sim_env.STIFFNESS_NM_RAD`), with the feet lifted 25 instead of 18 mm
 (`common.LIFT_MM`: model and constant belong together) and servo power taken
 off the reward (`--energy-cost 0.15`). 10 M steps from scratch, then 12 M more.
@@ -193,3 +193,51 @@ measured on the robot). The policies above the gait were not trained again; that
 On the robot, 2026-12-30: walked about 4.5 minutes, nothing measured. Then the front right leg gave way
 (thigh servo, channel 10). The robot also switches off at times, with the classic gait and while sitting
 too; the cause is open.
+
+## Gait v10 (2027-01-02)
+
+Made for the thigh servos and the battery. The thighs of the robot kept dying (channels 4 and 10), and it switched off while
+walking. In the simulation v9 holds 0.10 to 0.12 Nm (rms) with the front thighs, the classic gait 0.07; an EMAX ES08MA II stalls at
+about 0.16. v9 was never charged for that, nor for current peaks or for a supply that gives way.
+
+- The feet stand 50 instead of 60 mm out from the hips and 6 mm to the rear, the gait runs at 0.6 instead of 0.8 Hz (`common.py`).
+- New costs: `--load-cost` (a servo holding more than 0.05 Nm), `--peak-cost` (current of all servos above 1 A, `supply.py`),
+  `--turning-loss 0.46` (gears), and `--supply-ohm 0.3`: current makes the servos weaker, as a tired pack does.
+- From v9 2 million steps at 0.8 Hz (`--peak-cost 0.3 --load-cost 0.5 --energy-cost 0.05 --seed 13`), then 1.7 million at 0.6 Hz with the feet
+  to the rear (`--peak-cost 0.6 --load-cost 1.5 --seed 14`), this one with `STIFFNESS_RANGE` 0.45 to 1.4 instead of 0.6 to 1.6.
+
+PyBullet, no IMU and no camera, servos as soft as the robot's seem to be (0.5 Nm/rad), 20 walks each:
+
+| forward, flat | v9 | v10 |
+|---|---|---|
+| speed, cm/s | 3.5 | 4.0 |
+| mean current / highest (99 %), A | 2.08 / 2.84 | 1.37 / 2.46 |
+| thigh right front / left front, Nm rms | 0.112 / 0.098 | 0.075 / 0.071 |
+| body below the stance, mm | 13 | 5 |
+| falls, flat / rough / sills | 5 / 10 / 5 % | 0 / 0 / 0 % |
+
+MuJoCo, not used for training, with the robot's own code from standing up to sitting down (`mujoco_peaks.py`, 0.5 Nm/rad, 0.2 Nm):
+
+| | v9 | v10 |
+|---|---|---|
+| speed, cm/s | 1.5 | 3.6 |
+| walking, mean / highest, A | 2.25 / 3.21 | 1.28 / 2.27 |
+| first 2 s, highest, A | 2.55 | 1.71 |
+
+With stiffer, stronger servos (`mujoco_sim.py --check`) the two walk and turn alike: 4.6 and 4.2 cm/s, 16 deg/s. The amperes are modelled, not
+measured; compare with them, nothing more.
+
+Tried and not taken: one leg after the other (0.6 Hz) has the lowest peaks (2.1 A) but makes 3.2 cm/s, turns 9 deg/s and swings its legs
+at 370 deg/s, more than the servos can; 0.7 Hz goes 4.6 cm/s with more load on the front (0.084 Nm).
+
+Standing up and sitting down are not the network's. They drew the highest peaks of all (3.3 and 7 A at speed 80) and now run slowly
+(`picrawler/executor.py` `POSE_SPEED`).
+
+Missions in random flats, the policies above the gait unchanged, v9 -> v10, only 12 to 24 runs each, so the differences are mostly chance:
+goto 83 -> 75 %, follow 46 -> 54 %, search 71 -> 62 %, search_home 88 -> 81 %, route 50 -> 54 %, unstick 92 -> 92 %; touched things less often or
+as often, except roam (0 -> 1 of 12).
+
+On the robot, 2027-01-02, old pack, floor, IMU on: 20 s straight (command 0.93), 24 s with many turns, then `follow` for 71 s until the
+mission ended itself because the battery was low. No cut and no undervoltage; v9 had gone off after 28 s of `follow` that morning, but
+with an emptier pack (7.4 instead of 7.8 V at rest). Pack while walking 7.2 to 7.4 V, lowest 6.98. To the user it moved best of all gaits so far.
+The distance was not measured. It trembles while standing up, and the old thigh servo of the right rear leg gave way once then.
