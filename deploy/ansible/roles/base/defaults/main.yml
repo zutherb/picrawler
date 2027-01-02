@@ -40,3 +40,4 @@ base_packages:
   - python3-pil
   # for people logged in on the robot
   - tree
+  - jq
