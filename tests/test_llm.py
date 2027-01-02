@@ -5,6 +5,7 @@ import http.server
 import json
 import threading
 import unittest
+from unittest import mock
 
 from services.agent.agent import Agent
 from services.agent.brains import BrainUnavailable, KeywordBrain
@@ -238,7 +239,11 @@ class SeeBrainTest(unittest.TestCase):
         see, sent = See(), []
         agent = Agent(lambda *a: sent.append(a), [], see=see)
         agent.brains = [KeywordBrain(build_tools(agent.world), "de")]
-        self.assertEqual(agent.think("Was siehst du?"), ("Eine Tasse.", "see"))
+        for mode in ("auto", "functiongemma", "chat"):                      # whoever talks: pictures are for the one that sees
+            agent.brain_mode = mode
+            with mock.patch.object(agent, "effective_mode", lambda: agent.brain_mode):
+                self.assertEqual(agent.think("Was siehst du?"), ("Eine Tasse.", "see"))
+        agent.brain_mode = "auto"
         self.assertEqual(agent.think("Geh vor")[1], "keywords")
         self.assertNotIn("see", agent.brain_choices())
         see.fail = True

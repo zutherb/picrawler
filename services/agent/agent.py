@@ -321,7 +321,8 @@ class Agent:
             if reply is not None:
                 return reply, "missions"
         mode, brains = self.effective_mode(), self.active_brains()
-        if self.see is not None and mode in ("auto", "chat") and self.see.wants(text):
+        if self.see is not None and self.see.wants(text):
+            # with every choice of brain: the command model only reads out the detector's list, "nothing recognized" included
             # before the chat model's early start: both are the same model, and it answers one at a time
             try:
                 return self.see.ask(text, on_sentence=on_sentence), self.see.name

@@ -130,8 +130,11 @@ Measured 2026-12-22: about 7 s to load, first token after 0.65 s, then about
 
 ### One model for small talk and pictures (`picrawler_llm_vision`)
 
-Off by default until it is measured on the robot. `true` replaces hailo-ollama
-and Qwen3-1.7B by `services/llm` with Qwen3-VL-2B (3.2 GB): hailo-ollama
+On by default since 2027-01-02: seeing is worth more on a robot than somewhat better
+small talk. It ran on the robot from 2026-12-29 on, next to the vision service, ready
+13.5 s after its start; its answers about pictures there are not measured yet. Questions
+about the picture go to it whichever brain is chosen in the web UI. `true` replaces
+hailo-ollama and Qwen3-1.7B by `services/llm` with Qwen3-VL-2B (3.2 GB): hailo-ollama
 ignores pictures, HailoRT's Python `VLM` class answers with and without one.
 What is loaded when:
 
@@ -166,7 +169,7 @@ Qwen3-1.7B's ("Ich bin in der Luft").
 The HEF is quantized differently, so this says nothing final about the card.
 
 To measure on the robot: `python -m spikes.vlm.bench_pictures` (answers and
-times), whether 3.2 GB load next to vision, frame rate meanwhile.
+times), frame rate meanwhile.
 
 ## Open questions, to measure on the robot
 

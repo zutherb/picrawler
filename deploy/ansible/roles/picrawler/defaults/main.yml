@@ -232,9 +232,9 @@ picrawler_llm_port: 8000
 #   false: Qwen3-1.7B on hailo-ollama, small talk only
 #   true:  Qwen3-VL-2B on our own server (services/llm), small talk and
 #          questions about the camera picture, and the second look of a search
-#          (services/agent/see.py). Next to the vision service on the robot
-#          its answers about pictures are not measured yet.
-picrawler_llm_vision: false
+#          (services/agent/see.py). Ran on the robot next to the vision
+#          service from 2026-12-29 on, ready after 13.5 s.
+picrawler_llm_vision: true
 picrawler_llm_vision_url: https://dev-public.hailo.ai/v5.5.0/blob/Qwen3-VL-2B-Instruct.hef
 picrawler_llm_vision_sha256: "331efbe256ac051a1b87a507b4819d74bd81dfa4614d3eb84e5589f4a2685987"
 picrawler_llm_vision_model: "qwen3-vl:2b"
