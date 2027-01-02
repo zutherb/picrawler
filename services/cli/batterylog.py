@@ -214,6 +214,10 @@ def _vcgencmd(*args):
         return ""
 
 
+def read_pmic():
+    return parse_pmic(_vcgencmd("pmic_read_adc"))
+
+
 def read_throttled():
     m = re.search(r"0x[0-9a-fA-F]+", _vcgencmd("get_throttled"))
     return m.group(0) if m else None
@@ -271,7 +275,7 @@ def run(session, args):
                         current = dict(current, a_max=max(peaks))
                     del peaks[:]
                 raw_v = supply.get("ps_voltage_now")
-                r = row(time.time(), raw_v, battery, motion, gait, parse_pmic(_vcgencmd("pmic_read_adc")),
+                r = row(time.time(), raw_v, battery, motion, gait, read_pmic(),
                         read_throttled(), read_cpu_c(), read_load1(), supply, current)
                 table.write(r, r["t"], time.monotonic())
                 if n % every_print == 0:

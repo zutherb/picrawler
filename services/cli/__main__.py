@@ -496,6 +496,18 @@ def cmd_test(args, cfg):
             session.close()
         if not good:
             raise SystemExit(1)
+    elif args.what == "power":
+        from . import powertest
+        session = Session(cfg, args.fake)
+        session.start(subscribe=(powertest.READING, powertest.MOTION, powertest.VISION))
+        try:
+            powertest.run(powertest.Bench(session), rounds=args.rounds)
+        except powertest.Refused as e:
+            raise SystemExit("picrawler: %s" % e) from None
+        except KeyboardInterrupt:
+            raise SystemExit("\npicrawler: test ended") from None
+        finally:
+            session.close()
     elif args.what == "map":
         print(hwtest.board_map(args.trig, args.echo))
         print()
@@ -561,8 +573,9 @@ def parser():
     s = sub.add_parser("memory", help="RAM per service from systemd's cgroups")
     s.add_argument("--csv", action="store_true", help="CSV instead of a table")
     s.add_argument("--all", action="store_true", help="every service, not only picrawler-* and mosquitto")
-    s = sub.add_parser("test", help="hardware check: servos, ultrasonic, imu, map")
-    s.add_argument("what", choices=["servos", "ultrasonic", "imu", "map"])
+    s = sub.add_parser("test", help="hardware check: servos, ultrasonic, imu, power (watts of the vision card), map")
+    s.add_argument("--rounds", type=int, default=3, help="power: repetitions")
+    s.add_argument("what", choices=["servos", "ultrasonic", "imu", "power", "map"])
     s.add_argument("--channel", type=int, help="servos: only this channel (0-11)")
     s.add_argument("--board", default="auto", help="servos: auto, robot_hat or fusion_hat")
     s.add_argument("--trig", default="D1", help="ultrasonic: TRIG pin (D0-D3 or a GPIO number)")
